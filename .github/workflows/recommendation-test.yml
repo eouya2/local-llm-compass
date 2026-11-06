@@ -2,6 +2,14 @@ name: Recommendation tests
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "recommendation/**"
+  push:
+    branches: [main, develop]
+    paths:
+      - "recommendation/**"
 
 permissions:
   contents: read

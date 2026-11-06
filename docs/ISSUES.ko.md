@@ -1,21 +1,22 @@
-# GitHub Issue 초안 — 하드웨어 맞춤형 로컬 LLM 실행·학습 지원 서비스
+# GitHub Issue 계획 — 하드웨어 맞춤형 로컬 LLM 실행·학습 지원 서비스
 
 > 대상 저장소: `eouya2/local-llm-compass` (private)
 >
-> 총 28개 초안. 원격 저장소는 생성되었고 팀원은 추후 초대한다. 실제 GitHub Issue 등록은 리더가 별도로 진행하며, 이 문서에서는 GitHub 계정 Assignee를 임의 지정하지 않고 담당 역할만 사용한다.
+> 총 33개 Issue 계획. 원격 Issue와 동기화된 기준 문서이며, GitHub 계정 Assignee 대신 담당 역할과 독립 리뷰 역할을 명시한다.
 
 ## 구성 요약
 
-- frontend: 5개
+- frontend: 6개
 - backend: 6개
 - hardware: 5개
-- recommendation: 6개
-- infrastructure: 6개
+- recommendation: 8개
+- infrastructure: 8개
 
 - 마일스톤: M1 설계 → M2 기능 개발 → M3 통합·평가
-- 브랜치 규칙: main/develop 모두 PR 리뷰를 거친다.
+- 브랜치 협업: main/develop 변경은 PR과 다른 역할의 리뷰를 거친다. 서버측 강제 보호는 독립 선택사항인 INF-07에서만 다룬다.
 - issue 종료: develop 대상 PR의 `Closes`가 자동 종료를 보장한다고 가정하지 않는다. merge 후 연결 issue 상태를 확인하고 필요하면 수동으로 닫는다.
-- CI 현황 표현: 수동 실행 가능한 5개 workflow 명세는 준비 상태이며, 실제 제품 테스트·PR 자동 트리거·성공/실패 run 증적 전에는 평가 완료가 아니다.
+- CI 현황: 5개 workflow에 main/develop PR·push와 모듈별 경로 자동 트리거가 준비되어 있다. 초기 준비에서는 workflow 파일 자체 경로를 제외하고, 각 모듈의 첫 실제 코드+테스트 PR에서 제품·테스트·공통 계약 경로와 해당 `.github/workflows/*.yml` own workflow 파일 자체 경로를 추가해 실행한다.
+- CI 증적 경계: 제품·테스트가 없는 현재 준비 상태를 성공 run으로 주장하지 않는다. 최초 실제 실행은 INF-03, M3 최종 red→green·전체 증적은 INF-05에서 검증한다.
 
 ---
 
@@ -134,14 +135,15 @@
 
 ## 목적
 
-추론·LoRA·QLoRA 추천을 메모리 계산, 지원 행렬, 근거, 추정, unknown 상태와 함께 비교 가능하게 제공한다.
+REC-07의 추천 입출력 계약을 기준으로 추론·LoRA·QLoRA 추천의 모델·선택 설정·근거·unknown 상태를 비교 가능하게 제공한다.
 
 ## 범위
 
-- 후보 모델 비교표
+- 후보 모델과 선택 설정 비교표
 - 메모리 요구량 계산식과 여유 폭 표시
 - 확인된 증거와 추정치의 시각적 분리
 - revision·license 누락 차단 상태
+- REC-07 계약 fixture를 사용하는 mock 화면
 
 ## 담당 / 협업 / 리뷰 역할
 
@@ -151,30 +153,38 @@
 
 ## 선행 issue
 
+### 구현 완료 의존성
+
 - `FE-01`
-- `REC-01`
+- `REC-07`
+
+### 통합 검증 의존성
+
 - `REC-02`
 - `REC-03`
 - `REC-04`
+- `REC-05`
 
 ## 구체적 완료 조건
 
-- [ ] 추론·LoRA·QLoRA 탭마다 메모리 항목이 있다
+- [ ] REC-07 schema의 mock 응답만으로 화면 구현과 컴포넌트 테스트가 가능하다
+- [ ] 추론·LoRA·QLoRA 탭마다 모델과 선택 설정, 메모리 항목이 있다
 - [ ] 지원·미지원·unknown 세 상태가 색 외 텍스트로도 구분된다
 - [ ] 근거 링크와 수집 시각을 표시한다
 - [ ] 추정치에는 가정과 오차 범위를 표시한다
 - [ ] revision 또는 license가 없으면 실행 CTA를 비활성화한다
-- [ ] 추천 순위 변경 이유를 사용자에게 설명한다
+- [ ] 추천 순위와 설정 변경 이유를 사용자에게 설명한다
 
 ## 테스트 / 증적
 
-- 세 작업 유형의 스냅샷 테스트
-- 접근성 검사와 실제 API fixture 렌더링 기록
+- REC-07 계약 fixture 기반 세 작업 유형 스냅샷 테스트
+- 접근성 검사와 실제 추천 API 통합 fixture 렌더링 기록
+- 구현 완료 증적과 실제 API 통합 검증 증적을 구분한다
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
 
-- 추천 점수 계산
+- 추천 점수와 설정 선택 알고리즘 구현
 - 모델 라이선스 법률 판단
 
 ---
@@ -189,14 +199,15 @@
 
 ## 목적
 
-인증된 사용자가 추천 구성을 검토해 작업을 제출하고 상태·로그·산출물을 추적할 수 있게 한다.
+BE-01과 REC-07 계약을 기준으로 인증된 사용자가 추천 모델·선택 설정을 검토해 작업을 제출하고 상태·로그·산출물을 추적할 수 있게 한다.
 
 ## 범위
 
-- 작업 생성 폼과 최종 구성 확인
+- 작업 생성 폼과 최종 모델·설정 확인
 - queued/running/succeeded/failed/cancelled 상태
 - 권한이 반영된 로그·산출물 조회
 - 재시도와 취소 UX
+- 계약 fixture를 사용하는 mock 작업 흐름
 
 ## 담당 / 협업 / 리뷰 역할
 
@@ -206,12 +217,20 @@
 
 ## 선행 issue
 
+### 구현 완료 의존성
+
 - `BE-01`
+- `REC-07`
+
+### 통합 검증 의존성
+
 - `BE-04`
 - `FE-03`
+- `REC-05`
 
 ## 구체적 완료 조건
 
+- [ ] BE-01·REC-07 계약 mock만으로 제출·상태·실패 화면 구현을 완료할 수 있다
 - [ ] 중복 제출을 막는 idempotency 상태를 표시한다
 - [ ] 다른 사용자의 작업 URL 접근 시 내용을 노출하지 않는다
 - [ ] 상태 전이를 실시간 또는 안전한 polling으로 갱신한다
@@ -221,8 +240,9 @@
 
 ## 테스트 / 증적
 
-- 작업 상태 전이 컴포넌트 테스트
-- 권한 오류·실패·취소 브라우저 테스트 영상
+- 계약 fixture 기반 작업 상태 전이 컴포넌트 테스트
+- 실제 BE-04·REC-05 연동의 권한 오류·실패·취소 브라우저 테스트 영상
+- 구현 완료 증적과 실제 서비스 통합 검증 증적을 구분한다
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
@@ -242,12 +262,13 @@
 
 ## 목적
 
-하드웨어 입력부터 동의, 추천, 작업 제출, 결과 확인까지 한국어 핵심 여정을 실제 서비스 조합에서 검증한다.
+하드웨어 입력부터 동의, 추천, 가이드북 확인, 작업 제출, 결과 확인까지 한국어 핵심 여정을 실제 서비스 조합에서 검증한다.
 
 ## 범위
 
 - 정상·unknown·미지원 하드웨어 여정
 - 설치 동의 거부와 변경된 계획 재동의
+- 추천 결과와 FE-06 맞춤 가이드북 연결
 - 작업 성공·실패·권한 오류
 - 접근성 및 반응형 회귀
 
@@ -262,6 +283,7 @@
 - `FE-02`
 - `FE-03`
 - `FE-04`
+- `FE-06`
 - `HW-05`
 - `REC-05`
 - `INF-04`
@@ -269,6 +291,7 @@
 ## 구체적 완료 조건
 
 - [ ] 실제 web/api/postgres 환경에서 E2E가 수행된다
+- [ ] 추천 결과에 맞는 FE-06 가이드북 콘텐츠가 표시되고 잘못된 조합은 노출되지 않는다
 - [ ] mock만 통과하는 테스트를 핵심 성공 증적으로 쓰지 않는다
 - [ ] 핵심 여정에 빈 assertion 또는 무조건 성공 단계가 없다
 - [ ] 한국어 텍스트 잘림과 초점 순서를 검사한다
@@ -278,7 +301,7 @@
 ## 테스트 / 증적
 
 - CI E2E 실행 링크와 trace
-- 접근성 리포트 및 실패 재현 절차
+- FE-06 콘텐츠 포함 접근성 리포트 및 실패 재현 절차
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
@@ -768,14 +791,15 @@
 
 ## 목적
 
-프레임워크와 모델 revision별 충돌을 막는 격리환경을 생성하고 재현 가능한 실행 manifest를 남긴다.
+하드웨어 역할이 감지·설치·실행 경계를 소유해 프레임워크와 모델 revision별 격리환경 및 runtime adapter를 생성하고 재현 가능한 실행 manifest를 남긴다.
 
 ## 범위
 
-- macOS 네이티브 MLX Python environment
-- llama.cpp build 또는 pinned binary environment
+- CPU에서 필수 동작하는 llama.cpp build 또는 pinned binary environment와 runtime adapter
+- 지원되는 Apple Silicon 장비가 있을 때의 선택적 macOS 네이티브 MLX Python environment와 runtime adapter
 - 모델별 cache·artifact 경계
-- 삭제·rollback 절차
+- 설치·실행·삭제·rollback 절차
+- REC-06 metadata·license·backend 지원 계약의 소비
 
 ## 담당 / 협업 / 리뷰 역할
 
@@ -790,8 +814,10 @@
 
 ## 구체적 완료 조건
 
+- [ ] CPU llama.cpp 환경과 runtime adapter를 필수 경로로 구현한다
 - [ ] 환경별 dependency version을 lock한다
-- [ ] macOS MLX는 Linux Docker 경로가 아닌 네이티브 agent로 구성한다
+- [ ] 실제 MLX 장비가 있으면 Linux Docker가 아닌 macOS 네이티브 agent로 MLX adapter를 검증한다
+- [ ] 실제 MLX 장비가 없으면 MLX를 optional·미검증으로 기록하고 CPU 필수 경로 완료를 막지 않는다
 - [ ] llama.cpp binary checksum과 build option을 기록한다
 - [ ] 서로 다른 작업의 cache write 경계를 분리한다
 - [ ] 부분 설치 실패 후 정리 절차를 검증한다
@@ -799,12 +825,14 @@
 
 ## 테스트 / 증적
 
-- 격리환경 생성·재생성·삭제 로그
+- CPU llama.cpp adapter의 격리환경 생성·실행·재생성·삭제 로그
 - 의존성 lock과 binary checksum
+- MLX 장비가 있으면 네이티브 실행 로그, 없으면 optional 미검증 사유와 조건
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
 
+- 모델·설정 선택 알고리즘
 - 모델 라이선스 승인 대행
 - 전역 Python 환경 변경
 
@@ -820,13 +848,13 @@
 
 ## 목적
 
-실제 지원 호스트에서 감지값, 설치 계획, 격리환경, 추론·학습 최소 작업이 일치하는지 검증한다.
+실제 지원 호스트에서 감지값, 설치 계획, 격리환경, runtime adapter, 추론·학습 최소 작업이 일치하는지 검증하되 CPU 필수 경로와 MLX 선택 경로를 분리한다.
 
 ## 범위
 
-- llama.cpp 최소 추론 smoke
-- macOS MLX-LM 추론 및 가능한 최소 LoRA smoke
-- GPU/가속기 실제 사용 확인
+- CPU llama.cpp 최소 추론 smoke 필수 검증
+- 지원되는 실제 Apple Silicon 장비가 있을 때만 macOS MLX-LM 추론 및 가능한 최소 LoRA smoke
+- CPU·GPU·가속기 실제 사용 확인
 - 메모리 예측 대비 peak 측정
 
 ## 담당 / 협업 / 리뷰 역할
@@ -846,21 +874,24 @@
 
 ## 구체적 완료 조건
 
+- [ ] CPU llama.cpp에서 실제 토큰 생성을 필수 smoke로 완료한다
 - [ ] 단순 import 성공을 smoke 성공으로 간주하지 않는다
-- [ ] 실제 토큰 생성 또는 최소 학습 step을 완료한다
-- [ ] 가속 backend와 device 사용 증거를 수집한다
+- [ ] MLX 장비가 있으면 실제 토큰 생성 또는 최소 학습 step과 device 사용 증거를 수집한다
+- [ ] MLX 장비가 없으면 MLX 결과를 optional·미검증으로 기록하고 전체 계획을 실패 처리하지 않는다
 - [ ] Docker Linux VM 결과를 macOS/물리 호스트 GPU 증거로 쓰지 않는다
 - [ ] 예측 메모리와 실제 peak 차이를 기록한다
 - [ ] 실패 플랫폼도 원시 로그와 unknown/unsupported 판정을 보존한다
 
 ## 테스트 / 증적
 
-- 실행 명령·호스트 report·stdout/stderr·peak memory
-- 생성 토큰 또는 checkpoint checksum과 오분류 표
+- CPU 필수 실행 명령·호스트 report·stdout/stderr·peak memory·생성 토큰
+- 조건부 MLX 실행 로그 또는 장비 부재와 optional 미검증 기록
+- checkpoint checksum과 오분류 표(학습 smoke 수행 시)
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
 
+- MLX 장비 확보를 계획 전체의 필수 gate로 강제
 - 대규모 성능 benchmark
 - 모든 GPU 세대 인증
 
@@ -1083,14 +1114,14 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 
 ## 목적
 
-사용 목표와 하드웨어에 맞는 후보를 정렬하되, 실측 근거·추정·unknown·라이선스 제약을 보존한 설명을 생성한다.
+REC-08 선택 알고리즘을 실제 계산기·지원 행렬·smoke 결과와 통합해 사용자 목표와 하드웨어에 맞는 모델, 선택 설정, 근거를 함께 반환한다.
 
 ## 범위
 
 - hard constraint와 soft score 분리
-- 추론·LoRA·QLoRA별 후보 랭킹
+- 추론·LoRA·QLoRA별 모델+설정 조합 랭킹
 - unknown penalty와 추가정보 요청
-- 대안 및 불추천 사유
+- 선택 근거, 대안 및 불추천 사유
 
 ## 담당 / 협업 / 리뷰 역할
 
@@ -1103,21 +1134,23 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 - `REC-02`
 - `REC-03`
 - `REC-04`
+- `REC-08`
 - `HW-05`
 
 ## 구체적 완료 조건
 
-- [ ] 미지원 hard constraint 후보를 상위 추천하지 않는다
+- [ ] 응답마다 선택 모델, 실행·학습 설정, 선택 근거를 함께 반환한다
+- [ ] 미지원 hard constraint 조합을 상위 추천하지 않는다
 - [ ] unknown을 허위 추정으로 채우지 않고 필요한 질문을 반환한다
 - [ ] 증거 기반 점수와 추정 기반 점수를 구분한다
-- [ ] 각 후보에 revision·license·지원 행렬 snapshot이 있다
-- [ ] 동일 입력·catalog revision에서 결과가 재현된다
+- [ ] 각 조합에 revision·license·지원 행렬 snapshot이 있다
+- [ ] 동일 입력·catalog revision·알고리즘 버전에서 결과가 재현된다
 - [ ] 실제 smoke 결과와 추천의 false-positive/false-negative를 평가한다
 
 ## 테스트 / 증적
 
-- 고정 fixture ranking 회귀 테스트
-- 추천-vs-smoke 혼동행렬과 설명 snapshot
+- 고정 fixture 모델+설정 ranking 회귀 테스트
+- 추천-vs-smoke 혼동행렬과 모델·설정·근거 응답 snapshot
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
@@ -1127,23 +1160,24 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 
 ---
 
-# REC-06 — 수업 외 llama.cpp·MLX-LM 실제 연동 및 라이선스 검증
+# REC-06 — llama.cpp·MLX-LM metadata·license·backend 지원 계약
 
 - 역할: `recommendation`
 - 리뷰어 역할: `hardware`, `infrastructure`
 - 우선순위: `P0`
 - 마일스톤: `M2 기능 개발`
-- 라벨: `recommendation`, `open-source`, `license`, `integration`
+- 라벨: `recommendation`, `open-source`, `license`, `contract`
 
 ## 목적
 
-수업에서 사용하지 않은 오픈소스 llama.cpp와 MLX-LM을 실제 실행 경로에 연결하고 출처·라이선스·수업 미사용 근거를 남긴다.
+수업에서 사용하지 않은 오픈소스 llama.cpp와 MLX-LM의 metadata·license·backend 지원 계약을 정의하고, runtime adapter 구현은 HW-04의 감지·설치·실행 경계로 분리한다.
 
 ## 범위
 
 - upstream 저장소와 pinned revision
 - 프로젝트 및 의존 라이선스 기록
-- catalog adapter와 실행 명령
+- backend별 지원 상태·필수 입력·출력·실행 제약 계약
+- CPU 필수 llama.cpp와 장비 조건부 MLX-LM 지원 정책
 - 수업 자료 대비 미사용 확인
 
 ## 담당 / 협업 / 리뷰 역할
@@ -1155,56 +1189,51 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 ## 선행 issue
 
 - `REC-01`
-- `INF-01`
 
 ## 구체적 완료 조건
 
-- [ ] llama.cpp의 실제 pinned revision과 라이선스를 기록한다
-- [ ] MLX-LM의 실제 pinned revision과 라이선스를 기록한다
-- [ ] 각 프레임워크로 최소 실행 가능한 adapter가 있다
-- [ ] README 언급만이 아니라 smoke 실행 입력을 제공한다
+- [ ] llama.cpp의 pinned revision·license·backend 지원 계약을 필수로 기록한다
+- [ ] MLX-LM의 pinned revision·license·지원 계약을 기록하되 실제 장비 검증은 optional 조건으로 표시한다
+- [ ] backend 지원·미지원·unknown 판정과 근거 필드를 정의한다
+- [ ] runtime adapter 구현 소유가 HW-04임을 계약과 인수 기준에 명시한다
+- [ ] 실제 MLX 장비 부재가 CPU llama.cpp 기반 계획 전체를 막지 않는다
 - [ ] 강의계획서·과제 목록 등 확인 가능한 자료로 수업 미사용을 기록한다
 - [ ] 확인 자료가 부족하면 미사용을 단정하지 않고 unknown으로 남긴다
 
 ## 테스트 / 증적
 
-- upstream URL·revision·license snapshot
-- 실행 adapter 테스트와 수업 미사용 확인표
+- upstream URL·revision·license snapshot과 backend 계약 schema 검증
+- CPU required·MLX optional 판정 fixture와 수업 미사용 확인표
+- HW-04 adapter가 소비할 계약 예제 검증
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
 
+- runtime adapter·설치·실행 구현
 - 오픈소스 프로젝트 재배포 정책 확정
 - 수업 자료가 없을 때 미사용 단정
 
 ---
 
-# INF-01 — 저장소 main/develop 보호와 PR 리뷰 규칙 구성
+# INF-01 — 저장소 main/develop 협업·PR 리뷰 규칙 구성
 
 - 역할: `infrastructure`
 - 리뷰어 역할: `backend`, `frontend`
 - 우선순위: `P0`
 - 마일스톤: `M1 설계`
-- 라벨: `infrastructure`, `github`, `branch-protection`, `review`
+- 라벨: `infrastructure`, `github`, `collaboration`, `review`
 
 ## 목적
 
-5인 팀이 개인별 변경 이력을 남기고 develop 통합 후 main으로 승격하는 검토 가능한 협업 규칙을 정한다.
-
-## 현황 메모
-
-- 현재 GitHub private 저장소에서 branch protection API가 요금제 제한으로 HTTP 403을 반환한다.
-- 사용자는 저장소를 private로 유지하며 유료 전환은 승인하지 않았다.
-- 규칙 문서화와 실제 PR·리뷰 기록은 현재 조건에서도 진행한다.
-- 서버측 branch protection 강제 적용은 요금제 조건이 해결되기 전까지 미완료 상태로 유지한다.
+5인 팀이 개인별 변경 이력을 남기고 develop 통합 후 main으로 승격하는 검토 가능한 협업·리뷰 규칙과 적용 준비 상태를 확정한다.
 
 ## 범위
 
-- main/develop branch protection 규칙 문서화
-- PR 필수 리뷰와 status check 운영 기록
+- main/develop PR 중심 협업 규칙 문서화
+- 다른 역할의 필수 리뷰와 status check 준비 기준
 - CODEOWNERS 역할 매핑
 - issue 연결·종료 절차
-- 요금제 조건 해결 후 서버측 보호 규칙 적용 검증
+- 서버측 보호 적용 전에도 지킬 수 있는 리뷰 운영 절차
 
 ## 담당 / 협업 / 리뷰 역할
 
@@ -1218,24 +1247,24 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 
 ## 구체적 완료 조건
 
-- [ ] main과 develop 직접 push 금지 규칙을 문서화한다
+- [ ] main과 develop에 직접 push하지 않는 협업 규칙을 문서화한다
 - [ ] 두 branch의 모든 변경을 PR과 다른 역할의 리뷰 기록으로 진행한다
 - [ ] 작성자 본인의 승인만으로 merge하지 않는 운영 절차를 기록한다
 - [ ] 역할 기반 CODEOWNERS 초안을 둔다
+- [ ] 검증된 CI만 required check 후보로 삼는 준비 기준을 기록한다
 - [ ] develop 대상 PR의 Closes가 자동 종료를 보장하지 않음을 명시한다
 - [ ] merge 후 issue 상태를 확인하고 필요 시 수동 close하는 절차를 둔다
-- [ ] 현재 branch protection API의 HTTP 403 응답과 요금제 제약을 증적으로 보존한다
-- [ ] 요금제 조건 해결 후 서버측 branch protection을 실제 적용하고 required check 강제를 검증한다
+- [ ] 현재 권한과 요금제에서 수행 가능한 규칙·리뷰 준비 항목만 완료 조건으로 판정한다
 
 ## 테스트 / 증적
 
-- 현재 branch protection API 요청과 HTTP 403 응답 기록
+- 협업 규칙·CODEOWNERS·리뷰 준비 체크리스트
 - 샘플 PR의 다른 역할 review·status check·merge·수동 close 기록
-- 요금제 조건 해결 후 branch rule 설정 export와 직접 push 차단 검증
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
 
+- 조건부 서버 branch protection 실제 적용(INF-07)
 - GitHub 계정 assignee 지정
 - private 저장소 공개 전환
 - 승인되지 않은 유료 요금제 전환
@@ -1299,21 +1328,22 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 - 역할: `infrastructure`
 - 리뷰어 역할: `backend`, `frontend`
 - 우선순위: `P0`
-- 마일스톤: `M3 통합·평가`
+- 마일스톤: `M2 기능 개발`
 - 라벨: `infrastructure`, `github-actions`, `ci`, `evidence`
 
 ## 목적
 
-현재 등록된 수동 실행 가능 CI 명세 5개를 각 제품 모듈의 실제 테스트와 연결하고, main/develop 대상 PR 자동 트리거에서 frontend·backend·agent·recommendation·통합 동작을 검증한다. workflow 파일 존재나 수동 실행 가능 상태만으로 평가 완료로 간주하지 않는다.
+main/develop의 PR·push와 모듈별 제품 경로에 반응하도록 준비된 5개 CI workflow를 각 모듈의 첫 실제 코드+테스트 PR부터 활성 검증한다. 제품이 없는 현재의 자동 트리거 준비 상태나 workflow 파일 존재만으로 성공을 주장하지 않는다.
 
 ## 범위
 
 - `frontend-test.yml` — UI lint·test·build
-- `backend-test.yml` — API·DB migrations
-- `agent-test.yml` — host detection mocks
-- `recommendation-test.yml` — 추론·LoRA·QLoRA 경계값
+- `backend-test.yml` — API 테스트와 DB migration `upgrade head → downgrade base → upgrade head`
+- `agent-test.yml` — host detection·설치·실행 경계 테스트
+- `recommendation-test.yml` — 추천 계약·계산·선택 알고리즘 경계값
 - `integration-test.yml` — Compose 서비스 통신·볼륨·E2E
-- 초기 `workflow_dispatch` 명세에서 `pull_request` 자동 검증으로의 전환
+- main/develop `pull_request`·`push`와 모듈별 제품 경로 필터
+- 각 제품 준비 PR에서 제품·테스트·공통 계약 경로와 해당 `.github/workflows/*.yml` own workflow 파일 자체 경로를 필터에 추가
 
 ## 담당 / 협업 / 리뷰 역할
 
@@ -1323,35 +1353,40 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 
 ## 선행 issue
 
-- `INF-02`
-- `INF-04`
+- `FE-01`
+- `BE-01`
+- `HW-01`
+- `REC-01`
+- `INF-01`
 
 ## 구체적 완료 조건
 
+- [ ] 다섯 workflow에 main/develop 대상 `pull_request`·`push`와 모듈별 경로 자동 트리거 준비가 유지된다
+- [ ] 초기 준비 상태에서는 workflow 파일 자체 경로만으로 제품 테스트 workflow가 실행되지 않는다
+- [ ] 각 모듈의 첫 실제 코드+테스트 PR에서 제품·테스트·공통 계약 경로와 해당 `.github/workflows/*.yml` own workflow 파일 자체 경로를 필터에 추가하고 실제 테스트를 실행한다
 - [ ] `frontend-test.yml`이 실제 UI 코드의 lint·test·build를 실행한다
-- [ ] `backend-test.yml`이 실제 API 테스트와 DB migration up/down 검증을 실행한다
-- [ ] `agent-test.yml`이 실제 host 감지 parser와 플랫폼별 mock fixture를 검증한다
-- [ ] `recommendation-test.yml`이 추론·LoRA·QLoRA의 메모리·지원 행렬 경계값을 검증한다
-- [ ] `integration-test.yml`이 web/api/postgres Compose 통신·볼륨 영속성·핵심 E2E를 검증한다
-- [ ] 다섯 workflow 모두 main/develop 대상 PR의 `pull_request` 자동 트리거가 활성화된다
+- [ ] `backend-test.yml`이 실제 API 테스트와 DB migration `upgrade head → downgrade base → upgrade head`를 검증한다
+- [ ] `agent-test.yml`이 실제 host 감지 parser와 설치·실행 경계 fixture를 검증한다
+- [ ] `recommendation-test.yml`이 실제 추천 계약·메모리·지원 행렬·선택 알고리즘 경계값을 검증한다
+- [ ] `integration-test.yml`이 제품 통합 코드가 준비된 PR부터 web/api/postgres 통신·볼륨·핵심 E2E를 검증한다
 - [ ] 테스트 0개, 빈 assertion, 무조건 성공 명령을 성공으로 처리하지 않는다
-- [ ] 다섯 workflow 각각에 PR 자동 트리거 성공 run 증적이 있다
-- [ ] 다섯 workflow 각각에 의도적 실패가 red로 검출된 run과 수정 후 green run 증적이 있다
-- [ ] artifact·원시 로그·검사 대상 수·테스트 수를 보존한다
-- [ ] 검증된 workflow만 main/develop 보호 규칙의 required check 후보로 문서화한다
+- [ ] workflow별 최초 실제 실행의 검사 대상 수·테스트 수·원시 로그를 보존한다
 
 ## 테스트 / 증적
 
-- 실제 제품 테스트 코드 commit과 이를 실행한 5개 PR-triggered workflow run URL·artifact
-- workflow별 의도적 실패 run, 원인, 수정 commit, 복구 성공 run의 연결 기록
-- 현재 수동 실행 가능한 CI 명세는 준비 증적일 뿐 기능·평가 완료 증적으로 사용하지 않는다
+- 각 모듈 첫 코드+테스트 PR의 제품·테스트·공통 계약·own workflow 파일 경로 필터 diff와 해당 workflow run URL·artifact
+- backend migration `upgrade head → downgrade base → upgrade head` 원시 로그
+- 현재 자동 트리거·경로 필터 준비는 설정 증적이며 제품 테스트 성공 증적이 아님을 명시한다
+- 의도적 실패 red와 수정 후 green을 포함한 M3 최종 CI 증적은 INF-05에서 묶는다
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
 
-- 제품 모듈·테스트가 없는 상태에서 workflow 파일만으로 완료 처리
-- 배포 workflow
-- 모델·프레임워크 라이선스 검증(REC-06에서 수행)
+- 제품 모듈·테스트가 없는 현재 상태를 CI 성공으로 처리
+- 초기 준비 단계에서 workflow 파일 자체 변경만으로 제품 성공을 주장
+- M3 최종 red→green·전체 workflow 증적 취합(INF-05)
+- 배포 workflow(INF-08)
+- 모델·프레임워크 라이선스 검증(REC-06)
 - 형식만 다른 중복 workflow
 
 ---
@@ -1421,12 +1456,13 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 
 ## 목적
 
-서비스 전체 성공 경로와 실패 경로를 검증하고, 5인 팀 각자의 독립 PR·리뷰·기여 이력을 평가 증적으로 묶는다.
+서비스 전체 성공·실패 경로와 5개 CI의 최종 red→green 증적을 검증하고, 5인 팀 각자의 독립 PR·리뷰·기여 이력을 평가 증적으로 묶는다.
 
 ## 범위
 
 - 호스트 등록→추천→동의→작업→증적 E2E
 - 권한·unknown·미지원 실패 경로
+- 5개 workflow의 실제 제품 테스트 최종 증적
 - 개인별 PR과 review 매핑
 - 최종 평가 manifest
 
@@ -1448,6 +1484,9 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 
 - [ ] web/api/postgres 실제 조합에서 핵심 E2E가 통과한다
 - [ ] 호스트 smoke 증거와 UI E2E 증거를 구분한다
+- [ ] 5개 workflow 각각 실제 제품 테스트가 있는 PR 자동 트리거 성공 run을 보존한다
+- [ ] 5개 workflow 각각 의도적 실패 red와 수정 후 green의 연결 증적이 있다
+- [ ] 현재 제품 없는 준비 workflow의 실행 또는 미실행을 제품 성공 증적으로 사용하지 않는다
 - [ ] 팀원 5명 각각 최소 1개 독립 PR 이력이 있다
 - [ ] 각 PR에 다른 역할의 리뷰 흔적이 있다
 - [ ] develop merge 후 연결 issue의 수동 close 여부를 확인한다
@@ -1455,12 +1494,14 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 
 ## 테스트 / 증적
 
-- 최종 E2E run과 증적 manifest
+- 최종 E2E run과 5개 workflow red→green 증적 manifest
+- workflow별 검사 대상 수·테스트 수·artifact·원시 로그
 - 개인별 PR/review 표와 issue close audit
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
 
 ## 범위 제외
 
+- 제품 없는 workflow 준비 상태를 최종 성공으로 간주
 - GitHub 계정 미정 상태의 assignee 강제 지정
 
 ---
@@ -1515,3 +1556,287 @@ LoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분�
 
 - 24시간 운영 SLO
 - 클라우드 production 배포
+
+---
+
+# FE-06 — 맞춤 한국어 가이드북 콘텐츠 작성·검수·발행
+
+- 역할: `frontend`
+- 리뷰어 역할: `recommendation`, `hardware`
+- 우선순위: `P1`
+- 마일스톤: `M2 기능 개발`
+- 라벨: `frontend`, `content`, `korean`, `guidebook`
+
+## 목적
+
+사용자의 하드웨어·목표·추천 모델과 선택 설정에 맞는 한국어 가이드북 콘텐츠를 작성·기술 검수·발행해 실행 전후의 판단과 문제 해결을 돕는다.
+
+## 범위
+
+- 초보자·고급 사용자별 설치·실행·학습 안내
+- CPU 필수 경로와 MLX 선택 경로의 조건부 안내
+- 추천 모델·설정·근거와 연결되는 콘텐츠 키
+- unknown·unsupported·오류 시 다음 행동
+- 콘텐츠 revision·검수·발행·철회 절차
+
+## 담당 / 협업 / 리뷰 역할
+
+- 담당 역할: `frontend`
+- 협업 역할: `recommendation`, `hardware`
+- 리뷰 역할: `recommendation`, `hardware` — 작성 담당과 다른 역할이 기술 정확성과 실행 가능성을 승인함
+
+## 선행 issue
+
+- `FE-01`
+- `REC-07`
+
+## 구체적 완료 조건
+
+- [ ] 대표 사용자와 추론·LoRA·QLoRA 목적별 한국어 콘텐츠가 있다
+- [ ] REC-07 출력의 모델·설정·근거를 안정된 콘텐츠 키에 매핑한다
+- [ ] CPU required와 MLX optional 조건을 오해 없이 구분한다
+- [ ] unknown·unsupported·실패 상태마다 안전한 다음 행동을 제시한다
+- [ ] 명령·경로·버전 예제를 hardware 역할이 재현 검수한다
+- [ ] 추천 용어와 설정 설명을 recommendation 역할이 검수한다
+- [ ] revision·검수자 역할·발행일·철회 사유를 추적한다
+- [ ] 모바일·데스크톱에서 읽기 순서와 링크 접근성을 확인한다
+
+## 테스트 / 증적
+
+- 대표 조합별 콘텐츠 렌더링 snapshot과 링크 검사
+- hardware·recommendation 역할의 독립 검수 기록과 수정 이력
+- 발행·철회·이전 revision 복구 시연 기록
+- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
+
+## 범위 제외
+
+- 추천 알고리즘 구현
+- 모델 라이선스 법률 자문
+- 모든 외부 프레임워크의 완전한 매뉴얼 번역
+
+---
+
+# REC-07 — 최적 설정 입출력·목적함수·제약 계약
+
+- 역할: `recommendation`
+- 리뷰어 역할: `frontend`, `hardware`, `backend`
+- 우선순위: `P0`
+- 마일스톤: `M1 설계`
+- 라벨: `recommendation`, `contract`, `optimization`, `design`
+
+## 목적
+
+하드웨어·사용 목표를 모델+설정 조합으로 변환하는 추천 경계에서 입력, 출력, 목적함수, hard/soft 제약, 근거와 unknown 표현을 M1 계약으로 고정한다.
+
+## 범위
+
+- HW-01 capability 입력과 사용자 목표·선호 입력
+- 모델 revision·backend·quantization·context·batch·학습 설정 출력
+- 성능·메모리·품질·설치 복잡도 목적함수
+- hard constraint·soft preference·unknown 정책
+- 선택 근거·대안·계약 버전·오류 schema
+
+## 담당 / 협업 / 리뷰 역할
+
+- 담당 역할: `recommendation`
+- 협업 역할: `frontend`, `hardware`, `backend`
+- 리뷰 역할: `frontend`, `hardware`, `backend` — 담당과 다른 역할의 승인이 필요함
+
+## 선행 issue
+
+- `HW-01`
+
+## 구체적 완료 조건
+
+- [ ] 필수·선택·unknown 입력 필드와 단위가 정의된다
+- [ ] 출력에 선택 모델, 실행·학습 설정, 근거, 대안이 포함된다
+- [ ] 목적함수의 방향·우선순위·동률 처리 규칙이 명시된다
+- [ ] 메모리·backend·license hard constraint와 soft preference를 구분한다
+- [ ] 불충분 입력은 허위 기본값 대신 추가 질문 또는 unknown을 반환한다
+- [ ] 계약 버전과 재현에 필요한 catalog·algorithm revision 필드를 정의한다
+- [ ] frontend mock과 recommendation 알고리즘이 공유할 정상·경계·오류 예제가 있다
+- [ ] hardware·frontend·backend 역할의 독립 리뷰를 기록한다
+
+## 테스트 / 증적
+
+- JSON schema/OpenAPI lint와 정상·경계·오류 fixture 검증
+- 목적함수·제약·unknown 결정표와 역할별 리뷰 기록
+- FE-03·FE-04가 사용할 mock 응답 snapshot
+- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
+
+## 범위 제외
+
+- 실제 모델 카탈로그 수집
+- 선택 알고리즘 구현
+- M3 smoke·성능 결과 의존
+
+---
+
+# REC-08 — 규칙 기반 모델+설정 조합 선택 알고리즘
+
+- 역할: `recommendation`
+- 리뷰어 역할: `hardware`, `frontend`
+- 우선순위: `P0`
+- 마일스톤: `M2 기능 개발`
+- 라벨: `recommendation`, `algorithm`, `rules`, `optimization`
+
+## 목적
+
+REC-07 계약과 REC-01 지원 증거 모델을 사용해 하드웨어·목표별 모델+설정 조합을 규칙 기반으로 선택하고 재현 가능한 근거를 반환한다.
+
+## 범위
+
+- hard constraint 필터와 soft score·tie-break
+- 추론·LoRA·QLoRA별 모델+backend+설정 조합 생성
+- unknown·unsupported·대안 처리
+- mock catalog와 실제 catalog adapter 경계
+- 알고리즘 version과 결정 trace
+
+## 담당 / 협업 / 리뷰 역할
+
+- 담당 역할: `recommendation`
+- 협업 역할: `hardware`, `frontend`
+- 리뷰 역할: `hardware`, `frontend` — 담당과 다른 역할의 승인이 필요함
+
+## 선행 issue
+
+- `REC-07`
+- `REC-01`
+
+## 구체적 완료 조건
+
+- [ ] REC-07 입력·출력 계약을 그대로 만족한다
+- [ ] mock catalog만으로 M2 알고리즘 구현과 회귀 테스트가 가능하다
+- [ ] M3 Issue나 실제 hardware smoke에 역의존하지 않는다
+- [ ] 미지원 hard constraint 조합을 결과에서 제외한다
+- [ ] unknown을 임의 지원 또는 임의 수치로 변환하지 않는다
+- [ ] 선택 모델·설정·규칙·점수·근거를 결정 trace로 반환한다
+- [ ] 동일 입력·catalog revision·algorithm version에서 결과가 결정적이다
+- [ ] 감지·설치·실행은 hardware 소유이며 이 Issue는 선택 알고리즘 경계만 소유한다
+
+## 테스트 / 증적
+
+- mock catalog 기반 정상·경계·unknown·unsupported table test
+- 모델+설정 결정 trace와 deterministic replay 결과
+- hard constraint 위반 조합 차단 및 tie-break 회귀 테스트
+- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
+
+## 범위 제외
+
+- 호스트 감지·설치·runtime adapter 구현
+- M3 실측 품질 평가
+- 사용자 행동 기반 학습 랭커
+
+---
+
+# INF-07 — 조건부 서버 브랜치 보호 적용
+
+- 역할: `infrastructure`
+- 리뷰어 역할: `backend`, `frontend`
+- 우선순위: `P2`
+- 마일스톤: `M3 통합·평가`
+- 라벨: `infrastructure`, `github`, `branch-protection`, `optional`
+
+## 목적
+
+저장소 권한·요금제·운영 승인이 허용할 때만 INF-01 협업 규칙과 검증된 CI를 서버측 main/develop 브랜치 보호로 강제한다.
+
+## 범위
+
+- main/develop branch rule 또는 ruleset
+- required review·dismiss stale review·직접 push 제한
+- 검증된 CI만 required check로 지정
+- 설정 export와 우회 권한 감사
+- 조건 미충족 시 미적용 사유 기록
+
+## 담당 / 협업 / 리뷰 역할
+
+- 담당 역할: `infrastructure`
+- 협업 역할: `backend`, `frontend`
+- 리뷰 역할: `backend`, `frontend` — 담당과 다른 역할의 승인이 필요함
+
+## 선행 issue
+
+- `INF-01`
+- `INF-03`
+
+## 구체적 완료 조건
+
+- [ ] 저장소 권한·요금제·운영 승인을 적용 전에 확인한다
+- [ ] 조건이 충족되면 main/develop 직접 push와 작성자 단독 merge를 서버측에서 차단한다
+- [ ] 실제 제품 테스트로 검증된 check만 required로 지정한다
+- [ ] 조건이 충족되면 stale review 무효화와 최소 승인 수를 검증한다
+- [ ] 적용 전후 ruleset 또는 branch rule 설정을 export한다
+- [ ] 관리자 우회 권한과 비상 해제 절차를 기록한다
+- [ ] 조건이 충족되지 않으면 미적용 사유를 남기고 INF-01 또는 제품 Issue를 미완료 처리하지 않는다
+- [ ] 어떤 제품 Issue도 INF-07에 의존하지 않는다
+
+## 테스트 / 증적
+
+- 조건 충족 시 직접 push·무리뷰 merge·required check 실패 차단 로그
+- 설정 export와 다른 역할의 독립 리뷰 기록
+- 조건 미충족 시 권한·요금제·승인 상태와 미적용 결정 기록
+- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
+
+## 범위 제외
+
+- 유료 요금제 구매 또는 저장소 공개 전환
+- 제품 기능 구현·출시 gate
+- 승인 없는 서버 설정 변경
+
+---
+
+# INF-08 — 버전 릴리스·배포 패키지·설치·업데이트·롤백 검증 CD
+
+- 역할: `infrastructure`
+- 리뷰어 역할: `hardware`, `backend`
+- 우선순위: `P0`
+- 마일스톤: `M3 통합·평가`
+- 라벨: `infrastructure`, `release`, `cd`, `supply-chain`
+
+## 목적
+
+INF-05 등 M3 최종 품질 gate를 통과한 revision을 버전 릴리스와 web/api 이미지·host agent 배포 패키지로 만들고 checksum, 설치, 업데이트, 롤백을 검증하는 CD 절차를 확정한다.
+
+## 범위
+
+- semantic version·tag·release note·source revision 연결
+- web/api container image와 host agent 배포 패키지
+- artifact checksum·manifest·provenance
+- 깨끗한 환경 설치, 이전 버전 업데이트, 롤백 검증
+- 실제 릴리스 권한 부여 후의 publish 단계
+
+## 담당 / 협업 / 리뷰 역할
+
+- 담당 역할: `infrastructure`
+- 협업 역할: `hardware`, `backend`
+- 리뷰 역할: `hardware`, `backend` — 담당과 다른 역할의 승인이 필요함
+
+## 선행 issue
+
+- `INF-05`
+- `INF-06`
+
+## 구체적 완료 조건
+
+- [ ] INF-05 최종 E2E·CI 증적이 없는 revision의 릴리스를 차단한다
+- [ ] 버전·tag·source revision·이미지 digest·agent checksum을 하나의 manifest에 고정한다
+- [ ] web/api 이미지와 지원 플랫폼 agent 패키지를 재현 가능하게 생성한다
+- [ ] checksum 불일치 artifact의 설치와 업데이트를 거부한다
+- [ ] 깨끗한 환경 설치와 지원되는 이전 버전에서의 업데이트를 검증한다
+- [ ] 업데이트 실패 시 데이터와 사용자 artifact를 보존한 롤백을 검증한다
+- [ ] release note에 호환성·migration·known limitation을 포함한다
+- [ ] 실제 릴리스 publish는 명시적 릴리스 권한을 받은 뒤에만 수행한다
+
+## 테스트 / 증적
+
+- release candidate manifest·image digest·package checksum
+- clean install·upgrade·checksum 거부·rollback 원시 로그와 데이터 checksum
+- 권한 전에는 dry-run 또는 비공개 staging artifact 증적, 권한 후에는 실제 release URL
+- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
+
+## 범위 제외
+
+- 클라우드 외부 production 자동 배포
+- 릴리스 권한 없는 외부 registry·release publish
+- 운영 환경의 무중단 HA 배포

@@ -2,6 +2,14 @@ name: Backend tests
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "backend/**"
+  push:
+    branches: [main, develop]
+    paths:
+      - "backend/**"
 
 permissions:
   contents: read
@@ -58,7 +66,10 @@ jobs:
 
       - name: Apply database migrations
         working-directory: backend
-        run: python -m alembic upgrade head
+        run: |
+          python -m alembic upgrade head
+          python -m alembic downgrade base
+          python -m alembic upgrade head
 
       - name: Run backend tests
         working-directory: backend

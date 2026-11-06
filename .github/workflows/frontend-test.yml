@@ -2,6 +2,14 @@ name: Frontend tests
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "frontend/**"
+  push:
+    branches: [main, develop]
+    paths:
+      - "frontend/**"
 
 permissions:
   contents: read

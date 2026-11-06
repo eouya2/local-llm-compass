@@ -10,7 +10,9 @@
 | 통신 | 브라우저→web→api→db | API를 통한 저장·조회와 내부 서비스 연결 | 통합 Issue에 할당 |
 | 볼륨 | DB·실행 산출물 | 생성→down(볼륨 유지)→up→같은 값 조회 | 통합 Issue에 할당 |
 | 수업 외 오픈소스 | llama.cpp 및 장비 확보 시 MLX-LM | 실제 연동 코드/버전/라이선스/실행 결과와 수업 미사용 확인 | 후보 선정, 수업 여부·연동 후속 |
-| Actions 5개 이상 | frontend/backend/agent/recommendation/integration | 각각 실제 테스트 실행 URL·검사 내용·성공 및 실패 검출 예시 | 수동 Workflow 명세, 테스트 구현·활성화 후속 |
+| Actions 5개 이상 | frontend/backend/agent/recommendation/integration | 각각 실제 테스트 실행 URL·검사 내용·성공 및 실패 검출 예시 | 모듈 경로 PR 자동 트리거 구성, 실제 테스트 구현·실행 증적 후속 |
+
+CI는 각 모듈의 첫 구현 PR부터 M2에서 운영하고 M3에는 최종 증적을 수집합니다. 배포(CD)는 INF-08의 별도 역할 산출물이며 위 테스트 Workflow 5개를 대체하지 않습니다. 요금제로 제한되는 서버 브랜치 보호는 INF-07 선택 후속 작업으로 분리하여 평가용 기능 구현의 선행조건으로 삼지 않습니다.
 
 ## 평가용 실행 순서
 

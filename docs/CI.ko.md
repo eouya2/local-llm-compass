@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-`.github/workflows/`에는 다음 5개 워크플로만 있으며 모두 `workflow_dispatch` 수동 실행 전용입니다.
+`.github/workflows/`에는 아래 테스트 Workflow 5개가 있습니다. 수동 실행과 함께 `main`·`develop` 대상 PR 및 push에 모듈 경로 필터를 적용했습니다. 해당 경로의 첫 구현 PR부터 실행하며, 아직 제품 코드는 없으므로 실행 성공을 주장하지 않습니다.
 
 | 파일 | 필수 체크로 사용할 고유 job 이름 | 예상 구현 위치 | 핵심 검증 |
 | --- | --- | --- | --- |
@@ -16,25 +16,30 @@
 
 각 워크플로는 예상 디렉터리, 의존성 선언, 테스트 디렉터리가 없으면 실패합니다. pytest의 빈 테스트 컬렉션(exit code 5)을 성공으로 바꾸는 옵션이나 `|| true`를 테스트 명령에 사용하지 않습니다. 프런트엔드 테스트 역시 테스트 없음 성공 옵션을 추가하지 않습니다.
 
-## 스캐폴드 완료 후 활성화 순서
+## M1 계약 → M2 첫 구현 PR → M3 통합 증적
 
-1. 각 영역의 실제 코드, 잠금 파일 또는 `pyproject.toml`, 실행 가능한 테스트를 추가합니다.
-2. Actions 화면에서 5개 워크플로를 각각 수동 실행합니다.
-3. 각 실행의 실제 성공 또는 실패 로그와 JUnit 결과를 확인합니다. 워크플로 파일이 존재한다는 이유만으로 “5개 CI 완료”로 집계하지 않습니다.
-4. 실패한 실행은 원인을 수정하고 다시 실행합니다. 미실행, 취소, 스킵, 결과 미확인은 통과가 아닙니다.
-5. 실제 성공/실패 증거를 확보한 뒤 각 워크플로에 다음 트리거를 추가합니다.
+1. M1에서 API·하드웨어·추천 계약과 최소 fixture를 합의합니다. INF-03은 M1 계약을 바탕으로 시작하며 전체 실제 장비 검증 완료를 기다리지 않습니다.
+2. M2에서 각 담당자가 실제 코드, 의존성 선언·잠금 파일, 1개 이상의 의미 있는 테스트를 같은 첫 PR에 추가합니다. 모듈 경로 변경으로 해당 Workflow가 자동 실행됩니다.
+3. 해당 PR에서 실제 성공·실패 로그와 테스트 수를 확인하고 실패하면 수정합니다. 기능 담당자가 테스트 코드를, 인프라 담당자가 실행 환경을 책임집니다.
+4. 모듈 준비 후 같은 PR에서 해당 Workflow 파일 자체와 사용하는 공통 계약 파일도 경로 필터에 추가합니다. 초기에는 모듈이 없으므로 Workflow 파일만 바꾸는 문서·준비 PR을 제품 테스트 통과로 세지 않습니다.
+5. M3 INF-05에서 다섯 Workflow의 성공·실패 검출·수정 후 복구 증적과 Compose E2E를 모읍니다. 미실행, 취소, 스킵은 통과가 아닙니다.
+
+예시: 현재 frontend Workflow의 자동 트리거는 다음과 같습니다.
 
 ```yaml
 on:
   workflow_dispatch:
   pull_request:
     branches: [main, develop]
+    paths: ["frontend/**"]
   push:
     branches: [main, develop]
+    paths: ["frontend/**"]
 ```
 
-6. 트리거 변경 후 PR과 `develop`/`main` push에서 다시 실제 실행을 확인합니다.
-7. 저장소 Settings > Branches의 branch protection에서 표의 고유 job 이름을 required status checks로 지정합니다. 체크 이름이 실제 실행 이력에 나타나기 전에는 필수 체크로 간주하지 않습니다.
+backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. integration은 `tests/integration/**`, 루트 `pyproject.toml`, 네 가지 실제 Compose 파일명을 감시합니다. `compose.example.yml`은 제품 실행 대상이 아닙니다. 통합 담당자는 실행 가능한 Compose와 테스트를 함께 준비합니다.
+
+서버 보호 적용은 선택 후속 작업 INF-07입니다. 경로 필터로 생략되는 Workflow를 모든 PR의 필수 검사로 지정하면 검사가 대기 상태로 남을 수 있으므로, 그 시점에 항상 실행되는 통합 gate 또는 필터 없는 실행 구조를 먼저 검증합니다. [GitHub 경로 필터 문서](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
 기본 브랜치는 `main`으로 설정합니다. 일반 기능 브랜치는 `develop`으로 PR을 보내고 관련 이슈는 `Refs #번호`로 연결합니다. `develop` PR에서는 자동 종료 키워드를 사용하지 않습니다. `main`에는 검증된 릴리스 통합만 반영합니다.
 
@@ -54,7 +59,7 @@ on:
 - 필수 파일/디렉터리: `pyproject.toml`, `alembic.ini`, `tests/`
 - 테스트 의존성 계약: `python -m pip install -e '.[test]'`
 - CI PostgreSQL URL: `postgresql+psycopg://test_user:test_password@localhost:5432/local_llm_compass_test`
-- migration: `python -m alembic upgrade head`
+- migration: 임시 CI DB에서 `upgrade head → downgrade base → upgrade head`를 순서대로 실행합니다. 운영 DB에는 이 전체 초기화 검사를 실행하지 않습니다. 데이터 보존·스키마 검증은 backend 테스트에 포함합니다. [Alembic 문서](https://alembic.sqlalchemy.org/en/latest/tutorial.html)
 - 테스트: `python -m pytest tests --junitxml=test-results/backend.xml`
 - `test_password`는 GitHub-hosted 임시 서비스 컨테이너 전용 공개 테스트 값이며 실제 자격 증명이 아닙니다. 이 계정과 값을 배포 환경이나 개발자 공유 DB에 재사용하지 않습니다.
 
@@ -103,4 +108,8 @@ on:
 - 존재하지 않는 예시 계정은 사용하지 않습니다.
 - 모든 PR은 작성자 외 독립 리뷰어 1명 이상의 승인을 받습니다.
 - 독립 리뷰어는 코드뿐 아니라 PR의 테스트 명령, 실제 결과, 증거를 확인합니다.
-- branch protection에서 승인 요구, stale approval 해제, code owner review를 실제 팀 매핑 후 활성화합니다.
+- 실제 팀 매핑 뒤 리뷰를 요청합니다. 서버 보호는 INF-07의 요금제·권한 조건이 해결된 경우에만 적용하며 현재 개발의 선행조건으로 삼지 않습니다.
+
+## CD와 릴리스
+
+INF-08은 테스트 5종과 별개인 배포 작업입니다. M3에서 검증된 main commit의 버전 태그를 기준으로 이미지와 호스트 agent 패키지, checksum, Compose·설정 예제를 생성하고 깨끗한 환경의 설치·업데이트·이전 버전 복구를 검증합니다. 실제 배포 산출물·대상·권한이 준비되기 전에는 성공만 반환하는 배포 Workflow를 추가하지 않습니다. 구체적 완료 조건은 [단계별 실행 계획](DELIVERY_PLAN.ko.md)을 따릅니다.

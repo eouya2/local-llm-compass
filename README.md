@@ -4,19 +4,21 @@
 
 ## 현재 상태
 
-이 저장소는 **팀 개발을 시작하기 위한 기획·협업 설정**입니다. 제품 기능, 실제 모델 실행, 테스트 통과와 평가 항목 달성은 아직 완료되지 않았습니다. `.github/workflows/`의 테스트 Workflow 5개는 구현 전 수동 실행 명세이며, 각 기능의 테스트를 구현한 뒤 PR 자동 실행을 활성화합니다. 빈 테스트나 모의 GPU 결과를 실제 장비 성공으로 기록하지 않습니다.
+이 저장소는 **팀 개발을 시작하기 위한 기획·협업 설정**입니다. 제품 기능, 실제 모델 실행, 테스트 통과와 평가 항목 달성은 아직 완료되지 않았습니다. 테스트 Workflow 5개는 해당 모듈 경로의 첫 코드 PR부터 자동 실행하도록 설정했습니다. 각 담당자는 첫 코드와 실행 가능한 테스트를 같은 PR에 포함합니다. 문서만 바뀐 PR은 제품 테스트 대상이 아니며, 미실행이나 빈 테스트를 성공으로 기록하지 않습니다.
 
 ## 역할
 
 | 역할 | 담당 범위 | 기본 리뷰 파트너 |
 | --- | --- | --- |
-| frontend | 웹 UI·맞춤형 한국어 가이드북 | backend, hardware |
+| frontend | 웹 UI·맞춤형 한국어 가이드북 편집·검수·발행 | backend, hardware |
 | backend | API·DB·모델 카탈로그·실행 이력 | frontend, hardware |
-| hardware | 호스트 하드웨어 감지·환경 구성·실행 검증 | recommendation, backend |
-| recommendation | 추론·LoRA·QLoRA 실행 가능성·모델 추천 | hardware, backend |
-| infrastructure | Docker Compose·CI/CD·통합 테스트 | backend, frontend |
+| hardware | 호스트 하드웨어 감지·환경 자동 구성·런타임 실행 검증 | recommendation, backend |
+| recommendation | 추론·LoRA·QLoRA 모델 추천·최적 실행 설정 선택 알고리즘 | hardware, backend |
+| infrastructure | Docker Compose·CI·버전 배포(CD)·통합 테스트 | backend, frontend |
 
 팀원 계정은 추후 확정합니다. Issue의 `role:*` 라벨이 담당 역할을 나타내며 실제 Assignee는 아직 지정하지 않습니다. 각 기능 담당자가 자기 모듈의 테스트를 작성하고, infrastructure 담당자는 실행 환경과 통합 검증을 담당합니다.
+
+하드웨어 담당자는 감지·설치·실행을, 추천 담당자는 모델과 설정 선택을 책임집니다. 가이드북의 설치·오류 해결 원고는 하드웨어 담당자가, 모델·설정 설명은 추천 담당자가 제공하고 프론트엔드 담당자가 한국어 편집과 화면 제공을 책임집니다. [역할별 산출물과 단계](docs/DELIVERY_PLAN.ko.md)를 공통 기준으로 사용합니다.
 
 ## 개발 흐름
 

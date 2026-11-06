@@ -18,6 +18,8 @@
 
 목표 설정은 PR 필수, 다른 사람 승인 1명 이상, 새 변경 시 기존 승인 무효화, 대화 해결 필수, 강제 push·삭제 금지입니다. 기능과 실제 테스트가 준비된 다음 5개 테스트 job을 필수 검사로 추가합니다. 검사 이름은 `docs/CI.ko.md`와 맞춥니다.
 
+INF-01은 현재 가능한 협업 규칙·리뷰 절차 준비로 완료할 수 있습니다. 요금제에 따른 서버 강제 보호는 선택 후속 작업 INF-07로 분리하며, 제품 개발·오픈소스 연동·Compose·CI의 선행조건으로 두지 않습니다. 경로 필터가 있는 Workflow를 모든 PR의 필수 검사로 그대로 지정하지 않고, INF-07에서 변경 경로를 판단하는 항상 실행되는 통합 검사 또는 필터 없는 구성을 먼저 검증합니다.
+
 이 비공개 저장소에서는 2026-11-06 설정 시도에 GitHub가 `Upgrade to GitHub Pro or make this repository public`이라는 HTTP 403 응답을 반환했습니다. 따라서 서버 측 브랜치 보호는 적용되지 않았습니다. 공개 범위는 비공개로 유지하며, 요금제 변경이나 공개 전환 없이 운영 규칙과 리뷰 기록으로 관리합니다. 보호 미적용 상태에서는 직접 push를 기술적으로 차단할 수 없습니다. [지원 요금제](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches)
 
 ## 커밋 메시지
