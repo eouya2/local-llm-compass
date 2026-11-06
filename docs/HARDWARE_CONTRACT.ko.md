@@ -41,6 +41,30 @@
 
 수치 단위는 bytes·정수 개수로 통일합니다. `arm64`는 `aarch64`, `AMD64`는 `x86_64`로 정규화하되 probe 설명에 원문을 남길 수 있습니다. CPU 아키텍처로 GPU vendor를 추측하지 않습니다. GPU 목록과 runtime 목록은 배열이므로 복수 GPU·서로 다른 backend를 동시에 표현할 수 있습니다.
 
+### HW-02 감지 도구 연결 계획
+
+공통 장치 수집은 Fastfetch를 우선 검토하고, NVIDIA는 `nvidia-ml-py`/NVML, AMD는 AMD SMI, Apple은 Metal·OS probe로 필요한 값을 보강합니다. 다음은 도구가 이미 설치된 개발 환경에서 출력을 확인할 명령 예시입니다. 이번 HW-01 작업에서 실행한 명령이나 제품에 구현된 CLI는 아닙니다.
+
+```sh
+fastfetch --format json --structure GPU:Memory
+```
+
+제품 수집기는 도구 버전·자체 설정·제한 시간을 고정합니다. 사용자 설정의 장치 숨김 필터 등에 영향을 받은 빈 목록은 완전한 열거 증거가 아닙니다. 도구가 없거나 개별 값이 null이면 성공한 값만 보존하며, 알려진 원인은 `command_unavailable` 등으로, 원인이 확인되지 않은 필드 누락은 `missing_field`로 기록합니다. 감지를 위해 도구·드라이버를 자동 설치하지 않고 필요한 항목은 HW-03의 설치 계획으로 전달합니다.
+
+| 수집 항목 | HW-01에 연결할 위치 | 변환 규칙 |
+| --- | --- | --- |
+| GPU 이름·vendor·driver | `gpu_inventory.devices[]`의 해당 fact | 문자열을 정규화하고 출처를 연결. 도구의 heuristic 분류를 실제 확인된 장치 유형으로 승격하지 않음 |
+| 전용 메모리 total/used | 확인된 장치의 memory pool 및 정제된 증적 | API가 전체 VRAM·접근 가능한 일부·budget 중 무엇을 반환하는지 확인. 의미가 불명확하면 pool 용량은 unknown |
+| 공유 메모리 정보 | 공유 pool 연결 관계와 정제된 증적 | CPU RAM과 동일 영역인지 확인. 도구별 숫자를 별도 RAM/VRAM으로 더하지 않음 |
+| 명시적으로 조회한 가용 메모리 | 해당 pool의 `available_bytes` | 해당 범위의 가용량을 직접 확인한 경우만 기록. `total - used` 계산값을 관측값으로 쓰지 않음 |
+| 도구 버전·API·설정·시각 | `evidence[]`의 `source`, 시각, `scope` | 현재 스키마의 출처 설명에 필요한 항목만 기록. 원시 출력 전체·serial·사용자 경로는 저장하지 않음 |
+
+Fastfetch macOS의 `shared.total`은 Metal의 `recommendedMaxWorkingSetSize`에서 올 수 있습니다. 이는 권장 working set이므로 물리 RAM·현재 가용량·보장된 할당 한도와 구분합니다. **v0.1.0의 `addressable_memory_limit_bytes`에 이 권장값을 그대로 넣지 않습니다.** 필요하면 정제된 별도 증적에 API 이름·값·의미를 보존하고, 추천 입력으로 사용하는 방식은 backend/recommendation과 계약을 합의합니다. 일반 NVIDIA dGPU·AMD dGPU·Apple/Spark/AMD APU의 메모리 의미를 같은 공식으로 가정하지 않습니다. [Fastfetch GPU 데이터 설명](https://github.com/fastfetch-cli/fastfetch/wiki/Modules-GPU)
+
+AMD SMI의 WSL 경로는 실험적·선택형 backend이므로 native Linux와 같은 필드가 있다고 가정하지 않습니다. 실제 도구 build·드라이버·장치에서 확인되지 않은 값은 unknown입니다. Fastfetch와 vendor probe가 같은 하위 API를 사용했다면 별도 독립 관측으로 신뢰도를 높이지 않습니다. [AMD SMI WSL 조건](https://rocm.docs.amd.com/projects/amdsmi/en/develop/how-to/amdsmi-wsl-mode.html)
+
+HW-02 완료 시에는 고정 출력 fixture의 parser·오류 테스트와 가용 장비의 실제 수집 증거를 남깁니다. HW-05에서 모델 실행 결과와 자원 관측을 대조합니다. 아래 예제 3개는 기존 출처를 유지하며 Fastfetch/NVML/AMD SMI로 측정한 결과로 바꾸지 않습니다. 세부 도입 상태와 역할별 증적은 [오픈소스 기록](OPEN_SOURCE.ko.md)에 있습니다.
+
 ## 3. 각 값의 상태와 출처
 
 측정·식별 필드는 `{value, status, evidence_id, confidence, reason}` 형태입니다. `evidence_id`로 원본 종류·시각·관찰 위치를 연결합니다. ID·pool 연결·enum 분류 등 구조 필드는 그 영역의 evidence 목록과 문서 규칙으로 해석합니다.

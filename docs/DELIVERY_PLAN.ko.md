@@ -50,19 +50,21 @@ CPU 네이티브·Apple Silicon 네이티브·일반 NVIDIA worker와 조건부 
 | 단계 | 할 일 | 해당 단계의 완료 조건과 인계 |
 | --- | --- | --- |
 | 1 | HW-01 #12: capability 계약 | CPU-only, Apple 공유 memory, 일반 NVIDIA dGPU VRAM, Spark ARM64 공유 memory, AMD integrated/discrete와 WSL/host 관찰 경계를 같은 스키마·memory pool 단위로 표현한다. 세 제공 예제와 별개로 합성 fixture를 2·4번에 제공한다. |
-| 2 | HW-02 #13: 감지기 | 플랫폼별 정상·미설치·실패를 감지하고 실제 호스트와 컨테이너 정보를 구분한다. 미감지/실패를 지원 불가로 오분류하지 않는다. |
+| 2 | HW-02 #13: 감지기 | Fastfetch JSON 공통 수집기와 NVIDIA/AMD/Apple 보강 probe를 HW-01에 연결한다. 정상·도구 부재·권한·파싱 실패를 테스트하고 실제 호스트와 컨테이너 정보를 구분한다. 미감지/실패를 지원 불가로 오분류하지 않는다. |
 | 3 | HW-03 #14: 설치 계획 | 추천 설정으로 설치 항목·크기·버전·권한·변경 내용·복구 방법을 만든다. 사용자가 동의한 계획과 실행 시 계획이 같은지 검증한다. |
 | 4 | HW-04 #15: 격리 환경·실행 adapter | 동의한 모델 revision 다운로드·checksum·캐시·부분 실패 복구와 예제 데이터 형식 검증을 구현한다. 공통 실행/취소/로그 인터페이스로 CPU·Apple·일반 NVIDIA와 호환성이 확인된 Spark/AMD 조건부 경로를 분리하고, 패키징 계약과 설치·오류 원고를 1·5번에 전달한다. |
 | 5 | HW-05 #16: 실제 장비 smoke | CPU 소형 모델을 필수로 실행하고 확보한 Apple·일반 NVIDIA·Spark·AMD의 선택 작업은 호환 조합별로 실행한다. 추론과 학습·adapter 재로딩을 구분하고 설정/장비/로그/실측·NOT_TESTED 사유를 4·5번에 전달한다. |
 
 **첫 행동:** HW-01 계약과 M5 Max·WSL+AMD iGPU·DGX Spark 세 제공 예제를 검토하고 CPU-only·일반 NVIDIA dGPU·AMD integrated/discrete 합성 fixture를 보완합니다. 세 예제는 지원 범위의 경계가 아니며 실제 장비가 없으면 fixture를 실측 증거와 혼동하지 않습니다.
 
+**HW-02에서 이어갈 순서:** Fastfetch 버전·설정과 출력 예제를 고정 → JSON parser와 필드별 unknown 처리 → 지원 장치에서 NVML/AMD SMI/Metal 정보 보강 → 공통 규격 검증입니다. 결과 저장 연결은 후속 BE-05 범위이며 HW-02 종료에 새로운 선행조건을 만들지 않습니다. 설치되지 않은 도구를 진단 중 자동 설치하지 않으며, 필요 항목은 HW-03의 동의 대상 계획으로 넘깁니다. Fastfetch가 반환한 공유 메모리 budget을 실제 가용량으로 오인하지 않는 테스트를 포함합니다. 수집·메모리 규칙은 [HW-01 계약](HARDWARE_CONTRACT.ko.md), 도입·수업 외 사용 증적은 [오픈소스 기록](OPEN_SOURCE.ko.md)을 따릅니다.
+
 ## 4번 — 모델 추천·최적 설정 알고리즘
 
 | 단계 | 할 일 | 해당 단계의 완료 조건과 인계 |
 | --- | --- | --- |
 | 1 | REC-01 #17 + REC-07 #30: 지원·설정 계약 | HW-01 담당자와 초안을 병행한다. 닫기 전 하드웨어 입력·단위를 맞춰 추론/LoRA/QLoRA별 지원 기준, 목표·제약·동률·출력 예제를 확정하고 UI·API·agent에 전달한다. |
-| 2 | REC-06 #22: 모델·도구 지원 메타데이터 | CPU llama.cpp, Apple MLX, 일반 NVIDIA CUDA와 Spark/AMD 조건부 backend의 형식·revision·라이선스·지원 근거와 수업 외 사용 여부를 확인한다. backend 이름만으로 지원을 확정하지 않고 실제 adapter 구현은 3번에 넘긴다. |
+| 2 | REC-06 #22: 모델·도구 지원 메타데이터 | CPU llama.cpp, Apple MLX, 일반 NVIDIA CUDA와 Spark/AMD 조건부 backend의 형식·revision·라이선스·지원 근거를 정리한다. 감지 도구는 hardware와 함께 버전·라이선스·수업 외 사용 증적을 기록하고, GPU 감지 성공을 모델 지원 근거로 대체하지 않는다. 실제 adapter 구현은 3번에 넘긴다. |
 | 3 | REC-02 #18 + REC-03 #19 + REC-04 #20: 작업별 추정·판정 | 가중치·캐시·activation·adapter/optimizer·여유분과 각 가정을 표시한다. 메모리 경계·입력 누락·형식 불일치·환경별 테스트를 각각 통과한다. |
 | 4 | REC-08 #31: 모델+설정 후보 선택 | 제약을 먼저 적용하고 한정된 후보를 목적함수로 정렬한다. 같은 입력/revision의 결과가 재현되며 후보 없음·동률·unknown·대안을 검사한다. |
 | 5 | REC-05 #21: 근거·실측 비교 통합 | HW-05 결과와 추정 오차·지원 오분류를 비교하고 설명·신뢰 수준·대안을 조정한다. 미실측 속도를 생성하지 않으며 설정 설명 원고와 검증표를 1·5번에 전달한다. |

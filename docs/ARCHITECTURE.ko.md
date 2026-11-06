@@ -49,6 +49,14 @@ flowchart LR
 
 CPU와 GPU가 같은 물리 memory pool을 참조하는 Apple Silicon·Spark·AMD APU는 같은 pool ID를 사용하고 RAM+VRAM으로 중복 합산하지 않습니다. 일반 NVIDIA/AMD dGPU의 전용 VRAM은 host RAM과 분리합니다. WSL guest의 RAM·GPU 관측 범위는 Windows host 전체와 다르므로 guest 값이나 빈 GPU 목록을 host 공유 메모리·GPU 없음으로 확대하지 않습니다.
 
+### 하드웨어 수집 모듈 연결 계획
+
+HW-02는 호스트에서 Fastfetch의 JSON을 읽는 공통 수집기와 플랫폼별 보강 probe를 구현합니다. Fastfetch로 장치 목록·시스템 정보를 먼저 수집하고, 필요한 필드만 NVIDIA `nvidia-ml-py`/NVML, AMD SMI, Apple Metal 또는 OS probe로 보완합니다. 모든 GPU 라이브러리를 필수 설치하거나 정보를 얻기 위해 LLM을 실행하지 않습니다. 고정된 도구 설정과 제한 시간을 사용하고, 도구 부재·권한·파싱 실패는 HW-01의 필드별 unknown으로 정규화합니다.
+
+역할의 연결은 **hardware 수집·정규화 → backend 검증·저장 → recommendation 메모리/호환성 판단 → frontend 출처·누락 이유 표시**입니다. infrastructure는 도구 버전·패키징과 CI 실행 환경을 지원합니다. 각 수집기는 자기 환경만 관찰하며, API 컨테이너에서 본 GPU 목록을 호스트 전체 목록으로 취급하지 않습니다.
+
+도구의 메모리 budget·사용량을 실제 할당 가능량으로 바꾸는 규칙은 별도 검증합니다. 공유 메모리·전용 VRAM·현재 환경에서 보이는 용량을 구분하고, 같은 하위 API를 쓰는 두 도구의 결과를 독립 실측으로 세지 않습니다. 정제된 출처에는 도구/버전·사용 API·시각·관찰 범위를 남깁니다. 필드별 처리와 실패 조건은 [하드웨어 계약](HARDWARE_CONTRACT.ko.md), 도입 상태와 라이선스는 [오픈소스 기록](OPEN_SOURCE.ko.md)을 따릅니다. 현재 수집기 구현·도구 설치·장비 검증은 아직 진행하지 않았습니다.
+
 추천은 `inference`, `lora`, `qlora`마다 결과를 분리합니다. 가중치뿐 아니라 KV cache, activation, adapter/optimizer, runtime overhead, OS 여유 메모리를 반영하고 context length·batch size·LoRA rank·checkpointing 등 가정을 명시합니다. 메모리 추정만으로 실행 성공을 보장하지 않습니다. 메타데이터·호환성·실측이 부족하면 `unknown` 또는 `conditional`로 남깁니다.
 
 REC-07에서 하드웨어·사용 목표·모델 후보·설정 후보를 입력으로 받는 공통 계약을 정의합니다. REC-08은 지원 여부와 메모리 한도를 먼저 적용하고, 제한된 후보 집합에서 속도 우선·메모리 절약·문맥 길이 우선 목표에 맞는 조합을 결정적으로 선택합니다. 속도 실측이 없으면 정책 기반 예상 순위임을 표시하며 처리량을 만들어내지 않습니다. 결과는 model revision, backend, quantization, context length, batch size, 작업별 학습 설정, 메모리 추정과 여유 폭, 선택 근거, 신뢰 수준, 대안을 포함합니다. '최적'은 지정한 목적함수와 후보 범위 안의 선택을 뜻하며 전역 최적이나 실행 성공을 보장하지 않습니다.

@@ -58,6 +58,9 @@ flowchart LR
     API --> Artifacts[(run_artifacts 볼륨)]
     API --> Recommend[모델·설정 추천 모듈]
     Agent[호스트 agent] -->|인증된 작업 조회·결과 업로드| API
+    Agent --> Probes[Fastfetch·플랫폼별 감지 도구]
+    Probes --> Report[HW-01 규격으로 정규화]
+    Report -->|진단 정보·출처·누락 이유| API
     Agent -->|동의 후 환경 구성·실행기 선택| Runners[플랫폼별 실행 adapter]
     Runners --> CPU[CPU llama.cpp]
     Runners --> Apple[Apple Silicon MLX-LM]
@@ -89,6 +92,10 @@ flowchart LR
 | 가이드 콘텐츠 | frontend 편집, hardware/recommendation 원고 | 적용 환경·단계·명령 전제·오류 해결·검증일/여부 → 선택 결과에 맞춰 화면 제공 |
 
 M1에서 이 데이터의 필수 필드·버전·오류 형식·고정 예제와 API 계약을 함께 확정합니다. 실행 작업은 `queued → running → succeeded/failed/cancelled`를 기본으로 두고 대기 중 취소·시간 초과·agent 연결 끊김 처리도 정의합니다. 설치 계획 확인과 동의가 끝난 요청만 실행 작업으로 제출합니다. 이후 각 담당자는 실제 상대 모듈 대신 같은 fixture를 사용하여 병렬 개발할 수 있습니다.
+
+하드웨어 감지는 **Fastfetch로 기본 장치 정보 수집 → 지원되는 NVIDIA/AMD/Apple 도구로 상세 정보 보강 → HW-01 규격 변환 → API 저장·추천 입력** 순서로 설계합니다. Fastfetch는 공통 감지 도구의 우선 도입 후보이며, NVIDIA는 `nvidia-ml-py`/NVML, AMD는 AMD SMI, Apple은 Metal 정보를 활용합니다. 장치별 도구가 없거나 값을 제공하지 않으면 확인한 정보만 보존하고 나머지는 unknown으로 남깁니다. GPU 발견·메모리 조회와 실제 추론·학습 성공은 별도로 확인합니다.
+
+Fastfetch의 전용/공유 메모리 수치는 API와 환경에 따라 의미가 다릅니다. 특히 Apple의 권장 GPU working set을 물리 RAM·남은 VRAM·확정 할당 한도로 복사하지 않습니다. 구체적인 필드 변환과 WSL/컨테이너 처리 기준은 [하드웨어 계약](docs/HARDWARE_CONTRACT.ko.md)에 있습니다. **현재는 문서상 도입 계획이며 감지 도구 설치·연동·실제 장비 검증은 HW-02 이후 작업입니다.**
 
 ## 3. CPU·Apple Silicon·NVIDIA·Spark·AMD 지원 방향
 
@@ -175,11 +182,13 @@ CPU는 GPU가 없는 사용자의 필수 기본 경로이고 Apple, 일반 NVIDI
 
 | 도구 | 실제 연결할 기능 | 평가 증적 |
 | --- | --- | --- |
+| [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 공통 GPU·시스템 정보 수집의 우선 도입 후보; JSON 결과를 HW-01 규격으로 변환 | 고정 버전·라이선스, 실제 수집과 정규화 결과, 누락·실패·공유 메모리 분기 테스트 |
+| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) / [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | 지원되는 NVIDIA/AMD 장치의 메모리·드라이버 정보 보강 | OS·드라이버·도구 조합, 값의 단위·출처, 조회 실패 시 unknown 처리 |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | 필수 CPU 추론 adapter, CUDA 추론 경로 | 연동 코드, 고정 버전·라이선스, 소형 모델 실행 로그 |
 | [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | 실제 Mac 실행 및 adapter 검증 결과, 장비 확보 시 추가 |
 | [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | CUDA LoRA / 4bit QLoRA 학습 경로 | 선택한 모델·GPU·패키지 조합의 학습·저장·재로딩 결과 |
 
-최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. 우선 llama.cpp 연동을 필수로 하고 MLX 또는 CUDA 경로를 장비에 맞춰 추가합니다. 목록이나 dependency 선언만으로 충족 처리하지 않습니다. 수업 미사용 여부는 팀에서 확인해야 하며 도구·모델·데이터셋의 라이선스와 revision을 별도로 기록합니다. [오픈소스 기록 기준](docs/OPEN_SOURCE.ko.md)을 따릅니다.
+최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch 등을 활용한 공통 진단 기능과 llama.cpp 기반 필수 CPU 추론 기능에서 각각 활용 증거를 남깁니다. Metal은 운영체제 API이며 별도 오픈소스 도입으로 세지 않습니다. `nvidia-ml-py`의 공개 Python 래퍼와 드라이버가 제공하는 NVML도 구분합니다. 목록이나 dependency 선언만으로 충족 처리하지 않으며 수업 미사용 여부·고정 버전·라이선스·실제 연동을 확인합니다. `psutil`과 `huggingface_hub`는 시스템 정보 보조 수집·모델 카탈로그/다운로드의 추가 후보로 [오픈소스 기록 기준](docs/OPEN_SOURCE.ko.md)에 정리합니다.
 
 ## 7. Git Branch·PR·Issue 운영
 
