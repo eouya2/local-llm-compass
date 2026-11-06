@@ -10,12 +10,20 @@ flowchart LR
     API --> Artifacts[(실행 산출물 볼륨)]
     Agent[호스트 agent] -->|인증된 polling / 결과 업로드| API
     Agent --> Runtime[llama.cpp / MLX-LM]
+    Agent -.->|동의 후 환경 준비| Worker[선택형 CUDA worker]
+    Worker -->|인증된 polling / 결과 업로드| API
+    Worker --> GPU[NVIDIA GPU]
+    Worker --> Cache[(모델 캐시·실행 산출물 볼륨)]
     API --> Catalog[모델 메타데이터 캐시]
 ```
 
 서로 다른 3종 컨테이너는 web, api, PostgreSQL입니다. 복제본 수로 종류를 채우지 않습니다. 웹 서버가 `/api` 요청을 내부 `api` 서비스로 전달하고 API가 내부 `db`에 접속합니다. DB 포트는 호스트에 공개하지 않습니다. `postgres_data`와 `run_artifacts` 이름 있는 볼륨을 사용합니다.
 
 호스트 agent는 API에 polling하여 허용된 작업을 가져오고 결과를 올립니다. 서버에서 받은 임의 명령 문자열을 shell로 실행하는 방식 대신 허용된 백엔드·작업과 검증된 인자 목록으로 실행합니다. 초기에는 단일 사용자 로컬 환경을 지원하며 원격 공개 배포는 별도 인증 설계 뒤 진행합니다.
+
+CUDA 확장에서는 호스트 agent가 진단·설치 계획·환경 준비를 맡고, 선택형 GPU worker 컨테이너가 CUDA 모델 실행을 맡습니다. API는 실행 대상에 맞춰 작업을 배정하고 작업 ID·상태 전이로 중복 실행을 막습니다. worker가 결과를 API에 등록하며 모델 캐시와 실행 산출물은 별도 볼륨에 보존합니다. worker 코드의 런타임 adapter는 hardware, GPU 이미지·Compose profile·볼륨 구성은 infrastructure 책임입니다. 이 확장은 아직 `compose.example.yml`에 구현되지 않았습니다.
+
+호스트 agent가 동의받은 계획에 따라 worker를 시작·중지합니다. backend는 등록된 장비와 worker에 한정된 인증 정보를 발급·폐기하고, infrastructure는 Compose와 설정 전달을 구성합니다. worker는 자기에게 배정된 작업만 처리하며 장비 등록·인증·취소·연결 끊김 처리는 M1 공통 계약에서 확정합니다.
 
 ## 예상 폴더 계약
 
@@ -47,7 +55,9 @@ REC-07에서 하드웨어·사용 목표·모델 후보·설정 후보를 입력
 
 - CPU 추론: llama.cpp 기반 소형 모델 smoke test부터 시작합니다.
 - Apple Silicon: macOS 네이티브 MLX-LM에서 추론과 작은 LoRA/양자화 LoRA 예제를 검증합니다.
-- CUDA: 장비가 있으면 PyTorch/PEFT 등 정확한 조합을 선택하고 추론·LoRA·QLoRA를 각각 검증합니다. 장비 미확보는 `NOT_TESTED`입니다.
+- CUDA: Linux 단일 NVIDIA GPU를 우선 대상으로, 추론은 llama.cpp CUDA, LoRA는 PyTorch/Transformers/PEFT, QLoRA는 bitsandbytes를 추가한 조합을 검증합니다. Windows는 WSL2 + Docker Desktop 경로를 별도 검증합니다. 장비 미확보는 `NOT_TESTED`입니다.
+
+CUDA는 기본 3서비스에 선택형 `cuda` profile을 추가하는 설계입니다. 드라이버·컨테이너 라이브러리 호환성, GPU 전달, 텐서 연산, 소형 모델 추론, 짧은 학습 및 adapter 재로딩을 단계별로 확인합니다. 드라이버나 Docker 설정 변경은 동의·권한·재부팅 여부를 안내하고, 사용자 모델 다운로드 전 크기와 라이선스를 확인합니다. [README의 CUDA 제공 흐름](../README.md)을 공통 구현 방향으로 사용합니다.
 
 MLX-LM의 양자화 모델 LoRA는 해당 도구에서 QLoRA라고 부르지만 CUDA/PEFT/bitsandbytes와 같은 구현 조합으로 취급하지 않습니다. 모델 파일 형식과 학습 백엔드의 실제 지원을 각각 확인합니다.
 

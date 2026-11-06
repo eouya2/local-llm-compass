@@ -22,19 +22,21 @@ INF-01은 현재 가능한 협업 규칙·리뷰 절차 준비로 완료할 수 
 
 이 비공개 저장소에서는 2026-11-06 설정 시도에 GitHub가 `Upgrade to GitHub Pro or make this repository public`이라는 HTTP 403 응답을 반환했습니다. 따라서 서버 측 브랜치 보호는 적용되지 않았습니다. 공개 범위는 비공개로 유지하며, 요금제 변경이나 공개 전환 없이 운영 규칙과 리뷰 기록으로 관리합니다. 보호 미적용 상태에서는 직접 push를 기술적으로 차단할 수 없습니다. [지원 요금제](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches)
 
+Ruleset으로도 같은 보호를 구성할 수 있지만 개인 소유 private 저장소에는 GitHub Pro 이상이 필요합니다. 같은 날 Ruleset 목록과 main 활성 규칙 조회도 동일한 요금제 제한 HTTP 403을 반환했습니다. 현재는 Ruleset 강제 적용도 사용할 수 없습니다. 사용 가능해진 뒤에는 `Active` 여부와 실제 적용된 규칙을 확인하며, 규칙 초안이나 비활성 규칙만 만든 상태를 보호 완료로 기록하지 않습니다. [Ruleset 공식 문서](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
+
 ## 커밋 메시지
 
-첫 줄은 변경 의도를 간결하게 쓰고 필요한 결정 근거만 trailer로 남깁니다.
+영어로 첫 줄에 변경 의도를 간결하게 쓰고 필요한 결정 근거만 trailer로 남깁니다.
 
 ```text
-하드웨어 정보가 부족한 경우 실행 가능성을 단정하지 않도록 한다
+Avoid claiming support when hardware information is incomplete
 
-Constraint: GPU 정보 누락을 0GB VRAM으로 해석하지 않는다
-Rejected: 모든 미감지 GPU를 CPU로 처리 | 지원 가능성 오판 위험
+Constraint: Missing GPU information must not be interpreted as zero VRAM
+Rejected: Treat every undetected GPU as CPU-only | May misclassify support
 Confidence: high
 Scope-risk: narrow
-Tested: 미감지 및 메모리 경계값 단위 테스트
-Not-tested: 실제 CUDA 장비
+Tested: Unit tests for missing hardware data and memory boundaries
+Not-tested: Physical CUDA hardware
 ```
 
 ## 완료 조건

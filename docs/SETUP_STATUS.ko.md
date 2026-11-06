@@ -26,11 +26,13 @@
 
 | 항목 | 확인된 제한 | 준비된 대안 |
 | --- | --- | --- |
-| 서버 측 브랜치 보호 | private 저장소 보호 API가 요금제 제한 HTTP 403 반환 | INF-01 운영 규칙으로 개발 진행, INF-07에 선택 후속 적용 분리 |
+| 서버 측 브랜치 보호·Ruleset | classic 보호 설정과 Ruleset/활성 규칙 조회 모두 private 저장소 요금제 제한 HTTP 403 반환 | INF-01 운영 규칙으로 개발 진행, INF-07에 선택 후속 적용 분리 |
 | Projects v2 칸반 | CLI 토큰에 Projects 권한 없음. 조회도 `read:project` 부족으로 실패 | Todo/In Progress/In Review/Done 보드 명세, 임시 상태 라벨 |
 | 실제 CODEOWNERS·담당자 | 팀원 계정 미정, 초대 추후 진행 요청 | 역할별 라벨·CODEOWNERS.example |
 
 비공개 범위와 현재 요금제를 유지했습니다. 유료 전환, 공개 전환, 토큰 권한 확장은 하지 않았습니다. Projects 생성에는 `gh auth refresh --hostname github.com --scopes project`의 사용자 인증 승인이 필요합니다.
+
+2026-11-06 재확인에서 저장소 admin 권한은 있지만 `GET /repos/eouya2/local-llm-compass/rulesets`와 `GET /repos/eouya2/local-llm-compass/rules/branches/main`은 모두 `Upgrade to GitHub Pro or make this repository public to enable this feature.`라는 HTTP 403 응답을 반환했습니다. 계정 API에 `plan` 필드가 없어 정확한 플랜 이름은 확인하지 못했습니다. 개인 소유 private 저장소의 branch ruleset은 GitHub Pro 이상에서 제공되므로 Ruleset으로 바꾸어도 현재 제한은 해소되지 않습니다. 생성 요청은 하지 않았습니다. [GitHub Ruleset 지원 범위](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
 
 ## 검증 범위
 

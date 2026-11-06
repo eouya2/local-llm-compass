@@ -1,38 +1,238 @@
 # Local LLM Compass
 
-하드웨어 맞춤형 로컬 LLM 실행 및 학습 지원 서비스. CPU·GPU·RAM을 확인하고, 추론·LoRA·QLoRA 실행 가능성을 각각 판단하여 실행 환경 구성과 맞춤형 한국어 가이드를 제공하는 5인 팀 프로젝트입니다.
+**내 컴퓨터에서 어떤 LLM을 어떤 설정으로 실행·학습할 수 있는지 판단하고, 환경 구성부터 실행 검증까지 돕는 로컬 설치형 서비스**입니다. 하드웨어 진단, 모델·설정 추천, 환경 자동 구성, 실행 이력, 맞춤형 한국어 가이드북을 하나의 흐름으로 제공합니다.
 
-## 현재 상태
+> **개발 방향 초안 v0.1 — 2026-11-06**
+> 5명이 병렬 개발을 시작하기 위한 큰 틀입니다. 아래 기능과 CUDA 구성은 구현 목표이며 완성된 제품이 아닙니다. M1에서 인터페이스와 지원 조합을 합의하고, 변경 시 관련 Issue와 문서를 함께 수정합니다.
 
-이 저장소는 **팀 개발을 시작하기 위한 기획·협업 설정**입니다. 제품 기능, 실제 모델 실행, 테스트 통과와 평가 항목 달성은 아직 완료되지 않았습니다. 테스트 Workflow 5개는 해당 모듈 경로의 첫 코드 PR부터 자동 실행하도록 설정했습니다. 각 담당자는 첫 코드와 실행 가능한 테스트를 같은 PR에 포함합니다. 문서만 바뀐 PR은 제품 테스트 대상이 아니며, 미실행이나 빈 테스트를 성공으로 기록하지 않습니다.
+프로젝트의 중심 흐름은 **내 PC 진단 → 목적 선택 → 모델·설정 추천 → 맞춤 가이드와 설치 계획 → 동의 후 환경 구성 → 실제 실행 → 결과·이력 확인**입니다. 아래는 이 흐름을 제품 기능, 시스템 구성, 팀 역할과 개발 순서로 풀어낸 전체 설계입니다.
 
-## 역할
+| 먼저 확인할 내용 | 위치 |
+| --- | --- |
+| 사용자가 무엇을 할 수 있는가 | 1. 서비스 목적·사용 흐름·핵심 기능 |
+| 각 기능이 어떻게 연결되는가 | 2. 전체 구조·데이터 계약 |
+| 어떤 장비에서 어디까지 실행하는가 | 3. CPU·Apple Silicon·CUDA 지원 |
+| 프로젝트 자체 알고리즘은 무엇인가 | 4. 모델 추천·최적 설정 |
+| 다섯 명이 무엇을 만들고 넘겨주는가 | 5. 역할·Issue·완료 기준 |
+| 어떻게 협업·검증·배포하는가 | 6~10. 오픈소스·Git·CI/CD·평가·개발 순서 |
 
-| 역할 | 담당 범위 | 기본 리뷰 파트너 |
+## 1. 무엇을 만드는가
+
+사용자는 모델 이름이나 CUDA 버전을 먼저 알아야 할 필요 없이, 자신의 장비와 사용 목적을 바탕으로 실행 계획을 선택합니다. 초기 대상은 **단일 사용자가 자기 PC에 설치하여 자기 CPU/GPU를 사용하는 환경**입니다. 브라우저 화면과 함께 로컬 agent를 설치하며, 브라우저만으로 호스트 GPU·드라이버를 모두 감지하거나 설치하지 않습니다.
+
+| 단계 | 사용자가 하는 일 | 서비스가 제공할 결과 |
 | --- | --- | --- |
-| frontend | 웹 UI·맞춤형 한국어 가이드북 편집·검수·발행 | backend, hardware |
-| backend | API·DB·모델 카탈로그·실행 이력 | frontend, hardware |
-| hardware | 호스트 하드웨어 감지·환경 자동 구성·런타임 실행 검증 | recommendation, backend |
-| recommendation | 추론·LoRA·QLoRA 모델 추천·최적 실행 설정 선택 알고리즘 | hardware, backend |
-| infrastructure | Docker Compose·CI·버전 배포(CD)·통합 테스트 | backend, frontend |
+| 환경 진단 | 로컬 agent 연결 후 진단 실행 | OS·CPU·RAM·GPU·VRAM·드라이버·런타임 정보, 감지 실패 이유 |
+| 목적 선택 | 추론 / LoRA / QLoRA와 속도·메모리·문맥 길이 우선순위 선택 | 작업별 지원 여부와 필요한 조건 |
+| 모델·설정 선택 | 추천과 대안을 비교 | 모델 revision, 백엔드, 양자화, context, batch, 학습 설정, 메모리 추정과 선택 근거 |
+| 환경 구성 | 설치 항목·다운로드 크기·필요 권한을 확인하고 동의 | 격리된 실행 환경, 버전 고정, 설치 상태와 실패 시 복구 안내 |
+| 실행 검증 | 소형 모델로 짧은 추론 또는 학습 실행 | 실제 성공·실패, 실행 로그, 소요 시간·메모리 측정값, 학습 adapter |
+| 가이드·이력 확인 | 환경에 맞는 안내와 이전 결과 조회 | 한국어 설치·실행·오류 해결 가이드, 재실행 가능한 설정과 검증 기록 |
 
-팀원 계정은 추후 확정합니다. Issue의 `role:*` 라벨이 담당 역할을 나타내며 실제 Assignee는 아직 지정하지 않습니다. 각 기능 담당자가 자기 모듈의 테스트를 작성하고, infrastructure 담당자는 실행 환경과 통합 검증을 담당합니다.
+첫 범위는 소형 모델과 단일 장비 검증입니다. 다중 GPU 분산 학습, 전체 파라미터 학습, 원격 GPU 대여, 다중 사용자 공개 서비스는 후속 확장으로 둡니다.
 
-하드웨어 담당자는 감지·설치·실행을, 추천 담당자는 모델과 설정 선택을 책임집니다. 가이드북의 설치·오류 해결 원고는 하드웨어 담당자가, 모델·설정 설명은 추천 담당자가 제공하고 프론트엔드 담당자가 한국어 편집과 화면 제공을 책임집니다. [역할별 산출물과 단계](docs/DELIVERY_PLAN.ko.md)를 공통 기준으로 사용합니다.
+### 핵심 기능과 첫 버전의 완성 모습
 
-## 개발 흐름
+| 기능 | 첫 버전에서 만들 것 | 다른 기능과의 연결 |
+| --- | --- | --- |
+| 환경 진단 | 호스트 agent 연결, 하드웨어·런타임 감지, 누락/실패 안내 | 진단 결과를 API에 저장하고 추천 입력으로 사용 |
+| 모델 카탈로그 | 선별한 소형 모델의 사양·형식·라이선스·revision 관리 | 추천이 같은 버전의 후보를 비교하고 실행기가 정확한 모델을 다운로드 |
+| 추천·설정 선택 | 추론/LoRA/QLoRA 판정, 모델+설정 조합, 근거·대안 | 선택 결과로 가이드와 설치 계획을 생성하고 실행 요청에 전달 |
+| 한국어 가이드북 | 환경·목적별 설치, 설정 설명, 실행, 오류 해결 콘텐츠 | 실제 선택한 OS/backend/model/config에 맞는 안내와 검증 여부 표시 |
+| 환경 자동 구성 | 설치 계획·동의, 격리 환경, 다운로드·버전 확인, 설치 결과 | 완료한 환경을 실행기에 전달하고 실패 시 해당 가이드로 연결 |
+| 실행·검증 | 필수 CPU 추론, 확보한 GPU의 추론/짧은 학습, 취소·시간 초과 | 작업 상태·로그·결과를 UI에 보여주고 DB/볼륨에 보존 |
+| 이력·재현 | 진단 시점·추천 근거·실행 설정·성공/실패·산출물 조회 | 이전 실행을 참고하되 재실행 전 현재 가용 메모리와 환경을 다시 점검 |
 
-`main → develop → feature/<issue-number>-<slug>` 순으로 분기하고, 기능 PR은 `develop`, 통합·릴리스 PR은 `main`으로 병합합니다. 다른 팀원 1명 이상의 리뷰 승인과 관련 테스트 통과를 병합 기준으로 삼습니다. 자세한 절차는 [CONTRIBUTING](CONTRIBUTING.md)을 따릅니다.
+예를 들어 사용자가 ‘메모리를 적게 쓰는 로컬 추론’을 선택하면, 진단된 장비와 현재 가용 메모리로 후보를 걸러 모델·양자화·context를 추천합니다. 사용자는 추천 이유와 한국어 가이드를 보고 설치에 동의합니다. agent가 환경을 구성하고 짧은 추론을 실행하면, 화면에 결과와 실제 사용 자원이 나타나고 이력이 저장됩니다. 학습을 선택한 경우에는 데이터 형식·짧은 학습 설정을 확인하는 단계가 추가되며, 결과는 학습 adapter와 재로딩 검증 기록으로 남깁니다. 첫 학습 검증에는 작은 예제 데이터를 사용합니다.
 
-## 설계·평가 자료
+**첫 전체 시연의 완료 기준**은 깨끗한 로컬 환경에서 설치 → 진단 → 추천 → 가이드 → 동의 → CPU 소형 모델 실행 → 이력 조회가 이어지고, 컨테이너를 재생성해도 저장 결과가 유지되는 것입니다. 지원하기로 확정한 GPU 경로는 이와 별도로 실제 추론·학습 증거를 추가합니다.
 
-- [아키텍처와 지원 범위](docs/ARCHITECTURE.ko.md)
-- [평가 기준별 구현·증적](docs/ASSESSMENT.ko.md)
-- [테스트 Workflow 준비·활성화](docs/CI.ko.md)
-- [Projects 칸반 운영](docs/PROJECTS.ko.md)
-- [오픈소스 사용·라이선스 확인](docs/OPEN_SOURCE.ko.md)
-- [기능별 Issue 계획](docs/ISSUES.ko.md)
+## 2. 전체 구조와 데이터 흐름
 
-초기 기술안은 웹 프론트엔드 + Python API + PostgreSQL입니다. 하드웨어 감지·실행은 별도 호스트 agent로 설계합니다. macOS MLX/Metal은 호스트 네이티브 실행을 기준으로 하고 Docker 내부 감지 결과를 Mac 호스트의 GPU 정보로 취급하지 않습니다.
+```mermaid
+flowchart LR
+    Browser[사용자 브라우저] --> Web[web 컨테이너]
+    Web -->|내부 API 요청| API[Python api 컨테이너]
+    API --> DB[(PostgreSQL 컨테이너)]
+    DB --> DBVolume[(postgres_data 볼륨)]
+    API --> Artifacts[(run_artifacts 볼륨)]
+    API --> Recommend[모델·설정 추천 모듈]
+    Agent[호스트 agent] -->|인증된 작업 조회·결과 업로드| API
+    Agent --> Native[CPU llama.cpp / macOS MLX-LM]
+    Agent -.->|동의 후 환경 준비| Worker[선택형 CUDA worker 컨테이너]
+    Worker -->|인증된 작업 조회·결과 업로드| API
+    Worker --> GPU[NVIDIA GPU]
+    Worker --> Cache[(model_cache / worker_outputs 볼륨)]
+```
 
-최소 실제 실행 경로는 CPU/llama.cpp이며 Apple Silicon 장비가 확보되면 MLX-LM을 추가합니다. CUDA 학습은 실제 장비와 백엔드 지원을 확보한 경우에만 검증 완료로 표시합니다. 추천 결과의 `supported`, `conditional`, `unsupported`, `unknown`은 작업·백엔드별로 나누고 추정치와 실측치를 함께 구분합니다.
+- **기본 컨테이너 3종:** 웹 화면을 제공하는 `web`, API·작업 관리를 맡는 `api`, 데이터를 저장하는 `db`. 추천 코드는 우선 API에서 사용하는 독립 모듈로 둡니다.
+- **통신:** 브라우저의 `/api` 요청을 web이 내부 api로 전달하고, api가 내부 db에 접근합니다. DB 포트는 호스트에 공개하지 않으며 초기 웹/API 접근 범위는 로컬 PC입니다.
+- **저장:** DB는 `postgres_data`, API가 수집한 로그·결과는 `run_artifacts`에 보존합니다. CUDA 모델 캐시와 실행 중 산출물은 별도 볼륨에 두고, 완료 결과는 API에 등록합니다. 볼륨을 유지한 컨테이너 재생성 후에도 결과가 남는지 검증합니다.
+- **작업 전달:** agent 또는 worker가 인증된 API를 통해 자기 실행 대상 작업만 가져옵니다. 작업 ID·실행 주체·상태 전이를 관리하여 중복 실행을 막고, 취소·시간 초과·실패 결과를 기록합니다.
+- **실행 경계:** 하드웨어 agent는 호스트 진단·환경 준비와 CPU/MLX 실행을 담당합니다. CUDA 모델 실행은 GPU worker가 담당합니다. API의 임의 문자열을 shell 명령으로 실행하지 않고 허용된 작업·백엔드·인자를 검증합니다.
+- **실행기 연결:** 호스트 agent가 동의받은 계획에 따라 CUDA worker를 시작·중지하고, backend가 등록된 장비와 worker에 한정된 인증 정보를 발급·폐기합니다. infrastructure는 이 연결에 필요한 Compose·설정 전달 방식을 제공합니다. worker는 지정받은 작업만 처리하며 장비 등록과 인증 형식은 M1 계약에서 확정합니다.
+
+현재 [compose.example.yml](compose.example.yml)은 **구조 예제**입니다. 실제 Dockerfile, API, agent, CUDA worker는 아직 없습니다. 아래 설명은 지금 실행 가능한 설치 안내가 아닙니다.
+
+### 팀 간에 주고받을 공통 데이터
+
+| 데이터 | 생성·관리 책임 | 주요 내용과 사용처 |
+| --- | --- | --- |
+| 하드웨어 스냅샷 | hardware 생성, backend 저장 | 장비 ID·OS·CPU/RAM/GPU·가용 메모리·드라이버·감지 위치·시각·실패 이유 → 추천·가이드 |
+| 모델 메타데이터 | recommendation 지원 기준, backend 저장/API | 모델 ID/revision·크기·형식·양자화·라이선스·gated·출처 → 후보 비교·설치 |
+| 추천 결과 | recommendation 생성, backend 저장 | 작업·목표·선택 모델/설정·추정 메모리·근거·신뢰 수준·대안 → UI·가이드·설치 계획 |
+| 설치 계획 | hardware 생성, backend 전달 | 필요한 패키지/이미지·버전·다운로드 크기·권한·변경 항목 → frontend 표시·사용자 동의 |
+| 실행 작업과 결과 | backend 상태 관리, agent/worker 실행 | 작업 ID·대상 장비·확정 설정·진행 상태·로그·실측·실패 이유·산출물 위치 → 화면·이력 |
+| 가이드 콘텐츠 | frontend 편집, hardware/recommendation 원고 | 적용 환경·단계·명령 전제·오류 해결·검증일/여부 → 선택 결과에 맞춰 화면 제공 |
+
+M1에서 이 데이터의 필수 필드·버전·오류 형식·고정 예제와 API 계약을 함께 확정합니다. 실행 작업은 `queued → running → succeeded/failed/cancelled`를 기본으로 두고 대기 중 취소·시간 초과·agent 연결 끊김 처리도 정의합니다. 설치 계획 확인과 동의가 끝난 요청만 실행 작업으로 제출합니다. 이후 각 담당자는 실제 상대 모듈 대신 같은 fixture를 사용하여 병렬 개발할 수 있습니다.
+
+## 3. CPU·Apple Silicon·CUDA 지원 방향
+
+| 환경 | 추론 실행안 | LoRA·QLoRA 실행안 | 개발·검증 기준 |
+| --- | --- | --- | --- |
+| CPU | 호스트 llama.cpp + GGUF 소형 모델 | 첫 실제 학습 대상에서 제외; 작업별 가능성 판단은 제공 | 최소 필수 실제 실행 경로. 대상 OS·아키텍처를 M1에서 정하고 실측 기록 |
+| Apple Silicon | macOS 네이티브 MLX-LM | MLX-LM의 LoRA / 양자화 모델 LoRA | 장비·모델 지원 조합을 확보하면 검증. Docker VM 감지를 Mac GPU 증거로 쓰지 않음 |
+| Linux + NVIDIA | CUDA worker의 llama.cpp CUDA 백엔드 | PyTorch + Transformers + PEFT, QLoRA에는 bitsandbytes 추가 | CUDA 구현의 우선 대상은 단일 GPU. 각 작업을 별도 검증 |
+| Windows + NVIDIA | WSL2 + Docker Desktop의 CUDA worker | 검증된 Linux 컨테이너 조합을 WSL2에서 별도 검증 | Windows 드라이버·WSL2·Docker GPU 접근 확인 후 지원 표시; 네이티브 Windows 실행은 첫 범위 밖 |
+
+CPU 추론은 필수로 완성하고, MLX/CUDA 실제 실행 범위는 확보한 장비와 호환성으로 확정합니다. GPU가 없어도 UI·API·추천 알고리즘은 fixture로 개발할 수 있습니다. **장비가 없거나 실제로 실행하지 않은 조합은 `NOT_TESTED`이며 학습 지원을 검증 완료로 표시하지 않습니다.** MLX의 양자화 LoRA와 CUDA의 bitsandbytes 기반 QLoRA는 서로 다른 실행 경로입니다.
+
+### CUDA에서 사용자가 받게 될 것
+
+1. **GPU 진단:** 모델명·GPU별 전체/가용 VRAM·드라이버·OS·실행 환경을 수집합니다. `nvidia-smi` 출력의 CUDA/UMD 표시는 설치된 Toolkit 버전과 구분하고, 컨테이너 내부 라이브러리·GPU 접근도 따로 확인합니다. [NVIDIA 진단 항목](https://docs.nvidia.com/deploy/nvidia-smi/index.html)
+2. **작업별 추천:** 같은 GPU라도 추론, LoRA, QLoRA의 메모리와 지원 조건을 따로 계산합니다. 모델·양자화·context·batch와 학습 시 rank·gradient accumulation·checkpointing 등 후보를 제한하여 선택합니다.
+3. **설치 계획:** 필요한 이미지·패키지·모델 크기와 버전을 안내합니다. Linux는 NVIDIA 드라이버와 Container Toolkit을 점검하고, Windows는 WSL2 지원 드라이버·WSL2·Docker Desktop 경로를 점검합니다. 드라이버·Docker 설정 변경과 재부팅이 필요한 작업은 명시적으로 동의받고 자동 적용 범위를 구분합니다.
+4. **격리된 GPU 실행:** 기본 web/api/db에 `cuda` Compose profile의 worker를 추가하는 구성을 목표로 합니다. CPU 사용 시에는 worker가 뜨지 않습니다. GPU 장치 예약과 버전이 고정된 추론/학습 이미지를 사용하고, 둘의 의존성이 충돌하면 별도 이미지로 분리합니다. 이 profile과 이미지는 구현 예정입니다.
+5. **작은 실제 검증:** GPU 인식 → 작은 텐서 연산 → 소형 모델 추론 → 필요한 경우 짧은 LoRA/QLoRA 학습 순서로 확인합니다. 추론 성공을 학습 성공으로 간주하지 않으며 학습 adapter 저장·재로딩까지 확인합니다.
+6. **실패 설명과 복구:** 드라이버 불일치, GPU 전달 실패, 지원하지 않는 연산/양자화, VRAM 부족을 구분합니다. context·batch 축소나 더 작은 모델을 대안으로 보여주고, CPU 전환은 사용자 선택으로 수행합니다.
+
+호스트 드라이버와 컨테이너의 CUDA 라이브러리는 호환성을 확인한 조합으로 고정합니다. 컨테이너 실행에 호스트 전체 CUDA 개발 Toolkit이 항상 필요한 것으로 안내하지 않습니다. GGUF 추론 모델을 그대로 PEFT 학습 입력으로 쓸 수 있다고 가정하지 않고 모델 형식·학습 백엔드를 따로 검증합니다.
+
+이 경로는 [NVIDIA Container Toolkit 설치 조건](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), [Compose GPU 장치 설정](https://docs.docker.com/compose/how-tos/gpu-support/), [Docker Desktop WSL2 GPU 지원](https://docs.docker.com/desktop/features/gpu/), [PEFT 양자화 학습 문서](https://huggingface.co/docs/peft/developer_guides/quantization)를 바탕으로 한 설계안입니다. 지원 GPU·모델·패키지 버전은 구현 Issue에서 고정하고 실제 검증 결과를 남깁니다.
+
+## 4. 모델 추천과 ‘최적 설정’의 의미
+
+추천 담당자는 **실행할 모델과 설정을 선택**하고, 하드웨어 담당자는 **그 설정으로 설치·실행**합니다. 첫 알고리즘은 제한된 후보를 대상으로 다음 순서로 동작합니다.
+
+1. 하드웨어 정보, 작업 종류, 사용자 목표, 모델 메타데이터 revision, 설정 후보를 입력받습니다.
+2. 백엔드·모델 형식·GPU 연산 지원, 라이선스/gated 조건, 메모리 예산을 먼저 검사합니다.
+3. 가중치 + KV cache + activation + adapter/optimizer + 런타임 여유분을 작업별로 추정합니다. OS 여유 메모리를 확보하고 Apple 통합 메모리를 RAM과 VRAM으로 중복 합산하지 않습니다.
+4. 가능한 후보 중 속도 우선 / 메모리 절약 / 문맥 길이 우선 기준으로 결정적으로 정렬합니다. 속도 실측이 없으면 정책 기반 예상 순위로 표시하며 tokens/s를 만들어내지 않습니다.
+5. 선택 모델·설정·근거·신뢰 수준·대안을 반환합니다. 메타데이터와 알고리즘 revision이 같은 동일 입력은 동일 결과를 내도록 합니다.
+
+`supported`, `conditional`, `unsupported`, `unknown`은 **추론·LoRA·QLoRA 각각의 호환성 판단**입니다. 실제 실행 기록의 성공·실패·`NOT_TESTED`는 별도 필드로 둡니다. ‘최적’은 정한 후보와 목적 안에서의 선택이며 전역 최적이나 실행 성공 보장이 아닙니다. 관련 작업: [설정 계약 #30](https://github.com/eouya2/local-llm-compass/issues/30), [선택 알고리즘 #31](https://github.com/eouya2/local-llm-compass/issues/31).
+
+## 5. 5인 역할과 연결 지점
+
+| 담당 역할 | 책임과 주요 산출물 | CUDA에서의 책임 | 기본 리뷰 파트너 |
+| --- | --- | --- | --- |
+| 1. 프론트엔드 & 한국어 가이드북 (`frontend`) | 진단·추천 비교·실행 상태·이력 UI, 환경별 가이드 편집·검수·발행 | GPU 상태·설치 동의·로그·오류 안내 화면 | backend, hardware |
+| 2. 백엔드 API·DB (`backend`) | API·스키마·모델 카탈로그 저장·작업 상태·실행 이력·agent 인증 | worker 작업 배정·중복 방지·취소·결과/adapter 메타데이터 저장 | frontend, hardware |
+| 3. 하드웨어 감지·환경 자동 구성 (`hardware`) | 호스트 감지·설치 계획·격리 환경·런타임 adapter·실행 검증 | 드라이버/VRAM 진단, CUDA 실행 코드, 소형 추론·학습 검증 | recommendation, backend |
+| 4. 모델 추천·최적 설정 알고리즘 (`recommendation`) | 호환성·메모리 추정·모델/설정 선택·선택 근거·대안 | GPU별 추론/LoRA/QLoRA 판정, 양자화·context·batch·학습 설정 추천 | hardware, backend |
+| 5. Docker·CI/CD·통합 (`infrastructure`) | Compose·CI 실행 환경·버전 배포·통신/영속성/E2E 검증 | GPU 이미지·profile·볼륨·배포 패키징, GPU 통합 검증 환경 | backend, frontend |
+
+**3번이 실행 adapter 코드를 만들고, 5번이 그 코드를 이미지와 Compose로 묶습니다.** 4번은 선택 알고리즘을 구현하며 설치·프로세스 관리는 맡지 않습니다. 가이드북은 3번이 설치·오류 해결 원고, 4번이 모델·설정 설명 원고를 제공하고 1번이 한국어 편집과 화면 제공을 책임집니다. 첫 가이드는 검수한 콘텐츠와 환경·추천 결과를 조합하는 방식이며 별도 LLM 자동 집필 기능은 필수가 아닙니다.
+
+각 담당자는 자기 모듈의 단위 테스트와 문서를 작성합니다. 5번이 모든 사람의 테스트를 대신 작성하는 구조가 아닙니다. 자세한 산출물은 [역할별 개발 계획](docs/DELIVERY_PLAN.ko.md)에 있습니다.
+
+### Issue 담당과 완료 기준
+
+| 역할 | 계획 ID | 실제 GitHub Issue |
+| --- | --- | --- |
+| frontend | FE-01~06 | [#1](https://github.com/eouya2/local-llm-compass/issues/1)–[#5](https://github.com/eouya2/local-llm-compass/issues/5), [가이드북 #29](https://github.com/eouya2/local-llm-compass/issues/29) |
+| backend | BE-01~06 | [#6](https://github.com/eouya2/local-llm-compass/issues/6)–[#11](https://github.com/eouya2/local-llm-compass/issues/11) |
+| hardware | HW-01~05 | [#12](https://github.com/eouya2/local-llm-compass/issues/12)–[#16](https://github.com/eouya2/local-llm-compass/issues/16) |
+| recommendation | REC-01~08 | [#17](https://github.com/eouya2/local-llm-compass/issues/17)–[#22](https://github.com/eouya2/local-llm-compass/issues/22), [#30](https://github.com/eouya2/local-llm-compass/issues/30)–[#31](https://github.com/eouya2/local-llm-compass/issues/31) |
+| infrastructure | INF-01~08 | [#23](https://github.com/eouya2/local-llm-compass/issues/23)–[#28](https://github.com/eouya2/local-llm-compass/issues/28), [#32](https://github.com/eouya2/local-llm-compass/issues/32)–[#33](https://github.com/eouya2/local-llm-compass/issues/33) |
+
+총 33개 Issue에 담당·협업·리뷰 역할, 선행 작업, 세부 완료 조건과 증적 기준이 있습니다. **`role:*` 라벨은 정해져 있고 실제 팀원 Assignee는 계정 확정 후 지정합니다.** CUDA 상세 수용 조건은 위 방향을 바탕으로 HW-04/05, REC-06/07/08, INF-02/05/08에서 장비 확보 후 구체화합니다. README만으로 이 Issue들이 완료되는 것은 아닙니다.
+
+## 6. 오픈소스 활용 계획
+
+| 도구 | 실제 연결할 기능 | 평가 증적 |
+| --- | --- | --- |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | 필수 CPU 추론 adapter, CUDA 추론 경로 | 연동 코드, 고정 버전·라이선스, 소형 모델 실행 로그 |
+| [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | 실제 Mac 실행 및 adapter 검증 결과, 장비 확보 시 추가 |
+| [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | CUDA LoRA / 4bit QLoRA 학습 경로 | 선택한 모델·GPU·패키지 조합의 학습·저장·재로딩 결과 |
+
+최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. 우선 llama.cpp 연동을 필수로 하고 MLX 또는 CUDA 경로를 장비에 맞춰 추가합니다. 목록이나 dependency 선언만으로 충족 처리하지 않습니다. 수업 미사용 여부는 팀에서 확인해야 하며 도구·모델·데이터셋의 라이선스와 revision을 별도로 기록합니다. [오픈소스 기록 기준](docs/OPEN_SOURCE.ko.md)을 따릅니다.
+
+## 7. Git Branch·PR·Issue 운영
+
+```text
+main                            검증된 릴리스 기준
+  └─ develop                    기능 통합 기준
+       ├─ feature/12-hardware   Issue 단위 기능 개발
+       ├─ feature/30-config     Issue 단위 기능 개발
+       └─ fix/... 또는 docs/...
+
+기능 PR: feature → develop     릴리스 PR: develop → main
+```
+
+1. Issue의 담당 역할과 선행 계약을 확인하고 `develop`에서 작업 브랜치를 만듭니다.
+2. 코드·단위 테스트·문서를 함께 PR로 올리고 `Refs #번호`로 연결합니다.
+3. **작성자 외 팀원 1명 이상 승인**, 관련 테스트 통과, 리뷰 대화 해결 후 병합합니다.
+4. `develop` 병합 후 Issue의 완료 조건과 증적을 확인하여 수동으로 닫습니다. 통합 검증이 남으면 열린 상태를 유지합니다.
+5. 검증된 `develop`을 `main`에 릴리스 PR로 병합합니다. 반복 통합은 merge commit으로 공통 이력을 유지합니다.
+
+PR은 Issue를 **삭제하지 않습니다**. 기본 브랜치인 `main` 대상 PR의 `Closes #번호`는 병합 시 Issue를 닫지만 기록은 남습니다. `develop` 대상 PR에는 자동 종료가 적용되지 않으므로 위 수동 확인 절차를 사용합니다. [GitHub 공식 동작](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
+
+### 브랜치 보호와 Ruleset
+
+Ruleset도 PR·리뷰·필수 검사·강제 push 금지 등의 브랜치 보호를 지정하는 방법입니다. 다만 **개인 소유 비공개 저장소의 branch ruleset은 GitHub Pro 이상이 필요**합니다. 2026-11-06 현재 저장소의 Ruleset 조회도 `Upgrade to GitHub Pro or make this repository public`이라는 HTTP 403 응답을 반환했습니다. 따라서 현재 서버 강제 보호는 적용되지 않았고 직접 push를 기술적으로 차단하지 못합니다. 계정의 정확한 플랜 이름은 API 응답에 없어 단정하지 않습니다. [Ruleset 지원 범위](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), [현재 설정 상태](docs/SETUP_STATUS.ko.md)
+
+적용 가능한 계정/요금제가 준비되면 `main`, `develop`에 PR 필수·타인 승인 1명·새 커밋 시 승인 초기화·대화 해결·강제 push/삭제 금지를 설정합니다. 필수 CI 검사는 실제 테스트가 준비된 뒤 추가합니다. 경로 필터로 실행되지 않는 검사를 무조건 필수로 걸면 PR이 대기할 수 있으므로, 항상 실행되는 판정 job 또는 필터 없는 구성을 먼저 검증합니다. 보호 설정 [INF-07 #32](https://github.com/eouya2/local-llm-compass/issues/32)는 제품 개발을 막지 않는 별도 후속 작업입니다.
+
+Issue·PR 템플릿은 준비되어 있습니다. Projects 칸반은 **Todo → In Progress → In Review → Done**을 목표로 하며 현재 토큰의 Projects 권한이 없어 실제 보드는 미생성입니다. 우선 Issue 상태 라벨로 운영합니다. [협업 규칙](CONTRIBUTING.md), [칸반 운영안](docs/PROJECTS.ko.md)
+
+## 8. CI 테스트 5종과 CD
+
+아래는 **서로 다른 5개 Workflow 파일**입니다. 각 담당자가 첫 제품 코드 PR에 실행 가능한 테스트와 의존성 선언을 넣고, infrastructure 담당자가 CI 환경을 연결합니다.
+
+| Workflow | 구현할 테스트 범위 | 테스트 작성 책임 |
+| --- | --- | --- |
+| [frontend-test.yml](.github/workflows/frontend-test.yml) | lint·UI/가이드 분기·오류 표시·build | frontend |
+| [backend-test.yml](.github/workflows/backend-test.yml) | API 검증·DB CRUD·작업 상태·임시 DB migration 왕복 | backend |
+| [agent-test.yml](.github/workflows/agent-test.yml) | 하드웨어 fixture·감지 실패·설치 계획·실행 인자 검증 | hardware |
+| [recommendation-test.yml](.github/workflows/recommendation-test.yml) | 메모리 경계·호환성·작업별 판정·설정 선택·동률/unknown 처리 | recommendation |
+| [integration-test.yml](.github/workflows/integration-test.yml) | 실제 Compose 기동·web/api/db 통신·볼륨 영속성·핵심 사용자 흐름 | infrastructure + 각 기능 담당 |
+
+현재 이 브랜치의 파일은 모듈별 경로 변경 시 PR/push 자동 실행과 수동 실행을 정의합니다. 문서만 바뀐 PR은 제품 테스트를 실행하지 않으며, **제품 코드·테스트와 실제 성공/실패 검출 기록은 아직 없습니다.** 첫 구현 PR에서 Workflow 자체와 공통 계약의 변경도 필요한 테스트를 실행하도록 경로 필터를 보완합니다. [CI 운영 기준](docs/CI.ko.md)
+
+기본 CI는 CPU 환경에서 실행합니다. CUDA 모의 데이터 테스트는 실제 GPU 실행 증거가 아니므로, 확보한 NVIDIA 장비의 로컬 실행 또는 별도 GPU runner에서 추론·학습 결과를 기록합니다. 필수 5종 CI와 장비별 검증을 분리합니다.
+
+**CD는 로컬 설치형 제품의 버전 배포**를 뜻합니다. 검증된 main의 버전 태그를 기준으로 web/api 이미지, 지원 플랫폼별 agent 패키지, CUDA 지원 시 worker 이미지를 배포하는 별도 Workflow를 구현합니다. 소스 SHA·이미지 digest·패키지 checksum·지원 OS/runtime·DB 스키마를 manifest에 기록하고 설치→업데이트→데이터 보존→롤백을 검증합니다. 비공개 배포물 접근 절차도 포함하며 모델 가중치·사용자 데이터·토큰은 배포물에 넣지 않습니다. 배포 Workflow는 위 테스트 5개를 대신하지 않습니다. [CD #33](https://github.com/eouya2/local-llm-compass/issues/33)
+
+## 9. 평가 기준별 목표와 현재 상태
+
+| 평가 기준 | 완료로 인정할 증거 | 현재 상태 |
+| --- | --- | --- |
+| main/develop 계층적 Branch | 팀원별 feature → develop → main 실제 PR·병합 이력 | main/develop과 운영 규칙 준비, 계획 보완 PR 리뷰 대기 |
+| PR 리뷰 | 타인의 리뷰·수정·승인 기록 | 기준·템플릿 준비, 팀원 초대·실제 리뷰 후속 |
+| 서로 다른 3종 컨테이너 | web/api/PostgreSQL 실제 기동과 healthcheck | Compose 구조 예제만 있음 |
+| 컨테이너 통신 | UI→API→DB 저장·조회 및 내부 연결 증거 | 설계·통합 Issue 준비, 미구현 |
+| 볼륨 | 데이터 저장→볼륨 유지한 down/up→동일 데이터 조회 | 구조 설계, 영속성 실험 미실행 |
+| 수업 외 오픈소스 1개 이상 | 수업 미사용 확인·실제 연동·버전/라이선스·실행 로그 | 후보·활용 계획 준비, 확인·연동 후속 |
+| Actions 테스트 Workflow 5개 이상 | 각각 실제 테스트 run URL·성공·실패 검출·복구 기록 | 파일 5개 준비, 실제 테스트·실행 증적 없음 |
+
+현재는 **평가 항목을 개발할 계획과 협업 기반이 갖춰진 상태**이며 항목 전체를 달성한 상태는 아닙니다. [평가 시연 순서와 증적 양식](docs/ASSESSMENT.ko.md)을 사용합니다. 서버 강제 보호와 Projects 미설정은 별도 제약으로 기록하고 실제 PR 리뷰·통합 테스트를 생략하는 근거로 삼지 않습니다.
+
+## 10. 개발 순서와 문서 지도
+
+- **M1 설계:** 5인 담당 확정, API·하드웨어·모델/설정·오류·작업 상태 계약과 fixture, 최소 지원 OS/모델, 수업 외 오픈소스 확인. CUDA 장비 확보 여부와 검증 조합을 확정합니다.
+- **M2 기능 개발:** 계약 기준으로 화면·API·감지·추천을 병렬 구현합니다. 첫 코드 PR부터 해당 CI를 실행하고 CPU 소형 모델 경로를 우선 연결합니다. 확보한 장비에 맞춰 MLX/CUDA를 추가합니다.
+- **M3 통합·평가:** 3종 컨테이너 통신·볼륨·전체 사용자 흐름, 실제 장비 실행, 5개 Workflow 증적, 버전 배포·업데이트·롤백을 검증합니다.
+
+착수할 때는 자신의 Issue와 아래 문서를 함께 확인합니다. 설계 변경은 계약·README·관련 Issue를 같은 방향으로 갱신합니다.
+
+| 문서 | 내용 |
+| --- | --- |
+| [역할별 개발 계획](docs/DELIVERY_PLAN.ko.md) | 책임 경계, 단계별 산출물, 추천 계약, CD 완료 조건 |
+| [아키텍처](docs/ARCHITECTURE.ko.md) | 서비스·폴더·데이터 계약과 플랫폼 경계 |
+| [기능별 Issue 계획](docs/ISSUES.ko.md) | 33개 작업의 상세 완료 조건·의존성 |
+| [협업 규칙](CONTRIBUTING.md) | 브랜치·리뷰·커밋·Issue 종료 절차 |
+| [평가 증적](docs/ASSESSMENT.ko.md) / [CI](docs/CI.ko.md) | 테스트 준비·시연·완료 증거 |
+| [오픈소스 기록](docs/OPEN_SOURCE.ko.md) | 버전·라이선스·수업 미사용·실제 연동 증적 |
+| [설정 상태](docs/SETUP_STATUS.ko.md) / [Projects](docs/PROJECTS.ko.md) | 적용된 협업 설정과 남은 권한·계정 제약 |
