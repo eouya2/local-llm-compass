@@ -1,0 +1,634 @@
+[
+  {
+    "id": "FE-01",
+    "title": "한국어 맞춤 가이드 정보구조와 용어 체계 설계",
+    "role": "frontend",
+    "reviewers": [
+      "recommendation",
+      "hardware"
+    ],
+    "priority": "P0",
+    "milestone": "M1 설계",
+    "labels": [
+      "frontend",
+      "ux",
+      "korean",
+      "design"
+    ],
+    "depends_on": [],
+    "body": "## 목적\n\n사용자의 하드웨어와 목표를 한국어 질문 흐름으로 수집하고, 추천 결과까지 이어지는 맞춤 가이드의 공통 정보구조를 확정한다.\n\n## 범위\n\n- 초보자·고급 사용자용 단계형 질문 흐름\n- CPU·GPU·메모리·운영체제·추론·학습 목표의 한국어 용어집\n- 필수값·선택값·unknown 상태 표시 규칙\n- 모바일과 데스크톱의 기본 화면 구조\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `frontend`\n- 협업 역할: `recommendation`, `hardware`\n- 리뷰 역할: `recommendation`, `hardware` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- 없음\n\n## 구체적 완료 조건\n\n- [ ] 질문 단계와 분기 조건이 화면 명세에 문서화된다\n- [ ] 모든 하드웨어 필드에 한국어 도움말과 예시가 있다\n- [ ] 정보가 없을 때 unknown을 임의 추정값과 구분해 표시한다\n- [ ] 추천·하드웨어 역할이 용어와 입력 필드를 리뷰한다\n- [ ] 키보드만으로 질문 흐름을 완료할 수 있다\n- [ ] 화면 상태별 와이어프레임과 결정 기록이 첨부된다\n\n## 테스트 / 증적\n\n- 대표 사용자 3종의 화면 흐름 캡처\n- 용어 검토 체크리스트와 리뷰 코멘트\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 추천 알고리즘 구현\n- 사용자 계정 인증 구현"
+  },
+  {
+    "id": "FE-02",
+    "title": "호스트 진단 및 설치 계획 동의 화면 구현",
+    "role": "frontend",
+    "reviewers": [
+      "hardware",
+      "backend"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "frontend",
+      "hardware",
+      "consent",
+      "security"
+    ],
+    "depends_on": [
+      "FE-01",
+      "HW-01",
+      "HW-03",
+      "BE-05"
+    ],
+    "body": "## 목적\n\n호스트 진단 결과와 설치·변경 계획을 사용자가 검토하고 명시적으로 동의한 뒤에만 실행 요청할 수 있게 한다.\n\n## 범위\n\n- 감지 결과와 unknown 필드 표시\n- 설치 예정 패키지·버전·명령·디스크 사용량 요약\n- 자동 설치 전 동의 및 취소 흐름\n- macOS 네이티브 MLX agent와 Linux 호스트 경로 구분\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `frontend`\n- 협업 역할: `hardware`, `backend`\n- 리뷰 역할: `hardware`, `backend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `FE-01`\n- `HW-01`\n- `HW-03`\n- `BE-05`\n\n## 구체적 완료 조건\n\n- [ ] 동의 전에는 실행 API를 호출하지 않는다\n- [ ] 계획 변경 시 기존 동의를 무효화한다\n- [ ] Docker Linux VM의 GPU를 호스트 GPU로 표시하지 않는다\n- [ ] 위험·권한·롤백 정보를 한국어로 보여준다\n- [ ] 취소 후 재진입해도 실행 상태가 생성되지 않는다\n- [ ] 동의 이벤트에 계획 해시와 시간이 포함된다\n\n## 테스트 / 증적\n\n- 동의 전후 네트워크 요청 캡처\n- 계획 변경·취소 UI 테스트 결과\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 무인 자동 설치\n- 호스트 관리자 권한 우회"
+  },
+  {
+    "id": "FE-03",
+    "title": "추천 근거·지원 행렬·unknown 비교 화면 구현",
+    "role": "frontend",
+    "reviewers": [
+      "recommendation",
+      "hardware"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "frontend",
+      "recommendation",
+      "evidence",
+      "ux"
+    ],
+    "depends_on": [
+      "FE-01",
+      "REC-01",
+      "REC-02",
+      "REC-03",
+      "REC-04"
+    ],
+    "body": "## 목적\n\n추론·LoRA·QLoRA 추천을 메모리 계산, 지원 행렬, 근거, 추정, unknown 상태와 함께 비교 가능하게 제공한다.\n\n## 범위\n\n- 후보 모델 비교표\n- 메모리 요구량 계산식과 여유 폭 표시\n- 확인된 증거와 추정치의 시각적 분리\n- revision·license 누락 차단 상태\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `frontend`\n- 협업 역할: `recommendation`, `hardware`\n- 리뷰 역할: `recommendation`, `hardware` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `FE-01`\n- `REC-01`\n- `REC-02`\n- `REC-03`\n- `REC-04`\n\n## 구체적 완료 조건\n\n- [ ] 추론·LoRA·QLoRA 탭마다 메모리 항목이 있다\n- [ ] 지원·미지원·unknown 세 상태가 색 외 텍스트로도 구분된다\n- [ ] 근거 링크와 수집 시각을 표시한다\n- [ ] 추정치에는 가정과 오차 범위를 표시한다\n- [ ] revision 또는 license가 없으면 실행 CTA를 비활성화한다\n- [ ] 추천 순위 변경 이유를 사용자에게 설명한다\n\n## 테스트 / 증적\n\n- 세 작업 유형의 스냅샷 테스트\n- 접근성 검사와 실제 API fixture 렌더링 기록\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 추천 점수 계산\n- 모델 라이선스 법률 판단"
+  },
+  {
+    "id": "FE-04",
+    "title": "추론·학습 작업 제출 및 진행 대시보드 구현",
+    "role": "frontend",
+    "reviewers": [
+      "backend",
+      "infrastructure"
+    ],
+    "priority": "P1",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "frontend",
+      "jobs",
+      "dashboard",
+      "auth"
+    ],
+    "depends_on": [
+      "BE-01",
+      "BE-04",
+      "FE-03"
+    ],
+    "body": "## 목적\n\n인증된 사용자가 추천 구성을 검토해 작업을 제출하고 상태·로그·산출물을 추적할 수 있게 한다.\n\n## 범위\n\n- 작업 생성 폼과 최종 구성 확인\n- queued/running/succeeded/failed/cancelled 상태\n- 권한이 반영된 로그·산출물 조회\n- 재시도와 취소 UX\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `frontend`\n- 협업 역할: `backend`, `infrastructure`\n- 리뷰 역할: `backend`, `infrastructure` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `BE-01`\n- `BE-04`\n- `FE-03`\n\n## 구체적 완료 조건\n\n- [ ] 중복 제출을 막는 idempotency 상태를 표시한다\n- [ ] 다른 사용자의 작업 URL 접근 시 내용을 노출하지 않는다\n- [ ] 상태 전이를 실시간 또는 안전한 polling으로 갱신한다\n- [ ] 실패 원인과 재시도 가능 여부를 한국어로 표시한다\n- [ ] 취소 요청의 접수와 실제 종료를 구분한다\n- [ ] 민감 토큰이 로그 화면에 렌더링되지 않는다\n\n## 테스트 / 증적\n\n- 작업 상태 전이 컴포넌트 테스트\n- 권한 오류·실패·취소 브라우저 테스트 영상\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 작업 실행기 자체 구현\n- 학습 결과 품질 평가"
+  },
+  {
+    "id": "FE-05",
+    "title": "한국어 사용자 여정 E2E와 접근성 회귀 검증",
+    "role": "frontend",
+    "reviewers": [
+      "infrastructure",
+      "backend"
+    ],
+    "priority": "P0",
+    "milestone": "M3 통합·평가",
+    "labels": [
+      "frontend",
+      "e2e",
+      "accessibility",
+      "evidence"
+    ],
+    "depends_on": [
+      "FE-02",
+      "FE-03",
+      "FE-04",
+      "HW-05",
+      "REC-05",
+      "INF-04"
+    ],
+    "body": "## 목적\n\n하드웨어 입력부터 동의, 추천, 작업 제출, 결과 확인까지 한국어 핵심 여정을 실제 서비스 조합에서 검증한다.\n\n## 범위\n\n- 정상·unknown·미지원 하드웨어 여정\n- 설치 동의 거부와 변경된 계획 재동의\n- 작업 성공·실패·권한 오류\n- 접근성 및 반응형 회귀\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `frontend`\n- 협업 역할: `infrastructure`, `backend`\n- 리뷰 역할: `infrastructure`, `backend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `FE-02`\n- `FE-03`\n- `FE-04`\n- `HW-05`\n- `REC-05`\n- `INF-04`\n\n## 구체적 완료 조건\n\n- [ ] 실제 web/api/postgres 환경에서 E2E가 수행된다\n- [ ] mock만 통과하는 테스트를 핵심 성공 증적으로 쓰지 않는다\n- [ ] 핵심 여정에 빈 assertion 또는 무조건 성공 단계가 없다\n- [ ] 한국어 텍스트 잘림과 초점 순서를 검사한다\n- [ ] 실패 시 스크린샷·trace·로그를 보존한다\n- [ ] 재실행 명령과 fixture revision을 기록한다\n\n## 테스트 / 증적\n\n- CI E2E 실행 링크와 trace\n- 접근성 리포트 및 실패 재현 절차\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 모든 브라우저 조합 지원\n- 실제 GPU 성능 판정 대체"
+  },
+  {
+    "id": "BE-01",
+    "title": "인증·인가 포함 API 계약과 오류 모델 설계",
+    "role": "backend",
+    "reviewers": [
+      "frontend",
+      "infrastructure"
+    ],
+    "priority": "P0",
+    "milestone": "M1 설계",
+    "labels": [
+      "backend",
+      "api",
+      "auth",
+      "design"
+    ],
+    "depends_on": [],
+    "body": "## 목적\n\n사용자·호스트·카탈로그·추천·작업 API의 계약과 소유권 기반 인가 규칙을 먼저 고정한다.\n\n## 범위\n\n- OpenAPI 엔드포인트와 요청·응답 schema\n- 세션 또는 토큰 인증 경계\n- 리소스 소유권과 역할별 인가\n- 일관된 오류 코드·request ID\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `backend`\n- 협업 역할: `frontend`, `infrastructure`\n- 리뷰 역할: `frontend`, `infrastructure` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- 없음\n\n## 구체적 완료 조건\n\n- [ ] 모든 비공개 엔드포인트에 인증 요구가 명시된다\n- [ ] 호스트와 작업의 소유권 검사가 계약에 포함된다\n- [ ] 400/401/403/404/409 오류가 구분된다\n- [ ] idempotency key 적용 대상이 정의된다\n- [ ] frontend·infrastructure 리뷰가 기록된다\n- [ ] 계약 lint와 예제 검증이 실제 실패 케이스를 포함한다\n\n## 테스트 / 증적\n\n- OpenAPI lint 결과\n- 인가 매트릭스와 계약 테스트 출력\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 특정 외부 IdP 도입 확정\n- UI 구현"
+  },
+  {
+    "id": "BE-02",
+    "title": "사용자·호스트·모델·추천·작업 DB 스키마 설계",
+    "role": "backend",
+    "reviewers": [
+      "recommendation",
+      "infrastructure"
+    ],
+    "priority": "P0",
+    "milestone": "M1 설계",
+    "labels": [
+      "backend",
+      "database",
+      "schema",
+      "design"
+    ],
+    "depends_on": [
+      "BE-01"
+    ],
+    "body": "## 목적\n\n추적 가능한 추천과 작업 실행을 위해 핵심 엔터티, 상태, provenance, 감사 필드를 관계형 스키마로 정의한다.\n\n## 범위\n\n- users/hosts/capability_reports\n- models/model_revisions/licenses/support_evidence\n- recommendations/jobs/job_events\n- 동의 기록과 계획 해시\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `backend`\n- 협업 역할: `recommendation`, `infrastructure`\n- 리뷰 역할: `recommendation`, `infrastructure` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `BE-01`\n\n## 구체적 완료 조건\n\n- [ ] 모델 revision과 license가 nullable하지 않도록 설계된다\n- [ ] 추천 입력·알고리즘 버전·증거 snapshot을 보존한다\n- [ ] 작업 상태 전이와 이벤트 순서 제약이 있다\n- [ ] 사용자 삭제·보존 정책이 정의된다\n- [ ] migration up/down 또는 복구 절차가 검증된다\n- [ ] 대표 query의 index와 실행 계획이 기록된다\n\n## 테스트 / 증적\n\n- ERD와 migration 테스트\n- 제약 위반 테스트 및 query plan\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 분석용 데이터 웨어하우스\n- 개인정보 장기 보관 정책의 법률 확정"
+  },
+  {
+    "id": "BE-03",
+    "title": "모델 카탈로그 API와 revision·license 검증 구현",
+    "role": "backend",
+    "reviewers": [
+      "recommendation",
+      "frontend"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "backend",
+      "catalog",
+      "metadata",
+      "license"
+    ],
+    "depends_on": [
+      "BE-01",
+      "BE-02",
+      "REC-01"
+    ],
+    "body": "## 목적\n\n모델별 immutable revision, license, 파일 크기, 양자화, 프레임워크 지원 증거를 검증된 카탈로그로 제공한다.\n\n## 범위\n\n- 카탈로그 등록·조회·비활성화 API\n- revision과 artifact checksum\n- SPDX 또는 원문 license 식별자\n- 지원 증거와 갱신 시각\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `backend`\n- 협업 역할: `recommendation`, `frontend`\n- 리뷰 역할: `recommendation`, `frontend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `BE-01`\n- `BE-02`\n- `REC-01`\n\n## 구체적 완료 조건\n\n- [ ] revision 없는 모델 등록을 거부한다\n- [ ] license 없는 모델 등록을 거부한다\n- [ ] 동일 모델의 revision별 메타데이터를 분리한다\n- [ ] 증거 출처와 확인 시각을 응답에 포함한다\n- [ ] 비활성 모델은 새 추천에서 제외하되 과거 기록은 유지한다\n- [ ] 권한 없는 카탈로그 변경을 차단한다\n\n## 테스트 / 증적\n\n- API 계약·DB 통합 테스트\n- 누락 메타데이터 거부 로그와 fixture\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 라이선스 적법성 최종 자문\n- 모델 파일 미러링"
+  },
+  {
+    "id": "BE-04",
+    "title": "인증된 작업 API와 상태 전이·재시도 구현",
+    "role": "backend",
+    "reviewers": [
+      "infrastructure",
+      "frontend"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "backend",
+      "jobs",
+      "auth",
+      "queue"
+    ],
+    "depends_on": [
+      "BE-01",
+      "BE-02",
+      "BE-03"
+    ],
+    "body": "## 목적\n\n추론·LoRA·QLoRA 작업을 소유권, idempotency, 상태 전이 규칙과 함께 안전하게 생성·조회·취소한다.\n\n## 범위\n\n- 작업 생성·조회·취소·재시도 API\n- 구성 snapshot과 artifact 참조\n- 상태 전이 transaction\n- 로그 조회 권한\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `backend`\n- 협업 역할: `infrastructure`, `frontend`\n- 리뷰 역할: `infrastructure`, `frontend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `BE-01`\n- `BE-02`\n- `BE-03`\n\n## 구체적 완료 조건\n\n- [ ] 동일 idempotency key의 중복 작업을 만들지 않는다\n- [ ] 다른 사용자의 작업과 로그를 조회할 수 없다\n- [ ] 허용되지 않은 상태 전이를 DB와 서비스 양쪽에서 거부한다\n- [ ] 취소 요청과 worker 종료 이벤트를 분리 기록한다\n- [ ] 재시도는 원본 revision과 입력 snapshot을 참조한다\n- [ ] 민감값을 응답과 로그에서 마스킹한다\n\n## 테스트 / 증적\n\n- 동시성·인가 통합 테스트\n- 상태 전이 및 재시도 이벤트 로그\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 분산 스케줄러 최적화\n- GPU worker 구현"
+  },
+  {
+    "id": "BE-05",
+    "title": "호스트 capability·설치 계획·동의 API 구현",
+    "role": "backend",
+    "reviewers": [
+      "hardware",
+      "frontend"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "backend",
+      "hardware",
+      "consent",
+      "api"
+    ],
+    "depends_on": [
+      "BE-01",
+      "BE-02",
+      "HW-01"
+    ],
+    "body": "## 목적\n\n호스트 agent의 서명된 capability 보고와 설치 계획, 사용자 동의, 실행 요청을 변조 방지 가능한 흐름으로 관리한다.\n\n## 범위\n\n- capability report 수집·버전 검증\n- 설치 계획 저장과 hash\n- 동의 생성·철회·만료\n- agent 실행 요청 조회\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `backend`\n- 협업 역할: `hardware`, `frontend`\n- 리뷰 역할: `hardware`, `frontend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `BE-01`\n- `BE-02`\n- `HW-01`\n\n## 구체적 완료 조건\n\n- [ ] 계획 hash가 바뀌면 동의가 자동 무효화된다\n- [ ] 동의 없는 실행 요청 생성을 거부한다\n- [ ] 오래된 schema와 replay 보고를 탐지한다\n- [ ] Docker VM 보고를 호스트 보고로 승격하지 않는다\n- [ ] 사용자와 host 소유권을 검증한다\n- [ ] 동의·철회·실행 요청을 감사 이벤트로 남긴다\n\n## 테스트 / 증적\n\n- 변조·replay·인가 실패 테스트\n- 계획 hash와 동의 감사 로그\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 호스트 명령 직접 실행\n- 관리자 권한 자동 획득"
+  },
+  {
+    "id": "BE-06",
+    "title": "추천·동의·작업 증적 번들 내보내기 구현",
+    "role": "backend",
+    "reviewers": [
+      "recommendation",
+      "infrastructure"
+    ],
+    "priority": "P1",
+    "milestone": "M3 통합·평가",
+    "labels": [
+      "backend",
+      "audit",
+      "evidence",
+      "export"
+    ],
+    "depends_on": [
+      "BE-03",
+      "BE-04",
+      "BE-05",
+      "REC-05"
+    ],
+    "body": "## 목적\n\n평가와 재현을 위해 입력, unknown, 근거, 추정, 동의, 실행 결과를 한 번에 검증 가능한 증적 번들로 내보낸다.\n\n## 범위\n\n- JSON manifest와 schema version\n- 추천·모델 revision·license·증거 snapshot\n- 설치 동의와 작업 이벤트\n- checksum과 redaction\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `backend`\n- 협업 역할: `recommendation`, `infrastructure`\n- 리뷰 역할: `recommendation`, `infrastructure` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `BE-03`\n- `BE-04`\n- `BE-05`\n- `REC-05`\n\n## 구체적 완료 조건\n\n- [ ] 번들에 사용자 비밀과 인증 토큰이 포함되지 않는다\n- [ ] 모든 artifact에 checksum 또는 명시적 absent 사유가 있다\n- [ ] 근거와 추정 항목이 별도 필드로 유지된다\n- [ ] unknown 입력이 누락값과 구분된다\n- [ ] 재현 명령과 서비스 version이 포함된다\n- [ ] 내보내기 권한과 감사 이벤트를 검증한다\n\n## 테스트 / 증적\n\n- golden manifest schema 테스트\n- redaction 검사와 checksum 검증 결과\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 원본 모델 가중치 포함\n- 법적 감사 보고서 대체"
+  },
+  {
+    "id": "HW-01",
+    "title": "호스트 하드웨어 capability 스키마와 감지 규칙 설계",
+    "role": "hardware",
+    "reviewers": [
+      "backend",
+      "recommendation"
+    ],
+    "priority": "P0",
+    "milestone": "M1 설계",
+    "labels": [
+      "hardware",
+      "detection",
+      "schema",
+      "design"
+    ],
+    "depends_on": [],
+    "body": "## 목적\n\n추천과 설치 계획이 신뢰할 수 있도록 물리 호스트의 CPU·메모리·GPU·OS·드라이버를 출처와 함께 표현한다.\n\n## 범위\n\n- capability schema와 schema_version\n- macOS·Linux·Windows 감지 필드\n- 물리 호스트와 VM/container 경계\n- 감지 불가 시 unknown 규칙\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `hardware`\n- 협업 역할: `backend`, `recommendation`\n- 리뷰 역할: `backend`, `recommendation` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- 없음\n\n## 구체적 완료 조건\n\n- [ ] 총 메모리와 가용 메모리를 구분한다\n- [ ] GPU vendor·모델·VRAM·driver를 독립 필드로 둔다\n- [ ] Apple Silicon unified memory 특성을 표현한다\n- [ ] Docker Linux VM 내부 GPU를 물리 호스트 GPU로 간주하지 않는 규칙이 있다\n- [ ] 각 값에 probe 출처와 시간·신뢰도를 기록한다\n- [ ] backend·recommendation 역할 리뷰가 완료된다\n\n## 테스트 / 증적\n\n- 플랫폼별 예제 report fixture\n- VM/container 오분류 방지 규칙 테스트\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 설치 실행\n- 성능 benchmark"
+  },
+  {
+    "id": "HW-02",
+    "title": "플랫폼별 호스트 감지기와 macOS 네이티브 MLX agent 구현",
+    "role": "hardware",
+    "reviewers": [
+      "backend",
+      "infrastructure"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "hardware",
+      "agent",
+      "mlx",
+      "detection"
+    ],
+    "depends_on": [
+      "HW-01",
+      "BE-05"
+    ],
+    "body": "## 목적\n\n운영체제별 네이티브 probe로 실제 호스트 capability를 수집하고, macOS에서는 MLX 전용 네이티브 agent 경로를 제공한다.\n\n## 범위\n\n- macOS system_profiler/sysctl 기반 probe\n- Linux /proc·sysfs·vendor tool probe\n- Windows system API 또는 PowerShell probe\n- macOS MLX agent 실행 가능성 점검\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `hardware`\n- 협업 역할: `backend`, `infrastructure`\n- 리뷰 역할: `backend`, `infrastructure` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `HW-01`\n- `BE-05`\n\n## 구체적 완료 조건\n\n- [ ] probe 명령과 parser에 fixture 테스트가 있다\n- [ ] 명령 실패를 0 또는 미지원으로 바꾸지 않고 unknown으로 기록한다\n- [ ] macOS agent가 Docker를 요구하지 않는다\n- [ ] Linux container/VM 신호를 report에 명시한다\n- [ ] 민감한 serial·사용자 경로는 수집하지 않는다\n- [ ] 동일 호스트 반복 감지의 안정성을 검증한다\n\n## 테스트 / 증적\n\n- 실제 플랫폼 또는 승인된 runner의 원시 probe·정규화 report\n- parser 단위 테스트와 privacy field 검사\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 자동 패키지 설치\n- Docker VM의 GPU를 호스트 capability로 판정"
+  },
+  {
+    "id": "HW-03",
+    "title": "검증 가능한 설치 계획 생성기와 사용자 동의 경계 구현",
+    "role": "hardware",
+    "reviewers": [
+      "frontend",
+      "backend"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "hardware",
+      "installer",
+      "consent",
+      "planning"
+    ],
+    "depends_on": [
+      "HW-01",
+      "HW-02"
+    ],
+    "body": "## 목적\n\n환경을 변경하기 전에 필요한 패키지·버전·명령·권한·롤백을 고정된 계획으로 생성하고 사용자 동의를 강제한다.\n\n## 범위\n\n- 플랫폼·프레임워크별 install plan\n- 명령 allowlist와 checksum\n- 예상 디스크·권한·재시작 영향\n- plan hash와 만료\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `hardware`\n- 협업 역할: `frontend`, `backend`\n- 리뷰 역할: `frontend`, `backend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `HW-01`\n- `HW-02`\n\n## 구체적 완료 조건\n\n- [ ] 계획 생성 단계는 호스트를 변경하지 않는다\n- [ ] 자동 설치 전에 명시적 사용자 동의가 필요하다\n- [ ] 계획 내용이 바뀌면 재동의를 요구한다\n- [ ] 각 명령의 목적과 롤백 절차가 있다\n- [ ] 지원하지 않는 조합은 unknown 또는 blocked로 반환한다\n- [ ] dry-run 결과와 실제 실행 입력을 동일 hash로 연결한다\n\n## 테스트 / 증적\n\n- 동의 없는 실행 거부 테스트\n- 계획 golden file·hash 변경·rollback 검토 기록\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 무인 설치 기본값\n- 사용자 승인 없는 sudo 실행"
+  },
+  {
+    "id": "HW-04",
+    "title": "llama.cpp·MLX-LM 격리 실행환경 프로비저닝",
+    "role": "hardware",
+    "reviewers": [
+      "infrastructure",
+      "recommendation"
+    ],
+    "priority": "P1",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "hardware",
+      "isolation",
+      "llama.cpp",
+      "mlx-lm"
+    ],
+    "depends_on": [
+      "HW-03",
+      "REC-06"
+    ],
+    "body": "## 목적\n\n프레임워크와 모델 revision별 충돌을 막는 격리환경을 생성하고 재현 가능한 실행 manifest를 남긴다.\n\n## 범위\n\n- macOS 네이티브 MLX Python environment\n- llama.cpp build 또는 pinned binary environment\n- 모델별 cache·artifact 경계\n- 삭제·rollback 절차\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `hardware`\n- 협업 역할: `infrastructure`, `recommendation`\n- 리뷰 역할: `infrastructure`, `recommendation` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `HW-03`\n- `REC-06`\n\n## 구체적 완료 조건\n\n- [ ] 환경별 dependency version을 lock한다\n- [ ] macOS MLX는 Linux Docker 경로가 아닌 네이티브 agent로 구성한다\n- [ ] llama.cpp binary checksum과 build option을 기록한다\n- [ ] 서로 다른 작업의 cache write 경계를 분리한다\n- [ ] 부분 설치 실패 후 정리 절차를 검증한다\n- [ ] 환경 manifest에 framework·revision·license 참조를 포함한다\n\n## 테스트 / 증적\n\n- 격리환경 생성·재생성·삭제 로그\n- 의존성 lock과 binary checksum\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 모델 라이선스 승인 대행\n- 전역 Python 환경 변경"
+  },
+  {
+    "id": "HW-05",
+    "title": "실제 호스트 추론·학습 smoke 검증과 오분류 평가",
+    "role": "hardware",
+    "reviewers": [
+      "recommendation",
+      "infrastructure"
+    ],
+    "priority": "P0",
+    "milestone": "M3 통합·평가",
+    "labels": [
+      "hardware",
+      "smoke-test",
+      "gpu",
+      "evidence"
+    ],
+    "depends_on": [
+      "HW-02",
+      "HW-04",
+      "REC-02",
+      "REC-03",
+      "REC-04",
+      "INF-02"
+    ],
+    "body": "## 목적\n\n실제 지원 호스트에서 감지값, 설치 계획, 격리환경, 추론·학습 최소 작업이 일치하는지 검증한다.\n\n## 범위\n\n- llama.cpp 최소 추론 smoke\n- macOS MLX-LM 추론 및 가능한 최소 LoRA smoke\n- GPU/가속기 실제 사용 확인\n- 메모리 예측 대비 peak 측정\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `hardware`\n- 협업 역할: `recommendation`, `infrastructure`\n- 리뷰 역할: `recommendation`, `infrastructure` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `HW-02`\n- `HW-04`\n- `REC-02`\n- `REC-03`\n- `REC-04`\n- `INF-02`\n\n## 구체적 완료 조건\n\n- [ ] 단순 import 성공을 smoke 성공으로 간주하지 않는다\n- [ ] 실제 토큰 생성 또는 최소 학습 step을 완료한다\n- [ ] 가속 backend와 device 사용 증거를 수집한다\n- [ ] Docker Linux VM 결과를 macOS/물리 호스트 GPU 증거로 쓰지 않는다\n- [ ] 예측 메모리와 실제 peak 차이를 기록한다\n- [ ] 실패 플랫폼도 원시 로그와 unknown/unsupported 판정을 보존한다\n\n## 테스트 / 증적\n\n- 실행 명령·호스트 report·stdout/stderr·peak memory\n- 생성 토큰 또는 checkpoint checksum과 오분류 표\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 대규모 성능 benchmark\n- 모든 GPU 세대 인증"
+  },
+  {
+    "id": "REC-01",
+    "title": "추론·LoRA·QLoRA 지원 행렬과 증거 모델 설계",
+    "role": "recommendation",
+    "reviewers": [
+      "hardware",
+      "backend"
+    ],
+    "priority": "P0",
+    "milestone": "M1 설계",
+    "labels": [
+      "recommendation",
+      "support-matrix",
+      "evidence",
+      "design"
+    ],
+    "depends_on": [
+      "HW-01"
+    ],
+    "body": "## 목적\n\n프레임워크·OS·가속기·정밀도·작업 유형별 지원 상태를 증거 기반으로 표현하고 추정 및 unknown을 분리한다.\n\n## 범위\n\n- 지원 행렬 dimension과 상태 enum\n- 공식 문서·실측·코드 근거의 증거 등급\n- 추정치 가정과 만료 규칙\n- 모델 revision·license 필수 규칙\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `recommendation`\n- 협업 역할: `hardware`, `backend`\n- 리뷰 역할: `hardware`, `backend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `HW-01`\n\n## 구체적 완료 조건\n\n- [ ] 추론·LoRA·QLoRA를 별도 행렬로 관리한다\n- [ ] supported/unsupported/unknown을 구분한다\n- [ ] 근거와 추정을 별도 필드로 저장한다\n- [ ] 근거에 URL 또는 artifact, 수집일, 적용 version이 있다\n- [ ] revision 또는 license 없는 모델은 추천 가능 상태가 아니다\n- [ ] hardware·backend 역할이 상태 전이 규칙을 리뷰한다\n\n## 테스트 / 증적\n\n- 행렬 schema와 대표 fixture\n- 충돌 증거·만료·unknown 판정 테스트\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 개별 모델 성능 순위 확정\n- 법률적 라이선스 해석"
+  },
+  {
+    "id": "REC-02",
+    "title": "추론 메모리 계산기와 호환성 판정 구현",
+    "role": "recommendation",
+    "reviewers": [
+      "hardware",
+      "frontend"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "recommendation",
+      "inference",
+      "memory",
+      "compatibility"
+    ],
+    "depends_on": [
+      "REC-01",
+      "BE-03"
+    ],
+    "body": "## 목적\n\n모델 가중치, KV cache, runtime overhead, unified/discrete memory를 반영해 추론 가능성과 여유 폭을 계산한다.\n\n## 범위\n\n- 양자화별 weight memory\n- context·batch별 KV cache\n- runtime·backend overhead\n- 지원 행렬과 host capability 결합\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `recommendation`\n- 협업 역할: `hardware`, `frontend`\n- 리뷰 역할: `hardware`, `frontend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `REC-01`\n- `BE-03`\n\n## 구체적 완료 조건\n\n- [ ] 계산식과 모든 가정을 결과에 노출한다\n- [ ] unknown 하드웨어 값을 0으로 대체하지 않는다\n- [ ] Apple unified memory와 discrete VRAM 경로를 구분한다\n- [ ] 모델 revision별 parameter·artifact metadata를 사용한다\n- [ ] license 누락 모델을 실행 추천하지 않는다\n- [ ] 실측 fixture와 오차 범위를 회귀 테스트한다\n\n## 테스트 / 증적\n\n- 계산 단위 테스트와 경계값 표\n- 실측 대비 예측 오차 fixture\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 토큰 품질 평가\n- 다운로드 자동 승인"
+  },
+  {
+    "id": "REC-03",
+    "title": "LoRA 학습 메모리 계산기와 지원 판정 구현",
+    "role": "recommendation",
+    "reviewers": [
+      "hardware",
+      "backend"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "recommendation",
+      "lora",
+      "memory",
+      "training"
+    ],
+    "depends_on": [
+      "REC-01",
+      "BE-03"
+    ],
+    "body": "## 목적\n\nLoRA 학습의 base weights, adapter, gradients, optimizer, activations를 분해해 호스트별 실행 가능성을 판정한다.\n\n## 범위\n\n- rank·target module별 adapter memory\n- optimizer·gradient memory\n- sequence·micro-batch·checkpointing 영향\n- MLX-LM 등 backend 지원 행렬\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `recommendation`\n- 협업 역할: `hardware`, `backend`\n- 리뷰 역할: `hardware`, `backend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `REC-01`\n- `BE-03`\n\n## 구체적 완료 조건\n\n- [ ] 메모리 구성요소별 계산값을 반환한다\n- [ ] 학습 지원이 확인되지 않으면 추론 지원으로 대체하지 않는다\n- [ ] unknown optimizer/backend 정보는 unknown 판정에 반영한다\n- [ ] revision과 license가 결과에 필수 포함된다\n- [ ] OOM 여유 폭과 권장 micro-batch를 가정으로 표시한다\n- [ ] 최소 실제 학습 smoke fixture로 계산을 검증한다\n\n## 테스트 / 증적\n\n- 계산·지원 판정 단위 테스트\n- 실제 LoRA peak memory와 checkpoint 증적\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 학습 품질 보장\n- full fine-tuning 계산"
+  },
+  {
+    "id": "REC-04",
+    "title": "QLoRA 학습 메모리 계산기와 backend 지원 판정 구현",
+    "role": "recommendation",
+    "reviewers": [
+      "hardware",
+      "backend"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "recommendation",
+      "qlora",
+      "memory",
+      "training"
+    ],
+    "depends_on": [
+      "REC-01",
+      "BE-03"
+    ],
+    "body": "## 목적\n\n양자화 base model과 adapter 학습의 backend별 실제 지원 여부 및 메모리 요구량을 근거 중심으로 계산한다.\n\n## 범위\n\n- 4/8-bit base weight와 quant metadata\n- dequant buffer·optimizer·activation\n- bitsandbytes/MLX 등 backend별 지원\n- OS·GPU·driver 제약\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `recommendation`\n- 협업 역할: `hardware`, `backend`\n- 리뷰 역할: `hardware`, `backend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `REC-01`\n- `BE-03`\n\n## 구체적 완료 조건\n\n- [ ] LoRA 계산을 이름만 바꿔 재사용하지 않고 QLoRA 추가 메모리를 반영한다\n- [ ] backend 미지원은 메모리가 충분해도 unsupported로 판정한다\n- [ ] 정보 부족은 unsupported가 아닌 unknown으로 유지한다\n- [ ] 근거와 추정치를 응답에서 분리한다\n- [ ] 모델 revision·license를 필수 검증한다\n- [ ] 실제 지원 환경 smoke 또는 명시적 미검증 상태로 회귀 테스트한다\n\n## 테스트 / 증적\n\n- backend별 support fixture와 계산 테스트\n- 실측 또는 미검증 근거표와 raw log\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 지원되지 않는 macOS 경로의 강제 우회\n- 양자화 품질 보장"
+  },
+  {
+    "id": "REC-05",
+    "title": "근거 기반 추천 랭킹과 설명·unknown 정책 통합",
+    "role": "recommendation",
+    "reviewers": [
+      "frontend",
+      "backend"
+    ],
+    "priority": "P0",
+    "milestone": "M3 통합·평가",
+    "labels": [
+      "recommendation",
+      "ranking",
+      "explainability",
+      "evaluation"
+    ],
+    "depends_on": [
+      "REC-02",
+      "REC-03",
+      "REC-04",
+      "HW-05"
+    ],
+    "body": "## 목적\n\n사용 목표와 하드웨어에 맞는 후보를 정렬하되, 실측 근거·추정·unknown·라이선스 제약을 보존한 설명을 생성한다.\n\n## 범위\n\n- hard constraint와 soft score 분리\n- 추론·LoRA·QLoRA별 후보 랭킹\n- unknown penalty와 추가정보 요청\n- 대안 및 불추천 사유\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `recommendation`\n- 협업 역할: `frontend`, `backend`\n- 리뷰 역할: `frontend`, `backend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `REC-02`\n- `REC-03`\n- `REC-04`\n- `HW-05`\n\n## 구체적 완료 조건\n\n- [ ] 미지원 hard constraint 후보를 상위 추천하지 않는다\n- [ ] unknown을 허위 추정으로 채우지 않고 필요한 질문을 반환한다\n- [ ] 증거 기반 점수와 추정 기반 점수를 구분한다\n- [ ] 각 후보에 revision·license·지원 행렬 snapshot이 있다\n- [ ] 동일 입력·catalog revision에서 결과가 재현된다\n- [ ] 실제 smoke 결과와 추천의 false-positive/false-negative를 평가한다\n\n## 테스트 / 증적\n\n- 고정 fixture ranking 회귀 테스트\n- 추천-vs-smoke 혼동행렬과 설명 snapshot\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 사용자 취향 자동 학습\n- 라이선스 최종 법률 판단"
+  },
+  {
+    "id": "REC-06",
+    "title": "수업 외 llama.cpp·MLX-LM 실제 연동 및 라이선스 검증",
+    "role": "recommendation",
+    "reviewers": [
+      "hardware",
+      "infrastructure"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "recommendation",
+      "open-source",
+      "license",
+      "integration"
+    ],
+    "depends_on": [
+      "REC-01",
+      "INF-01"
+    ],
+    "body": "## 목적\n\n수업에서 사용하지 않은 오픈소스 llama.cpp와 MLX-LM을 실제 실행 경로에 연결하고 출처·라이선스·수업 미사용 근거를 남긴다.\n\n## 범위\n\n- upstream 저장소와 pinned revision\n- 프로젝트 및 의존 라이선스 기록\n- catalog adapter와 실행 명령\n- 수업 자료 대비 미사용 확인\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `recommendation`\n- 협업 역할: `hardware`, `infrastructure`\n- 리뷰 역할: `hardware`, `infrastructure` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `REC-01`\n- `INF-01`\n\n## 구체적 완료 조건\n\n- [ ] llama.cpp의 실제 pinned revision과 라이선스를 기록한다\n- [ ] MLX-LM의 실제 pinned revision과 라이선스를 기록한다\n- [ ] 각 프레임워크로 최소 실행 가능한 adapter가 있다\n- [ ] README 언급만이 아니라 smoke 실행 입력을 제공한다\n- [ ] 강의계획서·과제 목록 등 확인 가능한 자료로 수업 미사용을 기록한다\n- [ ] 확인 자료가 부족하면 미사용을 단정하지 않고 unknown으로 남긴다\n\n## 테스트 / 증적\n\n- upstream URL·revision·license snapshot\n- 실행 adapter 테스트와 수업 미사용 확인표\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 오픈소스 프로젝트 재배포 정책 확정\n- 수업 자료가 없을 때 미사용 단정"
+  },
+  {
+    "id": "INF-01",
+    "title": "저장소 main/develop 보호와 PR 리뷰 규칙 구성",
+    "role": "infrastructure",
+    "reviewers": [
+      "backend",
+      "frontend"
+    ],
+    "priority": "P0",
+    "milestone": "M1 설계",
+    "labels": [
+      "infrastructure",
+      "github",
+      "branch-protection",
+      "review"
+    ],
+    "depends_on": [],
+    "body": "## 목적\n\n5인 팀이 개인별 변경 이력을 남기고 develop 통합 후 main으로 승격하는 검토 가능한 협업 규칙을 정한다.\n\n## 현황 메모\n\n- 현재 GitHub private 저장소에서 branch protection API가 요금제 제한으로 HTTP 403을 반환한다.\n- 사용자는 저장소를 private로 유지하며 유료 전환은 승인하지 않았다.\n- 규칙 문서화와 실제 PR·리뷰 기록은 현재 조건에서도 진행한다.\n- 서버측 branch protection 강제 적용은 요금제 조건이 해결되기 전까지 미완료 상태로 유지한다.\n\n## 범위\n\n- main/develop branch protection 규칙 문서화\n- PR 필수 리뷰와 status check 운영 기록\n- CODEOWNERS 역할 매핑\n- issue 연결·종료 절차\n- 요금제 조건 해결 후 서버측 보호 규칙 적용 검증\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `infrastructure`\n- 협업 역할: `backend`, `frontend`\n- 리뷰 역할: `backend`, `frontend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- 없음\n\n## 구체적 완료 조건\n\n- [ ] main과 develop 직접 push 금지 규칙을 문서화한다\n- [ ] 두 branch의 모든 변경을 PR과 다른 역할의 리뷰 기록으로 진행한다\n- [ ] 작성자 본인의 승인만으로 merge하지 않는 운영 절차를 기록한다\n- [ ] 역할 기반 CODEOWNERS 초안을 둔다\n- [ ] develop 대상 PR의 Closes가 자동 종료를 보장하지 않음을 명시한다\n- [ ] merge 후 issue 상태를 확인하고 필요 시 수동 close하는 절차를 둔다\n- [ ] 현재 branch protection API의 HTTP 403 응답과 요금제 제약을 증적으로 보존한다\n- [ ] 요금제 조건 해결 후 서버측 branch protection을 실제 적용하고 required check 강제를 검증한다\n\n## 테스트 / 증적\n\n- 현재 branch protection API 요청과 HTTP 403 응답 기록\n- 샘플 PR의 다른 역할 review·status check·merge·수동 close 기록\n- 요금제 조건 해결 후 branch rule 설정 export와 직접 push 차단 검증\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- GitHub 계정 assignee 지정\n- private 저장소 공개 전환\n- 승인되지 않은 유료 요금제 전환"
+  },
+  {
+    "id": "INF-02",
+    "title": "web·api·postgres 3서비스 통신과 영속 볼륨 구성",
+    "role": "infrastructure",
+    "reviewers": [
+      "backend",
+      "hardware"
+    ],
+    "priority": "P0",
+    "milestone": "M2 기능 개발",
+    "labels": [
+      "infrastructure",
+      "containers",
+      "postgres",
+      "networking"
+    ],
+    "depends_on": [
+      "BE-02",
+      "INF-01"
+    ],
+    "body": "## 목적\n\n최소 web, api, postgres 세 서비스를 재현 가능하게 기동하고 서비스 간 통신·health·DB 영속성을 검증한다.\n\n## 범위\n\n- compose 또는 동등한 로컬 orchestration\n- 서비스 DNS와 최소 공개 포트\n- postgres named volume\n- healthcheck와 startup dependency\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `infrastructure`\n- 협업 역할: `backend`, `hardware`\n- 리뷰 역할: `backend`, `hardware` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `BE-02`\n- `INF-01`\n\n## 구체적 완료 조건\n\n- [ ] web이 api service name으로 통신한다\n- [ ] api가 postgres service name으로 연결한다\n- [ ] postgres 데이터가 재기동 후 유지된다\n- [ ] DB 포트는 필요하지 않으면 host에 공개하지 않는다\n- [ ] healthcheck가 단순 process 존재가 아닌 기능 응답을 확인한다\n- [ ] 초기화·재기동·볼륨 검증 명령을 문서화한다\n\n## 테스트 / 증적\n\n- 세 서비스 상태와 실제 HTTP/SQL 통신 로그\n- 재기동 전후 데이터 checksum\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- Docker VM GPU를 호스트 GPU로 판정\n- production HA 구성"
+  },
+  {
+    "id": "INF-03",
+    "title": "서로 다른 5개 GitHub Actions workflow 구축",
+    "role": "infrastructure",
+    "reviewers": [
+      "backend",
+      "frontend"
+    ],
+    "priority": "P0",
+    "milestone": "M3 통합·평가",
+    "labels": [
+      "infrastructure",
+      "github-actions",
+      "ci",
+      "evidence"
+    ],
+    "depends_on": [
+      "INF-02",
+      "INF-04"
+    ],
+    "body": "## 목적\n\n현재 등록된 수동 실행 가능 CI 명세 5개를 각 제품 모듈의 실제 테스트와 연결하고, main/develop 대상 PR 자동 트리거에서 frontend·backend·agent·recommendation·통합 동작을 검증한다. workflow 파일 존재나 수동 실행 가능 상태만으로 평가 완료로 간주하지 않는다.\n\n## 범위\n\n- `frontend-test.yml` — UI lint·test·build\n- `backend-test.yml` — API·DB migrations\n- `agent-test.yml` — host detection mocks\n- `recommendation-test.yml` — 추론·LoRA·QLoRA 경계값\n- `integration-test.yml` — Compose 서비스 통신·볼륨·E2E\n- 초기 `workflow_dispatch` 명세에서 `pull_request` 자동 검증으로의 전환\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `infrastructure`\n- 협업 역할: `backend`, `frontend`\n- 리뷰 역할: `backend`, `frontend` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `INF-02`\n- `INF-04`\n\n## 구체적 완료 조건\n\n- [ ] `frontend-test.yml`이 실제 UI 코드의 lint·test·build를 실행한다\n- [ ] `backend-test.yml`이 실제 API 테스트와 DB migration up/down 검증을 실행한다\n- [ ] `agent-test.yml`이 실제 host 감지 parser와 플랫폼별 mock fixture를 검증한다\n- [ ] `recommendation-test.yml`이 추론·LoRA·QLoRA의 메모리·지원 행렬 경계값을 검증한다\n- [ ] `integration-test.yml`이 web/api/postgres Compose 통신·볼륨 영속성·핵심 E2E를 검증한다\n- [ ] 다섯 workflow 모두 main/develop 대상 PR의 `pull_request` 자동 트리거가 활성화된다\n- [ ] 테스트 0개, 빈 assertion, 무조건 성공 명령을 성공으로 처리하지 않는다\n- [ ] 다섯 workflow 각각에 PR 자동 트리거 성공 run 증적이 있다\n- [ ] 다섯 workflow 각각에 의도적 실패가 red로 검출된 run과 수정 후 green run 증적이 있다\n- [ ] artifact·원시 로그·검사 대상 수·테스트 수를 보존한다\n- [ ] 검증된 workflow만 main/develop 보호 규칙의 required check 후보로 문서화한다\n\n## 테스트 / 증적\n\n- 실제 제품 테스트 코드 commit과 이를 실행한 5개 PR-triggered workflow run URL·artifact\n- workflow별 의도적 실패 run, 원인, 수정 commit, 복구 성공 run의 연결 기록\n- 현재 수동 실행 가능한 CI 명세는 준비 증적일 뿐 기능·평가 완료 증적으로 사용하지 않는다\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 제품 모듈·테스트가 없는 상태에서 workflow 파일만으로 완료 처리\n- 배포 workflow\n- 모델·프레임워크 라이선스 검증(REC-06에서 수행)\n- 형식만 다른 중복 workflow"
+  },
+  {
+    "id": "INF-04",
+    "title": "실데이터형 fixture와 비어 있지 않은 테스트 증적 체계",
+    "role": "infrastructure",
+    "reviewers": [
+      "recommendation",
+      "hardware"
+    ],
+    "priority": "P0",
+    "milestone": "M3 통합·평가",
+    "labels": [
+      "infrastructure",
+      "testing",
+      "fixtures",
+      "evidence"
+    ],
+    "depends_on": [
+      "BE-03",
+      "BE-04",
+      "BE-05",
+      "REC-06",
+      "HW-04"
+    ],
+    "body": "## 목적\n\n각 계층 테스트가 실제 모델·하드웨어·작업 구조를 다루고, 수집된 증적을 재현 가능한 형태로 보존하도록 한다.\n\n## 범위\n\n- 모델 revision/license fixture\n- host capability와 unknown fixture\n- 작업 상태·권한 fixture\n- 증적 manifest와 retention\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `infrastructure`\n- 협업 역할: `recommendation`, `hardware`\n- 리뷰 역할: `recommendation`, `hardware` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `BE-03`\n- `BE-04`\n- `BE-05`\n- `REC-06`\n- `HW-04`\n\n## 구체적 완료 조건\n\n- [ ] fixture에 출처·revision·생성 스크립트가 있다\n- [ ] happy path만 아니라 unknown·unsupported·인가 실패가 포함된다\n- [ ] 테스트 수가 0이면 CI가 실패한다\n- [ ] skip·xfail 사유와 만료일을 검사한다\n- [ ] 원시 로그와 요약 결과를 함께 artifact로 저장한다\n- [ ] 비밀·개인정보 fixture 사용을 정적 검사한다\n\n## 테스트 / 증적\n\n- fixture manifest와 schema 검증\n- 0-test·expired-skip·secret 탐지 실패 사례\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 실사용자 데이터 복제\n- 원본 모델 대용량 artifact 영구 보관"
+  },
+  {
+    "id": "INF-05",
+    "title": "통합 E2E와 5인 개인별 PR 이력 평가",
+    "role": "infrastructure",
+    "reviewers": [
+      "frontend",
+      "backend",
+      "hardware",
+      "recommendation"
+    ],
+    "priority": "P0",
+    "milestone": "M3 통합·평가",
+    "labels": [
+      "infrastructure",
+      "e2e",
+      "team",
+      "evaluation"
+    ],
+    "depends_on": [
+      "FE-05",
+      "BE-06",
+      "HW-05",
+      "REC-05",
+      "INF-03"
+    ],
+    "body": "## 목적\n\n서비스 전체 성공 경로와 실패 경로를 검증하고, 5인 팀 각자의 독립 PR·리뷰·기여 이력을 평가 증적으로 묶는다.\n\n## 범위\n\n- 호스트 등록→추천→동의→작업→증적 E2E\n- 권한·unknown·미지원 실패 경로\n- 개인별 PR과 review 매핑\n- 최종 평가 manifest\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `infrastructure`\n- 협업 역할: `frontend`, `backend`, `hardware`, `recommendation`\n- 리뷰 역할: `frontend`, `backend`, `hardware`, `recommendation` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `FE-05`\n- `BE-06`\n- `HW-05`\n- `REC-05`\n- `INF-03`\n\n## 구체적 완료 조건\n\n- [ ] web/api/postgres 실제 조합에서 핵심 E2E가 통과한다\n- [ ] 호스트 smoke 증거와 UI E2E 증거를 구분한다\n- [ ] 팀원 5명 각각 최소 1개 독립 PR 이력이 있다\n- [ ] 각 PR에 다른 역할의 리뷰 흔적이 있다\n- [ ] develop merge 후 연결 issue의 수동 close 여부를 확인한다\n- [ ] commit·PR·workflow run·artifact URL을 manifest에 고정한다\n\n## 테스트 / 증적\n\n- 최종 E2E run과 증적 manifest\n- 개인별 PR/review 표와 issue close audit\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- GitHub 계정 미정 상태의 assignee 강제 지정"
+  },
+  {
+    "id": "INF-06",
+    "title": "로컬 서비스 관측성·복구·최종 운영 가이드 검증",
+    "role": "infrastructure",
+    "reviewers": [
+      "backend",
+      "hardware"
+    ],
+    "priority": "P1",
+    "milestone": "M3 통합·평가",
+    "labels": [
+      "infrastructure",
+      "observability",
+      "recovery",
+      "documentation"
+    ],
+    "depends_on": [
+      "INF-02",
+      "BE-06",
+      "HW-05"
+    ],
+    "body": "## 목적\n\n5인 팀과 사용자가 로컬 서비스 장애를 진단하고 데이터·격리환경을 안전하게 백업·복구할 수 있게 한다.\n\n## 범위\n\n- 구조화 로그와 request/job correlation\n- 서비스 health와 용량 지표\n- postgres·artifact 백업/복구\n- 한국어 운영·문제해결 가이드\n\n## 담당 / 협업 / 리뷰 역할\n\n- 담당 역할: `infrastructure`\n- 협업 역할: `backend`, `hardware`\n- 리뷰 역할: `backend`, `hardware` — 담당과 다른 역할의 승인이 필요함\n\n## 선행 issue\n\n- `INF-02`\n- `BE-06`\n- `HW-05`\n\n## 구체적 완료 조건\n\n- [ ] web 요청부터 job event까지 correlation ID를 추적한다\n- [ ] 토큰·개인 경로·민감 capability를 로그에서 마스킹한다\n- [ ] postgres 백업을 새 볼륨에 실제 복구한다\n- [ ] 격리환경은 재생성 가능 정보와 사용자 artifact를 구분한다\n- [ ] 디스크 부족·DB 중단·agent offline runbook을 검증한다\n- [ ] 운영 가이드의 명령을 깨끗한 환경에서 재실행한다\n\n## 테스트 / 증적\n\n- 장애 주입 로그와 복구 시간\n- 백업/복구 checksum 및 runbook 실행 기록\n- 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.\n\n## 범위 제외\n\n- 24시간 운영 SLO\n- 클라우드 production 배포"
+  }
+]

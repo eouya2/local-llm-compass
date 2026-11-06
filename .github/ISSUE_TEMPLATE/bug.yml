@@ -1,0 +1,119 @@
+name: 버그 신고
+description: 재현 가능한 오동작이나 회귀를 신고합니다.
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        로그와 화면을 첨부하기 전에 비밀번호, API 키, 토큰, 쿠키, 연결 문자열, 개인정보를 반드시 제거하세요.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: 문제 요약
+      description: 어떤 기능에서 어떤 문제가 발생했는지 간단히 설명해 주세요.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 재현 절차
+      description: 다른 팀원이 같은 결과를 얻을 수 있도록 최소 재현 절차를 순서대로 작성해 주세요.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 결과
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 발생 영역
+      options:
+        - Frontend
+        - Backend
+        - Agent
+        - Recommendation
+        - Integration / Documentation
+        - 알 수 없음
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 버전 또는 커밋
+      description: 확인한 브랜치와 커밋 SHA를 적어 주세요.
+      placeholder: develop @ abc1234
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 실행 환경
+      description: OS, 런타임 버전, 브라우저 등 재현에 필요한 정보를 적어 주세요. 자격 증명과 전체 환경 변수는 첨부하지 마세요.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: impact
+    attributes:
+      label: 영향도
+      options:
+        - 치명적 - 핵심 기능 사용 불가 또는 데이터 손상 위험
+        - 높음 - 주요 기능 사용 불가, 우회 어려움
+        - 보통 - 일부 기능 오동작, 우회 가능
+        - 낮음 - 경미한 기능 또는 표시 문제
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 정제된 증거
+      description: 민감 정보를 제거한 오류 메시지, 최소 로그 또는 화면 캡처를 첨부해 주세요. 전체 로그나 .env 파일은 첨부하지 마세요.
+
+  - type: textarea
+    id: regression
+    attributes:
+      label: 회귀 여부
+      description: 이전에 동작했다면 마지막 정상 버전과 최초 실패 버전을 적어 주세요. 알 수 없으면 "알 수 없음"이라고 작성합니다.
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: 수정 검증 방법
+      description: 수정 후 추가하거나 실행해야 할 테스트를 적어 주세요.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: 제출 전 확인
+      options:
+        - label: 자격 증명, 비밀값, 개인정보를 제거했습니다.
+          required: true
+        - label: 재현 절차와 실제 결과를 확인했습니다.
+          required: true

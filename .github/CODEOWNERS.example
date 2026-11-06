@@ -1,0 +1,21 @@
+# 이 파일은 역할 매핑 예시이며 GitHub가 적용하는 CODEOWNERS 파일이 아닙니다.
+# 실제 5명의 GitHub 사용자명을 확인한 뒤 이 파일을 `.github/CODEOWNERS`로 복사하고,
+# 아래 대괄호 역할을 검증된 `@github-handle` 또는 GitHub Team으로 교체하세요.
+# 존재하지 않는 사용자명이나 예시 사용자명을 실제 CODEOWNERS에 넣지 마세요.
+# 작성자는 자신이 수정한 영역의 유일한 승인자가 될 수 없도록 각 영역에 최소 2명을 배정하세요.
+#
+# 권장 역할 매핑:
+# *                         [repository-maintainer] [independent-reviewer]
+# /.github/                 [repository-maintainer] [independent-reviewer]
+# /docs/                    [repository-maintainer] [independent-reviewer]
+# /frontend/                [frontend-owner] [independent-reviewer]
+# /backend/                 [backend-owner] [independent-reviewer]
+# /agent/                   [agent-owner] [independent-reviewer]
+# /recommendation/          [recommendation-owner] [independent-reviewer]
+# /tests/integration/       [integration-owner] [independent-reviewer]
+#
+# 적용 전 확인:
+# 1. 모든 핸들이 eouya2/local-llm-compass private 저장소에 접근 가능한 실제 계정인지 확인합니다.
+# 2. 5명 중 repository-maintainer와 independent-reviewer 역할을 명시합니다.
+# 3. 변경 작성자와 다른 사람이 승인할 수 있는지 확인합니다.
+# 4. 실제 `.github/CODEOWNERS`를 만든 뒤 브랜치 보호의 code owner review를 활성화합니다.

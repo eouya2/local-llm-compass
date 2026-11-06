@@ -1,0 +1,52 @@
+name: Recommendation tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recommendation-test:
+    name: recommendation / pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate recommendation scaffold
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d recommendation
+          test -f recommendation/pyproject.toml
+          test -d recommendation/tests
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: recommendation/pyproject.toml
+
+      - name: Install recommendation test dependencies
+        working-directory: recommendation
+        run: python -m pip install --upgrade pip && python -m pip install -e '.[test]'
+
+      - name: Run recommendation tests
+        working-directory: recommendation
+        run: mkdir -p test-results && python -m pytest tests --junitxml=test-results/recommendation.xml
+
+      - name: Upload recommendation test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: recommendation-test-report
+          path: recommendation/test-results/*.xml
+          if-no-files-found: ignore
+          include-hidden-files: false
+          retention-days: 7
