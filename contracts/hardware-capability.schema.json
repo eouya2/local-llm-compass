@@ -1,0 +1,863 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local LLM Compass hardware capability report v0.1.0",
+  "description": "HW-01 draft. Evidence and resources only; not a model-support or successful-execution verdict.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "report_id",
+    "report_kind",
+    "created_at",
+    "system",
+    "cpu",
+    "memory",
+    "gpu_inventory",
+    "runtimes",
+    "evidence",
+    "errors"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "report_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "report_kind": {
+      "enum": [
+        "example",
+        "observation"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "os",
+        "os_version",
+        "architecture",
+        "execution_context",
+        "physical_host_os",
+        "wsl_version",
+        "kernel_version",
+        "distribution",
+        "physical_host_os_version"
+      ],
+      "properties": {
+        "os": {
+          "$ref": "#/$defs/osFact"
+        },
+        "os_version": {
+          "$ref": "#/$defs/textFact"
+        },
+        "architecture": {
+          "$ref": "#/$defs/archFact"
+        },
+        "execution_context": {
+          "$ref": "#/$defs/contextFact"
+        },
+        "physical_host_os": {
+          "$ref": "#/$defs/osFact"
+        },
+        "wsl_version": {
+          "$ref": "#/$defs/countFact"
+        },
+        "kernel_version": {
+          "$ref": "#/$defs/textFact"
+        },
+        "distribution": {
+          "$ref": "#/$defs/textFact"
+        },
+        "physical_host_os_version": {
+          "$ref": "#/$defs/textFact"
+        }
+      }
+    },
+    "cpu": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "physical_cores",
+        "logical_cores",
+        "memory_pool_ids"
+      ],
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/textFact"
+        },
+        "physical_cores": {
+          "$ref": "#/$defs/countFact"
+        },
+        "logical_cores": {
+          "$ref": "#/$defs/countFact"
+        },
+        "memory_pool_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "environment_total_bytes",
+        "environment_available_bytes",
+        "pools"
+      ],
+      "properties": {
+        "environment_total_bytes": {
+          "$ref": "#/$defs/bytesFact"
+        },
+        "environment_available_bytes": {
+          "$ref": "#/$defs/bytesFact"
+        },
+        "pools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "scope",
+              "total_bytes",
+              "available_bytes",
+              "evidence_ids"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]*$"
+              },
+              "kind": {
+                "enum": [
+                  "system_ram",
+                  "shared_system",
+                  "dedicated_vram",
+                  "unknown"
+                ]
+              },
+              "scope": {
+                "enum": [
+                  "physical_host",
+                  "execution_environment",
+                  "device",
+                  "unknown"
+                ]
+              },
+              "total_bytes": {
+                "$ref": "#/$defs/bytesFact"
+              },
+              "available_bytes": {
+                "$ref": "#/$defs/bytesFact"
+              },
+              "evidence_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                },
+                "uniqueItems": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "gpu_inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "evidence_ids",
+        "devices"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ]
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "uniqueItems": true
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "vendor",
+              "model",
+              "device_kind",
+              "architecture",
+              "driver_version",
+              "memory_pool_ids",
+              "addressable_memory_limit_bytes"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]*$"
+              },
+              "vendor": {
+                "$ref": "#/$defs/vendorFact"
+              },
+              "model": {
+                "$ref": "#/$defs/textFact"
+              },
+              "device_kind": {
+                "$ref": "#/$defs/deviceKindFact"
+              },
+              "architecture": {
+                "$ref": "#/$defs/textFact"
+              },
+              "driver_version": {
+                "$ref": "#/$defs/textFact"
+              },
+              "memory_pool_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                },
+                "uniqueItems": true
+              },
+              "addressable_memory_limit_bytes": {
+                "$ref": "#/$defs/bytesFact"
+              }
+            }
+          }
+        }
+      }
+    },
+    "runtimes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "backend",
+          "device_ids",
+          "installed",
+          "version",
+          "execution"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "backend": {
+            "enum": [
+              "cpu",
+              "metal",
+              "cuda",
+              "rocm",
+              "vulkan",
+              "directml",
+              "other"
+            ]
+          },
+          "device_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]*$"
+            },
+            "uniqueItems": true
+          },
+          "installed": {
+            "$ref": "#/$defs/installedFact"
+          },
+          "version": {
+            "$ref": "#/$defs/textFact"
+          },
+          "execution": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "device_access",
+              "inference",
+              "lora",
+              "qlora"
+            ],
+            "properties": {
+              "device_access": {
+                "$ref": "#/$defs/execution"
+              },
+              "inference": {
+                "$ref": "#/$defs/execution"
+              },
+              "lora": {
+                "$ref": "#/$defs/execution"
+              },
+              "qlora": {
+                "$ref": "#/$defs/execution"
+              }
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "source",
+          "recorded_at",
+          "observed_at",
+          "scope",
+          "reference_url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "kind": {
+            "enum": [
+              "local_probe",
+              "user_report",
+              "vendor_documentation",
+              "fixture"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "scope": {
+            "enum": [
+              "physical_host",
+              "execution_environment",
+              "device",
+              "reference"
+            ]
+          },
+          "reference_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          }
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "field_paths",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "not_collected",
+              "remote_not_connected",
+              "command_unavailable",
+              "permission_denied",
+              "timeout",
+              "parse_error",
+              "missing_field",
+              "virtualization_boundary",
+              "not_applicable",
+              "probe_not_implemented",
+              "version_not_checked",
+              "not_measured"
+            ]
+          },
+          "field_paths": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "textFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "bytesFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "countFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            }
+          }
+        }
+      ]
+    },
+    "osFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "macos",
+                "linux",
+                "windows",
+                "other",
+                null
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "archFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "aarch64",
+                "x86_64",
+                "x86",
+                "armv7l",
+                "other",
+                null
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "contextFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "native_host",
+                "wsl",
+                "vm",
+                "container",
+                null
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "vendorFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "apple",
+                "nvidia",
+                "amd",
+                "intel",
+                "other",
+                null
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "deviceKindFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "integrated",
+                "discrete",
+                "soc",
+                "virtual",
+                "other",
+                null
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "installedFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/factBase"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "tested_at",
+        "evidence_ref",
+        "evidence_id",
+        "model_revision",
+        "configuration_id",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "NOT_TESTED",
+            "PASSED",
+            "FAILED"
+          ]
+        },
+        "tested_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "evidence_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "model_revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "configuration_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NOT_TESTED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "tested_at": {
+                "type": "null"
+              },
+              "evidence_ref": {
+                "type": "null"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_id": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "tested_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "evidence_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "configuration_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "factBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "status",
+        "evidence_id",
+        "confidence",
+        "reason"
+      ],
+      "properties": {
+        "value": {},
+        "status": {
+          "enum": [
+            "observed",
+            "reported",
+            "reference",
+            "synthetic",
+            "unknown",
+            "not_applicable"
+          ]
+        },
+        "evidence_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ]
+        },
+        "reason": {
+          "enum": [
+            null,
+            "not_collected",
+            "remote_not_connected",
+            "command_unavailable",
+            "permission_denied",
+            "timeout",
+            "parse_error",
+            "missing_field",
+            "virtualization_boundary",
+            "not_applicable",
+            "probe_not_implemented",
+            "version_not_checked",
+            "not_measured"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "unknown",
+                  "not_applicable"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              },
+              "reason": {
+                "enum": [
+                  "not_collected",
+                  "remote_not_connected",
+                  "command_unavailable",
+                  "permission_denied",
+                  "timeout",
+                  "parse_error",
+                  "missing_field",
+                  "virtualization_boundary",
+                  "not_applicable",
+                  "probe_not_implemented",
+                  "version_not_checked",
+                  "not_measured"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "value": {
+                "not": {
+                  "type": "null"
+                }
+              },
+              "evidence_id": {
+                "type": "string"
+              },
+              "reason": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "unknown"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "confidence": {
+                "const": "unknown"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
