@@ -1,0 +1,99 @@
+name: Integration tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "tests/integration/**"
+      - "pyproject.toml"
+      - "compose.yml"
+      - "compose.yaml"
+      - "docker-compose.yml"
+      - "docker-compose.yaml"
+  push:
+    branches: [main, develop]
+    paths:
+      - "tests/integration/**"
+      - "pyproject.toml"
+      - "compose.yml"
+      - "compose.yaml"
+      - "docker-compose.yml"
+      - "docker-compose.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  integration-test:
+    name: integration / compose-pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DB_PASSWORD: ci-only-test-password
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate integration scaffold
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f pyproject.toml
+          test -d tests/integration
+
+          for candidate in compose.yml compose.yaml docker-compose.yml docker-compose.yaml; do
+            if [[ -f "$candidate" ]]; then
+              echo "COMPOSE_FILE=$candidate" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+
+          echo "No supported Docker Compose file was found." >&2
+          exit 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install integration test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -e '.[test]'
+
+      - name: Validate Docker Compose configuration
+        run: docker compose -f "$COMPOSE_FILE" config --quiet
+
+      - name: Start integration services
+        run: docker compose -f "$COMPOSE_FILE" up --build --wait --wait-timeout 180
+
+      - name: Run integration tests on host
+        run: mkdir -p test-results && python -m pytest tests/integration --junitxml=test-results/integration.xml
+
+      - name: Print service logs
+        if: always()
+        run: |
+          if [[ -n "${COMPOSE_FILE:-}" ]]; then
+            docker compose -f "$COMPOSE_FILE" logs --no-color || true
+          fi
+
+      - name: Upload integration test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-report
+          path: test-results/*.xml
+          if-no-files-found: ignore
+          include-hidden-files: false
+          retention-days: 7
+
+      - name: Remove ephemeral CI services and volumes
+        if: always() && runner.environment == 'github-hosted'
+        run: |
+          if [[ -n "${COMPOSE_FILE:-}" ]]; then
+            docker compose -f "$COMPOSE_FILE" down --volumes --remove-orphans
+          fi

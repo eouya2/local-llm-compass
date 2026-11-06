@@ -1,0 +1,60 @@
+name: Agent tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "agent/**"
+  push:
+    branches: [main, develop]
+    paths:
+      - "agent/**"
+
+permissions:
+  contents: read
+
+jobs:
+  agent-test:
+    name: agent / pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate agent scaffold
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d agent
+          test -f agent/pyproject.toml
+          test -d agent/tests
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: agent/pyproject.toml
+
+      - name: Install agent test dependencies
+        working-directory: agent
+        run: python -m pip install --upgrade pip && python -m pip install -e '.[test]'
+
+      - name: Run agent tests
+        working-directory: agent
+        run: mkdir -p test-results && python -m pytest tests --junitxml=test-results/agent.xml
+
+      - name: Upload agent test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-test-report
+          path: agent/test-results/*.xml
+          if-no-files-found: ignore
+          include-hidden-files: false
+          retention-days: 7
