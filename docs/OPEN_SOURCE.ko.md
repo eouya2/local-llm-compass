@@ -2,13 +2,13 @@
 
 언어 자체나 PostgreSQL 사용만으로 이 평가 항목을 충족했다고 기록하지 않습니다. 팀원이 수업에서 배우지 않은 도구인지 공통 설계 Issue에서 확인하고 실제 연동 증적을 남깁니다.
 
-**현재 상태: 도입 계획.** Fastfetch를 공통 하드웨어 수집의 우선 후보로 두고 NVIDIA/AMD별 도구로 필요한 정보를 보강합니다. 특정 버전 고정·제품 의존성 추가·감지기 연동·실제 장비 검증은 아직 하지 않았습니다. 아래 기능은 구현할 역할이며 평가 항목을 이미 충족했다는 뜻이 아닙니다.
+**현재 상태: Fastfetch 로컬 연동 구현.** Fastfetch 2.61.0의 고정 설정 출력→HW-01 JSON 저장·오류 처리를 구현하고 M5 Max에서 실제 검증했습니다. [코드·실행법](../agent/README.ko.md) / [실측 증거](evidence/hw02/M5_MAX.ko.md). NVIDIA/AMD별 보강 probe, API·화면 연결과 수업 미사용 확인은 남아 있으므로 평가 항목 전체 완료를 주장하지 않습니다.
 
 ## 공통 하드웨어 감지와 장치별 보강
 
 | 도구 | 도입 방향과 실제 연결할 기능 | 라이선스·공식 근거 | 담당 작업 |
 | --- | --- | --- | --- |
-| [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 공통 감지 우선 후보. GPU·시스템 정보 JSON을 수집해 HW-01 규격으로 변환 | [MIT](https://github.com/fastfetch-cli/fastfetch/blob/dev/LICENSE), [GPU 필드·플랫폼별 출처](https://github.com/fastfetch-cli/fastfetch/wiki/Modules-GPU) | HW-02 수집·정규화, HW-05 실제 값 대조 |
+| [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 로컬 수집·HW-01 변환 구현, 검증 기준 2.61.0. 설치된 외부 실행 파일을 호출 | [MIT (2.61.0)](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/LICENSE), [GPU 필드·플랫폼별 출처](https://github.com/fastfetch-cli/fastfetch/wiki/Modules-GPU) | HW-02 로컬 부분 구현; HW-05 실행 중 실제 값 대조 후속 |
 | [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) | 지원되는 NVIDIA 장치의 메모리 전체/사용/여유량과 드라이버 정보 보강. 설치 패키지는 `nvidia-ml-py`, Python import는 `pynvml` | 공식 패키지의 BSD 3-clause 조건. NVML을 호출하는 Python 래퍼 | HW-02 NVIDIA probe, HW-05 장비 검증 |
 | [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | 지원되는 AMD 장치에서 VRAM·드라이버 등 누락된 정보를 보강 | MIT. 현재 소스는 [ROCm/rocm-systems](https://github.com/ROCm/rocm-systems/tree/develop/projects/amdsmi); 선택 버전의 라이선스 확인 | HW-02 AMD probe, HW-05 장비 검증 |
 
@@ -55,7 +55,7 @@ CPU의 llama.cpp 경로는 최소 필수 실행 목표로 유지합니다. GPU �
 
 ## 버전·라이선스 기록
 
-아직 도구의 특정 버전과 사용 모델은 고정하지 않았습니다. 도입 Issue에서 버전, 공식 출처, 라이선스 파일, 설치 경로, 사용하는 기능, 수업 미사용 확인 근거를 남기고 선택합니다. 모델 가중치와 데이터셋의 라이선스는 실행 도구의 라이선스와 별도로 확인합니다. gated 모델의 동의·토큰은 사용자가 관리하며 저장소와 로그에 기록하지 않습니다.
+Fastfetch는 **2.61.0**을 출력 fixture·로컬 검증 기준으로 삼고 매 실행 때 실제 버전을 보고서 출처에 기록합니다. 바이너리를 저장소에 포함하거나 자동 설치하지 않습니다. 다른 버전의 결과는 추가 검증이 필요하며 배포할 도구 버전의 강제 고정은 HW-03에서 다룹니다. 나머지 도구와 사용 모델의 버전 선택은 후속입니다. 도입 Issue에는 공식 출처·라이선스·기능·수업 미사용 근거도 남깁니다. 모델 가중치·데이터셋 라이선스는 도구와 별도로 확인하며 gated 모델 동의·토큰은 사용자가 관리합니다.
 
 MLX-LM의 [공식 LoRA 문서](https://github.com/ml-explore/mlx-lm/blob/56230fa02b8ff8330daf26dc95c28480423ed5fe/mlx_lm/LORA.md)는 비양자화 원본의 LoRA와 양자화 원본의 QLoRA를 구분합니다. 이 표현을 사용하되 CUDA PEFT/bitsandbytes의 지원 조건을 MLX에 그대로 적용하지 않습니다.
 

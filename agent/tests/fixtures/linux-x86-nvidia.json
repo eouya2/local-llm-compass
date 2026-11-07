@@ -1,0 +1,7 @@
+[
+  {"type":"OS","result":{"name":"Ubuntu","id":"ubuntu","versionID":"24.04","version":"24.04 LTS"}},
+  {"type":"Kernel","result":{"name":"Linux","release":"6.8.0-generic","architecture":"x86_64"}},
+  {"type":"CPU","result":{"cpu":"AMD Ryzen 9 7950X","cores":{"physical":16,"logical":32}}},
+  {"type":"Memory","result":{"total":68719476736,"used":17179869184}},
+  {"type":"GPU","result":[{"name":"NVIDIA GeForce RTX 4090","vendor":"NVIDIA Corporation","type":"Discrete","driver":"580.00.01","memory":{"dedicated":{"total":25769803776,"used":2147483648},"shared":{"total":0,"used":0}}}]}
+]

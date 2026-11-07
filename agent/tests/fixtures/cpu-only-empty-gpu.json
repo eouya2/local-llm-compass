@@ -1,0 +1,7 @@
+[
+  {"type":"OS","result":{"name":"Debian GNU Linux","id":"debian","versionID":"13"}},
+  {"type":"Kernel","result":{"name":"Linux","release":"6.12.0-amd64","architecture":"x86_64"}},
+  {"type":"CPU","result":{"cpu":"AMD EPYC 9354P","cores":{"physical":32,"logical":64}}},
+  {"type":"Memory","result":{"total":274877906944,"used":17179869184}},
+  {"type":"GPU","result":[]}
+]

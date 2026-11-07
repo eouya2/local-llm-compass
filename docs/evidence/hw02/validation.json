@@ -1,0 +1,38 @@
+{
+  "checked_at": "2026-11-07T14:54:17.685920Z",
+  "python": "3.12.13",
+  "fastfetch": "2.61.0",
+  "repeat_count": 3,
+  "report_ids": [
+    "hw-2595bfefa4bd42cc853ddfb2577fe49a",
+    "hw-927c2cf32d1c43d898bc5decdbaba35a",
+    "hw-f0aaf238590e471faca92bc2adebcd88"
+  ],
+  "report_times": [
+    "2026-11-07T14:54:17.622766Z",
+    "2026-11-07T14:54:17.654326Z",
+    "2026-11-07T14:54:17.685920Z"
+  ],
+  "schema_with_formats": "PASS",
+  "semantic_validation": "PASS",
+  "repeated_normalized_values": "PASS",
+  "python_3_9_cli_and_same_values": "PASS",
+  "selected_fastfetch_comparison": "PASS",
+  "sysctl_total_and_cores": "PASS",
+  "privacy_allowlist": "PASS",
+  "sysctl": {
+    "hw.memsize": 137438953472,
+    "hw.physicalcpu": 18,
+    "hw.logicalcpu": 18
+  },
+  "source_sha256": {
+    "agent/src/compass_agent/__init__.py": "14b4730d357e287de86a37d69b209486f9ec568ed5948cd83dffdce378092125",
+    "agent/src/compass_agent/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+    "agent/src/compass_agent/cli.py": "175761432b46fe774ad1dc805a52e8ac64bbeffc58fd718289a609d57c3bfb11",
+    "agent/src/compass_agent/collect.py": "51771af242501dc85b8407af45c7c780e5c5afa6ccb0721ebaa242ecec090eab",
+    "agent/src/compass_agent/normalize.py": "b940cbf8627ec1ebb8fba0f72f97f0ddc3ff1ea419e33eda7ce48b34c014203c"
+  },
+  "remote_spark": "NOT_TESTED",
+  "remote_wsl": "NOT_TESTED",
+  "model_execution": "NOT_TESTED"
+}

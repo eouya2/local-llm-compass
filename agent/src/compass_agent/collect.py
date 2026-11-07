@@ -1,0 +1,168 @@
+"""Bounded, read-only local probes. Never install dependencies or use a shell."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from .normalize import error_code, normalize, now
+
+
+CONFIG = {
+    "modules": ["OS", "Kernel", "CPU", "Memory", {
+        "type": "GPU", "hideType": "none", "detectionMethod": "auto", "driverSpecific": True,
+    }],
+}
+MAX_JSON_BYTES = 1024 * 1024
+MAX_STDERR_BYTES = 64 * 1024
+
+
+class OutputLimitExceeded(ValueError):
+    """A probe exceeded its bounded output budget; output must be discarded."""
+
+
+def context_signals(root=Path("/")):
+    """Positive Linux boundary signals only; absence never proves native host.
+
+    Product names are used only to recognize a VM; raw contents are discarded.
+    A container or guest without these markers remains unknown.
+    """
+    signals = []
+    for marker in (".dockerenv", "run/.containerenv"):
+        try:
+            if (root / marker).is_file():
+                signals.append("container")
+                break
+        except OSError:
+            pass
+    try:
+        with (root / "sys/class/dmi/id/product_name").open(encoding="utf-8") as handle:
+            name = handle.read(256).strip().lower()
+        if any(value in name for value in (
+            "kvm", "virtualbox", "vmware", "virtual machine", "qemu", "parallels",
+        )):
+            signals.append("vm")
+    except (OSError, UnicodeError):
+        pass
+    return tuple(signals)
+
+
+def _run(executable, arguments, timeout, *, config=None):
+    command = [str(executable), *arguments]
+    deadline = time.monotonic() + timeout
+    process = subprocess.Popen(
+        command, stdin=subprocess.PIPE if config is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, shell=False,
+    )
+    stdout, stderr = bytearray(), bytearray()
+    exceeded = threading.Event()
+    read_failed = threading.Event()
+
+    def stop():
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+
+    def drain(stream, buffer, limit):
+        try:
+            with stream:
+                while True:
+                    chunk = stream.read(8192)
+                    if not chunk:
+                        break
+                    if len(buffer) + len(chunk) > limit:
+                        exceeded.set()
+                        stop()
+                        break
+                    buffer.extend(chunk)
+        except OSError:
+            read_failed.set()
+
+    readers = [threading.Thread(target=drain, args=(stream, buffer, limit), daemon=True)
+               for stream, buffer, limit in (
+                   (process.stdout, stdout, MAX_JSON_BYTES),
+                   (process.stderr, stderr, MAX_STDERR_BYTES),
+               )]
+    for reader in readers:
+        reader.start()
+    try:
+        if config is not None:
+            # The fixed config is smaller than a pipe buffer and contains no user commands.
+            try:
+                process.stdin.write(config.encode("utf-8"))
+            except BrokenPipeError:
+                pass
+            finally:
+                process.stdin.close()
+        process.wait(timeout=max(0, deadline - time.monotonic()))
+        for reader in readers:
+            reader.join(timeout=max(0, deadline - time.monotonic()))
+        if any(reader.is_alive() for reader in readers):
+            raise subprocess.TimeoutExpired(command, timeout)
+        if exceeded.is_set():
+            raise OutputLimitExceeded("Probe output limit exceeded")
+        if read_failed.is_set():
+            raise OSError("Probe output could not be read")
+        return subprocess.CompletedProcess(command, process.returncode,
+                                           stdout.decode("utf-8"), stderr.decode("utf-8"))
+    finally:
+        if process.poll() is None:
+            stop()
+        process.wait()
+        for reader in readers:
+            reader.join(timeout=0.1)
+
+
+def collect(executable="fastfetch", timeout=10.0):
+    """Collect a report; probe failures are data, not uncaught process exceptions.
+
+    Timeout applies independently to version and inventory commands. Neither raw
+    output nor raw exception/diagnostic messages are included in a saved report.
+    """
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be finite and positive")
+    signals = context_signals()
+    version = "unknown"
+    try:
+        result = _run(executable, ["--version-raw"], timeout)
+        if result.returncode == 0 and re.fullmatch(r"\d+\.\d+\.\d+(?:[-+.][a-zA-Z0-9.-]+)?", result.stdout.strip()):
+            version = result.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        pass
+    failure, payload = None, None
+    try:
+        result = _run(executable, ["--config", "-", "--format", "json"], timeout,
+                      config=json.dumps(CONFIG))
+        if result.returncode:
+            failure = error_code(result.stderr)
+        elif len(result.stdout.encode("utf-8")) > MAX_JSON_BYTES:
+            failure = "parse_error"
+        else:
+            # Reject JavaScript NaN/Infinity, which Python otherwise accepts.
+            def reject_constant(_):
+                raise ValueError("non-finite JSON value")
+            payload = json.loads(result.stdout, parse_constant=reject_constant)
+    except FileNotFoundError:
+        failure = "command_unavailable"
+    except PermissionError:
+        failure = "permission_denied"
+    except subprocess.TimeoutExpired:
+        failure = "timeout"
+    except (ValueError, UnicodeError, RecursionError):
+        failure = "parse_error"
+    except OSError:
+        failure = "not_collected"
+    report = normalize(payload, version=version, observed_at=now(),
+                       context_signals=signals, failure=failure)
+    if version == "unknown":
+        report["errors"].append(dict(
+            code="version_not_checked", field_paths=["/evidence"],
+            message="Fastfetch version could not be checked; parsed fields require review.",
+        ))
+    return report

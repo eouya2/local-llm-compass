@@ -77,7 +77,20 @@ flowchart LR
 - **실행 경계:** 하드웨어 agent는 호스트 진단·환경 준비와 CPU/Apple 네이티브 실행을 담당합니다. 일반 NVIDIA dGPU는 GPU worker를 기본으로 하며 Spark ARM64와 AMD는 OS·driver·backend 조합을 확인한 조건부 adapter/worker 경로로 다룹니다. API의 임의 문자열을 shell 명령으로 실행하지 않고 허용된 작업·백엔드·인자를 검증합니다.
 - **실행기 연결:** 호스트 agent가 동의받은 계획에 따라 네이티브 프로세스 또는 worker를 시작·중지합니다. backend는 등록된 장비·실행기에 한정된 인증과 작업 배정을 담당하고 infrastructure는 패키지·Compose·설정 전달을 제공합니다. 등록·인증·취소·연결 끊김 처리는 M1 계약에서 확정합니다.
 
-현재 [compose.example.yml](compose.example.yml)은 **구조 예제**입니다. [HW-01 하드웨어 계약](docs/HARDWARE_CONTRACT.ko.md), JSON Schema·예제·정적 검사와 관련 단위 테스트는 준비됐지만 실제 Dockerfile, API, agent, 플랫폼별 runtime과 제품 Actions 실행 증적은 아직 없습니다. 아래 설명은 지금 실행 가능한 설치 안내가 아닙니다.
+현재 [compose.example.yml](compose.example.yml)은 **구조 예제**입니다. [HW-01 하드웨어 계약](docs/HARDWARE_CONTRACT.ko.md)과 [HW-02 로컬 감지기](agent/README.ko.md)는 구현되어 Fastfetch 출력을 규격 JSON으로 저장할 수 있습니다. M5 Max에서 실제 수집·규격 검사를 수행했습니다. Dockerfile·API·진단 화면·환경 설치·모델 실행 및 agent 등록/인증은 후속 작업입니다. 아래 전체 서비스 구조를 실행 가능한 완성 제품으로 해석하지 않습니다.
+
+### 지금 실행할 수 있는 하드웨어 진단
+
+Python 3.9 이상과 Fastfetch가 설치된 macOS/Linux에서 저장소 루트 기준:
+
+```sh
+python3 -m venv agent/.venv
+agent/.venv/bin/python -m pip install -e ./agent
+mkdir -p artifacts/hardware
+agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
+```
+
+Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max 검증 기록](docs/evidence/hw02/M5_MAX.ko.md)에 있습니다. 현재 OS·CPU·RAM 총량·GPU 모델/드라이버를 수집하며, 가용 메모리·GPU 메모리 구성·런타임과 실행 가능성은 별도 probe 전까지 미확인입니다. Apple·NVIDIA·Spark·AMD·Intel·WSL·CPU-only 입력을 fixture로 검사하며 실제 장비 검증과 구분합니다.
 
 ### 팀 간에 주고받을 공통 데이터
 

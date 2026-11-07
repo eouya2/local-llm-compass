@@ -1,6 +1,6 @@
 # HW-01 — 하드웨어 정보 계약 v0.1.0
 
-상태: **구현 초안·규격 검증 완료 후 backend/recommendation 역할 리뷰 필요**. 실제 감지기·설치기 구현은 HW-02 이후 작업입니다. 이 문서는 사용 가능한 장비 목록을 제품 지원 범위로 제한하지 않습니다.
+상태: **구현 초안·규격 검증 완료 후 backend/recommendation 역할 리뷰 필요**. 이 규격을 출력하는 [HW-02 로컬 감지기](../agent/README.ko.md)가 추가됐습니다. 설치·실행·API 연동은 후속 작업입니다. 이 문서는 사용 가능한 장비 목록을 제품 지원 범위로 제한하지 않습니다.
 
 - 기계가 읽는 규격: [JSON Schema](../contracts/hardware-capability.schema.json), Draft 2020-12
 - 예제: [M5 Max](../contracts/examples/hardware/apple-m5-max.json), [x86_64 WSL + AMD iGPU](../contracts/examples/hardware/wsl-x86-64-amd-igpu.json), [DGX Spark](../contracts/examples/hardware/dgx-spark.json)
@@ -41,9 +41,9 @@
 
 수치 단위는 bytes·정수 개수로 통일합니다. `arm64`는 `aarch64`, `AMD64`는 `x86_64`로 정규화하되 probe 설명에 원문을 남길 수 있습니다. CPU 아키텍처로 GPU vendor를 추측하지 않습니다. GPU 목록과 runtime 목록은 배열이므로 복수 GPU·서로 다른 backend를 동시에 표현할 수 있습니다.
 
-### HW-02 감지 도구 연결 계획
+### HW-02 감지 도구 연결
 
-공통 장치 수집은 Fastfetch를 우선 검토하고, NVIDIA는 `nvidia-ml-py`/NVML, AMD는 AMD SMI, Apple은 Metal·OS probe로 필요한 값을 보강합니다. 다음은 도구가 이미 설치된 개발 환경에서 출력을 확인할 명령 예시입니다. 이번 HW-01 작업에서 실행한 명령이나 제품에 구현된 CLI는 아닙니다.
+공통 장치 수집은 Fastfetch 2.61.0을 기준으로 로컬 수집기·정규화·파일 저장을 구현했습니다. NVIDIA `nvidia-ml-py`/NVML, AMD SMI, Apple Metal·OS 보강은 후속 작업입니다. 아래는 직접 출력을 살펴보는 예시이며, 제품 CLI는 [감지기 안내](../agent/README.ko.md)의 고정 stdin 설정을 사용합니다.
 
 ```sh
 fastfetch --format json --structure GPU:Memory
@@ -63,7 +63,7 @@ Fastfetch macOS의 `shared.total`은 Metal의 `recommendedMaxWorkingSetSize`에�
 
 AMD SMI의 WSL 경로는 실험적·선택형 backend이므로 native Linux와 같은 필드가 있다고 가정하지 않습니다. 실제 도구 build·드라이버·장치에서 확인되지 않은 값은 unknown입니다. Fastfetch와 vendor probe가 같은 하위 API를 사용했다면 별도 독립 관측으로 신뢰도를 높이지 않습니다. [AMD SMI WSL 조건](https://rocm.docs.amd.com/projects/amdsmi/en/develop/how-to/amdsmi-wsl-mode.html)
 
-HW-02 완료 시에는 고정 출력 fixture의 parser·오류 테스트와 가용 장비의 실제 수집 증거를 남깁니다. HW-05에서 모델 실행 결과와 자원 관측을 대조합니다. 아래 예제 3개는 기존 출처를 유지하며 Fastfetch/NVML/AMD SMI로 측정한 결과로 바꾸지 않습니다. 세부 도입 상태와 역할별 증적은 [오픈소스 기록](OPEN_SOURCE.ko.md)에 있습니다.
+HW-02의 로컬 부분에는 플랫폼별 합성 fixture·parser·오류 테스트와 [M5 Max 실측](evidence/hw02/M5_MAX.ko.md)이 있습니다. 초기 수집기는 가용량·GPU 유형·메모리 연결을 추측하지 않고 `probe_not_implemented`로 남깁니다. `gpu_inventory`는 확인된 장치가 있어도 `partial`, 빈 목록이면 `unknown`입니다. HW-05에서 모델 실행 결과와 자원 관측을 대조합니다. 아래 예제 3개는 기존 출처를 유지하며 새 Fastfetch 실측 보고서는 별도로 보관합니다. 세부 도입 상태와 역할별 증적은 [오픈소스 기록](OPEN_SOURCE.ko.md)에 있습니다.
 
 ## 3. 각 값의 상태와 출처
 
