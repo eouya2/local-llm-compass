@@ -34,5 +34,19 @@
   },
   "remote_spark": "NOT_TESTED",
   "remote_wsl": "NOT_TESTED",
-  "model_execution": "NOT_TESTED"
+  "model_execution": "NOT_TESTED",
+  "ci": {
+    "url": "https://github.com/eouya2/local-llm-compass/actions/runs/42383788972",
+    "head_sha": "2283a4f724c21a14f5d967f66528d0e7850f68b4",
+    "conclusion": "success",
+    "python": "3.13",
+    "passed_per_os": 286,
+    "os": [
+      "ubuntu-latest",
+      "macos-latest",
+      "windows-latest"
+    ],
+    "ruff": "PASS",
+    "junit_artifacts": 3
+  }
 }

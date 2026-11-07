@@ -16,6 +16,8 @@
 
 각 워크플로는 예상 디렉터리, 의존성 선언, 테스트 디렉터리가 없으면 실패합니다. pytest의 빈 테스트 컬렉션(exit code 5)을 성공으로 바꾸는 옵션이나 `|| true`를 테스트 명령에 사용하지 않습니다. 프런트엔드 테스트 역시 테스트 없음 성공 옵션을 추가하지 않습니다.
 
+HW-02 구현 커밋 `2283a4f`의 [실제 Agent tests 실행](https://github.com/eouya2/local-llm-compass/actions/runs/42383788972)은 Ubuntu·macOS·Windows **각각 286 tests + Ruff 성공**, OS별 JUnit artifact 3개를 확인했습니다. 나머지 4종 Workflow의 실제 제품 검증은 아직 후속입니다.
+
 ## M1 계약 → M2 첫 구현 PR → M3 통합 증적
 
 1. M1에서 API·하드웨어·추천 계약과 최소 fixture를 합의합니다. M2의 INF-03(CI)과 INF-04(공통 fixture·테스트 틀)는 이 계약으로 시작하며 전체 실제 장비 검증 완료를 기다리지 않습니다. CPU·Apple·일반 NVIDIA·Spark·AMD의 정상/경계/오류 입력을 같은 규칙으로 관리합니다.

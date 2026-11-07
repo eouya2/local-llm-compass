@@ -975,6 +975,7 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 - M5 Max에서 3회 수집·동일 값·스키마/의미 검사·선택 Fastfetch 필드 및 sysctl 대조 완료. Python 3.9/3.12 CLI 실행 확인.
 - Linux container/VM은 양성 신호와 fixture로 확인. 실제 DGX Spark·WSL·다른 GPU 장비는 NOT_TESTED.
 - 가용 RAM·GPU VRAM/공유 pool·할당 한도·runtime 보강, 등록·인증·lifecycle은 후속이다. 이 Issue 전체를 닫지 않는다.
+- [GitHub Actions](https://github.com/eouya2/local-llm-compass/actions/runs/42383788972): 구현 커밋 `2283a4f`, Ubuntu/macOS/Windows 각각 286 tests + Ruff 성공; JUnit artifact 3개.
 - [로컬 실행법](https://github.com/eouya2/local-llm-compass/blob/feature/13-local-hardware-detector/agent/README.ko.md) / [M5 Max 실측](https://github.com/eouya2/local-llm-compass/blob/feature/13-local-hardware-detector/docs/evidence/hw02/M5_MAX.ko.md)
 
 ## 테스트 / 증적

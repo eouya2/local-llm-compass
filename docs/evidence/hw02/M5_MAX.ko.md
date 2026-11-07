@@ -44,6 +44,10 @@ agent/.venv/bin/python -m pytest agent/tests tests -q
 agent/.venv/bin/python -m ruff check agent/src agent/tests
 ```
 
+## GitHub Actions
+
+[Agent tests 실행 기록](https://github.com/eouya2/local-llm-compass/actions/runs/42383788972)에서 구현 커밋 `2283a4f724c21a14f5d967f66528d0e7850f68b4`를 검증했습니다. Python 3.13의 Ubuntu·macOS·Windows에서 **각각 286개 테스트 + Ruff 통과**, OS별 JUnit artifact 업로드를 확인했습니다. CI는 감지기 258개 + HW-01 계약 28개를 실행합니다. 로컬 292개에는 Issue 의존성 검사 6개도 포함됩니다. 실제 GPU 없는 runner의 fixture 테스트이며 Workflow는 1종입니다.
+
 ## 아직 증명하지 않은 것
 
 DGX Spark·x86_64 WSL·일반 NVIDIA/AMD/Intel의 **실제 장비** 감지는 `NOT_TESTED`입니다. 이 환경들의 합성 fixture 테스트와 구분합니다. CUDA·Metal·MLX·ROCm 장치 접근이나 추론·LoRA·QLoRA, API/DB 저장, 인증·lifecycle·Docker 통합도 이 실측의 범위가 아닙니다. 따라서 HW-02 전체 Issue는 닫지 않습니다.
