@@ -74,7 +74,7 @@ backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니
 
 HW-02 로컬 구현은 Fastfetch 형식의 플랫폼별 합성 fixture로 parser를 검사합니다. GPU 없는 입력, 복수 GPU, 전용/공유 메모리의 잘못된 승격 방지, null/필드 누락, 도구 부재, 권한 거부, timeout, 손상된 JSON, WSL/컨테이너 경계를 포함합니다. GPU 빈 목록을 GPU 없음으로 처리하거나 공유 메모리 budget을 실제 가용량으로 복사하는 구현은 실패해야 합니다. NVML·AMD SMI·Metal 보강 probe와 그 테스트는 아직 후속입니다. 단위 테스트에는 GPU 드라이버 설치나 실제 장비를 요구하지 않습니다.
 
-agent Workflow는 Linux·macOS·Windows에서 같은 fixture/오류 테스트와 기존 HW-01 계약 테스트를 실행하고 OS별 JUnit artifact를 남깁니다. 실제 감지 도구 호출·수치 대조는 [M5 Max smoke 증적](evidence/hw02/M5_MAX.ko.md)에 기록합니다. fixture 통과가 원격 DGX Spark·WSL 장비의 실제 감지·추론·학습 성공을 뜻하지 않습니다.
+agent Workflow는 Linux·macOS·Windows에서 같은 fixture/오류 테스트와 기존 HW-01 계약 테스트를 실행하고 OS별 JUnit artifact를 남깁니다. 실제 감지 도구 호출·수치 대조는 [M5 Max smoke 증적](evidence/hw02/M5_MAX.ko.md)에 기록합니다. fixture 통과가 원격 장비의 실제 감지·추론·학습 성공을 뜻하지 않습니다. DGX Spark·WSL2의 실제 감지는 2026-11-08 [별도 원격 검증](evidence/hw02/REMOTE.ko.md)에서 확인했고, 각 장비에서 292개 테스트도 통과했습니다. 모델 실행은 여전히 미검증입니다.
 
 ### Integration
 

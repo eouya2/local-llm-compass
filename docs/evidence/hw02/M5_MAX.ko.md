@@ -50,6 +50,6 @@ agent/.venv/bin/python -m ruff check agent/src agent/tests
 
 ## 아직 증명하지 않은 것
 
-DGX Spark·x86_64 WSL·일반 NVIDIA/AMD/Intel의 **실제 장비** 감지는 `NOT_TESTED`입니다. 이 환경들의 합성 fixture 테스트와 구분합니다. CUDA·Metal·MLX·ROCm 장치 접근이나 추론·LoRA·QLoRA, API/DB 저장, 인증·lifecycle·Docker 통합도 이 실측의 범위가 아닙니다. 따라서 HW-02 전체 Issue는 닫지 않습니다.
+이 M5 Max 검증 당시 DGX Spark·x86_64 WSL·일반 NVIDIA/AMD/Intel의 **실제 장비** 감지는 `NOT_TESTED`였습니다. DGX Spark와 WSL2+AMD는 이후 2026-11-08 [별도 원격 검증](REMOTE.ko.md)에서 실제 감지를 확인했습니다. 일반 NVIDIA dGPU·AMD dGPU·Intel 실측은 여전히 후속입니다. 이 환경들의 합성 fixture 테스트와 구분합니다. CUDA·Metal·MLX·ROCm 장치 접근이나 추론·LoRA·QLoRA, API/DB 저장, 인증·lifecycle·Docker 통합도 이 실측의 범위가 아닙니다. 따라서 HW-02 전체 Issue는 닫지 않습니다.
 
-원격 Spark/WSL은 다음 검증 단계에서 같은 CLI를 실행한 정제 보고서, Fastfetch 버전, OS·kernel·driver 정보를 비교하면 됩니다. 현재 로컬 구현·fixture 검증에는 원격 접속이 필요하지 않았습니다.
+이 문서는 M5 Max 관측 기록을 유지합니다. 후속 원격 검증의 정제 보고서·버전·OS/kernel/driver 대조는 [별도 기록](REMOTE.ko.md)을 따릅니다.

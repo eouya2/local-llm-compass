@@ -2,7 +2,7 @@
 
 언어 자체나 PostgreSQL 사용만으로 이 평가 항목을 충족했다고 기록하지 않습니다. 팀원이 수업에서 배우지 않은 도구인지 공통 설계 Issue에서 확인하고 실제 연동 증적을 남깁니다.
 
-**현재 상태: Fastfetch 로컬 연동 구현.** Fastfetch 2.61.0의 고정 설정 출력→HW-01 JSON 저장·오류 처리를 구현하고 M5 Max에서 실제 검증했습니다. [코드·실행법](../agent/README.ko.md) / [실측 증거](evidence/hw02/M5_MAX.ko.md). NVIDIA/AMD별 보강 probe, API·화면 연결과 수업 미사용 확인은 남아 있으므로 평가 항목 전체 완료를 주장하지 않습니다.
+**현재 상태: Fastfetch 로컬 연동 구현.** Fastfetch 2.61.0의 고정 설정 출력→HW-01 JSON 저장·오류 처리를 구현하고 M5 Max·DGX Spark·WSL2에서 실제 검증했습니다. [코드·실행법](../agent/README.ko.md) / [M5 Max 실측](evidence/hw02/M5_MAX.ko.md) / [Spark·WSL2 실측](evidence/hw02/REMOTE.ko.md). NVIDIA/AMD별 보강 probe, API·화면 연결과 수업 미사용 확인은 남아 있으므로 평가 항목 전체 완료를 주장하지 않습니다.
 
 ## 공통 하드웨어 감지와 장치별 보강
 

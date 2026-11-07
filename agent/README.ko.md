@@ -73,7 +73,7 @@ agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/repo
 
 테스트는 합성 Fastfetch fixture를 변환해 Draft 2020-12 스키마(날짜·URI format 포함)와 기존 의미 검사를 함께 수행합니다. 명령/파일 오류, 고정 설정, shell 비사용, 원자적 저장, 개인정보 제외, 플랫폼 경계를 검사합니다. Python 제품 코드는 표준 라이브러리만 사용하며 pytest·jsonschema·Ruff는 테스트 의존성입니다. 직접·간접 테스트 패키지는 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
 
-플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 원격 장비 실측이 아닙니다.** 실제 M5 Max 결과와 재현 정보는 [실측 기록](../docs/evidence/hw02/M5_MAX.ko.md)에 별도로 남깁니다. 원격 DGX Spark와 x86_64 WSL은 같은 CLI로 수집한 보고서를 나중에 대조합니다.
+플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 원격 장비 실측이 아닙니다.** 실제 M5 Max 결과와 재현 정보는 [실측 기록](../docs/evidence/hw02/M5_MAX.ko.md)에 별도로 남깁니다. 2026-11-08에는 원격 DGX Spark·x86_64 WSL2에서도 같은 CLI의 3회 수집·오류 smoke·각 292개 테스트를 완료했습니다. [원격 실측 기록](../docs/evidence/hw02/REMOTE.ko.md)을 참조하세요.
 
 `agent-test.yml`은 Linux·macOS·Windows의 Python 3.13에서 감지기·HW-01 테스트와 lint를 실행하도록 구성합니다. 실제 GPU나 Fastfetch 설치가 없는 runner에서도 fixture/오류 테스트가 돌아갑니다. 실제 GPU 감지 smoke와 모델 추론/학습 smoke는 별도 증거입니다.
 

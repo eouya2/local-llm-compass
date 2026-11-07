@@ -40,4 +40,4 @@ README와 Issue는 공통 사용자 흐름과 CPU·Apple Silicon·NVIDIA의 균�
 
 33개 Issue의 검증은 필수 필드·역할별 단계·중복 ID·착수/완료 연결을 합친 의존성 비순환·단계 역행·선택 작업에 대한 제품 의존성 부재·JSON/문서 일치와 YAML/셸 구문을 대상으로 합니다. 기존 Compose 예제의 정적 검증과 공식 Actions 태그 확인은 초기 설정에서 수행했습니다.
 
-2026-11-07 HW-02의 로컬 감지기·플랫폼 fixture·오류 테스트가 추가됐으며 M5 Max에서 Fastfetch→HW-01 JSON 저장을 검증했습니다. [구현 범위·실행법](../agent/README.ko.md) / [실측 증적](evidence/hw02/M5_MAX.ko.md). agent Workflow는 3개 OS에서 감지기와 계약 테스트를 실행하도록 구성합니다. 나머지 제품 모듈과 전체 5종 Actions 성공은 후속입니다. Compose 예제는 build 대상 구현 전이므로 서비스 기동·통신·볼륨 영속성을 검증한 상태가 아닙니다. 실제 장비 추론·학습 및 평가 통과 여부는 각 기능 Issue 완료 시 검증합니다.
+2026-11-07 HW-02의 로컬 감지기·플랫폼 fixture·오류 테스트가 추가됐으며 M5 Max에서 Fastfetch→HW-01 JSON 저장을 검증했습니다. 2026-11-08에는 [DGX Spark·WSL2 실측](evidence/hw02/REMOTE.ko.md)과 각 292개 테스트도 통과했습니다. [구현 범위·실행법](../agent/README.ko.md) / [실측 증적](evidence/hw02/M5_MAX.ko.md). agent Workflow는 3개 OS에서 감지기와 계약 테스트를 실행하도록 구성합니다. 나머지 제품 모듈과 전체 5종 Actions 성공은 후속입니다. Compose 예제는 build 대상 구현 전이므로 서비스 기동·통신·볼륨 영속성을 검증한 상태가 아닙니다. 실제 장비 추론·학습 및 평가 통과 여부는 각 기능 Issue 완료 시 검증합니다.

@@ -973,10 +973,19 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 - Fastfetch 고정 stdin 설정·timeout·출력 크기 제한·HW-01 JSON 저장·오류/개인정보 처리 구현.
 - Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 합성 fixture와 계약 검증. 원격 장비 실측과 구분한다.
 - M5 Max에서 3회 수집·동일 값·스키마/의미 검사·선택 Fastfetch 필드 및 sysctl 대조 완료. Python 3.9/3.12 CLI 실행 확인.
-- Linux container/VM은 양성 신호와 fixture로 확인. 실제 DGX Spark·WSL·다른 GPU 장비는 NOT_TESTED.
+- Linux container/VM은 양성 신호와 fixture로 확인. DGX Spark·WSL2+AMD의 실제 감지는 아래 2026-11-08 검증으로 확인; 일반 NVIDIA dGPU·AMD dGPU·Intel 실측은 후속이다.
 - 가용 RAM·GPU VRAM/공유 pool·할당 한도·runtime 보강, 등록·인증·lifecycle은 후속이다. 이 Issue 전체를 닫지 않는다.
 - [GitHub Actions](https://github.com/eouya2/local-llm-compass/actions/runs/42383788972): 구현 커밋 `2283a4f`, Ubuntu/macOS/Windows 각각 286 tests + Ruff 성공; JUnit artifact 3개.
 - [로컬 실행법](https://github.com/eouya2/local-llm-compass/blob/feature/13-local-hardware-detector/agent/README.ko.md) / [M5 Max 실측](https://github.com/eouya2/local-llm-compass/blob/feature/13-local-hardware-detector/docs/evidence/hw02/M5_MAX.ko.md)
+
+## 2026-11-08 DGX Spark·WSL2 실기기 검증
+
+- 두 장비에서 Fastfetch 2.61.0 → HW-01 JSON 3회 저장, 값 안정성, 출처·scope·schema/format·의미 검사 통과.
+- 각 장비에서 전체 292 tests + Ruff 통과. 명령 없음·실행 권한 거부·timeout·잘못된 JSON 실제 오류 smoke 모두 통과.
+- Spark: aarch64, 20 physical/logical cores, NVIDIA GB10. WSL2: x86_64, Ryzen 7 8745HS 8/16 cores, Radeon 780M. OS가 조회한 RAM과 GPU/driver를 별도 시스템 조회로 대조했다.
+- 제품 코드 수정 없이 검증했으며, 공식 binary digest·소스 hash·실측 보고서를 보존하고 원격 임시 환경을 제거했다.
+- [실측·재현·한계 기록](https://github.com/eouya2/local-llm-compass/blob/feature/13-local-hardware-detector/docs/evidence/hw02/REMOTE.ko.md)
+- GPU 가용량·공유 pool 보강, runtime/모델 실행, 등록·인증·lifecycle은 이번 검증 범위가 아니며 Issue는 열린 상태로 유지한다.
 
 ## 테스트 / 증적
 
