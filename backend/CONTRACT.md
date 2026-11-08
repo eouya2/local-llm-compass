@@ -84,6 +84,7 @@ dataset_id/revision/format/checksum/license/source/split 모두 필수. revision
 format=jsonl-text-v1, UTF-8 JSONL 각 행은 non-empty/non-whitespace text만 허용한다. 메타데이터만 등록하며 API는 원문 학습 데이터를 보관하지 않는다.
 checksum은 원본 파일 bytes SHA-256. dataset_id+revision은 immutable하며 다른 metadata로 덮어쓰기 시 409.
 학습 job은 Dataset 전체 snapshot 필수, inference에는 dataset 금지. 실행기는 실제 checksum/각 행 schema/동의된 출처를 다시 검사한다.
+추천 입력에도 선택적 dataset metadata를 받는다. 학습 정보가 없으면 needs_information으로 추가 입력을 요청할 수 있지만, ready 학습 추천에는 immutable dataset metadata가 필수다. inference 추천에는 dataset을 붙이지 않는다. 추천과 job은 동일한 dataset ID/revision을 보존하며 다른 dataset으로 실행하려면 새 추천·계획·동의를 사용한다. 이 보완도 REC-07 리뷰 대상 초안이다.
 license/source 문자열이 존재한다는 것이 라이선스 진위·접근 허가·checksum 일치의 증거는 아니다.
 
 ## 완료 전 검토

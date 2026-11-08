@@ -123,6 +123,14 @@ def openapi_contract():
         {"required": ["snapshot_id"], "properties": {"snapshot_id": {"type": "string"}, "host_id": {"type": "null"}, "report_id": {"type": "null"}}},
         {"required": ["host_id", "report_id"], "properties": {"host_id": {"type": "string"}, "report_id": {"type": "string"}, "snapshot_id": {"type": "null"}}},
     ]
+    schemas["RecommendationCreate"]["allOf"] = [{
+        "if": {"properties": {"workload": {"const": "inference"}}},
+        "then": {"properties": {"dataset": {"type": "null"}}},
+    }]
+    schemas["Recommendation"]["allOf"] = [{
+        "if": {"properties": {"status": {"const": "ready"}, "input": {"properties": {"workload": {"enum": ["lora", "qlora"]}}}}},
+        "then": {"properties": {"input": {"required": ["dataset"], "properties": {"dataset": {"$ref": "#/components/schemas/Dataset"}}}}},
+    }]
     training_rule = {"if": {"properties": {"configuration": {"properties": {"workload": {"enum": ["lora", "qlora"]}}}}},
                      "then": {"required": ["dataset"], "properties": {"dataset": {"$ref": "#/components/schemas/Dataset"}}},
                      "else": {"properties": {"dataset": {"type": "null"}}}}

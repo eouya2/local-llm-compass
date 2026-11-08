@@ -13480,6 +13480,41 @@
         ],
         "title": "Recommendation",
         "type": "object",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "ready"
+                },
+                "input": {
+                  "properties": {
+                    "workload": {
+                      "enum": [
+                        "lora",
+                        "qlora"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "input": {
+                  "required": [
+                    "dataset"
+                  ],
+                  "properties": {
+                    "dataset": {
+                      "$ref": "#/components/schemas/Dataset"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
         "examples": [
           {
             "recommendation_id": "rec-1",
@@ -13557,6 +13592,17 @@
             ],
             "title": "Priority",
             "type": "string"
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dataset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -13596,6 +13642,24 @@
               },
               "snapshot_id": {
                 "type": "null"
+              }
+            }
+          }
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "workload": {
+                  "const": "inference"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "dataset": {
+                  "type": "null"
+                }
               }
             }
           }

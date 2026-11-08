@@ -180,9 +180,12 @@ class RecommendationCreate(Contract):
     snapshot_id: ID | None = None
     workload: Workload
     priority: Literal["quality", "speed", "memory"]
+    dataset: Dataset | None = None
 
     @model_validator(mode="after")
     def input_source(self):
+        if self.workload == "inference" and self.dataset is not None:
+            raise ValueError("inference must not attach training data")
         if self.snapshot_id is not None:
             if self.host_id is not None or self.report_id is not None:
                 raise ValueError("snapshot and host report are mutually exclusive")
@@ -220,6 +223,12 @@ class Recommendation(Contract):
     candidates: list[Candidate]
     algorithm_revision: Revision
     catalog_revision: Revision
+
+    @model_validator(mode="after")
+    def training_snapshot(self):
+        if self.status == "ready" and self.input.workload in {"lora", "qlora"} and self.input.dataset is None:
+            raise ValueError("ready training recommendations require immutable dataset metadata")
+        return self
 
 
 class PlanChange(Contract):
