@@ -1,5 +1,69 @@
 # BE-01 계약 검증
 
 검증일: 2026-11-08 Asia/Seoul. Windows / Python 3.14.5 / pytest 9.2.0.
-이 파일의 실행 revision과 최종 결과는 코드 커밋 후 실제 저장소에서 재실행하여 기록한다.
+적용 revision: `34a16a7927b07cd54d5385644d04c28814119f16`.
+최종 증적 커밋은 이 문서만 변경한다. 위 revision의 코드/fixture를 실제 저장소 backend에서 실행했다.
 계약 테스트는 실제 인증·DB·작업 실행·장비 측정 증거가 아니다.
+
+## 실행 명령과 성공 원문
+
+```sh
+python -m pytest tests -q --junitxml=test-results/contract.xml
+git diff --check
+```
+
+pytest 출력 중 최종 결과 원문:
+
+```text
+........................................................................ [ 60%]
+...............................................                          [100%]
+119 passed, 1 warning in 6.47s
+```
+
+종료 코드 0. `git diff --check`는 출력 없음, 종료 코드 0.
+경고 원문(환경 경로 생략):
+
+```text
+StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+```
+
+검증 내용: OpenAPI lint/생성물 일치, 30개 API의 인증 명세/오류/미구현 거부,
+36개 DTO 예제, 역할·소유권 정책 결정, terminal 상태 전이,
+dataset 필수값·빈 text 거부, HW 3개 예제의 schema/format/의미 검사,
+잘못된 date-time/URI·unknown·GPU 증거 scope 거부, 고정 HW 파일 해시와 실제 JSONL checksum 일치.
+인가 정책 테스트는 결정 함수에 대한 테스트이며 실제 DB 기반 타인 리소스 접근 차단 테스트가 아니다.
+
+## 개발 중 실제 실패와 수정
+
+초기 OpenAPI 생성은 외부 HW ref를 Pydantic에 직접 넣어 실패했다.
+
+```text
+KeyError: '#/components/schemas/HardwareReport'
+```
+
+생성 뒤 공통 HW schema를 병합하도록 수정했고 OpenAPI lint/예제 검증으로 확인했다.
+GPU scope 회귀 fixture는 source 필드가 빠져 의미 검사 전에 schema에서 거부됐다.
+
+```text
+AssertionError: assert 'local_probe requires observation scope' in ['schema:$.evidence[4]']
+1 failed, 116 passed, 1 warning in 6.55s
+```
+
+fixture 필수 source를 추가해 문제 scope는 거부하고 올바른 execution_environment scope는 통과하도록 확인했다.
+JSONL bytes 확인에서는 초기 checksum 불일치가 검출됐다.
+
+```text
+AssertionError: assert 'sha256:c6328...14cb262b7627e' == 'sha256:cd322...2b0e9366293dd'
+1 failed, 118 passed, 1 warning in 6.90s
+```
+
+JSONL 줄바꿈을 LF로 고정하고 실제 바이트 checksum을 metadata와 fixture에 반영했다.
+.gitattributes로 checksum 대상 파일의 자동 줄바꿈 변환을 막았다.
+
+## 미실행·남은 검증
+
+- 실제 사용자 인증/토큰 발급·DB migration·동시 idempotency·runner lease·설치/작업 실행: 후속 구현 범위, 미실행.
+- 실제 CPU/Apple/NVIDIA 장비: NOT_TESTED. HW fixture는 합성 데이터.
+- HW-01 기준 revision: 43b2fb96ef5affa0a590fc1d2dd11c9421510ebc. PR #35 최종 수정 반영과 실제 통합은 미완료.
+- GitHub Actions 결과는 PR Checks에 기록된다. 계약 CI를 추가했으며 기존 migration CI의 Alembic 부재는 해결되지 않았다.
+- frontend/infrastructure 리뷰 및 인증/REC-07/TTL 계약 확정은 대기 중. #6을 종료하지 않는다.
