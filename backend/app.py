@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from contract import ERRORS, OPERATIONS, ROOT, openapi_contract
+from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
 from models import Dataset, TrainingRow  # compatibility with initial contract tests
 
 app = FastAPI(title="BE-01 contract preview", version="0.1.0")
@@ -52,3 +52,4 @@ for method, path, _, _, _, roles, _ in OPERATIONS:
 
 if __name__ == "__main__":
     (ROOT / "openapi.json").write_text(json.dumps(app.openapi(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (ROOT / "AUTHORIZATION.md").write_text(authorization_markdown(), encoding="utf-8")

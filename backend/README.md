@@ -1,7 +1,7 @@
 # BE-01 API 계약 리뷰 초안
 
 Refs #6. Python/FastAPI 기반 계약 미리보기이며 BE-01 최종 완료/제품 API 구현이 아니다.
-30개 API 동작의 요청·응답, 인증 경계, 소유권, 오류, idempotency, 학습 데이터와 HW-01 연결을 정의한다.
+44개 API 동작의 요청·응답, 인증 경계, 소유권, 오류, idempotency, 학습 데이터와 HW-01 연결을 정의한다.
 
 ## 실행
 
@@ -28,6 +28,11 @@ http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 3. openapi.json 및 examples/api.json: 모든 요청 DTO와 응답 DTO의 합성 예제.
 4. tests/: 정상/거부 예제, OpenAPI lint, 정책 결정, fail-closed, HW schema/format/의미 검사.
 5. VERIFICATION.md: 실행 명령·revision·성공/실패 원문.
+6. WORK_PLAN.md: 합의한 전체 백엔드 순서·현재 완료 항목·팀 답변 대기 항목.
+7. BE02_PREPARATION.md: 다음 DB 작업의 테이블·제약·검증 준비안 (미구현).
+
+`python app.py`는 인가 매트릭스도 함께 갱신한다. `validation.validate_payload`로 schema/format/교차 필드/HW 의미를 오프라인 검증한다.
+동의 해시는 `contract.plan_digest`로 계산하며 configuration 변경도 감지한다.
 
 HW-01은 vendor/hw01에 revision을 고정했다. 임시 복사본의 출처·해시는 그 디렉터리 문서에 있다.
 DESIGN_REVIEW.md는 초기 FE/HW 비교 이력이며 현재 규칙은 CONTRACT.md를 우선한다.

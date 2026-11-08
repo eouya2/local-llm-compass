@@ -26,6 +26,10 @@ class Dataset(Contract):
     split: Literal["train", "validation", "test"]
 
 
+class DatasetRecord(Dataset):
+    active: bool
+
+
 class TrainingRow(Contract):
     text: Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 
@@ -104,6 +108,17 @@ class Diagnostic(Contract):
     report_id: ID | None
 
 
+class DiagnosticEvent(Contract):
+    status: Literal["running", "failed"]
+    error_code: Text | None
+
+    @model_validator(mode="after")
+    def failure_reason(self):
+        if (self.status == "failed") != (self.error_code is not None):
+            raise ValueError("Only a failed diagnostic requires an error code")
+        return self
+
+
 class ReportUpload(Contract):
     diagnostic_id: ID
     report: dict = Field(description="HW-01 report; validated with hardware.validate_hardware")
@@ -133,6 +148,14 @@ class Snapshot(SnapshotCreate):
     executable: Literal[False]
 
 
+class SupportEvidence(Contract):
+    source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
+    checked_at: str = Field(json_schema_extra={"format": "date-time"})
+    workload: Workload
+    verdict: Literal["supported", "unsupported", "unknown"]
+    explanation: Text
+
+
 class Model(Contract):
     model_id: ID
     revision: Revision
@@ -142,6 +165,13 @@ class Model(Contract):
     license: Text
     gated: bool
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
+    checksum: Digest
+    access_conditions: Text | None
+    support_evidence: list[SupportEvidence]
+
+
+class ModelRecord(Model):
+    active: bool
 
 
 class RecommendationCreate(Contract):
@@ -162,7 +192,9 @@ class RecommendationCreate(Contract):
 
 
 class Configuration(Contract):
+    schema_version: Literal["config-v1"]
     backend: Literal["llama.cpp", "mlx", "pytorch"]
+    backend_version: Text
     model_id: ID
     model_revision: Revision
     workload: Workload
@@ -186,6 +218,8 @@ class Recommendation(Contract):
     status: Literal["ready", "needs_information", "no_candidates"]
     missing_fields: list[Text]
     candidates: list[Candidate]
+    algorithm_revision: Revision
+    catalog_revision: Revision
 
 
 class PlanChange(Contract):
@@ -201,6 +235,7 @@ class PlanCreate(Contract):
     host_id: ID
     recommendation_id: ID
     candidate_id: ID
+    configuration: Configuration
     version: Annotated[int, Field(gt=0)]
     changes: Annotated[list[PlanChange], Field(min_length=1)]
 
@@ -220,6 +255,8 @@ class Consent(ConsentCreate):
     consent_id: ID
     plan_id: ID
     owner_id: ID
+    status: Literal["active", "revoked", "expired", "superseded"]
+    expires_at: str = Field(json_schema_extra={"format": "date-time"})
 
 
 class JobCreate(Contract):
@@ -245,6 +282,46 @@ class Job(JobCreate):
     owner_id: ID
     status: Literal["queued", "running", "succeeded", "failed", "cancelled", "timed_out"]
     cancel_requested: bool
+    retry_of_job_id: ID | None
+
+
+class RetryCreate(Contract):
+    consent_id: ID = Field(description="Currently valid consent for the original immutable plan")
+
+
+class LogEntry(Contract):
+    log_id: ID
+    sequence: Annotated[int, Field(gt=0)]
+    recorded_at: str = Field(json_schema_extra={"format": "date-time"})
+    level: Literal["info", "warning", "error"]
+    message: Text = Field(description="Server-redacted text; never tokens, training rows or local paths")
+
+
+class Artifact(Contract):
+    artifact_id: ID
+    kind: Literal["adapter", "output", "metrics"]
+    checksum: Digest
+    size_bytes: Bytes
+    media_type: Text
+
+
+class JobResult(Contract):
+    job_id: ID
+    status: Literal["succeeded", "failed", "cancelled", "timed_out"]
+    execution_validation: Literal["PASSED", "FAILED", "NOT_TESTED"]
+    failure_code: Text | None
+    artifacts: list[Artifact]
+
+
+class ResultUpload(JobResult):
+    status: Literal["succeeded", "failed", "cancelled"]
+    lease_id: ID
+    sequence: Annotated[int, Field(gt=0)]
+
+
+class LogUpload(Contract):
+    lease_id: ID
+    entries: Annotated[list[LogEntry], Field(min_length=1, max_length=100)]
 
 
 class Lease(Contract):
@@ -252,11 +329,18 @@ class Lease(Contract):
     lease_id: ID | None
     expires_at: str | None = Field(json_schema_extra={"format": "date-time"})
 
+    @model_validator(mode="after")
+    def complete_lease(self):
+        present = [self.job is not None, self.lease_id is not None, self.expires_at is not None]
+        if any(present) and not all(present):
+            raise ValueError("A lease must be entirely present or entirely absent")
+        return self
+
 
 class JobEvent(Contract):
     lease_id: ID
     sequence: Annotated[int, Field(gt=0)]
-    status: Literal["running", "succeeded", "failed", "cancelled"]
+    status: Literal["running"] = Field(description="Terminal status is submitted atomically via ResultUpload")
     progress: Annotated[int, Field(ge=0, le=100)]
     message: Text | None
 

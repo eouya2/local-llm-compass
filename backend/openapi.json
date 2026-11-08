@@ -211,7 +211,8 @@
             }
           }
         },
-        "parameters": []
+        "parameters": [],
+        "x-required-permissions": []
       }
     },
     "/api/v1/hosts": {
@@ -416,6 +417,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -643,7 +645,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/hosts/{host_id}": {
@@ -847,7 +850,8 @@
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/hosts/{host_id}/runners": {
@@ -1064,6 +1068,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -1274,6 +1279,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -1496,6 +1502,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -1720,6 +1727,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -1945,6 +1953,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -2178,7 +2187,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/hosts/{host_id}/diagnostics/{diagnostic_id}": {
@@ -2391,7 +2401,477 @@
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/hosts/{host_id}/diagnostics/{diagnostic_id}/events": {
+      "post": {
+        "operationId": "post_hosts_host_id_diagnostics_diagnostic_id_events",
+        "summary": "/hosts/{host_id}/diagnostics/{diagnostic_id}/events",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "agent"
+        ],
+        "x-ownership": "host_scope",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diagnostic"
+                },
+                "example": {
+                  "diagnostic_id": "diagnostic-1",
+                  "host_id": "host-1",
+                  "status": "queued",
+                  "report_id": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "host_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "diagnostic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnosticEvent"
+              },
+              "example": {
+                "status": "failed",
+                "error_code": "COMMAND_UNAVAILABLE"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hosts/{host_id}/diagnostics/{diagnostic_id}/cancel": {
+      "post": {
+        "operationId": "post_hosts_host_id_diagnostics_diagnostic_id_cancel",
+        "summary": "/hosts/{host_id}/diagnostics/{diagnostic_id}/cancel",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diagnostic"
+                },
+                "example": {
+                  "diagnostic_id": "diagnostic-1",
+                  "host_id": "host-1",
+                  "status": "queued",
+                  "report_id": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "host_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "diagnostic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        }
       }
     },
     "/api/v1/hosts/{host_id}/capabilities": {
@@ -3035,6 +3515,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -4122,7 +4603,8 @@
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/hardware-snapshots": {
@@ -4332,6 +4814,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -4559,7 +5042,8 @@
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/models": {
@@ -4585,6 +5069,12 @@
                   "type": "string",
                   "format": "uuid"
                 }
+              },
+              "X-Next-Cursor": {
+                "description": "Omitted on last page",
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -4592,7 +5082,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Model"
+                    "$ref": "#/components/schemas/ModelRecord"
                   }
                 },
                 "example": [
@@ -4604,7 +5094,19 @@
                     "size_bytes": 1,
                     "license": "CC0-1.0",
                     "gated": false,
-                    "source": "https://example.com/model"
+                    "source": "https://example.com/model",
+                    "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "access_conditions": null,
+                    "support_evidence": [
+                      {
+                        "source": "https://example.com/evidence",
+                        "checked_at": "2026-11-08T12:00:00Z",
+                        "workload": "lora",
+                        "verdict": "unknown",
+                        "explanation": "Synthetic fixture; not physical execution evidence"
+                      }
+                    ],
+                    "active": true
                   }
                 ]
               }
@@ -4773,236 +5275,19 @@
             }
           },
           {
-            "name": "after_id",
+            "name": "cursor",
             "in": "query",
+            "description": "Opaque cursor scoped to caller and catalog query",
             "schema": {
               "type": "string"
             }
           }
-        ]
-      }
-    },
-    "/api/v1/datasets": {
-      "get": {
-        "operationId": "get_datasets",
-        "summary": "/datasets",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
         ],
-        "x-roles": [
-          "user"
-        ],
-        "x-ownership": "catalog",
-        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
-        "responses": {
-          "200": {
-            "description": "Proposed success response (stub returns 501)",
-            "headers": {
-              "X-Request-ID": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Dataset"
-                  }
-                },
-                "example": [
-                  {
-                    "dataset_id": "example-contract-only",
-                    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    "format": "jsonl-text-v1",
-                    "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
-                    "license": "CC0-1.0",
-                    "source": "https://example.com/synthetic-contract-fixture",
-                    "split": "train"
-                  }
-                ]
-              }
-            }
-          },
-          "400": {
-            "description": "INVALID_REQUEST",
-            "headers": {
-              "X-Request-ID": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "INVALID_REQUEST",
-                  "message": "INVALID_REQUEST",
-                  "request_id": "00000000-0000-4000-8000-000000000001",
-                  "details": []
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "UNAUTHENTICATED",
-            "headers": {
-              "X-Request-ID": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              },
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "Bearer"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "UNAUTHENTICATED",
-                  "message": "UNAUTHENTICATED",
-                  "request_id": "00000000-0000-4000-8000-000000000001",
-                  "details": []
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "FORBIDDEN",
-            "headers": {
-              "X-Request-ID": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "FORBIDDEN",
-                  "message": "FORBIDDEN",
-                  "request_id": "00000000-0000-4000-8000-000000000001",
-                  "details": []
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "NOT_FOUND",
-            "headers": {
-              "X-Request-ID": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "NOT_FOUND",
-                  "message": "NOT_FOUND",
-                  "request_id": "00000000-0000-4000-8000-000000000001",
-                  "details": []
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "CONFLICT",
-            "headers": {
-              "X-Request-ID": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "CONFLICT",
-                  "message": "CONFLICT",
-                  "request_id": "00000000-0000-4000-8000-000000000001",
-                  "details": []
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "NOT_IMPLEMENTED",
-            "headers": {
-              "X-Request-ID": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "NOT_IMPLEMENTED",
-                  "message": "NOT_IMPLEMENTED",
-                  "request_id": "00000000-0000-4000-8000-000000000001",
-                  "details": []
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 50
-            }
-          },
-          {
-            "name": "after_id",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
+        "x-required-permissions": []
       },
       "post": {
-        "operationId": "post_datasets",
-        "summary": "/datasets",
+        "operationId": "post_models",
+        "summary": "/models",
         "security": [
           {
             "HTTPBearer": []
@@ -5011,7 +5296,7 @@
         "x-roles": [
           "user"
         ],
-        "x-ownership": "server_owner",
+        "x-ownership": "catalog_write",
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
@@ -5027,16 +5312,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Dataset"
+                  "$ref": "#/components/schemas/ModelRecord"
                 },
                 "example": {
-                  "dataset_id": "example-contract-only",
+                  "model_id": "sample-model",
                   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                  "format": "jsonl-text-v1",
-                  "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                  "format": "safetensors",
+                  "quantization": null,
+                  "size_bytes": 1,
                   "license": "CC0-1.0",
-                  "source": "https://example.com/synthetic-contract-fixture",
-                  "split": "train"
+                  "gated": false,
+                  "source": "https://example.com/model",
+                  "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "access_conditions": null,
+                  "support_evidence": [
+                    {
+                      "source": "https://example.com/evidence",
+                      "checked_at": "2026-11-08T12:00:00Z",
+                      "workload": "lora",
+                      "verdict": "unknown",
+                      "explanation": "Synthetic fixture; not physical execution evidence"
+                    }
+                  ],
+                  "active": true
                 }
               }
             }
@@ -5203,6 +5501,954 @@
             }
           }
         ],
+        "x-required-permissions": [
+          "catalog:write"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Model"
+              },
+              "example": {
+                "model_id": "sample-model",
+                "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "format": "safetensors",
+                "quantization": null,
+                "size_bytes": 1,
+                "license": "CC0-1.0",
+                "gated": false,
+                "source": "https://example.com/model",
+                "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "access_conditions": null,
+                "support_evidence": [
+                  {
+                    "source": "https://example.com/evidence",
+                    "checked_at": "2026-11-08T12:00:00Z",
+                    "workload": "lora",
+                    "verdict": "unknown",
+                    "explanation": "Synthetic fixture; not physical execution evidence"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{model_id}/revisions/{revision}": {
+      "get": {
+        "operationId": "get_models_model_id_revisions_revision",
+        "summary": "/models/{model_id}/revisions/{revision}",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "catalog",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRecord"
+                },
+                "example": {
+                  "model_id": "sample-model",
+                  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "format": "safetensors",
+                  "quantization": null,
+                  "size_bytes": 1,
+                  "license": "CC0-1.0",
+                  "gated": false,
+                  "source": "https://example.com/model",
+                  "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "access_conditions": null,
+                  "support_evidence": [
+                    {
+                      "source": "https://example.com/evidence",
+                      "checked_at": "2026-11-08T12:00:00Z",
+                      "workload": "lora",
+                      "verdict": "unknown",
+                      "explanation": "Synthetic fixture; not physical execution evidence"
+                    }
+                  ],
+                  "active": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/models/{model_id}/revisions/{revision}/deactivate": {
+      "post": {
+        "operationId": "post_models_model_id_revisions_revision_deactivate",
+        "summary": "/models/{model_id}/revisions/{revision}/deactivate",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "catalog_write",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRecord"
+                },
+                "example": {
+                  "model_id": "sample-model",
+                  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "format": "safetensors",
+                  "quantization": null,
+                  "size_bytes": 1,
+                  "license": "CC0-1.0",
+                  "gated": false,
+                  "source": "https://example.com/model",
+                  "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "access_conditions": null,
+                  "support_evidence": [
+                    {
+                      "source": "https://example.com/evidence",
+                      "checked_at": "2026-11-08T12:00:00Z",
+                      "workload": "lora",
+                      "verdict": "unknown",
+                      "explanation": "Synthetic fixture; not physical execution evidence"
+                    }
+                  ],
+                  "active": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [
+          "catalog:write"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/datasets": {
+      "get": {
+        "operationId": "get_datasets",
+        "summary": "/datasets",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "catalog",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Next-Cursor": {
+                "description": "Omitted on last page",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetRecord"
+                  }
+                },
+                "example": [
+                  {
+                    "dataset_id": "example-contract-only",
+                    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "format": "jsonl-text-v1",
+                    "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                    "license": "CC0-1.0",
+                    "source": "https://example.com/synthetic-contract-fixture",
+                    "split": "train",
+                    "active": true
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor scoped to caller and catalog query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      },
+      "post": {
+        "operationId": "post_datasets",
+        "summary": "/datasets",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "server_owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "201": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetRecord"
+                },
+                "example": {
+                  "dataset_id": "example-contract-only",
+                  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "format": "jsonl-text-v1",
+                  "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                  "license": "CC0-1.0",
+                  "source": "https://example.com/synthetic-contract-fixture",
+                  "split": "train",
+                  "active": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -5219,6 +6465,460 @@
                 "source": "https://example.com/synthetic-contract-fixture",
                 "split": "train"
               }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/revisions/{revision}": {
+      "get": {
+        "operationId": "get_datasets_dataset_id_revisions_revision",
+        "summary": "/datasets/{dataset_id}/revisions/{revision}",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner_or_public",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetRecord"
+                },
+                "example": {
+                  "dataset_id": "example-contract-only",
+                  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "format": "jsonl-text-v1",
+                  "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                  "license": "CC0-1.0",
+                  "source": "https://example.com/synthetic-contract-fixture",
+                  "split": "train",
+                  "active": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/revisions/{revision}/deactivate": {
+      "post": {
+        "operationId": "post_datasets_dataset_id_revisions_revision_deactivate",
+        "summary": "/datasets/{dataset_id}/revisions/{revision}/deactivate",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetRecord"
+                },
+                "example": {
+                  "dataset_id": "example-contract-only",
+                  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "format": "jsonl-text-v1",
+                  "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                  "license": "CC0-1.0",
+                  "source": "https://example.com/synthetic-contract-fixture",
+                  "split": "train",
+                  "active": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
             }
           }
         }
@@ -5265,7 +6965,9 @@
                   "missing_fields": [
                     "ram_total_bytes"
                   ],
-                  "candidates": []
+                  "candidates": [],
+                  "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "catalog_revision": "cccccccccccccccccccccccccccccccccccccccc"
                 }
               }
             }
@@ -5432,6 +7134,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -5490,7 +7193,9 @@
                   "missing_fields": [
                     "ram_total_bytes"
                   ],
-                  "candidates": []
+                  "candidates": [],
+                  "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "catalog_revision": "cccccccccccccccccccccccccccccccccccccccc"
                 }
               }
             }
@@ -5656,7 +7361,8 @@
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/installation-plans": {
@@ -5705,8 +7411,19 @@
                     }
                   ],
                   "plan_id": "plan-1",
-                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                  "expires_at": "2026-11-08T12:00:00Z"
+                  "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "expires_at": "2026-11-08T12:00:00Z",
+                  "configuration": {
+                    "backend": "pytorch",
+                    "model_id": "sample-model",
+                    "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "workload": "lora",
+                    "context_length": 512,
+                    "batch_size": 1,
+                    "quantization": null,
+                    "schema_version": "config-v1",
+                    "backend_version": "example-1.0"
+                  }
                 }
               }
             }
@@ -5873,6 +7590,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -5894,7 +7612,18 @@
                     "privilege": "user",
                     "description": "Synthetic contract example; do not install"
                   }
-                ]
+                ],
+                "configuration": {
+                  "backend": "pytorch",
+                  "model_id": "sample-model",
+                  "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "workload": "lora",
+                  "context_length": 512,
+                  "batch_size": 1,
+                  "quantization": null,
+                  "schema_version": "config-v1",
+                  "backend_version": "example-1.0"
+                }
               }
             }
           }
@@ -5947,7 +7676,225 @@
                     }
                   ],
                   "plan_id": "plan-1",
-                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "expires_at": "2026-11-08T12:00:00Z",
+                  "configuration": {
+                    "backend": "pytorch",
+                    "model_id": "sample-model",
+                    "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "workload": "lora",
+                    "context_length": 512,
+                    "batch_size": 1,
+                    "quantization": null,
+                    "schema_version": "config-v1",
+                    "backend_version": "example-1.0"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/installation-plans/{plan_id}/consents": {
+      "post": {
+        "operationId": "post_installation-plans_plan_id_consents",
+        "summary": "/installation-plans/{plan_id}/consents",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "201": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consent"
+                },
+                "example": {
+                  "plan_version": 1,
+                  "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "consent_id": "consent-1",
+                  "plan_id": "plan-1",
+                  "owner_id": "user-1",
+                  "status": "active",
                   "expires_at": "2026-11-08T12:00:00Z"
                 }
               }
@@ -6113,14 +8060,38 @@
               "type": "string",
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
           }
-        ]
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentCreate"
+              },
+              "example": {
+                "plan_version": 1,
+                "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda"
+              }
+            }
+          }
+        }
       }
     },
-    "/api/v1/installation-plans/{plan_id}/consents": {
-      "post": {
-        "operationId": "post_installation-plans_plan_id_consents",
-        "summary": "/installation-plans/{plan_id}/consents",
+    "/api/v1/consents/{consent_id}": {
+      "get": {
+        "operationId": "get_consents_consent_id",
+        "summary": "/consents/{consent_id}",
         "security": [
           {
             "HTTPBearer": []
@@ -6132,7 +8103,7 @@
         "x-ownership": "owner",
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
-          "201": {
+          "200": {
             "description": "Proposed success response (stub returns 501)",
             "headers": {
               "X-Request-ID": {
@@ -6149,10 +8120,12 @@
                 },
                 "example": {
                   "plan_version": 1,
-                  "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
                   "consent_id": "consent-1",
                   "plan_id": "plan-1",
-                  "owner_id": "user-1"
+                  "owner_id": "user-1",
+                  "status": "active",
+                  "expires_at": "2026-11-08T12:00:00Z"
                 }
               }
             }
@@ -6310,7 +8283,214 @@
         },
         "parameters": [
           {
-            "name": "plan_id",
+            "name": "consent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/consents/{consent_id}/revoke": {
+      "post": {
+        "operationId": "post_consents_consent_id_revoke",
+        "summary": "/consents/{consent_id}/revoke",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consent"
+                },
+                "example": {
+                  "plan_version": 1,
+                  "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "consent_id": "consent-1",
+                  "plan_id": "plan-1",
+                  "owner_id": "user-1",
+                  "status": "active",
+                  "expires_at": "2026-11-08T12:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "consent_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -6328,17 +8508,15 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConsentCreate"
+                "$ref": "#/components/schemas/Empty"
               },
-              "example": {
-                "plan_version": 1,
-                "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-              }
+              "example": {}
             }
           }
         }
@@ -6387,7 +8565,9 @@
                     "workload": "lora",
                     "context_length": 512,
                     "batch_size": 1,
-                    "quantization": null
+                    "quantization": null,
+                    "schema_version": "config-v1",
+                    "backend_version": "example-1.0"
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -6401,7 +8581,8 @@
                   "job_id": "job-1",
                   "owner_id": "user-1",
                   "status": "queued",
-                  "cancel_requested": false
+                  "cancel_requested": false,
+                  "retry_of_job_id": null
                 }
               }
             }
@@ -6568,6 +8749,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -6588,7 +8770,9 @@
                   "workload": "lora",
                   "context_length": 512,
                   "batch_size": 1,
-                  "quantization": null
+                  "quantization": null,
+                  "schema_version": "config-v1",
+                  "backend_version": "example-1.0"
                 },
                 "dataset": {
                   "dataset_id": "example-contract-only",
@@ -6650,7 +8834,9 @@
                       "workload": "lora",
                       "context_length": 512,
                       "batch_size": 1,
-                      "quantization": null
+                      "quantization": null,
+                      "schema_version": "config-v1",
+                      "backend_version": "example-1.0"
                     },
                     "dataset": {
                       "dataset_id": "example-contract-only",
@@ -6664,7 +8850,8 @@
                     "job_id": "job-1",
                     "owner_id": "user-1",
                     "status": "queued",
-                    "cancel_requested": false
+                    "cancel_requested": false,
+                    "retry_of_job_id": null
                   }
                 ]
               }
@@ -6839,7 +9026,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/jobs/{job_id}": {
@@ -6885,7 +9073,9 @@
                     "workload": "lora",
                     "context_length": 512,
                     "batch_size": 1,
-                    "quantization": null
+                    "quantization": null,
+                    "schema_version": "config-v1",
+                    "backend_version": "example-1.0"
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -6899,7 +9089,8 @@
                   "job_id": "job-1",
                   "owner_id": "user-1",
                   "status": "queued",
-                  "cancel_requested": false
+                  "cancel_requested": false,
+                  "retry_of_job_id": null
                 }
               }
             }
@@ -7065,7 +9256,8 @@
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
             }
           }
-        ]
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/jobs/{job_id}/cancel": {
@@ -7111,7 +9303,9 @@
                     "workload": "lora",
                     "context_length": 512,
                     "batch_size": 1,
-                    "quantization": null
+                    "quantization": null,
+                    "schema_version": "config-v1",
+                    "backend_version": "example-1.0"
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -7125,7 +9319,8 @@
                   "job_id": "job-1",
                   "owner_id": "user-1",
                   "status": "queued",
-                  "cancel_requested": false
+                  "cancel_requested": false,
+                  "retry_of_job_id": null
                 }
               }
             }
@@ -7301,6 +9496,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -7309,6 +9505,1155 @@
                 "$ref": "#/components/schemas/Empty"
               },
               "example": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/retry": {
+      "post": {
+        "operationId": "post_jobs_job_id_retry",
+        "summary": "/jobs/{job_id}/retry",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "202": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                },
+                "example": {
+                  "host_id": "host-1",
+                  "recommendation_id": "rec-1",
+                  "candidate_id": "candidate-1",
+                  "plan_id": "plan-1",
+                  "consent_id": "consent-1",
+                  "configuration": {
+                    "backend": "pytorch",
+                    "model_id": "sample-model",
+                    "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "workload": "lora",
+                    "context_length": 512,
+                    "batch_size": 1,
+                    "quantization": null,
+                    "schema_version": "config-v1",
+                    "backend_version": "example-1.0"
+                  },
+                  "dataset": {
+                    "dataset_id": "example-contract-only",
+                    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "format": "jsonl-text-v1",
+                    "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                    "license": "CC0-1.0",
+                    "source": "https://example.com/synthetic-contract-fixture",
+                    "split": "train"
+                  },
+                  "job_id": "job-1",
+                  "owner_id": "user-1",
+                  "status": "queued",
+                  "cancel_requested": false,
+                  "retry_of_job_id": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryCreate"
+              },
+              "example": {
+                "consent_id": "consent-1"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/logs": {
+      "get": {
+        "operationId": "get_jobs_job_id_logs",
+        "summary": "/jobs/{job_id}/logs",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogEntry"
+                  }
+                },
+                "example": [
+                  {
+                    "log_id": "log-1",
+                    "sequence": 1,
+                    "recorded_at": "2026-11-08T12:00:00Z",
+                    "level": "info",
+                    "message": "Synthetic redacted progress message"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "after_sequence",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "x-required-permissions": []
+      },
+      "post": {
+        "operationId": "post_jobs_job_id_logs",
+        "summary": "/jobs/{job_id}/logs",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "agent",
+          "worker"
+        ],
+        "x-ownership": "assigned_runner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "202": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                },
+                "example": {
+                  "accepted": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogUpload"
+              },
+              "example": {
+                "lease_id": "lease-1",
+                "entries": [
+                  {
+                    "log_id": "log-1",
+                    "sequence": 1,
+                    "recorded_at": "2026-11-08T12:00:00Z",
+                    "level": "info",
+                    "message": "Synthetic redacted progress message"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/result": {
+      "get": {
+        "operationId": "get_jobs_job_id_result",
+        "summary": "/jobs/{job_id}/result",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResult"
+                },
+                "example": {
+                  "job_id": "job-1",
+                  "status": "failed",
+                  "execution_validation": "NOT_TESTED",
+                  "failure_code": "RUNNER_ERROR",
+                  "artifacts": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      },
+      "post": {
+        "operationId": "post_jobs_job_id_result",
+        "summary": "/jobs/{job_id}/result",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "agent",
+          "worker"
+        ],
+        "x-ownership": "assigned_runner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Proposed success response (stub returns 501)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResult"
+                },
+                "example": {
+                  "job_id": "job-1",
+                  "status": "failed",
+                  "execution_validation": "NOT_TESTED",
+                  "failure_code": "RUNNER_ERROR",
+                  "artifacts": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultUpload"
+              },
+              "example": {
+                "job_id": "job-1",
+                "status": "failed",
+                "execution_validation": "NOT_TESTED",
+                "failure_code": "RUNNER_ERROR",
+                "artifacts": [],
+                "lease_id": "lease-1",
+                "sequence": 2
+              }
             }
           }
         }
@@ -7524,6 +10869,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -7747,6 +11093,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -7806,7 +11153,9 @@
                     "workload": "lora",
                     "context_length": 512,
                     "batch_size": 1,
-                    "quantization": null
+                    "quantization": null,
+                    "schema_version": "config-v1",
+                    "backend_version": "example-1.0"
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -7820,7 +11169,8 @@
                   "job_id": "job-1",
                   "owner_id": "user-1",
                   "status": "queued",
-                  "cancel_requested": false
+                  "cancel_requested": false,
+                  "retry_of_job_id": null
                 }
               }
             }
@@ -7996,6 +11346,7 @@
             }
           }
         ],
+        "x-required-permissions": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -8034,6 +11385,60 @@
         "examples": [
           {
             "accepted": true
+          }
+        ]
+      },
+      "Artifact": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "adapter",
+              "output",
+              "metrics"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "media_type": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Media Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "kind",
+          "checksum",
+          "size_bytes",
+          "media_type"
+        ],
+        "title": "Artifact",
+        "type": "object",
+        "examples": [
+          {
+            "artifact_id": "artifact-1",
+            "kind": "adapter",
+            "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "size_bytes": 1,
+            "media_type": "application/octet-stream"
           }
         ]
       },
@@ -8110,7 +11515,9 @@
               "workload": "lora",
               "context_length": 512,
               "batch_size": 1,
-              "quantization": null
+              "quantization": null,
+              "schema_version": "config-v1",
+              "backend_version": "example-1.0"
             },
             "estimated_memory_bytes": null,
             "confidence": "unknown",
@@ -8124,6 +11531,11 @@
       "Configuration": {
         "additionalProperties": false,
         "properties": {
+          "schema_version": {
+            "const": "config-v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
           "backend": {
             "enum": [
               "llama.cpp",
@@ -8131,6 +11543,13 @@
               "pytorch"
             ],
             "title": "Backend",
+            "type": "string"
+          },
+          "backend_version": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Backend Version",
             "type": "string"
           },
           "model_id": {
@@ -8178,7 +11597,9 @@
           }
         },
         "required": [
+          "schema_version",
           "backend",
+          "backend_version",
           "model_id",
           "model_revision",
           "workload",
@@ -8196,7 +11617,9 @@
             "workload": "lora",
             "context_length": 512,
             "batch_size": 1,
-            "quantization": null
+            "quantization": null,
+            "schema_version": "config-v1",
+            "backend_version": "example-1.0"
           }
         ]
       },
@@ -8227,6 +11650,21 @@
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
             "title": "Owner Id",
             "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "revoked",
+              "expired",
+              "superseded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
           }
         },
         "required": [
@@ -8234,17 +11672,21 @@
           "plan_digest",
           "consent_id",
           "plan_id",
-          "owner_id"
+          "owner_id",
+          "status",
+          "expires_at"
         ],
         "title": "Consent",
         "type": "object",
         "examples": [
           {
             "plan_version": 1,
-            "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
             "consent_id": "consent-1",
             "plan_id": "plan-1",
-            "owner_id": "user-1"
+            "owner_id": "user-1",
+            "status": "active",
+            "expires_at": "2026-11-08T12:00:00Z"
           }
         ]
       },
@@ -8271,7 +11713,7 @@
         "examples": [
           {
             "plan_version": 1,
-            "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda"
           }
         ]
       },
@@ -8379,6 +11821,80 @@
           }
         ]
       },
+      "DatasetRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "format": {
+            "const": "jsonl-text-v1",
+            "title": "Format",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "license": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "License",
+            "type": "string"
+          },
+          "source": {
+            "pattern": "^https://[^\\s]+$",
+            "title": "Source",
+            "type": "string"
+          },
+          "split": {
+            "enum": [
+              "train",
+              "validation",
+              "test"
+            ],
+            "title": "Split",
+            "type": "string"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "revision",
+          "format",
+          "checksum",
+          "license",
+          "source",
+          "split",
+          "active"
+        ],
+        "title": "DatasetRecord",
+        "type": "object",
+        "examples": [
+          {
+            "dataset_id": "example-contract-only",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "format": "jsonl-text-v1",
+            "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+            "license": "CC0-1.0",
+            "source": "https://example.com/synthetic-contract-fixture",
+            "split": "train",
+            "active": true
+          }
+        ]
+      },
       "Diagnostic": {
         "additionalProperties": false,
         "properties": {
@@ -8431,6 +11947,67 @@
             "host_id": "host-1",
             "status": "queued",
             "report_id": null
+          }
+        ]
+      },
+      "DiagnosticEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "running",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          }
+        },
+        "required": [
+          "status",
+          "error_code"
+        ],
+        "title": "DiagnosticEvent",
+        "type": "object",
+        "oneOf": [
+          {
+            "properties": {
+              "status": {
+                "const": "failed"
+              },
+              "error_code": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "properties": {
+              "status": {
+                "const": "running"
+              },
+              "error_code": {
+                "type": "null"
+              }
+            }
+          }
+        ],
+        "examples": [
+          {
+            "status": "failed",
+            "error_code": "COMMAND_UNAVAILABLE"
           }
         ]
       },
@@ -8724,6 +12301,18 @@
           "cancel_requested": {
             "title": "Cancel Requested",
             "type": "boolean"
+          },
+          "retry_of_job_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Of Job Id"
           }
         },
         "required": [
@@ -8736,7 +12325,8 @@
           "job_id",
           "owner_id",
           "status",
-          "cancel_requested"
+          "cancel_requested",
+          "retry_of_job_id"
         ],
         "title": "Job",
         "type": "object",
@@ -8789,7 +12379,9 @@
               "workload": "lora",
               "context_length": 512,
               "batch_size": 1,
-              "quantization": null
+              "quantization": null,
+              "schema_version": "config-v1",
+              "backend_version": "example-1.0"
             },
             "dataset": {
               "dataset_id": "example-contract-only",
@@ -8803,7 +12395,8 @@
             "job_id": "job-1",
             "owner_id": "user-1",
             "status": "queued",
-            "cancel_requested": false
+            "cancel_requested": false,
+            "retry_of_job_id": null
           }
         ]
       },
@@ -8909,7 +12502,9 @@
               "workload": "lora",
               "context_length": 512,
               "batch_size": 1,
-              "quantization": null
+              "quantization": null,
+              "schema_version": "config-v1",
+              "backend_version": "example-1.0"
             },
             "dataset": {
               "dataset_id": "example-contract-only",
@@ -8937,12 +12532,8 @@
             "type": "integer"
           },
           "status": {
-            "enum": [
-              "running",
-              "succeeded",
-              "failed",
-              "cancelled"
-            ],
+            "const": "running",
+            "description": "Terminal status is submitted atomically via ResultUpload",
             "title": "Status",
             "type": "string"
           },
@@ -9006,6 +12597,74 @@
           }
         ]
       },
+      "JobResult": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "cancelled",
+              "timed_out"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "execution_validation": {
+            "enum": [
+              "PASSED",
+              "FAILED",
+              "NOT_TESTED"
+            ],
+            "title": "Execution Validation",
+            "type": "string"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "execution_validation",
+          "failure_code",
+          "artifacts"
+        ],
+        "title": "JobResult",
+        "type": "object",
+        "examples": [
+          {
+            "job_id": "job-1",
+            "status": "failed",
+            "execution_validation": "NOT_TESTED",
+            "failure_code": "RUNNER_ERROR",
+            "artifacts": []
+          }
+        ]
+      },
       "Lease": {
         "additionalProperties": false,
         "properties": {
@@ -9051,11 +12710,133 @@
         ],
         "title": "Lease",
         "type": "object",
+        "oneOf": [
+          {
+            "properties": {
+              "job": {
+                "type": "null"
+              },
+              "lease_id": {
+                "type": "null"
+              },
+              "expires_at": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "properties": {
+              "job": {
+                "$ref": "#/components/schemas/Job"
+              },
+              "lease_id": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              }
+            }
+          }
+        ],
         "examples": [
           {
             "job": null,
             "lease_id": null,
             "expires_at": null
+          }
+        ]
+      },
+      "LogEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "log_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Log Id",
+            "type": "string"
+          },
+          "sequence": {
+            "exclusiveMinimum": 0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "message": {
+            "description": "Server-redacted text; never tokens, training rows or local paths",
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "log_id",
+          "sequence",
+          "recorded_at",
+          "level",
+          "message"
+        ],
+        "title": "LogEntry",
+        "type": "object",
+        "examples": [
+          {
+            "log_id": "log-1",
+            "sequence": 1,
+            "recorded_at": "2026-11-08T12:00:00Z",
+            "level": "info",
+            "message": "Synthetic redacted progress message"
+          }
+        ]
+      },
+      "LogUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "lease_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Lease Id",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lease_id",
+          "entries"
+        ],
+        "title": "LogUpload",
+        "type": "object",
+        "examples": [
+          {
+            "lease_id": "lease-1",
+            "entries": [
+              {
+                "log_id": "log-1",
+                "sequence": 1,
+                "recorded_at": "2026-11-08T12:00:00Z",
+                "level": "info",
+                "message": "Synthetic redacted progress message"
+              }
+            ]
           }
         ]
       },
@@ -9199,6 +12980,32 @@
             "pattern": "^https://[^\\s]+$",
             "title": "Source",
             "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "access_conditions": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Conditions"
+          },
+          "support_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/SupportEvidence"
+            },
+            "title": "Support Evidence",
+            "type": "array"
           }
         },
         "required": [
@@ -9209,7 +13016,10 @@
           "size_bytes",
           "license",
           "gated",
-          "source"
+          "source",
+          "checksum",
+          "access_conditions",
+          "support_evidence"
         ],
         "title": "Model",
         "type": "object",
@@ -9222,7 +13032,145 @@
             "size_bytes": 1,
             "license": "CC0-1.0",
             "gated": false,
-            "source": "https://example.com/model"
+            "source": "https://example.com/model",
+            "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "access_conditions": null,
+            "support_evidence": [
+              {
+                "source": "https://example.com/evidence",
+                "checked_at": "2026-11-08T12:00:00Z",
+                "workload": "lora",
+                "verdict": "unknown",
+                "explanation": "Synthetic fixture; not physical execution evidence"
+              }
+            ]
+          }
+        ]
+      },
+      "ModelRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "model_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "format": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Format",
+            "type": "string"
+          },
+          "quantization": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantization"
+          },
+          "size_bytes": {
+            "minimum": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "license": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "License",
+            "type": "string"
+          },
+          "gated": {
+            "title": "Gated",
+            "type": "boolean"
+          },
+          "source": {
+            "pattern": "^https://[^\\s]+$",
+            "title": "Source",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "access_conditions": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Conditions"
+          },
+          "support_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/SupportEvidence"
+            },
+            "title": "Support Evidence",
+            "type": "array"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model_id",
+          "revision",
+          "format",
+          "quantization",
+          "size_bytes",
+          "license",
+          "gated",
+          "source",
+          "checksum",
+          "access_conditions",
+          "support_evidence",
+          "active"
+        ],
+        "title": "ModelRecord",
+        "type": "object",
+        "examples": [
+          {
+            "model_id": "sample-model",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "format": "safetensors",
+            "quantization": null,
+            "size_bytes": 1,
+            "license": "CC0-1.0",
+            "gated": false,
+            "source": "https://example.com/model",
+            "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "access_conditions": null,
+            "support_evidence": [
+              {
+                "source": "https://example.com/evidence",
+                "checked_at": "2026-11-08T12:00:00Z",
+                "workload": "lora",
+                "verdict": "unknown",
+                "explanation": "Synthetic fixture; not physical execution evidence"
+              }
+            ],
+            "active": true
           }
         ]
       },
@@ -9243,6 +13191,9 @@
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
             "title": "Candidate Id",
             "type": "string"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/Configuration"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -9277,6 +13228,7 @@
           "host_id",
           "recommendation_id",
           "candidate_id",
+          "configuration",
           "version",
           "changes",
           "plan_id",
@@ -9302,8 +13254,19 @@
               }
             ],
             "plan_id": "plan-1",
-            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "expires_at": "2026-11-08T12:00:00Z"
+            "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+            "expires_at": "2026-11-08T12:00:00Z",
+            "configuration": {
+              "backend": "pytorch",
+              "model_id": "sample-model",
+              "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "workload": "lora",
+              "context_length": 512,
+              "batch_size": 1,
+              "quantization": null,
+              "schema_version": "config-v1",
+              "backend_version": "example-1.0"
+            }
           }
         ]
       },
@@ -9401,6 +13364,9 @@
             "title": "Candidate Id",
             "type": "string"
           },
+          "configuration": {
+            "$ref": "#/components/schemas/Configuration"
+          },
           "version": {
             "exclusiveMinimum": 0,
             "title": "Version",
@@ -9419,6 +13385,7 @@
           "host_id",
           "recommendation_id",
           "candidate_id",
+          "configuration",
           "version",
           "changes"
         ],
@@ -9439,7 +13406,18 @@
                 "privilege": "user",
                 "description": "Synthetic contract example; do not install"
               }
-            ]
+            ],
+            "configuration": {
+              "backend": "pytorch",
+              "model_id": "sample-model",
+              "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "workload": "lora",
+              "context_length": 512,
+              "batch_size": 1,
+              "quantization": null,
+              "schema_version": "config-v1",
+              "backend_version": "example-1.0"
+            }
           }
         ]
       },
@@ -9479,6 +13457,16 @@
             },
             "title": "Candidates",
             "type": "array"
+          },
+          "algorithm_revision": {
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Algorithm Revision",
+            "type": "string"
+          },
+          "catalog_revision": {
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Catalog Revision",
+            "type": "string"
           }
         },
         "required": [
@@ -9486,7 +13474,9 @@
           "input",
           "status",
           "missing_fields",
-          "candidates"
+          "candidates",
+          "algorithm_revision",
+          "catalog_revision"
         ],
         "title": "Recommendation",
         "type": "object",
@@ -9502,7 +13492,9 @@
             "missing_fields": [
               "ram_total_bytes"
             ],
-            "candidates": []
+            "candidates": [],
+            "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "catalog_revision": "cccccccccccccccccccccccccccccccccccccccc"
           }
         ]
       },
@@ -10542,6 +14534,108 @@
           }
         ]
       },
+      "ResultUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "execution_validation": {
+            "enum": [
+              "PASSED",
+              "FAILED",
+              "NOT_TESTED"
+            ],
+            "title": "Execution Validation",
+            "type": "string"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "lease_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Lease Id",
+            "type": "string"
+          },
+          "sequence": {
+            "exclusiveMinimum": 0,
+            "title": "Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "execution_validation",
+          "failure_code",
+          "artifacts",
+          "lease_id",
+          "sequence"
+        ],
+        "title": "ResultUpload",
+        "type": "object",
+        "examples": [
+          {
+            "job_id": "job-1",
+            "status": "failed",
+            "execution_validation": "NOT_TESTED",
+            "failure_code": "RUNNER_ERROR",
+            "artifacts": [],
+            "lease_id": "lease-1",
+            "sequence": 2
+          }
+        ]
+      },
+      "RetryCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "consent_id": {
+            "description": "Currently valid consent for the original immutable plan",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Consent Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "consent_id"
+        ],
+        "title": "RetryCreate",
+        "type": "object",
+        "examples": [
+          {
+            "consent_id": "consent-1"
+          }
+        ]
+      },
       "Runner": {
         "additionalProperties": false,
         "properties": {
@@ -10729,6 +14823,64 @@
               "gpu_name": null,
               "provenance": "user_report"
             }
+          }
+        ]
+      },
+      "SupportEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "pattern": "^https://[^\\s]+$",
+            "title": "Source",
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "workload": {
+            "enum": [
+              "inference",
+              "lora",
+              "qlora"
+            ],
+            "title": "Workload",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "supported",
+              "unsupported",
+              "unknown"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "explanation": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Explanation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "checked_at",
+          "workload",
+          "verdict",
+          "explanation"
+        ],
+        "title": "SupportEvidence",
+        "type": "object",
+        "examples": [
+          {
+            "source": "https://example.com/evidence",
+            "checked_at": "2026-11-08T12:00:00Z",
+            "workload": "lora",
+            "verdict": "unknown",
+            "explanation": "Synthetic fixture; not physical execution evidence"
           }
         ]
       },

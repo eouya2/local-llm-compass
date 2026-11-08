@@ -1,0 +1,52 @@
+# 백엔드 작업 계획과 인계 상태
+
+업데이트: 2026-11-08. 사용자와 합의한 진행 순서의 기록이다. 팀의 승인 기록을 대신하지 않는다.
+이후 작업 시작 시 이 문서와 PR의 최신 리뷰/Checks, git status를 함께 확인한다.
+
+## 진행 순서
+
+| 단계 | 우리가 만드는 것 | 착수에 필요한 계약 | 종료 전 연결 |
+| --- | --- | --- | --- |
+| BE-01 #6 | OpenAPI·인증/인가·오류·작업/동의/데이터셋 계약과 fixture | 없음 | HW-01, frontend/infrastructure 리뷰 |
+| BE-02 #7 | DB 관계/제약·migration·index·보존 정책 | BE-01 계약 | HW-01, REC-01, REC-07 |
+| BE-03 #8 | 모델/예제 dataset catalog 등록·조회·비활성화 | BE-01/02, REC-01 | REC-06/07 |
+| BE-05 #10 | capability·설치 계획/version/hash·동의/철회 API | BE-01/02, HW-01 | HW-03 |
+| BE-04 #9 | 추천 adapter/snapshot·인증·job/lease/취소/재시도/로그 | BE-01/02, REC-07 | BE-03/05, HW-04, REC-08 |
+| BE-06 #11 | 재현 bundle·manifest·checksum·민감값 제거 | BE-02/04 | BE-03/05, REC-05, HW-05, INF-04 |
+
+BE-03과 BE-05는 같은 단계에서 병행 가능하다. integration_after는 착수 차단과 구분한다.
+DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방식은 인프라와 협의한다.
+
+## 완료한 독립 작업
+
+- [x] feature/6-api-contract에서 FastAPI 계약 초안과 Draft PR #38 작성
+- [x] 인증 경계·소유권·오류·idempotency·상태 전이·dataset 계약/예제 작성
+- [x] 후속 이슈 대조: catalog 변경, 동의 철회, 재시도, 로그/결과, 진단 실패/취소 경로 추가
+- [x] 정확한 실행 configuration을 plan digest에 결합하고 변경 감지 테스트 추가
+- [x] JSON Schema/format/Pydantic/HW 의미 검사의 오프라인 진입점과 거부 예제 작성
+- [x] BE-02의 테이블/제약/검증 준비안 작성 (실제 DB 구현 아님)
+- [x] HW-01 PR #35 scope 결함 재현 및 Request changes 게시
+- [x] HW-02 e7137c5 코드/테스트 검토, 8종 합성 출력의 BE 검증 확인
+- [x] HW-02 PR #37에 Comment 리뷰 게시: 검증 결과·Windows UTF-8 재현 안내·선행 PR #35 및 남은 통합 범위 명시 (승인/병합 아님)
+
+## 외부 답변·수정 대기
+
+- [ ] frontend alswjd0125: 화면 입력/오류/unknown/미연결 추천 흐름과 계약 검토
+- [ ] infrastructure jongwoon02: 사용자 인증 발급/보관, catalog:write 부여, enrollment/TTL/lease 검토
+- [ ] infrastructure: BE-01 계약 CI와 BE-02 migration CI 적용 방식 합의
+- [ ] recommendation: REC-07 초안, backend별 config/학습 필수 설정, algorithm/catalog revision 형식 확인
+- [ ] hardware: HW-01 PR #35 수정 후 pin 갱신, capability replay/메시지 서명 요구와 진단 흐름 확인
+- [ ] 다른 역할 승인, 최종 HW-01 연결 검증 뒤 Draft 해제/병합 및 #6 종료 판단
+
+아직 미합의인 항목은 CONTRACT.md의 제안값으로 관리한다. 독단적으로 팀 합의/장비 실측/제품 동작 완료로 표시하지 않는다.
+기존 migration CI는 alembic.ini 부재로 실패한다. 가짜 migration을 추가하거나 검사를 무력화해서 초록색으로 만들지 않는다.
+
+## 다음 작업 시작점
+
+1. PR #38 리뷰와 위 대기 항목의 답변을 읽는다.
+2. 합의에 따라 계약/fixture를 수정하고 테스트·증적·PR을 갱신한다.
+3. HW-01 수정이 있으면 PR #35 재검토와 고정 의존성 갱신을 한다.
+4. BE-01 착수 계약이 합의되면 BE02_PREPARATION.md를 기반으로 BE-02 별도 브랜치에서 구현한다.
+
+각 후속 이슈는 테스트·한국어 문서·실행 revision/날짜/원문 증적과 독립 리뷰를 포함한다.
+이 문서만 보고 승인·병합·이슈 종료가 허가됐다고 해석하지 말고 실제 최신 상태와 사용자 요청을 확인한다.
