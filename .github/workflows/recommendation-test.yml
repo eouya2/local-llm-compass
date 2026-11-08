@@ -6,10 +6,12 @@ on:
     branches: [main, develop]
     paths:
       - "recommendation/**"
+      - ".github/workflows/recommendation-test.yml"
   push:
     branches: [main, develop]
     paths:
       - "recommendation/**"
+      - ".github/workflows/recommendation-test.yml"
 
 permissions:
   contents: read
