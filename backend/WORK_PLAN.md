@@ -24,7 +24,9 @@ DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방�
 - [x] 후속 이슈 대조: catalog 변경, 동의 철회, 재시도, 로그/결과, 진단 실패/취소 경로 추가
 - [x] 정확한 실행 configuration을 plan digest에 결합하고 변경 감지 테스트 추가
 - [x] JSON Schema/format/Pydantic/HW 의미 검사의 오프라인 진입점과 거부 예제 작성
-- [x] BE-02의 테이블/제약/검증 준비안 작성 (실제 DB 구현 아님)
+- [x] BE-02 테이블/제약/검증 준비안 및 사용자 요청에 따른 검토용 DB 구현 (최종 계약 합의 전)
+- [x] 실제 PostgreSQL 17에서 migration·제약·두 연결 경쟁·query plan 검증. DATABASE.md/BE02_VERIFICATION.md 참조
+- [x] 추천→작업의 dataset ID/revision 보존을 위해 BE-01 training 추천 metadata 계약 보완
 - [x] HW-01 PR #35 scope 결함 재현 및 Request changes 게시
 - [x] HW-02 e7137c5 코드/테스트 검토, 8종 합성 출력의 BE 검증 확인
 - [x] HW-02 PR #37에 Comment 리뷰 게시: 검증 결과·Windows UTF-8 재현 안내·선행 PR #35 및 남은 통합 범위 명시 (승인/병합 아님)
@@ -46,7 +48,8 @@ DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방�
 1. PR #38 리뷰와 위 대기 항목의 답변을 읽는다.
 2. 합의에 따라 계약/fixture를 수정하고 테스트·증적·PR을 갱신한다.
 3. HW-01 수정이 있으면 PR #35 재검토와 고정 의존성 갱신을 한다.
-4. BE-01 착수 계약이 합의되면 BE02_PREPARATION.md를 기반으로 BE-02 별도 브랜치에서 구현한다.
+4. 사용자 요청으로 feature/7-db-schema에서 BE-02 초안 구현을 진행했다. BE-01을 포함하는 의존 브랜치다. 계약 합의 후 DATABASE.md의 미확정 타입/보존/키 정책을 새 migration으로 반영한다.
+5. BE-02의 HW-01/REC-01/REC-07 실제 연결과 recommendation/infrastructure 독립 리뷰를 완료한 뒤 종료 여부를 판단한다.
 
 각 후속 이슈는 테스트·한국어 문서·실행 revision/날짜/원문 증적과 독립 리뷰를 포함한다.
 이 문서만 보고 승인·병합·이슈 종료가 허가됐다고 해석하지 말고 실제 최신 상태와 사용자 요청을 확인한다.

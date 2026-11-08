@@ -1,7 +1,7 @@
 # BE-02 준비안 — BE-01 합의 전 검토용
 
-Refs #7. 실제 DB·migration을 만들지 않은 준비 문서다. BE-01/REC/HW 합의 뒤 타입·관계를 확정한다.
-PostgreSQL은 기존 backend CI의 postgres:17 기준이다. ORM 선택은 아직 확정하지 않았다.
+Refs #7. 착수 전 작성한 준비 이력이다. 현재 사용자 요청으로 BE-02 검토용 구현을 진행했으며 DATABASE.md와 BE02_VERIFICATION.md가 최신 상태다.
+PostgreSQL은 기존 backend CI의 postgres:17 기준이다. 연결은 SQLAlchemy Core, migration은 Alembic 고정 SQL을 사용한다. BE-01/REC/HW 합의 뒤 변경을 반영한다.
 
 ## 저장 대상과 제약
 
@@ -36,4 +36,4 @@ PostgreSQL은 기존 backend CI의 postgres:17 기준이다. ORM 선택은 아�
 - capability 메시지 자체 서명이 필요한가? 필요한 경우 대상 bytes·키 회전·nonce 계약은 무엇인가?
 - BE-01 PR은 계약 CI를, BE-02 이후는 migration CI도 실행하도록 어떤 규칙을 적용할 것인가?
 
-테이블은 계획이며 생성 완료 상태가 아니다. 동의·lease TTL 등 미확정 값은 DB 상수로 먼저 굳히지 않는다.
+실제 테이블과 검증 범위는 DATABASE.md를 따른다. 동의·lease TTL 등 미확정 값은 DB 상수로 굳히지 않았다.

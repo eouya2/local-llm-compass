@@ -1,4 +1,4 @@
-# BE-01 API 계약 리뷰 초안
+# 백엔드 API 계약·DB 스키마 리뷰 초안
 
 Refs #6. Python/FastAPI 기반 계약 미리보기이며 BE-01 최종 완료/제품 API 구현이 아니다.
 44개 API 동작의 요청·응답, 인증 경계, 소유권, 오류, idempotency, 학습 데이터와 HW-01 연결을 정의한다.
@@ -29,7 +29,8 @@ http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 4. tests/: 정상/거부 예제, OpenAPI lint, 정책 결정, fail-closed, HW schema/format/의미 검사.
 5. VERIFICATION.md: 실행 명령·revision·성공/실패 원문.
 6. WORK_PLAN.md: 합의한 전체 백엔드 순서·현재 완료 항목·팀 답변 대기 항목.
-7. BE02_PREPARATION.md: 다음 DB 작업의 테이블·제약·검증 준비안 (미구현).
+7. DATABASE.md: BE-02 실제 스키마·ERD·migration·제약·보존 정책 초안과 남은 합의.
+8. BE02_VERIFICATION.md: 실제 PostgreSQL 검증·동시성·query plan 증적. BE02_PREPARATION.md는 착수 전 검토 이력.
 
 `python app.py`는 인가 매트릭스도 함께 갱신한다. `validation.validate_payload`로 schema/format/교차 필드/HW 의미를 오프라인 검증한다.
 동의 해시는 `contract.plan_digest`로 계산하며 configuration 변경도 감지한다.
@@ -47,7 +48,8 @@ examples/api.json은 독립 DTO 예제이며 상호 연결된 실행 시나리�
 - [ ] HW-01 리뷰 수정·최종 공통 계약 연결
 - [ ] BE-02 DB migration 및 이후 실제 인증/권한/작업 API 구현 (후속 이슈)
 
-이 PR은 기존 backend migration CI 요건을 완화하지 않는다. 계약 전용 CI를 추가하고,
-기존 backend / migration-pytest는 BE-02의 Alembic이 없으므로 실패할 것으로 예상한다.
-실패를 숨기거나 migration 통과로 표시하지 않는다. 인프라 리뷰에서 M1 계약과 M2 구현 CI의 분리를 결정한다.
-이 제약과 미확정 계약 때문에 Draft PR로 공유하며 승인·연결 검증 전 이슈 종료/병합을 하지 않는다.
+BE-02 브랜치에는 실제 Alembic migration이 있다. DATABASE_URL을 설정한 테스트 DB에서
+`python -m alembic upgrade head` 후 전체 pytest를 실행한다. 임시 DB에서만 downgrade 왕복을 검사한다.
+계약 CI는 DB 테스트를 명시적으로 제외하고 기존 migration CI는 PostgreSQL에서 전체 테스트를 실행한다.
+BE-01 #38 브랜치만에는 DB migration이 없으므로 그 PR의 DB 검사 실패가 자동으로 해소되지는 않는다.
+실제 DB HTTP 연동·인증·작업 실행은 후속 구현이다. 미합의 항목은 Draft로 공유하고 승인·연결 검증 전 이슈를 닫거나 병합하지 않는다.
