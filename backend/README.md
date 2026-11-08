@@ -18,7 +18,8 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8000
 
 http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 명세 원본은 models.py + contract.py, 생성물은 openapi.json이다. 변경 후 생성 및 테스트한다.
-/health만 성공하며 업무 API는 토큰 누락 401, 토큰 제공 시 501이다. enrollment도 501이다.
+/health는 프로세스 생존만 확인한다. /health/ready는 실제 DB 연결과 migration head가 일치할 때만 200이며 설정 누락·연결 실패·head 불일치에는 503이다.
+업무 API는 토큰 누락 401, 토큰 제공 시 501이다. enrollment도 501이다.
 성공 schema는 후속 구현용 계약이며 Try it out으로 데이터 저장·설치·작업 실행이 일어나지 않는다.
 
 ## 검토 순서
@@ -31,6 +32,7 @@ http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 6. WORK_PLAN.md: 합의한 전체 백엔드 순서·현재 완료 항목·팀 답변 대기 항목.
 7. DATABASE.md: BE-02 실제 스키마·ERD·migration·제약·보존 정책 초안과 남은 합의.
 8. BE02_VERIFICATION.md: 실제 PostgreSQL 검증·동시성·query plan 증적. BE02_PREPARATION.md는 착수 전 검토 이력.
+9. CONNECTION_HANDOFF.md: 인프라·프론트 담당에게 전달할 백엔드 연결 조건과 현재 미구현 경계.
 
 `python app.py`는 인가 매트릭스도 함께 갱신한다. `validation.validate_payload`로 schema/format/교차 필드/HW 의미를 오프라인 검증한다.
 동의 해시는 `contract.plan_digest`로 계산하며 configuration 변경도 감지한다.

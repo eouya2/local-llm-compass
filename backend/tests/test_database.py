@@ -343,6 +343,26 @@ def test_training_job_keeps_recommendation_dataset_revision(connection):
         add_job(connection,"changed_dataset_job",**(values | {"dataset_id":"public1"}))
 
 
+def test_http_readiness_uses_real_database_and_detects_migration_mismatch(db, monkeypatch):
+    import database
+    from app import app
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(database, "engine", lambda: db)
+    client = TestClient(app)
+    assert client.get("/health/ready").status_code == 200
+    try:
+        with db.begin() as connection:
+            sql(connection, "UPDATE alembic_version SET version_num='unexpected_head'")
+        response = client.get("/health/ready")
+        assert response.status_code == 503
+        assert response.json() == {"status": "not_ready"}
+    finally:
+        with db.begin() as connection:
+            sql(connection, "UPDATE alembic_version SET version_num='0001_core'")
+    assert client.get("/health/ready").status_code == 200
+
+
 def test_migration_round_trip(db):
     # Separate empty schema, never downgrade the module fixture or a developer schema.
     schema = "be02_roundtrip_" + uuid4().hex

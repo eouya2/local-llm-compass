@@ -16,6 +16,7 @@
 
 BE-03과 BE-05는 같은 단계에서 병행 가능하다. integration_after는 착수 차단과 구분한다.
 DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방식은 인프라와 협의한다.
+사용자의 추가 지시: 백엔드 영역만 구현한다. web/프론트, Dockerfile·이미지 패키징·Compose, CI 실행 환경, 하드웨어 수집기·추천 알고리즘은 해당 담당자의 영역으로 남긴다. 공유 통합에는 백엔드 연결 조건·API/DB 테스트를 인계한다.
 
 ## 완료한 독립 작업
 
@@ -27,6 +28,7 @@ DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방�
 - [x] BE-02 테이블/제약/검증 준비안 및 사용자 요청에 따른 검토용 DB 구현 (최종 계약 합의 전)
 - [x] 실제 PostgreSQL 17에서 migration·제약·두 연결 경쟁·query plan 검증. DATABASE.md/BE02_VERIFICATION.md 참조
 - [x] 추천→작업의 dataset ID/revision 보존을 위해 BE-01 training 추천 metadata 계약 보완
+- [x] `/health/ready`의 실제 DB/head 확인과 503 실패 경로, 백엔드 연결 인계 문서 보완. 업무 API 저장/조회와 전체 Compose E2E는 후속 범위
 - [x] HW-01 PR #35 scope 결함 재현 및 Request changes 게시
 - [x] HW-02 e7137c5 코드/테스트 검토, 8종 합성 출력의 BE 검증 확인
 - [x] HW-02 PR #37에 Comment 리뷰 게시: 검증 결과·Windows UTF-8 재현 안내·선행 PR #35 및 남은 통합 범위 명시 (승인/병합 아님)

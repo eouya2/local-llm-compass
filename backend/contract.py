@@ -150,6 +150,10 @@ def openapi_contract():
     headers = {"X-Request-ID": {"schema": {"type": "string", "format": "uuid"}}}
     paths = {"/health": {"get": {"operationId": "health", "security": [], "responses": {
         "200": {"description": "Contract server health; not business readiness", "headers": headers}}}}}
+    paths["/health/ready"] = {"get": {"operationId": "readiness", "security": [], "responses": {
+        "200": {"description": "Database connected and migration heads match; not business feature readiness", "headers": headers},
+        "503": {"description": "Database unavailable, unconfigured or migrations do not match", "headers": headers},
+    }}}
     for method, suffix, request, response, status, roles, ownership in OPERATIONS:
         path = "/api/v1" + suffix
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}

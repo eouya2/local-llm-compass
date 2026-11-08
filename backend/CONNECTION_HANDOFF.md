@@ -1,0 +1,47 @@
+# 백엔드 연결 인계 — 검토 초안
+
+Refs #7. 백엔드 소유 범위의 연결 조건이다. web·Dockerfile/이미지·Compose·통합 실행 환경은 각 담당자가 구현한다.
+현재 프로젝트의 web→api→DB 업무 데이터 저장·조회·재기동 검증이 완료되었다는 증거가 아니다.
+
+## 백엔드가 제공하는 것
+
+- 진입점: backend에서 `python -m uvicorn app:app --host 0.0.0.0 --port 8000`.
+- 설정: `DATABASE_URL=postgresql+psycopg://<user>:<password>@<db-host>:5432/<database>`.
+- schema 적용: 같은 backend 코드에서 `python -m alembic upgrade head`. 서버가 자동으로 migration하거나 초기화하지 않는다.
+- 생존 확인: `GET /health` → 200, DB 사용 가능 여부와 별개.
+- DB 준비 확인: `GET /health/ready` → 실제 연결과 현재 코드의 모든 migration head가 일치하면 200 `{"status":"ready"}`.
+- 미설정·잘못된 driver·DB 연결 실패·migration 미적용/불일치 → 503 `{"status":"not_ready"}`. 접속/statement timeout을 제한하고 연결 문자열·SQL/예외 원문을 응답하지 않는다.
+- 준비 확인은 읽기 전용이다. 실제 업무 API의 인증·저장/조회·모델 실행 완료를 뜻하지 않는다.
+
+## 실행 파일과 경로
+
+현재 flat-module 구조는 backend를 작업 디렉터리로 사용한다.
+실행 코드 외에도 `alembic.ini`, `migrations/`, `examples/`, `vendor/hw01/`이 같은 backend 루트에 필요하다.
+컨테이너 이미지에 Python 모듈만 설치하면 계약 예제/HW schema/migration을 찾지 못할 수 있으므로 전체 실행 자산을 함께 제공해야 한다.
+API 포트는 8000이다. 프록시 경로·브라우저 인증·배포 origin 정책은 FE/인프라와 합의 전이다.
+
+## 현재 구현 경계
+
+업무 API는 BE-01 계약 preview를 유지한다. 토큰 누락 401, 제공 시에도 검증/저장이 미구현되어 501을 반환한다.
+enrollment 역시 501이다. 프론트가 임의 Bearer 문자열을 넣어 성공한 것처럼 연결하면 안 된다.
+API의 저장/조회는 BE-03/04/05의 기능 구현과 인증 계약 합의에 맞춰 진행한다.
+전체 사용자 흐름 통합은 인프라·프론트와 연결한 뒤 별도 검증한다.
+
+## 인계 후 필요한 통합 검증
+
+인프라 담당은 실제 web/api/db 서비스와 volume을 구성하고, backend의 위 실행/준비 확인 조건을 연결한다.
+업무 API가 구현되면 프론트와 함께 API를 통한 데이터 생성→조회→Compose down(볼륨 유지)→up→동일 데이터 조회를 검증한다.
+그 전에 DB에 SQL로 넣은 값만 확인하거나 임시 테스트 웹/가짜 API를 통과시킨 결과를 제품 E2E 성공으로 기록하지 않는다.
+개발자 DB의 `downgrade base`·`down -v`·volume 삭제로 검증하지 않는다.
+
+## 이번 로컬 실행 제약
+
+2026-11-08 KST, Docker Desktop 엔진은 API 500을 반환했다.
+권한을 달리한 재확인에서도 동일했으며 Windows의 `wsl --status` 원문은 다음과 같다.
+
+```text
+가상화가 활성화되지 않은 이 컴퓨터에서는 WSL2를 시작할 수 없습니다.
+```
+
+Windows 구성/펌웨어 변경·재부팅·Docker 구성 변경은 이번 백엔드 작업에서 수행하지 않았다.
+이 PC에서 Docker 컨테이너를 검증했다고 주장하지 않는다. 백엔드의 실제 DB 검증은 기존 PostgreSQL 증적과 새 GitHub backend CI 결과를 구분해 기록한다.
