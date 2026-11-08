@@ -1,0 +1,415 @@
+{
+  "schema_version": "0.1.0",
+  "report_id": "dgx-spark",
+  "report_kind": "example",
+  "created_at": "2026-11-06T04:51:50.335327Z",
+  "system": {
+    "os": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "os_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "architecture": {
+      "value": "aarch64",
+      "status": "reference",
+      "evidence_id": "spark-spec",
+      "confidence": "high",
+      "reason": null
+    },
+    "execution_context": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "physical_host_os": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "wsl_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "kernel_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "distribution": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "physical_host_os_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    }
+  },
+  "cpu": {
+    "model": {
+      "value": "NVIDIA GB10 Grace Blackwell",
+      "status": "reference",
+      "evidence_id": "spark-spec",
+      "confidence": "high",
+      "reason": null
+    },
+    "physical_cores": {
+      "value": 20,
+      "status": "reference",
+      "evidence_id": "spark-spec",
+      "confidence": "high",
+      "reason": null
+    },
+    "logical_cores": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "memory_pool_ids": [
+      "system"
+    ]
+  },
+  "memory": {
+    "environment_total_bytes": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "environment_available_bytes": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "pools": [
+      {
+        "id": "system",
+        "kind": "shared_system",
+        "scope": "physical_host",
+        "total_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "not_measured"
+        },
+        "available_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "remote_not_connected"
+        },
+        "evidence_ids": [
+          "spark-spec"
+        ]
+      }
+    ]
+  },
+  "gpu_inventory": {
+    "status": "partial",
+    "evidence_ids": [
+      "user-context",
+      "spark-spec"
+    ],
+    "devices": [
+      {
+        "id": "gpu-0",
+        "vendor": {
+          "value": "nvidia",
+          "status": "reference",
+          "evidence_id": "spark-spec",
+          "confidence": "high",
+          "reason": null
+        },
+        "model": {
+          "value": "NVIDIA Blackwell (DGX Spark)",
+          "status": "reference",
+          "evidence_id": "spark-spec",
+          "confidence": "high",
+          "reason": null
+        },
+        "device_kind": {
+          "value": "soc",
+          "status": "reference",
+          "evidence_id": "spark-spec",
+          "confidence": "high",
+          "reason": null
+        },
+        "architecture": {
+          "value": "Blackwell",
+          "status": "reference",
+          "evidence_id": "spark-spec",
+          "confidence": "high",
+          "reason": null
+        },
+        "driver_version": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "remote_not_connected"
+        },
+        "memory_pool_ids": [
+          "system"
+        ],
+        "addressable_memory_limit_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "remote_not_connected"
+        }
+      }
+    ]
+  },
+  "runtimes": [
+    {
+      "id": "cpu-llama",
+      "name": "llama.cpp",
+      "backend": "cpu",
+      "device_ids": [
+        "cpu"
+      ],
+      "installed": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        }
+      }
+    },
+    {
+      "id": "nvidia-llama",
+      "name": "llama.cpp",
+      "backend": "cuda",
+      "device_ids": [
+        "gpu-0"
+      ],
+      "installed": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        }
+      }
+    },
+    {
+      "id": "nvidia-torch",
+      "name": "PyTorch + PEFT",
+      "backend": "cuda",
+      "device_ids": [
+        "gpu-0"
+      ],
+      "installed": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        }
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "id": "user-context",
+      "kind": "user_report",
+      "source": "User reports access to a remote DGX Spark. No remote host was accessed.",
+      "recorded_at": "2026-11-06T04:51:50.335327Z",
+      "observed_at": null,
+      "scope": "reference",
+      "reference_url": null
+    },
+    {
+      "id": "spark-spec",
+      "kind": "vendor_documentation",
+      "source": "DGX Spark ARM64/20-core/Blackwell shared-memory topology. Vendor advertises 128GB; exact byte capacity and live availability are deliberately not inferred.",
+      "recorded_at": "2026-11-06T04:51:50.335327Z",
+      "observed_at": null,
+      "scope": "reference",
+      "reference_url": "https://docs.nvidia.com/dgx/dgx-spark-porting-guide/latest/overview.html"
+    }
+  ],
+  "errors": [
+    {
+      "code": "remote_not_connected",
+      "field_paths": [
+        "/system/os",
+        "/system/os_version",
+        "/memory/environment_total_bytes",
+        "/gpu_inventory/devices/0/driver_version"
+      ],
+      "message": "Remote OS, driver and runtime state have not been observed."
+    },
+    {
+      "code": "not_measured",
+      "field_paths": [
+        "/memory/pools/0/total_bytes"
+      ],
+      "message": "Vendor 128GB is a reference specification, not a measured byte count; do not turn it into confirmed free memory or add RAM and VRAM."
+    }
+  ]
+}

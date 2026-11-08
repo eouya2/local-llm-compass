@@ -1,0 +1,1161 @@
+{
+  "Dataset": {
+    "dataset_id": "example-contract-only",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "format": "jsonl-text-v1",
+    "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+    "license": "CC0-1.0",
+    "source": "https://example.com/synthetic-contract-fixture",
+    "split": "train"
+  },
+  "TrainingRow": {
+    "text": "Synthetic training example."
+  },
+  "User": {
+    "user_id": "user-1"
+  },
+  "HostCreate": {
+    "name": "Example host"
+  },
+  "Host": {
+    "name": "Example host",
+    "host_id": "host-1",
+    "owner_id": "user-1",
+    "connection": "never_connected",
+    "latest_report_id": null
+  },
+  "RunnerCreate": {
+    "kind": "agent",
+    "name": "Example agent"
+  },
+  "Runner": {
+    "runner_id": "runner-1",
+    "host_id": "host-1",
+    "kind": "agent",
+    "state": "pending"
+  },
+  "RunnerRegistration": {
+    "runner": {
+      "runner_id": "runner-1",
+      "host_id": "host-1",
+      "kind": "agent",
+      "state": "pending"
+    },
+    "enrollment_secret": "EXAMPLE-NOT-A-REAL-SECRET",
+    "expires_at": "2026-11-08T12:00:00Z"
+  },
+  "Enrollment": {
+    "enrollment_secret": "EXAMPLE-NOT-A-REAL-SECRET"
+  },
+  "Credential": {
+    "access_token": "EXAMPLE-NOT-A-REAL-TOKEN",
+    "token_type": "Bearer",
+    "expires_at": "2026-11-08T12:00:00Z"
+  },
+  "Heartbeat": {
+    "version": "0.1.0"
+  },
+  "Ack": {
+    "accepted": true
+  },
+  "Empty": {},
+  "Diagnostic": {
+    "diagnostic_id": "diagnostic-1",
+    "host_id": "host-1",
+    "status": "queued",
+    "report_id": null
+  },
+  "ReportUpload": {
+    "diagnostic_id": "diagnostic-1",
+    "report": {
+      "schema_version": "0.1.0",
+      "report_id": "apple-m5-max",
+      "report_kind": "example",
+      "created_at": "2026-11-06T04:51:50.335327Z",
+      "system": {
+        "os": {
+          "value": "macos",
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "os_version": {
+          "value": "27.2",
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "architecture": {
+          "value": "aarch64",
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "execution_context": {
+          "value": "native_host",
+          "status": "reported",
+          "evidence_id": "user-context",
+          "confidence": "medium",
+          "reason": null
+        },
+        "physical_host_os": {
+          "value": "macos",
+          "status": "reported",
+          "evidence_id": "user-context",
+          "confidence": "medium",
+          "reason": null
+        },
+        "wsl_version": {
+          "value": null,
+          "status": "not_applicable",
+          "evidence_id": null,
+          "confidence": "high",
+          "reason": "not_applicable"
+        },
+        "kernel_version": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "not_collected"
+        },
+        "distribution": {
+          "value": null,
+          "status": "not_applicable",
+          "evidence_id": null,
+          "confidence": "high",
+          "reason": "not_applicable"
+        },
+        "physical_host_os_version": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "not_collected"
+        }
+      },
+      "cpu": {
+        "model": {
+          "value": "Apple M5 Max",
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "physical_cores": {
+          "value": 18,
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "logical_cores": {
+          "value": 18,
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "memory_pool_ids": [
+          "system"
+        ]
+      },
+      "memory": {
+        "environment_total_bytes": {
+          "value": 137438953472,
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "environment_available_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "not_measured"
+        },
+        "pools": [
+          {
+            "id": "system",
+            "kind": "shared_system",
+            "scope": "execution_environment",
+            "total_bytes": {
+              "value": 137438953472,
+              "status": "observed",
+              "evidence_id": "local-system",
+              "confidence": "high",
+              "reason": null
+            },
+            "available_bytes": {
+              "value": null,
+              "status": "unknown",
+              "evidence_id": null,
+              "confidence": "unknown",
+              "reason": "not_measured"
+            },
+            "evidence_ids": [
+              "local-system",
+              "apple-memory-reference"
+            ]
+          }
+        ]
+      },
+      "gpu_inventory": {
+        "status": "partial",
+        "evidence_ids": [
+          "local-graphics"
+        ],
+        "devices": [
+          {
+            "id": "gpu-0",
+            "vendor": {
+              "value": "apple",
+              "status": "observed",
+              "evidence_id": "local-graphics",
+              "confidence": "high",
+              "reason": null
+            },
+            "model": {
+              "value": "Apple M5 Max",
+              "status": "observed",
+              "evidence_id": "local-graphics",
+              "confidence": "high",
+              "reason": null
+            },
+            "device_kind": {
+              "value": "soc",
+              "status": "reference",
+              "evidence_id": "apple-memory-reference",
+              "confidence": "high",
+              "reason": null
+            },
+            "architecture": {
+              "value": null,
+              "status": "unknown",
+              "evidence_id": null,
+              "confidence": "unknown",
+              "reason": "not_collected"
+            },
+            "driver_version": {
+              "value": null,
+              "status": "unknown",
+              "evidence_id": null,
+              "confidence": "unknown",
+              "reason": "not_collected"
+            },
+            "memory_pool_ids": [
+              "system"
+            ],
+            "addressable_memory_limit_bytes": {
+              "value": null,
+              "status": "unknown",
+              "evidence_id": null,
+              "confidence": "unknown",
+              "reason": "not_measured"
+            }
+          }
+        ]
+      },
+      "runtimes": [
+        {
+          "id": "cpu-llama",
+          "name": "llama.cpp",
+          "backend": "cpu",
+          "device_ids": [
+            "cpu"
+          ],
+          "installed": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "version": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "execution": {
+            "device_access": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "inference": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "lora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "qlora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            }
+          }
+        },
+        {
+          "id": "apple-mlx",
+          "name": "MLX-LM",
+          "backend": "metal",
+          "device_ids": [
+            "gpu-0"
+          ],
+          "installed": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "version": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "execution": {
+            "device_access": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "inference": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "lora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "qlora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            }
+          }
+        },
+        {
+          "id": "apple-llama",
+          "name": "llama.cpp",
+          "backend": "metal",
+          "device_ids": [
+            "gpu-0"
+          ],
+          "installed": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "version": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "execution": {
+            "device_access": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "inference": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "lora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "qlora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            }
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "id": "local-system",
+          "kind": "local_probe",
+          "source": "uname -m; sw_vers -productVersion; sysctl hw.memsize/hw.physicalcpu/hw.logicalcpu/machdep.cpu.brand_string (selected fields only)",
+          "recorded_at": "2026-11-06T04:51:50.335327Z",
+          "observed_at": "2026-11-06T04:51:50.335327Z",
+          "scope": "execution_environment",
+          "reference_url": null
+        },
+        {
+          "id": "local-graphics",
+          "kind": "local_probe",
+          "source": "system_profiler SPDisplaysDataType -json; selected GPU vendor/model only",
+          "recorded_at": "2026-11-06T04:51:50.335327Z",
+          "observed_at": "2026-11-06T04:51:50.335327Z",
+          "scope": "execution_environment",
+          "reference_url": null
+        },
+        {
+          "id": "user-context",
+          "kind": "user_report",
+          "source": "User reports this local machine as Apple Silicon M5 Max; virtualization boundaries not independently enumerated.",
+          "recorded_at": "2026-11-06T04:51:50.335327Z",
+          "observed_at": null,
+          "scope": "reference",
+          "reference_url": null
+        },
+        {
+          "id": "apple-memory-reference",
+          "kind": "vendor_documentation",
+          "source": "Apple Silicon CPU/GPU shared-memory model; does not assert runtime readiness.",
+          "recorded_at": "2026-11-06T04:51:50.335327Z",
+          "observed_at": null,
+          "scope": "reference",
+          "reference_url": "https://ml-explore.github.io/mlx/build/html/usage/unified_memory.html"
+        }
+      ],
+      "errors": [
+        {
+          "code": "not_measured",
+          "field_paths": [
+            "/memory/environment_available_bytes",
+            "/memory/pools/0/available_bytes",
+            "/gpu_inventory/devices/0/addressable_memory_limit_bytes"
+          ],
+          "message": "Available memory and runtime allocation limits were not measured; no executable memory budget is asserted."
+        },
+        {
+          "code": "version_not_checked",
+          "field_paths": [
+            "/runtimes"
+          ],
+          "message": "Runtime packages and device access were not probed."
+        }
+      ]
+    }
+  },
+  "Report": {
+    "diagnostic_id": "diagnostic-1",
+    "report": {
+      "schema_version": "0.1.0",
+      "report_id": "apple-m5-max",
+      "report_kind": "example",
+      "created_at": "2026-11-06T04:51:50.335327Z",
+      "system": {
+        "os": {
+          "value": "macos",
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "os_version": {
+          "value": "27.2",
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "architecture": {
+          "value": "aarch64",
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "execution_context": {
+          "value": "native_host",
+          "status": "reported",
+          "evidence_id": "user-context",
+          "confidence": "medium",
+          "reason": null
+        },
+        "physical_host_os": {
+          "value": "macos",
+          "status": "reported",
+          "evidence_id": "user-context",
+          "confidence": "medium",
+          "reason": null
+        },
+        "wsl_version": {
+          "value": null,
+          "status": "not_applicable",
+          "evidence_id": null,
+          "confidence": "high",
+          "reason": "not_applicable"
+        },
+        "kernel_version": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "not_collected"
+        },
+        "distribution": {
+          "value": null,
+          "status": "not_applicable",
+          "evidence_id": null,
+          "confidence": "high",
+          "reason": "not_applicable"
+        },
+        "physical_host_os_version": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "not_collected"
+        }
+      },
+      "cpu": {
+        "model": {
+          "value": "Apple M5 Max",
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "physical_cores": {
+          "value": 18,
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "logical_cores": {
+          "value": 18,
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "memory_pool_ids": [
+          "system"
+        ]
+      },
+      "memory": {
+        "environment_total_bytes": {
+          "value": 137438953472,
+          "status": "observed",
+          "evidence_id": "local-system",
+          "confidence": "high",
+          "reason": null
+        },
+        "environment_available_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "not_measured"
+        },
+        "pools": [
+          {
+            "id": "system",
+            "kind": "shared_system",
+            "scope": "execution_environment",
+            "total_bytes": {
+              "value": 137438953472,
+              "status": "observed",
+              "evidence_id": "local-system",
+              "confidence": "high",
+              "reason": null
+            },
+            "available_bytes": {
+              "value": null,
+              "status": "unknown",
+              "evidence_id": null,
+              "confidence": "unknown",
+              "reason": "not_measured"
+            },
+            "evidence_ids": [
+              "local-system",
+              "apple-memory-reference"
+            ]
+          }
+        ]
+      },
+      "gpu_inventory": {
+        "status": "partial",
+        "evidence_ids": [
+          "local-graphics"
+        ],
+        "devices": [
+          {
+            "id": "gpu-0",
+            "vendor": {
+              "value": "apple",
+              "status": "observed",
+              "evidence_id": "local-graphics",
+              "confidence": "high",
+              "reason": null
+            },
+            "model": {
+              "value": "Apple M5 Max",
+              "status": "observed",
+              "evidence_id": "local-graphics",
+              "confidence": "high",
+              "reason": null
+            },
+            "device_kind": {
+              "value": "soc",
+              "status": "reference",
+              "evidence_id": "apple-memory-reference",
+              "confidence": "high",
+              "reason": null
+            },
+            "architecture": {
+              "value": null,
+              "status": "unknown",
+              "evidence_id": null,
+              "confidence": "unknown",
+              "reason": "not_collected"
+            },
+            "driver_version": {
+              "value": null,
+              "status": "unknown",
+              "evidence_id": null,
+              "confidence": "unknown",
+              "reason": "not_collected"
+            },
+            "memory_pool_ids": [
+              "system"
+            ],
+            "addressable_memory_limit_bytes": {
+              "value": null,
+              "status": "unknown",
+              "evidence_id": null,
+              "confidence": "unknown",
+              "reason": "not_measured"
+            }
+          }
+        ]
+      },
+      "runtimes": [
+        {
+          "id": "cpu-llama",
+          "name": "llama.cpp",
+          "backend": "cpu",
+          "device_ids": [
+            "cpu"
+          ],
+          "installed": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "version": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "execution": {
+            "device_access": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "inference": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "lora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "qlora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            }
+          }
+        },
+        {
+          "id": "apple-mlx",
+          "name": "MLX-LM",
+          "backend": "metal",
+          "device_ids": [
+            "gpu-0"
+          ],
+          "installed": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "version": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "execution": {
+            "device_access": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "inference": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "lora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "qlora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            }
+          }
+        },
+        {
+          "id": "apple-llama",
+          "name": "llama.cpp",
+          "backend": "metal",
+          "device_ids": [
+            "gpu-0"
+          ],
+          "installed": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "version": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": null,
+            "confidence": "unknown",
+            "reason": "version_not_checked"
+          },
+          "execution": {
+            "device_access": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "inference": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "lora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            },
+            "qlora": {
+              "status": "NOT_TESTED",
+              "tested_at": null,
+              "evidence_ref": null,
+              "model_revision": null,
+              "configuration_id": null,
+              "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+              "evidence_id": null
+            }
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "id": "local-system",
+          "kind": "local_probe",
+          "source": "uname -m; sw_vers -productVersion; sysctl hw.memsize/hw.physicalcpu/hw.logicalcpu/machdep.cpu.brand_string (selected fields only)",
+          "recorded_at": "2026-11-06T04:51:50.335327Z",
+          "observed_at": "2026-11-06T04:51:50.335327Z",
+          "scope": "execution_environment",
+          "reference_url": null
+        },
+        {
+          "id": "local-graphics",
+          "kind": "local_probe",
+          "source": "system_profiler SPDisplaysDataType -json; selected GPU vendor/model only",
+          "recorded_at": "2026-11-06T04:51:50.335327Z",
+          "observed_at": "2026-11-06T04:51:50.335327Z",
+          "scope": "execution_environment",
+          "reference_url": null
+        },
+        {
+          "id": "user-context",
+          "kind": "user_report",
+          "source": "User reports this local machine as Apple Silicon M5 Max; virtualization boundaries not independently enumerated.",
+          "recorded_at": "2026-11-06T04:51:50.335327Z",
+          "observed_at": null,
+          "scope": "reference",
+          "reference_url": null
+        },
+        {
+          "id": "apple-memory-reference",
+          "kind": "vendor_documentation",
+          "source": "Apple Silicon CPU/GPU shared-memory model; does not assert runtime readiness.",
+          "recorded_at": "2026-11-06T04:51:50.335327Z",
+          "observed_at": null,
+          "scope": "reference",
+          "reference_url": "https://ml-explore.github.io/mlx/build/html/usage/unified_memory.html"
+        }
+      ],
+      "errors": [
+        {
+          "code": "not_measured",
+          "field_paths": [
+            "/memory/environment_available_bytes",
+            "/memory/pools/0/available_bytes",
+            "/gpu_inventory/devices/0/addressable_memory_limit_bytes"
+          ],
+          "message": "Available memory and runtime allocation limits were not measured; no executable memory budget is asserted."
+        },
+        {
+          "code": "version_not_checked",
+          "field_paths": [
+            "/runtimes"
+          ],
+          "message": "Runtime packages and device access were not probed."
+        }
+      ]
+    },
+    "host_id": "host-1",
+    "received_at": "2026-11-08T11:00:00Z"
+  },
+  "ManualHardware": {
+    "os": null,
+    "architecture": null,
+    "ram_total_bytes": null,
+    "gpu_name": null,
+    "provenance": "user_report"
+  },
+  "SnapshotCreate": {
+    "manual": {
+      "os": null,
+      "architecture": null,
+      "ram_total_bytes": null,
+      "gpu_name": null,
+      "provenance": "user_report"
+    }
+  },
+  "Snapshot": {
+    "manual": {
+      "os": null,
+      "architecture": null,
+      "ram_total_bytes": null,
+      "gpu_name": null,
+      "provenance": "user_report"
+    },
+    "snapshot_id": "snapshot-1",
+    "owner_id": "user-1",
+    "executable": false
+  },
+  "Model": {
+    "model_id": "sample-model",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "format": "safetensors",
+    "quantization": null,
+    "size_bytes": 1,
+    "license": "CC0-1.0",
+    "gated": false,
+    "source": "https://example.com/model"
+  },
+  "RecommendationCreate": {
+    "snapshot_id": "snapshot-1",
+    "workload": "lora",
+    "priority": "memory"
+  },
+  "Recommendation": {
+    "recommendation_id": "rec-1",
+    "input": {
+      "snapshot_id": "snapshot-1",
+      "workload": "lora",
+      "priority": "memory"
+    },
+    "status": "needs_information",
+    "missing_fields": [
+      "ram_total_bytes"
+    ],
+    "candidates": []
+  },
+  "Configuration": {
+    "backend": "pytorch",
+    "model_id": "sample-model",
+    "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workload": "lora",
+    "context_length": 512,
+    "batch_size": 1,
+    "quantization": null
+  },
+  "Candidate": {
+    "candidate_id": "candidate-1",
+    "configuration": {
+      "backend": "pytorch",
+      "model_id": "sample-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workload": "lora",
+      "context_length": 512,
+      "batch_size": 1,
+      "quantization": null
+    },
+    "estimated_memory_bytes": null,
+    "confidence": "unknown",
+    "reasons": [
+      "Synthetic example"
+    ],
+    "execution_validation": "NOT_TESTED"
+  },
+  "PlanChange": {
+    "kind": "package",
+    "name": "example-only",
+    "version": "1.0",
+    "download_bytes": null,
+    "privilege": "user",
+    "description": "Synthetic contract example; do not install"
+  },
+  "PlanCreate": {
+    "host_id": "host-1",
+    "recommendation_id": "rec-1",
+    "candidate_id": "candidate-1",
+    "version": 1,
+    "changes": [
+      {
+        "kind": "package",
+        "name": "example-only",
+        "version": "1.0",
+        "download_bytes": null,
+        "privilege": "user",
+        "description": "Synthetic contract example; do not install"
+      }
+    ]
+  },
+  "Plan": {
+    "host_id": "host-1",
+    "recommendation_id": "rec-1",
+    "candidate_id": "candidate-1",
+    "version": 1,
+    "changes": [
+      {
+        "kind": "package",
+        "name": "example-only",
+        "version": "1.0",
+        "download_bytes": null,
+        "privilege": "user",
+        "description": "Synthetic contract example; do not install"
+      }
+    ],
+    "plan_id": "plan-1",
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "expires_at": "2026-11-08T12:00:00Z"
+  },
+  "ConsentCreate": {
+    "plan_version": 1,
+    "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "Consent": {
+    "plan_version": 1,
+    "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "consent_id": "consent-1",
+    "plan_id": "plan-1",
+    "owner_id": "user-1"
+  },
+  "JobCreate": {
+    "host_id": "host-1",
+    "recommendation_id": "rec-1",
+    "candidate_id": "candidate-1",
+    "plan_id": "plan-1",
+    "consent_id": "consent-1",
+    "configuration": {
+      "backend": "pytorch",
+      "model_id": "sample-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workload": "lora",
+      "context_length": 512,
+      "batch_size": 1,
+      "quantization": null
+    },
+    "dataset": {
+      "dataset_id": "example-contract-only",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "format": "jsonl-text-v1",
+      "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+      "license": "CC0-1.0",
+      "source": "https://example.com/synthetic-contract-fixture",
+      "split": "train"
+    }
+  },
+  "Job": {
+    "host_id": "host-1",
+    "recommendation_id": "rec-1",
+    "candidate_id": "candidate-1",
+    "plan_id": "plan-1",
+    "consent_id": "consent-1",
+    "configuration": {
+      "backend": "pytorch",
+      "model_id": "sample-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workload": "lora",
+      "context_length": 512,
+      "batch_size": 1,
+      "quantization": null
+    },
+    "dataset": {
+      "dataset_id": "example-contract-only",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "format": "jsonl-text-v1",
+      "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+      "license": "CC0-1.0",
+      "source": "https://example.com/synthetic-contract-fixture",
+      "split": "train"
+    },
+    "job_id": "job-1",
+    "owner_id": "user-1",
+    "status": "queued",
+    "cancel_requested": false
+  },
+  "Lease": {
+    "job": null,
+    "lease_id": null,
+    "expires_at": null
+  },
+  "JobRenewal": {
+    "lease_id": "lease-1"
+  },
+  "JobEvent": {
+    "lease_id": "lease-1",
+    "sequence": 1,
+    "status": "running",
+    "progress": 0,
+    "message": null
+  },
+  "ErrorDetail": {
+    "field": "/dataset/revision",
+    "code": "REQUIRED"
+  },
+  "Error": {
+    "code": "INVALID_REQUEST",
+    "message": "Required field missing",
+    "request_id": "00000000-0000-4000-8000-000000000001",
+    "details": [
+      {
+        "field": "/dataset/revision",
+        "code": "REQUIRED"
+      }
+    ]
+  }
+}

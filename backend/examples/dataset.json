@@ -1,0 +1,9 @@
+{
+  "dataset_id": "example-contract-only",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "format": "jsonl-text-v1",
+  "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+  "license": "CC0-1.0",
+  "source": "https://example.com/synthetic-contract-fixture",
+  "split": "train"
+}

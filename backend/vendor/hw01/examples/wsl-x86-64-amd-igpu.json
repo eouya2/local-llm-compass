@@ -1,0 +1,465 @@
+{
+  "schema_version": "0.1.0",
+  "report_id": "wsl-x86-64-amd-igpu",
+  "report_kind": "example",
+  "created_at": "2026-11-06T04:51:50.335327Z",
+  "system": {
+    "os": {
+      "value": "linux",
+      "status": "reported",
+      "evidence_id": "user-context",
+      "confidence": "medium",
+      "reason": null
+    },
+    "os_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "architecture": {
+      "value": "x86_64",
+      "status": "reported",
+      "evidence_id": "user-context",
+      "confidence": "medium",
+      "reason": null
+    },
+    "execution_context": {
+      "value": "wsl",
+      "status": "reported",
+      "evidence_id": "user-context",
+      "confidence": "medium",
+      "reason": null
+    },
+    "physical_host_os": {
+      "value": "windows",
+      "status": "reported",
+      "evidence_id": "user-context",
+      "confidence": "medium",
+      "reason": null
+    },
+    "wsl_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "kernel_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "distribution": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "physical_host_os_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    }
+  },
+  "cpu": {
+    "model": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "physical_cores": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "logical_cores": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "not_collected"
+    },
+    "memory_pool_ids": [
+      "system"
+    ]
+  },
+  "memory": {
+    "environment_total_bytes": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "environment_available_bytes": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "remote_not_connected"
+    },
+    "pools": [
+      {
+        "id": "system",
+        "kind": "unknown",
+        "scope": "unknown",
+        "total_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "remote_not_connected"
+        },
+        "available_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "remote_not_connected"
+        },
+        "evidence_ids": [
+          "user-context"
+        ]
+      }
+    ]
+  },
+  "gpu_inventory": {
+    "status": "partial",
+    "evidence_ids": [
+      "user-context"
+    ],
+    "devices": [
+      {
+        "id": "gpu-0",
+        "vendor": {
+          "value": "amd",
+          "status": "reported",
+          "evidence_id": "user-context",
+          "confidence": "medium",
+          "reason": null
+        },
+        "model": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "remote_not_connected"
+        },
+        "device_kind": {
+          "value": "integrated",
+          "status": "reported",
+          "evidence_id": "user-context",
+          "confidence": "medium",
+          "reason": null
+        },
+        "architecture": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "remote_not_connected"
+        },
+        "driver_version": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "remote_not_connected"
+        },
+        "memory_pool_ids": [],
+        "addressable_memory_limit_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": null,
+          "confidence": "unknown",
+          "reason": "virtualization_boundary"
+        }
+      }
+    ]
+  },
+  "runtimes": [
+    {
+      "id": "cpu-llama",
+      "name": "llama.cpp",
+      "backend": "cpu",
+      "device_ids": [
+        "cpu"
+      ],
+      "installed": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        }
+      }
+    },
+    {
+      "id": "amd-hip",
+      "name": "llama.cpp",
+      "backend": "rocm",
+      "device_ids": [
+        "gpu-0"
+      ],
+      "installed": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        }
+      }
+    },
+    {
+      "id": "amd-vulkan",
+      "name": "llama.cpp",
+      "backend": "vulkan",
+      "device_ids": [
+        "gpu-0"
+      ],
+      "installed": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        }
+      }
+    },
+    {
+      "id": "amd-torch",
+      "name": "PyTorch",
+      "backend": "rocm",
+      "device_ids": [
+        "gpu-0"
+      ],
+      "installed": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "version_not_checked"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "HW-01 defines the contract; no runtime or model workload was executed.",
+          "evidence_id": null
+        }
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "id": "user-context",
+      "kind": "user_report",
+      "source": "User reports a remote x86_64 WSL environment with AMD integrated graphics. Exact GPU model, WSL generation, host/guest memory and runtime versions are unknown.",
+      "recorded_at": "2026-11-06T04:51:50.335327Z",
+      "observed_at": null,
+      "scope": "reference",
+      "reference_url": null
+    }
+  ],
+  "errors": [
+    {
+      "code": "remote_not_connected",
+      "field_paths": [
+        "/system/wsl_version",
+        "/system/kernel_version",
+        "/cpu",
+        "/memory",
+        "/gpu_inventory/devices/0/model",
+        "/gpu_inventory/devices/0/driver_version"
+      ],
+      "message": "No remote login or probe was performed. WSL1/WSL2 and ROCm compatibility must be checked for the exact device and version."
+    },
+    {
+      "code": "virtualization_boundary",
+      "field_paths": [
+        "/gpu_inventory/devices/0/memory_pool_ids"
+      ],
+      "message": "Host iGPU memory has not been mapped to guest-visible memory; no shared pool identity is inferred."
+    }
+  ]
+}
