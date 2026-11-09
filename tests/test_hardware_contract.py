@@ -153,6 +153,41 @@ class HardwareContractTests(unittest.TestCase):
         report["evidence"][0]["scope"] = "reference"
         self.assert_invalid(report, "actual observation scope")
 
+    def test_complete_inventory_rejects_reference_scope_enumeration(self):
+        report = example()
+        report["report_kind"] = "observation"
+        report["gpu_inventory"]["status"] = "complete"
+        report["gpu_inventory"]["devices"] = []
+        report["gpu_inventory"]["evidence_ids"] = ["enum-probe"]
+        report["runtimes"] = []
+        report["errors"] = []
+        probe = copy.deepcopy(report["evidence"][0])
+        probe.update({"id": "enum-probe", "source": "Synthetic review reproduction: enumeration claim without an actual observation scope", "scope": "reference"})
+        report["evidence"].append(probe)
+        self.assert_invalid(report, "actual observation scope")
+
+    def test_complete_inventory_accepts_environment_scope_enumeration(self):
+        report = example()
+        report["report_kind"] = "observation"
+        report["gpu_inventory"]["status"] = "complete"
+        report["gpu_inventory"]["devices"] = []
+        report["gpu_inventory"]["evidence_ids"] = ["enum-probe"]
+        report["runtimes"] = []
+        report["errors"] = []
+        probe = copy.deepcopy(report["evidence"][0])
+        probe.update({"id": "enum-probe", "source": "Synthetic control: enumeration evidence in the execution environment", "scope": "execution_environment"})
+        report["evidence"].append(probe)
+        self.assert_valid(report)
+
+    def test_guest_os_observation_requires_environment_evidence(self):
+        report = example()
+        report["system"]["execution_context"]["value"] = "wsl"
+        probe = copy.deepcopy(report["evidence"][0])
+        probe.update({"id": "host-probe", "scope": "physical_host"})
+        report["evidence"].append(probe)
+        report["system"]["os"]["evidence_id"] = "host-probe"
+        self.assert_invalid(report, "environment fact requires execution_environment evidence")
+
     def test_unknown_is_not_zero(self):
         report = example()
         report["memory"]["environment_available_bytes"]["value"] = 0
