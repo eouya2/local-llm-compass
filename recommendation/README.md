@@ -9,3 +9,7 @@ supported는 유효 근거가 지원을 나타낼 때, conditional은 추가 조
 recommendation 폴더에서 `python -m unittest discover -s tests -v`로 실행한다. CI는 `python -m pip install -e ".[test]"` 후 같은 테스트를 pytest로 실행한다.
 
 HW-01의 단위·누락값 규칙과 BE-01의 응답 계약을 맞추고 하드웨어·백엔드 리뷰를 받은 뒤 버전을 올리고 예제를 고정한다.
+
+HW-01(43b2fb9)의 같은 runtime에서 `execution[cell.task].status`를 읽는다. inference·lora·qlora는 각각 독립적이다. PASSED와 FAILED에는 해당 작업 키(verification_task)와 실행 기록(run_artifact)이 필요하다. device_access는 장치 접근 검사이므로 작업 실행 결과로 전달할 수 없다. 작업 실행을 확인하지 못하면 NOT_TESTED로 둔다.
+
+계약 확정 때 execution_context·runtime backend·GPU vendor/device_kind·memory pool kind/scope를 행에 연결하는 키를 합의한다. evidence.kind의 대응과 recorded_at/observed_at의 시간대를 일 단위 collected/expires로 변환하는 규칙도 함께 검토한다.

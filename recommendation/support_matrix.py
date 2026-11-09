@@ -20,7 +20,7 @@ class Support(StrEnum):
 
 class Verification(StrEnum):
     NOT_TESTED = "NOT_TESTED"
-    SUCCEEDED = "SUCCEEDED"
+    PASSED = "PASSED"
     FAILED = "FAILED"
 
 
@@ -67,8 +67,11 @@ class Decision:
 
 def evaluate(cell: Cell, evidence: list[Evidence], *, as_of: date,
              placeholder: bool, verification: Verification = Verification.NOT_TESTED,
-             run_artifact: str | None = None) -> Decision:
+             verification_task: Task | None = None, run_artifact: str | None = None) -> Decision:
     """Expiration is inclusive. Estimates do not count as evidence."""
+    verification = Verification(verification)
+    if verification != Verification.NOT_TESTED and verification_task != cell.task:
+        raise ValueError("Execution evidence must match the matrix cell task")
     if verification != Verification.NOT_TESTED and (placeholder or not (run_artifact or "").strip()):
         raise ValueError("A real execution result requires its run artifact")
 

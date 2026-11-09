@@ -51,8 +51,23 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(result.support, support)
             self.assertEqual(result.recommendable, support == Support.SUPPORTED)
         with self.assertRaises(ValueError):
-            self.decide([], verification=Verification.SUCCEEDED)
+            self.decide([], verification=Verification.PASSED, verification_task=Task.INFERENCE)
         result = self.decide([self.proof], placeholder=False, verification=Verification.FAILED,
-                             run_artifact="artifact:failed-run")
+                             verification_task=Task.INFERENCE, run_artifact="artifact:failed-run")
         self.assertEqual(result.verification, Verification.FAILED)
         self.assertFalse(result.recommendable)
+
+    def test_hw_execution_is_task_specific(self):
+        self.assertEqual({s.value for s in Verification}, {"PASSED", "FAILED", "NOT_TESTED"})
+        for cell in self.cells:
+            options = dict(placeholder=False, verification="PASSED", run_artifact="artifact:run")
+            result = self.decide([], cell, verification_task=cell.task, **options)
+            self.assertEqual(result.verification, Verification.PASSED)
+            for other in ("device_access", None, *(task for task in Task if task != cell.task)):
+                with self.subTest(task=cell.task, other=other), self.assertRaises(ValueError):
+                    self.decide([], cell, verification_task=other, **options)
+
+    def test_measured_result_requires_artifact(self):
+        for status in (Verification.PASSED, Verification.FAILED):
+            with self.subTest(status=status), self.assertRaises(ValueError):
+                self.decide([], placeholder=False, verification=status, verification_task=self.cpu.task)
