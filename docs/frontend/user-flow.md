@@ -47,6 +47,48 @@
 - GPU를 확인하지 못한 경우 `GPU 없음`으로 바꾸지 않는다. 실제 GPU 미탑재 확인과 `unknown`은 별개다.
 - RAM과 VRAM, Apple Silicon 통합 메모리는 구분한다. 같은 메모리를 중복 합산하지 않는다.
 
+#### GPU 목록과 값 출처의 화면 매핑 (HW-01)
+
+| 계약 값/조건 | 기본 화면 | 처리 기준 |
+|---|---|---|
+| `gpu_inventory.status=complete`, 장치 존재 | 확인된 GPU 목록 | 해당 관찰 `scope`에서 목록 완전성에 대한 유효한 로컬 열거 근거가 있어야 함 |
+| `gpu_inventory.status=complete`, `devices=[]` | 이 관찰 환경에서 GPU 없음 | 같은 `scope`의 완전한 장치 열거 증거가 검증된 경우에만 사용. 다른 host/guest 환경의 GPU 부재까지 뜻하지 않음 |
+| `gpu_inventory.status=partial` | 확인된 GPU 표시, 나머지는 확인되지 않음 | `devices=[]`여도 GPU 없음으로 단정하지 않음 |
+| `gpu_inventory.status=unknown` | GPU 확인 불가 | 빈 목록이나 오류를 GPU 부재로 해석하지 않음 |
+| fact `unknown` (`null` + 이유) | 확인되지 않음 | 사유는 도움말/상세 정보에서 확인. 0으로 치환하지 않음 |
+| fact `not_applicable` | 해당 없음 | 미확인·0·미지원과 구분 |
+| `observed` / `local_probe` | 자동 진단 결과 | 관측 시각·관찰 범위·출처를 연결 |
+| `reported` / `user_report` | 직접 입력한 정보 | 사용자가 입력한 값임을 표시하고 관측 결과로 승격하지 않음 |
+
+- 위 `complete`의 증거 범위 확인은 HW-01의 의미 검증이 전제다. 유효한 동일 scope 증거가 없거나 검증 여부가 불확실하면 프론트에서도 GPU 부재를 확정하지 않는다.
+- 자동 진단 값을 사용자가 수정하면 수정된 값은 **새로운 사용자 보고값(`reported`/`user_report`)**으로 취급한다. 원래 `observed`/`local_probe` 기록은 원본 그대로 별도로 보존하며, 수정된 값에 원래 관측 출처·시각을 붙이지 않는다.
+- 초보자 화면에는 장치 이름, 확인 여부, '자동 진단/직접 입력' 정도를 우선 보여주고, evidence ID·scope·시각·미확인 사유 등은 '자세히 보기'에서 제공한다.
+
+#### RAM·VRAM·공유 메모리 표시 및 입력 규칙 (HW-01)
+
+| 계약 필드 | 표시/입력 방식 | 주의사항 |
+|---|---|---|
+| `memory.environment_total_bytes` | 현재 관찰 환경의 전체 RAM | Windows host인지 WSL guest인지 등 scope 함께 표시 |
+| `memory.environment_available_bytes` | 현재 관찰 환경에서 사용 가능한 RAM | 전체 용량과 구분, 미확인이면 '확인 불가' |
+| `memory.pools[]` | 개별 메모리 pool의 용량·유형·공유 여부 | pool 식별자 및 관찰 범위 연결, 확인되지 않은 값은 추정 금지 |
+| GPU `memory_pool_ids` | GPU가 사용하는 pool과 연결 | 연결이 없거나 불명확하면 GPU 메모리로 추측해 합산하지 않음 |
+
+- 단위는 입력에서 `GB`(10^9 bytes)와 `GiB`(2^30 bytes)를 명시적으로 구분한다. 정수 bytes로 변환해 전달하며 소수 입력은 정확히 변환 가능한 경우만 허용하고, 반올림으로 용량을 부풀리지 않는다. 출력 시에도 GB/GiB 단위를 명시한다.
+- 같은 scope·동일 pool에 대해 확인된 가용량은 `0 <= available <= total`을 만족해야 한다. 전체량이 확인되지 않았으면 가용량과 비교할 수 없으므로 임의로 검증 완료 처리하지 않는다.
+- 자동 진단 메모리는 관측 시각과 scope를 함께 보관하고, 초보자 화면에는 '측정 시각'을 간략히 보여주거나 상세 정보로 제공한다. 사용자가 직접 입력한 값에는 자동 관측 시각을 붙이지 않는다.
+- Apple Silicon, DGX Spark, AMD APU처럼 CPU/GPU가 공유하는 pool은 RAM과 별도의 전용 VRAM인 것처럼 합산하지 않는다. GPU별 `memory_pool_ids`가 같은 pool을 가리키면 한 번만 계산한다. 연결 관계가 unknown이면 합산 자체를 보류한다.
+- 사용자가 VRAM을 직접 입력할 때는 전용/공유 여부와 단위를 확인하도록 안내하고, 확인하지 못하면 unknown으로 유지한다. 환경 전체 RAM, GPU 전용 메모리, 공유 메모리를 단순 합계로 '사용 가능한 총 메모리'라고 표시하지 않는다.
+
+**기대 화면 예시 (표시 규칙 확인용, 실행 성공 증거 아님)**
+
+| 사례 | 화면 표시 예시 | 표시하지 말아야 할 내용 |
+|---|---|---|
+| WSL2 Radeon 780M 실측 요약 | `현재 환경: WSL2 Ubuntu (guest)` / `전체 RAM: 약 12.56 GiB (guest)` / `Windows host RAM: 확인 불가` / `GPU: Radeon 780M (목록 일부 확인)` / `GPU 메모리: 확인 불가` | guest RAM을 Windows host RAM으로 표시하거나 GPU 메모리 추정 |
+| 공유 메모리 예시(가상 fixture) | `전체 RAM: 32 GiB` / `GPU: 통합 GPU` / `GPU 메모리: 시스템 메모리 공유` / `GPU 전용 VRAM: 확인 불가` | `RAM 32 GiB + VRAM 32 GiB = 64 GiB`로 합산 |
+
+WSL 예시의 값은 HW-01 PR 설명에 기재된 실측 요약이며, 공유 메모리의 32 GiB는 화면 검토를 위한 가상값이다. 실제 pool ID·총량·가용량·관측 시각은 보고서에 존재하는 값만 표시한다.
+
+
 ### 3.3 사용 목적
 
 - 질문: “AI로 어떤 작업을 하고 싶나요?”
@@ -71,7 +113,7 @@
 
 - 추천 모델 및 revision, 실행 backend, 설정, 추정 메모리, 추천 근거, 대안을 보여준다(해당 필드가 제공되는 경우).
 - 호환성: `supported / conditional / unsupported / unknown`.
-- 실제 실행 검증: `성공 / 실패 / NOT_TESTED` 등 별도 상태.
+- 실제 실행 검증: `PASSED / FAILED / NOT_TESTED`를 각각 검증 성공 / 검증 실패 / 미검증으로 표시하며, runtime·검증 종류별로 구분한다.
 - `supported`를 실제 실행 성공으로 표시하지 않는다.
 - 미확인 정보가 추천에 미치는 영향을 설명하고 재진단 또는 입력 수정 경로를 제공한다.
 - 설치 또는 다운로드 전에 설치 계획·권한·용량 등을 확인하고 명시적으로 동의받는 후속 단계로 연결한다.
