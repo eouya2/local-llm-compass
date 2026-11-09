@@ -84,6 +84,8 @@ def validate_report_semantics(report):
                     fail(f"local probe {item['id']} lacks observation time")
                 elif _timestamp(item["observed_at"]) > recorded:
                     fail(f"probe {item['id']} observation follows its record")
+                if item["scope"] == "reference":
+                    fail(f"local probe {item['id']} cannot claim a reference scope")
             elif item["observed_at"] is not None:
                 fail(f"non-probe evidence {item['id']} must not claim a live observation")
             if item["kind"] == "vendor_documentation" and not item["reference_url"]:
@@ -112,6 +114,9 @@ def validate_report_semantics(report):
                         fail(f"{path}: physical host fact requires physical_host evidence")
                     environment_fact = path.startswith("/memory/environment_") or (
                         path.startswith("/runtimes/") and path.rsplit("/", 1)[-1] in {"installed", "version"}
+                    ) or (
+                        path.startswith("/system/")
+                        and path.rsplit("/", 1)[-1] in {"os", "os_version", "kernel_version", "distribution", "architecture", "wsl_version"}
                     )
                     if environment_fact and source["scope"] != "execution_environment":
                         fail(f"{path}: environment fact requires execution_environment evidence")
@@ -153,8 +158,12 @@ def validate_report_semantics(report):
         if inventory["status"] == "complete":
             local_sources = [evidence[key] for key in inventory["evidence_ids"] if key in evidence]
             allowed_sources = {"local_probe", "fixture"} if report["report_kind"] == "example" else {"local_probe"}
-            if not local_sources or not any(item["kind"] in allowed_sources for item in local_sources):
-                fail("complete GPU inventory requires local enumeration evidence")
+            if not any(
+                item["kind"] in allowed_sources
+                and (item["kind"] != "local_probe" or item["scope"] != "reference")
+                for item in local_sources
+            ):
+                fail("complete GPU inventory requires enumeration evidence with an actual observation scope")
 
         all_device_ids = {"cpu", *devices.keys()}
         for runtime in runtimes.values():

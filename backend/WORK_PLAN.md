@@ -1,6 +1,6 @@
 # 백엔드 작업 계획과 인계 상태
 
-업데이트: 2026-11-08. 사용자와 합의한 진행 순서의 기록이다. 팀의 승인 기록을 대신하지 않는다.
+업데이트: 2026-11-09. 사용자와 합의한 진행 순서의 기록이다. 팀의 승인 기록을 대신하지 않는다.
 이후 작업 시작 시 이 문서와 PR의 최신 리뷰/Checks, git status를 함께 확인한다.
 
 ## 진행 순서
@@ -31,11 +31,11 @@ DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방�
 
 ## 외부 답변·수정 대기
 
-- [ ] frontend alswjd0125: 화면 입력/오류/unknown/미연결 추천 흐름과 계약 검토
+- [ ] frontend alswjd0125: COMMENTED 부분 검토와 3개 질문 답변 반영. 전체 DTO 검토·독립 승인은 대기
 - [ ] infrastructure jongwoon02: 사용자 인증 발급/보관, catalog:write 부여, enrollment/TTL/lease 검토
 - [ ] infrastructure: BE-01 계약 CI와 BE-02 migration CI 적용 방식 합의
 - [ ] recommendation: REC-07 초안, backend별 config/학습 필수 설정, algorithm/catalog revision 형식 확인
-- [ ] hardware: HW-01 PR #35 수정 후 pin 갱신, capability replay/메시지 서명 요구와 진단 흐름 확인
+- [ ] hardware: HW-01 수정 9f49fb2 재검증·pin 반영. 최종 공통 계약 연결과 replay/서명/진단 흐름 합의는 대기
 - [ ] 다른 역할 승인, 최종 HW-01 연결 검증 뒤 Draft 해제/병합 및 #6 종료 판단
 
 아직 미합의인 항목은 CONTRACT.md의 제안값으로 관리한다. 독단적으로 팀 합의/장비 실측/제품 동작 완료로 표시하지 않는다.
@@ -50,3 +50,10 @@ DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방�
 
 각 후속 이슈는 테스트·한국어 문서·실행 revision/날짜/원문 증적과 독립 리뷰를 포함한다.
 이 문서만 보고 승인·병합·이슈 종료가 허가됐다고 해석하지 말고 실제 최신 상태와 사용자 요청을 확인한다.
+
+## 2026-11-09 검토 반영
+
+- HW-01 scope 수정과 정상 control을 재검증하고 고정 의존성을 9f49fb2로 갱신했다.
+- 프론트의 인증 전 mock·관측 원본/수동 snapshot·추천 상태 질문에 대한 계약 경계를 FRONTEND_HANDOFF.md에 기록했다.
+- REC-01 PR #40 검토에서 우리 SupportEvidence의 conditional 누락을 보완했다. DB 수정은 BE-02의 후속 migration에서 처리한다. REC의 검증 enum/행 식별자 계약 확인은 추천 담당에게 리뷰로 요청한다.
+- 다른 역할 소스·Docker/Compose·CI 실행 환경은 변경하지 않는다. 승인·merge·Issue 종료와 계약 합의는 구분한다.

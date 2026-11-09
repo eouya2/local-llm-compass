@@ -125,7 +125,7 @@ def test_invalid_hardware_formats_unknown_and_probe_scope():
     bad["evidence"].append({"id": "invalid-probe", "kind": "local_probe", "scope": "reference",
         "source": "Synthetic regression test, not a physical measurement",
         "recorded_at": bad["created_at"], "observed_at": bad["created_at"], "reference_url": None})
-    assert "local_probe requires observation scope" in validate_hardware(bad)
+    assert any("reference scope" in error or "actual observation scope" in error for error in validate_hardware(bad))
     bad["evidence"][-1]["scope"] = "execution_environment"
     assert not validate_hardware(bad)
 

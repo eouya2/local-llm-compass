@@ -51,3 +51,5 @@ examples/api.json은 독립 DTO 예제이며 상호 연결된 실행 시나리�
 기존 backend / migration-pytest는 BE-02의 Alembic이 없으므로 실패할 것으로 예상한다.
 실패를 숨기거나 migration 통과로 표시하지 않는다. 인프라 리뷰에서 M1 계약과 M2 구현 CI의 분리를 결정한다.
 이 제약과 미확정 계약 때문에 Draft PR로 공유하며 승인·연결 검증 전 이슈 종료/병합을 하지 않는다.
+
+프론트의 기본 화면 mock·수동 입력 분리·추천 상태 연결은 FRONTEND_HANDOFF.md를 참조한다. HW-01 pin은 재검증한 9f49fb2이며 공통 계약 병합/실제 업로드 검증은 남아 있다.

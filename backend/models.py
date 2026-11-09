@@ -152,7 +152,7 @@ class SupportEvidence(Contract):
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
     checked_at: str = Field(json_schema_extra={"format": "date-time"})
     workload: Workload
-    verdict: Literal["supported", "unsupported", "unknown"]
+    verdict: Literal["supported", "conditional", "unsupported", "unknown"]
     explanation: Text
 
 

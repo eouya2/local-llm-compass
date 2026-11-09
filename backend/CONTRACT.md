@@ -51,7 +51,7 @@ enrollment는 일회용 소비 규칙이 우선한다. runner 등록의 secret �
 - agent의 diagnostic events는 running/failed를 보고한다. failed에는 안정된 error_code만 필수이며 원문 예외는 금지한다. 사용자 cancel은 terminal이 아니면 cancelled로 전환한다. 취소/timeout 이후 늦은 보고서는 409이며 상태를 되돌리지 않는다. terminal 상태의 반복 cancel은 현재 결과를 반환한다.
 - capability 업로드는 검증된 agent credential과 HTTPS 경계를 전제로 한다. host binding·schema version·report_id 중복·시각의 허용 범위를 함께 검사한다. 허용 report age 10분, future skew 60초는 제안이다. 메시지 자체 서명이 필요한지, 서명 대상/키 수명/배포는 BE-05·HW·인프라 협의 항목이며 서명 검증을 구현했다고 주장하지 않는다.
 - live 업로드는 report_kind=observation만 허용한다. example은 계약 테스트 전용이다.
-- `hardware.validate_hardware`가 JSON Schema → date-time/URI format → HW 의미 검사를 순서대로 수행한다. PR #35의 local_probe/reference 오류에 소비자 추가 방어를 둔다.
+- `hardware.validate_hardware`가 JSON Schema → date-time/URI format → HW 의미 검사를 순서대로 수행한다. PR #35의 수정된 9f49fb2 checker를 고정해 local_probe/reference와 관찰 범위를 검사한다.
 - unknown은 null을 유지한다. GPU inventory partial/unknown을 GPU 없음으로 바꾸지 않는다. memory pool은 ID 기준이고 CPU RAM과 공유 GPU 메모리를 합산하지 않는다.
 - 수동 입력 snapshot은 provenance=user_report이고 executable=false다. 입력값 null은 unknown이며 0으로 치환하지 않는다. 관측 보고서를 덮어쓰지 않는다.
 - 추천은 host_id+report_id 또는 snapshot_id 중 하나만 받는다. host 없이도 정보 부족 응답을 받을 수 있다. 실제 실행은 host에 묶인 최신 observation 기반 추천으로 다시 계산한다.
@@ -91,6 +91,10 @@ license/source 문자열이 존재한다는 것이 라이선스 진위·접근 �
 
 - frontend: 필드/오류/unknown/needs_information과 화면 연결, 사용자 인증 UX.
 - infrastructure: 사용자 인증 발급·보관, runner enrollment/폐기, TTL/lease/CI 단계 분리.
-- HW-01: PR #35 수정 후 pin 갱신, report 업로드·실제 agent 연결 검증.
+- HW-01: PR #35 수정 revision 9f49fb2 pin 반영. 공통 계약 병합 및 report 업로드·실제 agent 연결 검증은 남아 있다.
 - REC-07: 추천 목표/설정/후보와 미연결 미리보기 계약 합의.
 - 승인 기록과 HW-01 최종 연결 전에는 #6을 닫지 않는다.
+
+## 프론트 질문과 추천 상태 연결 보완
+
+FRONTEND_HANDOFF.md에 PR #38의 화면 mock·수동 snapshot·추천 상태 질문 답변을 기록했다. SupportEvidence.verdict는 REC-01의 supported/conditional/unsupported/unknown을 모두 보존한다. 실제 실행 검증은 별도의 PASSED/FAILED/NOT_TESTED이며 두 상태를 서로 대체하지 않는다.
