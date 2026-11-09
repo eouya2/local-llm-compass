@@ -45,3 +45,9 @@ API의 저장/조회는 BE-03/04/05의 기능 구현과 인증 계약 합의에 
 
 Windows 구성/펌웨어 변경·재부팅·Docker 구성 변경은 이번 백엔드 작업에서 수행하지 않았다.
 이 PC에서 Docker 컨테이너를 검증했다고 주장하지 않는다. 백엔드의 실제 DB 검증은 기존 PostgreSQL 증적과 새 GitHub backend CI 결과를 구분해 기록한다.
+## BE-03 추가 인계
+
+BE-03 branch의 카탈로그 8개 동작은 실제 저장/조회 구현과 HTTP→PostgreSQL 테스트가 있다.
+기본 인증 검증기가 여전히 401/501로 거부하므로 실제 로그인/업무 E2E 준비 완료를 뜻하지 않는다.
+신뢰된 principal/권한 공급, CATALOG_ACTIVE_KEY_VERSION/CATALOG_DATA_KEYS 운영 배포와 보존 정책 검토가 필요하다.
+구현/환경 계약은 CATALOG.md, 실제 성공·실패 증적은 BE03_VERIFICATION.md를 참조한다.

@@ -39,7 +39,8 @@ DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방�
 - [ ] infrastructure jongwoon02: 사용자 인증 발급/보관, catalog:write 부여, enrollment/TTL/lease 검토
 - [ ] infrastructure: BE-01 계약 CI와 BE-02 migration CI 적용 방식 합의
 - [ ] recommendation: REC-07 초안, backend별 config/학습 필수 설정, algorithm/catalog revision 형식 확인
-- [ ] hardware: HW-01 수정 9f49fb2 재검증·pin 반영. 최종 공통 계약 연결과 replay/서명/진단 흐름 합의는 대기
+- [x] hardware: HW-01 수정 9f49fb2 재검증·pin 반영과 백엔드 재검토 승인
+- [ ] hardware: 최종 공통 계약 연결과 replay/서명/진단 흐름 합의
 - [ ] 다른 역할 승인, 최종 HW-01 연결 검증 뒤 Draft 해제/병합 및 #6 종료 판단
 
 아직 미합의인 항목은 CONTRACT.md의 제안값으로 관리한다. 독단적으로 팀 합의/장비 실측/제품 동작 완료로 표시하지 않는다.
@@ -76,3 +77,5 @@ BE-01/02 PR을 develop에 병합한 것은 아니며 REC의 미수정 구현을 
 - 기본 인증 검증기는 미연결이며 임의 토큰 성공 경로는 없다. 테스트에서만 신뢰된 principal을 주입한다.
 - CATALOG.md에 구현 경계·key 환경·추천 연결/리뷰 조건을 기록했다. 타 역할 코드는 변경하지 않는다.
 - BE-03 리뷰 역할은 recommendation/front-end이며 독립 승인과 REC-06/07 실제 연결 뒤 종료 여부를 판단한다.
+- Draft PR #41, 검토 요청 Henrik-404/alswjd0125. 소스 fee0acd의 실제 PostgreSQL 327개(비DB 256 + DB 71)가 통과했다.
+- BE03_VERIFICATION.md에 최초 원격 실패/수정과 최신 성공 원문·명령·revision을 구분해 기록했다.
