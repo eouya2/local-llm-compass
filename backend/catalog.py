@@ -104,10 +104,14 @@ async def body(request, schema):
     if details:
         # The common HTTP error handler preserves safe field/code details only.
         raise HTTPException(400, {"message": "Invalid catalog payload", "details": details})
-    result = schema.model_validate(payload).model_dump()
-    if schema is m.Model:
-        for evidence in result["support_evidence"]:
-            evidence["checked_at"] = datetime.fromisoformat(evidence["checked_at"].replace("Z", "+00:00")).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    try:
+        result = schema.model_validate(payload).model_dump()
+        if schema is m.Model:
+            for evidence in result["support_evidence"]:
+                evidence["checked_at"] = datetime.fromisoformat(evidence["checked_at"].replace("Z", "+00:00")).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        canonical(result)
+    except ValueError:
+        raise HTTPException(400, "Invalid catalog value or text encoding") from None
     return result
 
 

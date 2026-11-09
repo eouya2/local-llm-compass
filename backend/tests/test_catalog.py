@@ -46,7 +46,7 @@ def test_http_missing_metadata_rejected(trusted_client, monkeypatch, kind, schem
     assert response.json()["request_id"] == response.headers["X-Request-ID"]
 
 
-@pytest.mark.parametrize("schema,field,value", [("Model", "license", "  "), ("Model", "revision", "main"), ("Model", "checksum", "bad"), ("Dataset", "owner_id", "bob"), ("Dataset", "visibility", "public_example")])
+@pytest.mark.parametrize("schema,field,value", [("Model", "license", "  "), ("Model", "revision", "main"), ("Model", "checksum", "bad"), ("Model", "size_bytes", 2**63), ("Model", "size_bytes", -1), ("Dataset", "owner_id", "bob"), ("Dataset", "visibility", "public_example")])
 def test_http_bad_values_and_owner_forgery(trusted_client, monkeypatch, schema, field, value):
     monkeypatch.setattr(catalog.database, "engine", lambda: pytest.fail("Invalid input reached the database"))
     payload = copy.deepcopy(EXAMPLES[schema]) | {field: value}
@@ -63,6 +63,9 @@ def test_http_evidence_format_and_invalid_json_are_redacted(trusted_client):
     assert response.status_code == 400 and "secret" not in response.text
     response = trusted_client.post("/api/v1/models", content=b" " * (1024 * 1024 + 1))
     assert response.status_code == 400
+    encoded = json.dumps(copy.deepcopy(EXAMPLES["Model"]) | {"license": "\ud800"}).encode("ascii")
+    response = trusted_client.post("/api/v1/models", content=encoded)
+    assert response.status_code == 400 and not validate_payload("Error", response.json())
 
 
 @pytest.mark.parametrize("principal", [catalog.Principal("alice"), catalog.Principal("alice", "worker", frozenset({"catalog:write"}))])

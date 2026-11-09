@@ -161,7 +161,7 @@ class Model(Contract):
     revision: Revision
     format: Text
     quantization: Text | None
-    size_bytes: Bytes
+    size_bytes: Annotated[Bytes, Field(le=9223372036854775807)]
     license: Text
     gated: bool
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]

@@ -87,7 +87,7 @@ def test_exact_idempotent_response_survives_deactivation_and_payload_reordering(
     assert post(client, revision_path("models", payload) + "/deactivate", {}).status_code == 200
     assert post(client, "/models", payload, key).json() == first.json()  # Original active=true reply.
     assert post(client, "/models", payload).json()["active"] is False  # A fresh key cannot reactivate.
-    assert post(client, "/models", payload | {"size_bytes": 1}, key).status_code == 409
+    assert post(client, "/models", payload | {"size_bytes": payload["size_bytes"] + 1}, key).status_code == 409
     actor[0] = catalog.Principal("alice")
     assert post(client, "/models", payload, key).status_code == 403  # Permission rechecked before replay.
     with db.connect() as connection:
