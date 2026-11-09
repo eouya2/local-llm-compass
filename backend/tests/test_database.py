@@ -351,6 +351,8 @@ def test_http_readiness_uses_real_database_and_detects_migration_mismatch(db, mo
     monkeypatch.setattr(database, "engine", lambda: db)
     client = TestClient(app)
     assert client.get("/health/ready").status_code == 200
+    with db.connect() as connection:
+        original_head = sql(connection, "SELECT version_num FROM alembic_version").scalar_one()
     try:
         with db.begin() as connection:
             sql(connection, "UPDATE alembic_version SET version_num='unexpected_head'")
@@ -359,8 +361,20 @@ def test_http_readiness_uses_real_database_and_detects_migration_mismatch(db, mo
         assert response.json() == {"status": "not_ready"}
     finally:
         with db.begin() as connection:
-            sql(connection, "UPDATE alembic_version SET version_num='0001_core'")
+            sql(connection, "UPDATE alembic_version SET version_num=:head", head=original_head)
     assert client.get("/health/ready").status_code == 200
+
+
+def test_conditional_evidence_survives_and_unsafe_downgrade_is_rejected(connection):
+    sql(connection, """INSERT INTO support_evidence(id,model_id,model_revision,source,checked_at,workload,verdict,explanation)
+      VALUES ('conditional-proof','model1',:revision,'https://example.com/support',clock_timestamp(),'inference','conditional','Requires verified runtime configuration')""", revision=REV)
+    assert sql(connection,"SELECT verdict FROM support_evidence WHERE id='conditional-proof'").scalar_one() == "conditional"
+    with connection.begin_nested() as point:
+        with pytest.raises(IntegrityError):
+            migrate(connection, "0001_core", "downgrade")
+        point.rollback()
+    assert sql(connection,"SELECT version_num FROM alembic_version").scalar_one() == "0002_conditional_evidence"
+    assert sql(connection,"SELECT verdict FROM support_evidence WHERE id='conditional-proof'").scalar_one() == "conditional"
 
 
 def test_migration_round_trip(db):

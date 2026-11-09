@@ -7,7 +7,9 @@ BE-01 #38을 포함한 검토용 초안이며 선행 계약 합의·독립 승�
 
 PostgreSQL 17, SQLAlchemy Core 연결, Psycopg 3, Alembic을 사용한다.
 기존 Compose/CI의 PostgreSQL 17 및 `postgresql+psycopg` URL에 맞췄다.
-별도 ORM 모델 계층은 만들지 않았다. 스키마 원본은 `migrations/versions/0001_core.py`의 고정 SQL이다.
+별도 ORM 모델 계층은 만들지 않았다. 스키마 원본은 `migrations/versions/0001_core.py`와 후속 Alembic revision이다.
+`0002_conditional_evidence`는 REC-01의 conditional 지원 근거를 그대로 저장하도록 CHECK를 확장한다. 기존 revision은 수정하지 않았다.
+conditional 행이 남아 있는 상태의 역방향 변경은 검증 실패로 차단하며, 근거를 삭제하거나 unknown으로 바꿔 rollback하지 않는다.
 공유된 migration은 수정하지 않고 새 revision으로 변경한다. 자동 생성은 사용하지 않는다.
 `database.py`는 연결만 만들며 import 시 접속하거나 테이블을 생성하지 않는다.
 

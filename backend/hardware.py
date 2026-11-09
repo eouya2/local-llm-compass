@@ -17,7 +17,4 @@ def validate_hardware(report, *, allow_example=False):
     errors.extend(validate_report_semantics(report))
     if report["report_kind"] == "example" and not allow_example:
         errors.append("example report cannot be uploaded as a live observation")
-    # Consumer guard for HW-01 PR #35 review; the upstream checker is unchanged.
-    if any(item["kind"] == "local_probe" and item["scope"] == "reference" for item in report["evidence"]):
-        errors.append("local_probe requires observation scope")
     return errors

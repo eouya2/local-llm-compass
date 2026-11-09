@@ -14945,6 +14945,7 @@
           "verdict": {
             "enum": [
               "supported",
+              "conditional",
               "unsupported",
               "unknown"
             ],

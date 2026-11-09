@@ -55,3 +55,5 @@ BE-02 브랜치에는 실제 Alembic migration이 있다. DATABASE_URL을 설정
 계약 CI는 DB 테스트를 명시적으로 제외하고 기존 migration CI는 PostgreSQL에서 전체 테스트를 실행한다.
 BE-01 #38 브랜치만에는 DB migration이 없으므로 그 PR의 DB 검사 실패가 자동으로 해소되지는 않는다.
 실제 DB HTTP 연동·인증·작업 실행은 후속 구현이다. 미합의 항목은 Draft로 공유하고 승인·연결 검증 전 이슈를 닫거나 병합하지 않는다.
+
+프론트의 기본 화면 mock·수동 입력 분리·추천 상태 연결은 FRONTEND_HANDOFF.md를 참조한다. HW-01 pin은 재검증한 9f49fb2이며 공통 계약 병합/실제 업로드 검증은 남아 있다.
