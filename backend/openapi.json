@@ -239,6 +239,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [],
@@ -429,6 +453,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -655,6 +703,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -868,6 +940,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1071,6 +1167,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -1296,6 +1416,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1505,6 +1649,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -1735,6 +1903,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1956,6 +2148,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -2188,6 +2404,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -2410,6 +2650,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -2618,6 +2882,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -2854,6 +3142,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -3518,6 +3830,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -4612,6 +4948,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -4826,6 +5186,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -5055,6 +5439,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -5291,6 +5699,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -5513,6 +5945,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -5771,6 +6227,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -5995,6 +6475,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -6250,6 +6754,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -6460,6 +6988,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -6692,6 +7244,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -6904,6 +7480,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -7151,6 +7751,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -7379,6 +8003,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -7602,6 +8250,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -7872,6 +8544,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -8074,6 +8770,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -8309,6 +9029,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -8511,6 +9255,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -8761,6 +9529,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -9036,6 +9828,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -9274,6 +10090,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -9499,6 +10339,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -9754,6 +10618,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -9986,6 +10874,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -10200,6 +11112,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -10441,6 +11377,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -10640,6 +11600,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -10877,6 +11861,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -11096,6 +12104,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -11349,6 +12381,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -12082,7 +13138,8 @@
               "FORBIDDEN",
               "NOT_FOUND",
               "CONFLICT",
-              "NOT_IMPLEMENTED"
+              "NOT_IMPLEMENTED",
+              "UNAVAILABLE"
             ],
             "title": "Code",
             "type": "string"

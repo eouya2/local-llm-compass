@@ -1,6 +1,6 @@
-# 백엔드 API 계약·DB 스키마 리뷰 초안
+# 백엔드 API 계약·DB·카탈로그 리뷰 초안
 
-Refs #6. Python/FastAPI 기반 계약 미리보기이며 BE-01 최종 완료/제품 API 구현이 아니다.
+Refs #6, #7, #8. Python/FastAPI 기반 계약·DB·카탈로그 검토 초안이다.
 44개 API 동작의 요청·응답, 인증 경계, 소유권, 오류, idempotency, 학습 데이터와 HW-01 연결을 정의한다.
 
 ## 실행
@@ -21,6 +21,8 @@ http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 /health는 프로세스 생존만 확인한다. /health/ready는 실제 DB 연결과 migration head가 일치할 때만 200이며 설정 누락·연결 실패·head 불일치에는 503이다.
 업무 API는 토큰 누락 401, 토큰 제공 시 501이다. enrollment도 501이다.
 성공 schema는 후속 구현용 계약이며 Try it out으로 데이터 저장·설치·작업 실행이 일어나지 않는다.
+BE-03의 8개 카탈로그 동작은 DB 구현과 HTTP/실DB 테스트가 있다. 기본 인증 검증기는 계속 401/501로 거부하며 실제 로그인 성공 경로는 없다.
+신뢰된 서버 principal 연결, 암호화 key 환경·공용 예제 등록과 남은 합의는 CATALOG.md를 참조한다.
 
 ## 검토 순서
 
@@ -33,6 +35,7 @@ http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 7. DATABASE.md: BE-02 실제 스키마·ERD·migration·제약·보존 정책 초안과 남은 합의.
 8. BE02_VERIFICATION.md: 실제 PostgreSQL 검증·동시성·query plan 증적. BE02_PREPARATION.md는 착수 전 검토 이력.
 9. CONNECTION_HANDOFF.md: 인프라·프론트 담당에게 전달할 백엔드 연결 조건과 현재 미구현 경계.
+10. CATALOG.md: BE-03 등록·조회·비활성화, 소유권·중복 요청·암호화·공용 예제와 테스트 경계.
 
 `python app.py`는 인가 매트릭스도 함께 갱신한다. `validation.validate_payload`로 schema/format/교차 필드/HW 의미를 오프라인 검증한다.
 동의 해시는 `contract.plan_digest`로 계산하며 configuration 변경도 감지한다.

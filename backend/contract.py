@@ -89,7 +89,7 @@ def transition_allowed(current, target):
 
 
 ERRORS = {400: "INVALID_REQUEST", 401: "UNAUTHENTICATED", 403: "FORBIDDEN",
-          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED"}
+          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED", 503: "UNAVAILABLE"}
 
 
 def authorization_markdown():

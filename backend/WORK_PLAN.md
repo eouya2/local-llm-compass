@@ -62,3 +62,17 @@ DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방�
 - 프론트의 인증 전 mock·관측 원본/수동 snapshot·추천 상태 질문에 대한 계약 경계를 FRONTEND_HANDOFF.md에 기록했다.
 - REC-01 PR #40 검토에서 우리 SupportEvidence의 conditional 누락을 보완했다. DB 수정은 BE-02의 후속 migration에서 처리한다. REC의 검증 enum/행 식별자 계약 확인은 추천 담당에게 리뷰로 요청한다.
 - 다른 역할 소스·Docker/Compose·CI 실행 환경은 변경하지 않는다. 승인·merge·Issue 종료와 계약 합의는 구분한다.
+
+## BE-03 잠정 병렬 개발
+
+사용자가 팀원 답변 대기 중 진행 가능한 범위를 명시적으로 요청했다.
+Issue #8의 M1 고정 fixture/계약 병렬 착수 규칙에 따라 최신 develop `894f739`에서
+feature/8-model-catalog를 만든 뒤 BE-02 `5e59768` 선행 구현을 fast-forward로 포함했다.
+BE-01/02 PR을 develop에 병합한 것은 아니며 REC의 미수정 구현을 임의로 합치지 않았다.
+
+- 모델/데이터셋 카탈로그 8개 HTTP 동작과 실제 PostgreSQL 저장/조회·접근 제어를 작성했다.
+- immutable revision, 지원 근거·조건부 상태, 비활성화 후 과거 기록, 원자적 idempotency와 암호화 replay를 검증한다.
+- 기존 1행 JSONL의 고정 manifest와 공용 예제의 명시적 operator provisioning을 추가했다.
+- 기본 인증 검증기는 미연결이며 임의 토큰 성공 경로는 없다. 테스트에서만 신뢰된 principal을 주입한다.
+- CATALOG.md에 구현 경계·key 환경·추천 연결/리뷰 조건을 기록했다. 타 역할 코드는 변경하지 않는다.
+- BE-03 리뷰 역할은 recommendation/front-end이며 독립 승인과 REC-06/07 실제 연결 뒤 종료 여부를 판단한다.

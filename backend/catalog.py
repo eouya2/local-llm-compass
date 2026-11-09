@@ -1,0 +1,289 @@
+"""BE-03 catalog persistence behind a fail-closed, server-verified identity boundary."""
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+import re
+from typing import Annotated
+from uuid import uuid4
+
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from starlette.exceptions import HTTPException
+
+import database
+import models as m
+from validation import validate_payload
+
+router = APIRouter(prefix="/api/v1", include_in_schema=False)
+KINDS = {"models": ("model", m.Model, m.ModelRecord), "datasets": ("dataset", m.Dataset, m.DatasetRecord)}
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Created by a future trusted verifier, never from request identity headers/body."""
+    user_id: str
+    role: str = "user"
+    permissions: frozenset[str] = frozenset()
+
+
+def verified_principal(request: Request) -> Principal:
+    parts = request.headers.get("Authorization", "").split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise HTTPException(401, "Bearer token required", headers={"WWW-Authenticate": "Bearer"})
+    raise HTTPException(501, "Trusted identity verifier is not configured")
+
+
+Actor = Annotated[Principal, Depends(verified_principal)]
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def data_keys():
+    """Secrets come from the process environment; no generated/default production key."""
+    try:
+        active = os.environ["CATALOG_ACTIVE_KEY_VERSION"]
+        raw = json.loads(os.environ["CATALOG_DATA_KEYS"])
+        if not isinstance(raw, dict) or not raw or any(not isinstance(k, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", k) is None for k in raw):
+            raise ValueError
+        keys = {version: Fernet(value.encode("ascii")) for version, value in raw.items()}
+        return active, keys, keys[active]
+    except (KeyError, ValueError, TypeError, AttributeError, UnicodeError):
+        raise HTTPException(503, "Catalog encryption keys are unavailable") from None
+
+
+@contextmanager
+def transaction(actor):
+    if actor.role != "user":
+        raise HTTPException(403, "User role required")
+    engine = None
+    try:
+        engine = database.engine()
+        with engine.begin() as connection:
+            # Lock through commit so a concurrent account deactivation cannot race a write/replay.
+            found = execute(connection, "SELECT id FROM users WHERE id=:id AND deactivated_at IS NULL FOR SHARE", id=actor.user_id).first()
+            if not found:
+                raise HTTPException(401, "Active user required", headers={"WWW-Authenticate": "Bearer"})
+            yield connection
+    except IntegrityError:
+        raise HTTPException(409, "Catalog metadata conflicts with an existing record") from None
+    except (SQLAlchemyError, ValueError):
+        raise HTTPException(503, "Catalog database is unavailable") from None
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+
+def execute(connection, statement, **values):
+    return connection.execute(text(statement), values)
+
+
+def check_write(actor, kind):
+    if actor.role != "user" or (kind == "models" and "catalog:write" not in actor.permissions):
+        raise HTTPException(403, "Catalog write permission required")
+
+
+async def body(request, schema):
+    content = bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content) > 1024 * 1024:
+            raise HTTPException(400, "Catalog payload exceeds the metadata size limit")
+    try:
+        payload = json.loads(content)
+    except (ValueError, UnicodeError):
+        raise HTTPException(400, "Invalid JSON body") from None
+    details = validate_payload(schema.__name__, payload)
+    if details:
+        # The common HTTP error handler preserves safe field/code details only.
+        raise HTTPException(400, {"message": "Invalid catalog payload", "details": details})
+    result = schema.model_validate(payload).model_dump()
+    if schema is m.Model:
+        for evidence in result["support_evidence"]:
+            evidence["checked_at"] = datetime.fromisoformat(evidence["checked_at"].replace("Z", "+00:00")).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return result
+
+
+async def catalog_body(request: Request, actor: Actor):
+    kind = request.url.path.split("/")[3]
+    check_write(actor, kind)
+    return await body(request, m.Empty if request.url.path.endswith("/deactivate") else KINDS[kind][1])
+
+
+Payload = Annotated[dict, Depends(catalog_body)]
+
+
+def dataset_access(connection, dataset_id, actor, *, write=False):
+    record = execute(connection, "SELECT owner_id,visibility FROM datasets WHERE id=:id FOR SHARE", id=dataset_id).mappings().first()
+    if record is not None and (record["owner_id"] == actor.user_id or (not write and record["visibility"] == "public_example")):
+        return record
+    raise HTTPException(404, "Catalog revision not found")
+
+
+def record(connection, kind, identifier, revision):
+    singular, _, response = KINDS[kind]
+    fields = ("format,quantization,size_bytes,gated,access_conditions" if kind == "models" else "format,split")
+    row = execute(connection, f"SELECT {singular}_id,revision,license_id AS license,source,checksum,active,{fields} FROM {singular}_revisions WHERE {singular}_id=:id AND revision=:rev", id=identifier, rev=revision).mappings().first()
+    if row is None:
+        raise HTTPException(404, "Catalog revision not found")
+    value = dict(row)
+    if kind == "models":
+        evidence = execute(connection, "SELECT source,checked_at,workload,verdict,explanation FROM support_evidence WHERE model_id=:id AND model_revision=:rev ORDER BY id", id=identifier, rev=revision).mappings()
+        value["support_evidence"] = [dict(item) | {"checked_at": item["checked_at"].astimezone(timezone.utc).isoformat().replace("+00:00", "Z")} for item in evidence]
+    return response.model_validate(value).model_dump()
+
+
+def register(connection, kind, payload, *, owner_id=None):
+    """Internal SQL path, also used by explicit operator provisioning of the example dataset."""
+    singular, _, _ = KINDS[kind]
+    identifier, revision = payload[singular + "_id"], payload["revision"]
+    if kind == "models":
+        execute(connection, "INSERT INTO models(id) VALUES (:id) ON CONFLICT DO NOTHING", id=identifier)
+        execute(connection, "SELECT id FROM models WHERE id=:id FOR UPDATE", id=identifier)
+    else:
+        visibility = "private" if owner_id is not None else "public_example"
+        execute(connection, "INSERT INTO datasets(id,owner_id,visibility) VALUES (:id,:owner,:visibility) ON CONFLICT DO NOTHING", id=identifier, owner=owner_id, visibility=visibility)
+        current = execute(connection, "SELECT owner_id,visibility FROM datasets WHERE id=:id FOR UPDATE", id=identifier).mappings().one()
+        if current["owner_id"] != owner_id or current["visibility"] != visibility:
+            raise HTTPException(404, "Catalog revision not found")
+    exists = execute(connection, f"SELECT 1 FROM {singular}_revisions WHERE {singular}_id=:id AND revision=:rev", id=identifier, rev=revision).first()
+    if exists:
+        current = record(connection, kind, identifier, revision)
+        if {key: value for key, value in current.items() if key != "active"} != payload:
+            raise HTTPException(409, "Immutable catalog metadata differs")
+        return current  # Never reactivate a previously deactivated revision.
+    # The license source is the supplied metadata origin, not a legal verification claim.
+    execute(connection, "INSERT INTO licenses(id,source) VALUES (:license,:source) ON CONFLICT DO NOTHING", **payload)
+    fields = [singular + "_id", "revision", "format", "checksum", "source"]
+    fields += ["quantization", "size_bytes", "gated", "access_conditions"] if kind == "models" else ["split"]
+    execute(connection, f"INSERT INTO {singular}_revisions({','.join(fields)},license_id) VALUES ({','.join(':'+field for field in fields)},:license)", **payload)
+    for index, evidence in enumerate(payload.get("support_evidence", [])):
+        execute(connection, "INSERT INTO support_evidence(id,model_id,model_revision,source,checked_at,workload,verdict,explanation) VALUES (:id,:model_id,:rev,:source,:checked_at,:workload,:verdict,:explanation)",
+                id=f"e{index:08d}_{uuid4().hex}", model_id=identifier, rev=revision, **evidence)
+    return record(connection, kind, identifier, revision)
+
+
+def mutate(connection, request, actor, kind, payload, identifier=None, revision=None):
+    key = request.headers.get("Idempotency-Key", "")
+    if re.fullmatch(r"[A-Za-z0-9_-]{16,128}", key) is None:
+        raise HTTPException(400, "Valid Idempotency-Key required")
+    path = request.url.path
+    scope = ["catalog-replay-v1", actor.user_id, "POST", path, key]
+    digest = "sha256:" + hashlib.sha256(canonical(payload)).hexdigest()
+    locked = execute(connection, "SELECT pg_try_advisory_xact_lock(hashtextextended(:scope,0))", scope=canonical(scope).decode()).scalar_one()
+    if not locked:
+        raise HTTPException(409, "Request is in progress; retry with the same key", headers={"Retry-After": "1"})
+    parameters = dict(principal=actor.user_id, path=path, key=key)
+    existing = execute(connection, "SELECT *,expires_at<=clock_timestamp() AS expired FROM idempotency_records WHERE principal_kind='user' AND principal_id=:principal AND method='POST' AND path=:path AND key=:key FOR UPDATE", **parameters).mappings().first()
+    version, keys, cipher = data_keys()
+    if existing:
+        if existing["expired"] or existing["payload_hash"] != digest:
+            raise HTTPException(409, "Idempotency key is expired or has a different payload")
+        if existing["state"] != "complete":
+            raise HTTPException(409, "Request is in progress; retry with the same key", headers={"Retry-After": "1"})
+        try:
+            saved = json.loads(keys[existing["key_version"]].decrypt(bytes(existing["response_ciphertext"])))
+            if saved["scope"] != scope or saved["payload_hash"] != digest:
+                raise ValueError
+        except (KeyError, ValueError, TypeError, InvalidToken):
+            raise HTTPException(503, "Saved catalog response is unavailable") from None
+        return JSONResponse(status_code=existing["http_status"], content=saved["body"])
+    execute(connection, "INSERT INTO idempotency_records(principal_kind,principal_id,method,path,key,payload_hash,expires_at) VALUES ('user',:principal,'POST',:path,:key,:digest,clock_timestamp()+interval '24 hours')", **parameters, digest=digest)
+    if identifier is None:
+        result = register(connection, kind, payload, owner_id=actor.user_id if kind == "datasets" else None)
+        status = 201
+    else:
+        singular = KINDS[kind][0]
+        result = record(connection, kind, identifier, revision)
+        execute(connection, f"UPDATE {singular}_revisions SET active=false WHERE {singular}_id=:id AND revision=:rev", id=identifier, rev=revision)
+        result["active"] = False
+        status = 200
+    encrypted = cipher.encrypt(canonical({"scope": scope, "payload_hash": digest, "body": result}))
+    execute(connection, "UPDATE idempotency_records SET state='complete',http_status=:status,response_ciphertext=:encrypted,key_version=:version WHERE principal_kind='user' AND principal_id=:principal AND method='POST' AND path=:path AND key=:key", **parameters, status=status, encrypted=encrypted, version=version)
+    return JSONResponse(status_code=status, content=result)
+
+
+def listing(connection, kind, actor, response, limit, cursor):
+    singular = KINDS[kind][0]
+    after = ("", "")
+    scope = ["catalog-cursor-v1", actor.user_id, kind, "active-visible"]
+    if cursor is not None:
+        _, keys, _ = data_keys()
+        try:
+            version, token = cursor.split(".", 1)
+            saved = json.loads(keys[version].decrypt(token.encode("ascii")))
+            after = tuple(saved["after"])
+            if saved["scope"] != scope or len(after) != 2 or not all(isinstance(value, str) for value in after):
+                raise ValueError
+        except (KeyError, ValueError, TypeError, UnicodeError, InvalidToken):
+            raise HTTPException(400, "Invalid catalog cursor") from None
+    visibility = "AND (d.owner_id=:owner OR d.visibility='public_example')" if kind == "datasets" else ""
+    join = "JOIN datasets d ON d.id=r.dataset_id" if kind == "datasets" else ""
+    rows = execute(connection, f"SELECT r.{singular}_id AS id,r.revision FROM {singular}_revisions r {join} WHERE r.active {visibility} AND (r.{singular}_id::text,r.revision::text)>(:after_id,:after_rev) ORDER BY r.{singular}_id,r.revision LIMIT :limit", owner=actor.user_id, after_id=after[0], after_rev=after[1], limit=limit + 1).mappings().all()
+    if len(rows) > limit:
+        version, _, cipher = data_keys()
+        token = cipher.encrypt(canonical({"scope": scope, "after": [rows[limit - 1]["id"], rows[limit - 1]["revision"]]})).decode("ascii")
+        response.headers["X-Next-Cursor"] = version + "." + token
+    return [record(connection, kind, row["id"], row["revision"]) for row in rows[:limit]]
+
+
+@router.get("/models")
+def models(response: Response, actor: Actor, limit: int = Query(50, ge=1, le=100), cursor: str | None = Query(None, max_length=4096)):
+    with transaction(actor) as connection:
+        return listing(connection, "models", actor, response, limit, cursor)
+
+
+@router.post("/models")
+def create_model(request: Request, actor: Actor, payload: Payload):
+    with transaction(actor) as connection:
+        return mutate(connection, request, actor, "models", payload)
+
+
+@router.get("/models/{model_id}/revisions/{revision}")
+def get_model(model_id: m.ID, revision: m.Revision, actor: Actor):
+    with transaction(actor) as connection:
+        return record(connection, "models", model_id, revision)
+
+
+@router.post("/models/{model_id}/revisions/{revision}/deactivate")
+def deactivate_model(model_id: m.ID, revision: m.Revision, request: Request, actor: Actor, payload: Payload):
+    with transaction(actor) as connection:
+        record(connection, "models", model_id, revision)  # Current resource check precedes replay.
+        return mutate(connection, request, actor, "models", payload, model_id, revision)
+
+
+@router.get("/datasets")
+def datasets(response: Response, actor: Actor, limit: int = Query(50, ge=1, le=100), cursor: str | None = Query(None, max_length=4096)):
+    with transaction(actor) as connection:
+        return listing(connection, "datasets", actor, response, limit, cursor)
+
+
+@router.post("/datasets")
+def create_dataset(request: Request, actor: Actor, payload: Payload):
+    with transaction(actor) as connection:
+        present = execute(connection, "SELECT 1 FROM datasets WHERE id=:id", id=payload["dataset_id"]).first()
+        if present:
+            dataset_access(connection, payload["dataset_id"], actor, write=True)
+        return mutate(connection, request, actor, "datasets", payload)
+
+
+@router.get("/datasets/{dataset_id}/revisions/{revision}")
+def get_dataset(dataset_id: m.ID, revision: m.Revision, actor: Actor):
+    with transaction(actor) as connection:
+        dataset_access(connection, dataset_id, actor)
+        return record(connection, "datasets", dataset_id, revision)
+
+
+@router.post("/datasets/{dataset_id}/revisions/{revision}/deactivate")
+def deactivate_dataset(dataset_id: m.ID, revision: m.Revision, request: Request, actor: Actor, payload: Payload):
+    with transaction(actor) as connection:
+        dataset_access(connection, dataset_id, actor, write=True)
+        record(connection, "datasets", dataset_id, revision)
+        return mutate(connection, request, actor, "datasets", payload, dataset_id, revision)

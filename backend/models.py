@@ -40,7 +40,7 @@ class ErrorDetail(Contract):
 
 
 class Error(Contract):
-    code: Literal["INVALID_REQUEST", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "NOT_IMPLEMENTED"]
+    code: Literal["INVALID_REQUEST", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "NOT_IMPLEMENTED", "UNAVAILABLE"]
     message: Text
     request_id: str = Field(json_schema_extra={"format": "uuid"})
     details: list[ErrorDetail] = []
