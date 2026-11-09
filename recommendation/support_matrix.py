@@ -36,6 +36,7 @@ class Cell:
     runner: str
     os: str
     accelerator: str
+    backend: str
     backend_version: str
     precision: str
     model: str
@@ -77,7 +78,7 @@ def evaluate(cell: Cell, evidence: list[Evidence], *, as_of: date,
 
     claims = {item.claim for item in evidence
               if item.cell == cell and item.collected <= as_of <= item.expires}
-    dimensions = (cell.os, cell.runner, cell.accelerator, cell.backend_version,
+    dimensions = (cell.os, cell.runner, cell.accelerator, cell.backend, cell.backend_version,
                   cell.precision, cell.model, cell.revision, cell.license)
     if not all((value or "").strip() for value in dimensions):
         return Decision(Support.UNKNOWN, verification, False, "missing_metadata")

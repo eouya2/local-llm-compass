@@ -13,3 +13,7 @@ HW-01의 단위·누락값 규칙과 BE-01의 응답 계약을 맞추고 하드�
 HW-01(43b2fb9)의 같은 runtime에서 `execution[cell.task].status`를 읽는다. inference·lora·qlora는 각각 독립적이다. PASSED와 FAILED에는 해당 작업 키(verification_task)와 실행 기록(run_artifact)이 필요하다. device_access는 장치 접근 검사이므로 작업 실행 결과로 전달할 수 없다. 작업 실행을 확인하지 못하면 NOT_TESTED로 둔다.
 
 계약 확정 때 execution_context·runtime backend·GPU vendor/device_kind·memory pool kind/scope를 행에 연결하는 키를 합의한다. evidence.kind의 대응과 recorded_at/observed_at의 시간대를 일 단위 collected/expires로 변환하는 규칙도 함께 검토한다.
+
+Cell.backend는 BE Configuration.backend의 실행 프레임워크 이름(llama.cpp, mlx, pytorch 등)이며 backend_version은 독립된 버전이다. 같은 버전이라도 backend가 다르면 근거를 공유하지 않는다. HW runtime의 가속 방식(cpu/metal/cuda 등)은 별도 정보다.
+
+계약 테스트는 BE-01 커밋 1452c2c의 Candidate·JobResult 예제와 HW 실행 상태 스키마를 사용한다. 로컬에서는 test extra를 설치하고 해당 Git 객체가 있어야 한다. CI는 같은 revision을 .contracts에 체크아웃한다.

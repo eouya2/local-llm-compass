@@ -28,6 +28,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out BE-01 contracts for wire compatibility tests
+        uses: actions/checkout@v7
+        with:
+          ref: 1452c2ccba7905bdc83f47afc082139e37023f81
+          path: .contracts
+          sparse-checkout: backend
+          persist-credentials: false
+
       - name: Validate recommendation scaffold
         shell: bash
         run: |

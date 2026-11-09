@@ -32,7 +32,7 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(self.decide([self.proof], replace(self.cpu, task=task)).support, Support.UNKNOWN)
 
     def test_metadata_required(self):
-        for field in ("revision", "license", "backend_version"):
+        for field in ("revision", "license", "backend", "backend_version"):
             cell = replace(self.cpu, **{field: None})
             result = self.decide([replace(self.proof, cell=cell)], cell, placeholder=False)
             self.assertEqual(result.reason, "missing_metadata")
@@ -71,3 +71,8 @@ class MatrixTests(unittest.TestCase):
         for status in (Verification.PASSED, Verification.FAILED):
             with self.subTest(status=status), self.assertRaises(ValueError):
                 self.decide([], placeholder=False, verification=status, verification_task=self.cpu.task)
+
+    def test_backend_name_isolates_equal_versions(self):
+        alternative = replace(self.cpu, backend="pytorch")
+        self.assertEqual(self.decide([self.proof]).support, Support.SUPPORTED)
+        self.assertEqual(self.decide([self.proof], alternative).reason, "no_current_evidence")
