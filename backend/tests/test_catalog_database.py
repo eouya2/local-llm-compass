@@ -207,6 +207,37 @@ def test_same_key_is_scoped_to_user_and_path(http):
         assert sql(connection, "SELECT count(*) FROM idempotency_records WHERE key=:key", key=key).scalar_one() == 3
 
 
+def test_encrypted_response_cannot_be_swapped_between_principals(http):
+    client, actor, db = http
+    first, second, key = dataset(), dataset(), uuid4().hex
+    assert post(client, "/datasets", first, key).status_code == 201
+    actor[0] = catalog.Principal("bob")
+    assert post(client, "/datasets", second, key).status_code == 201
+    with db.begin() as connection:
+        encrypted = sql(connection, "SELECT response_ciphertext FROM idempotency_records WHERE key=:key AND principal_id='alice'", key=key).scalar_one()
+        sql(connection, "UPDATE idempotency_records SET response_ciphertext=:encrypted WHERE key=:key AND principal_id='bob'", key=key, encrypted=encrypted)
+    response = post(client, "/datasets", second, key)
+    assert response.status_code == 503 and first["dataset_id"] not in response.text
+
+
+def test_parallel_dataset_revisions_do_not_deadlock_on_owner_checks(http, monkeypatch):
+    client, _, db = http
+    initial = dataset()
+    assert post(client, "/datasets", initial).status_code == 201
+    revisions = [initial | {"revision": char * 40} for char in ("c", "d")]
+    barrier = Barrier(2)
+    original = catalog.register
+    def synchronized_register(connection, kind, payload, **kwargs):
+        barrier.wait(timeout=10)  # Both requests have finished the ownership check.
+        return original(connection, kind, payload, **kwargs)
+    monkeypatch.setattr(catalog, "register", synchronized_register)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(lambda payload: post(client, "/datasets", payload), revisions))
+    assert [result.status_code for result in results] == [201, 201]
+    with db.connect() as connection:
+        assert sql(connection, "SELECT count(*) FROM dataset_revisions WHERE dataset_id=:id", id=initial["dataset_id"]).scalar_one() == 3
+
+
 def test_inflight_and_simultaneous_same_key_do_not_duplicate(http):
     client, _, db = http
     payload, key = model(), uuid4().hex

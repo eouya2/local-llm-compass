@@ -125,7 +125,9 @@ Payload = Annotated[dict, Depends(catalog_body)]
 
 
 def dataset_access(connection, dataset_id, actor, *, write=False):
-    record = execute(connection, "SELECT owner_id,visibility FROM datasets WHERE id=:id FOR SHARE", id=dataset_id).mappings().first()
+    # Ownership/visibility are immutable under the DB constraints. Registration locks
+    # the parent separately; shared locks here would deadlock concurrent upgrades.
+    record = execute(connection, "SELECT owner_id,visibility FROM datasets WHERE id=:id", id=dataset_id).mappings().first()
     if record is not None and (record["owner_id"] == actor.user_id or (not write and record["visibility"] == "public_example")):
         return record
     raise HTTPException(404, "Catalog revision not found")
