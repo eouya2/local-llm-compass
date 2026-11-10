@@ -254,7 +254,7 @@ class HardwareContractTests(unittest.TestCase):
         run_probe = {**report["evidence"][0], "id": "test-run", "source": "Unit-test-only mocked execution probe"}
         report["evidence"].append(run_probe)
         result = runtime["execution"]["inference"]
-        result.update(status="PASSED", tested_at=report["created_at"], evidence_id="test-run", evidence_ref="artifact://fixture-only/log", configuration_id="fixture-config", model_revision="fixture-revision", reason=None)
+        result.update(status="PASSED", tested_at=report["created_at"], evidence_id="test-run", evidence_ref="artifact://fixture-only/log", configuration_id="fixture-config", model_revision="a" * 40, reason=None)
         self.assert_valid(report)
         result["evidence_id"] = "missing-run"
         self.assert_invalid(report, "missing execution evidence record")
@@ -264,6 +264,34 @@ class HardwareContractTests(unittest.TestCase):
         run_probe["scope"] = "execution_environment"
         result["tested_at"] = "2026-11-06T00:00:00Z"
         self.assert_invalid(report, "execution time and evidence observation disagree")
+
+    def test_model_execution_requires_a_pinned_revision(self):
+        for workload in ("inference", "lora", "qlora"):
+            for status in ("PASSED", "FAILED"):
+                report = fixture()
+                runtime = report["runtimes"][0]
+                runtime["installed"] = synthetic(True)
+                result = runtime["execution"][workload]
+                result.update(status=status, tested_at=report["created_at"], evidence_id="fixture",
+                              evidence_ref="artifact://fixture-only/log", configuration_id="fixture-config")
+                for revision in ("main", "v1.0", "a" * 39, "a" * 41, "a" * 63, "a" * 65, "A" * 40, "g" * 40, "a" * 40 + "\n"):
+                    with self.subTest(workload=workload, status=status, revision=revision):
+                        result["model_revision"] = revision
+                        self.assert_invalid(report, "model revision must be an immutable")
+                for revision in ("a" * 40, "a" * 64):
+                    with self.subTest(workload=workload, status=status, revision=revision):
+                        result["model_revision"] = revision
+                        self.assert_valid(report)
+
+    def test_device_access_does_not_require_a_model_revision(self):
+        report = fixture()
+        runtime = report["runtimes"][0]
+        runtime["installed"] = synthetic(True)
+        result = runtime["execution"]["device_access"]
+        result.update(status="PASSED", tested_at=report["created_at"], evidence_id="fixture",
+                      evidence_ref="artifact://fixture-only/log", configuration_id="fixture-config",
+                      model_revision=None)
+        self.assert_valid(report)
 
     def test_invalid_error_pointer_is_rejected(self):
         report = example()

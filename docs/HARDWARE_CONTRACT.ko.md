@@ -99,6 +99,8 @@ backend는 `cpu`, `metal`, `cuda`, `rocm`, `vulkan`, `directml`, `other`를 표�
 
 `execution`은 `device_access`, `inference`, `lora`, `qlora` 각각에 대해 `NOT_TESTED`, `PASSED`, `FAILED`를 기록합니다. 실제 시각·구성 ID·증거가 있어야 실행 결과를 기록하고, 모델 작업에는 immutable model revision도 필요합니다. `evidence_id`는 보고서 내부 `evidence[]`의 실행 probe를 참조하며 실제 결과에는 `local_probe`·`execution_environment` 범위와 일치하는 관찰 시각이 필요합니다. 예제/단위 테스트에서만 fixture 증거를 허용합니다. `NOT_TESTED`에는 실행 시각·`evidence_id`·`evidence_ref`가 모두 null입니다.
 
+모델 실행 revision은 BE 계약과 동일한 **40자리 또는 64자리 소문자 16진수**로 고정합니다. `main`, 태그, 축약 해시는 `inference/lora/qlora`의 `PASSED`와 `FAILED` 모두에서 거부합니다. `device_access`에는 모델 revision이 필요 없으며 null을 유지할 수 있습니다. 형식 검증은 해당 원격 revision의 존재나 산출물 진위를 보장하지 않습니다.
+
 `evidence_ref`는 실행 로그/산출물 참조입니다. HW-01 검사는 보고서 내부 참조·관찰 범위·시각의 일치를 확인하며 외부 로그 파일을 내려받거나 실행 성공의 진위를 검증하지 않습니다. 실제 probe의 정확한 실행 명령·설정·대상 장치와 로그 조회/대조는 HW-05와 backend 연동에서 확인합니다. 장치 접근이나 추론 성공만으로 학습 항목을 PASSED로 바꾸지 않습니다. `unsupported`는 이 관측 상태의 대체값이 아니며 모델·작업별 추천 판정에서 근거와 함께 별도로 처리합니다.
 
 ## 6. 감지 실패 처리표
