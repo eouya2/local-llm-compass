@@ -366,6 +366,7 @@ def test_http_readiness_uses_real_database_and_detects_migration_mismatch(db, mo
 
 
 def test_conditional_evidence_survives_and_unsafe_downgrade_is_rejected(connection):
+    original_head = sql(connection,"SELECT version_num FROM alembic_version").scalar_one()
     sql(connection, """INSERT INTO support_evidence(id,model_id,model_revision,source,checked_at,workload,verdict,explanation)
       VALUES ('conditional-proof','model1',:revision,'https://example.com/support',clock_timestamp(),'inference','conditional','Requires verified runtime configuration')""", revision=REV)
     assert sql(connection,"SELECT verdict FROM support_evidence WHERE id='conditional-proof'").scalar_one() == "conditional"
@@ -373,7 +374,7 @@ def test_conditional_evidence_survives_and_unsafe_downgrade_is_rejected(connecti
         with pytest.raises(IntegrityError):
             migrate(connection, "0001_core", "downgrade")
         point.rollback()
-    assert sql(connection,"SELECT version_num FROM alembic_version").scalar_one() == "0002_conditional_evidence"
+    assert sql(connection,"SELECT version_num FROM alembic_version").scalar_one() == original_head
     assert sql(connection,"SELECT verdict FROM support_evidence WHERE id='conditional-proof'").scalar_one() == "conditional"
 
 
@@ -389,3 +390,38 @@ def test_migration_round_trip(db):
         migrate(connection, "head")
         assert sql(connection, "SELECT to_regclass('jobs') IS NOT NULL").scalar_one()
         connection.rollback()
+
+
+@pytest.mark.parametrize("field", ["context_length", "batch_size"])
+def test_candidate_numbers_are_not_numeric_json_strings(connection, field):
+    from models import Configuration
+
+    def insert(name, config):
+        sql(connection, """INSERT INTO candidates(recommendation_id,id,model_id,model_revision,configuration,confidence,reasons,execution_validation)
+          VALUES ('rec1',:id,'model1',:rev,CAST(:config AS jsonb),'unknown','[]','NOT_TESTED')""",
+            id=name, rev=REV, config=json.dumps(config))
+
+    valid = CONFIG | {field: 2048}
+    insert("number_" + field, valid)
+    saved = sql(connection, "SELECT configuration FROM candidates WHERE id=:id", id="number_" + field).scalar_one()
+    assert getattr(Configuration.model_validate(saved), field) == 2048
+    with pytest.raises(IntegrityError) as rejected:
+        with connection.begin_nested():
+            insert("string_" + field, valid | {field: "2048"})
+    assert rejected.value.orig.diag.constraint_name == "ck_candidate_json_number_types"
+
+
+def test_candidate_type_upgrade_preserves_invalid_legacy_history(connection):
+    original_head = sql(connection, "SELECT version_num FROM alembic_version").scalar_one()
+    with connection.begin_nested() as legacy:
+        migrate(connection, "0002_conditional_evidence", "downgrade")
+        sql(connection, """INSERT INTO candidates(recommendation_id,id,model_id,model_revision,configuration,confidence,reasons,execution_validation)
+          VALUES ('rec1','legacy_numeric_string','model1',:rev,CAST(:config AS jsonb),'unknown','[]','NOT_TESTED')""",
+            rev=REV, config=json.dumps(CONFIG | {"context_length": "2048"}))
+        with pytest.raises(IntegrityError):
+            with connection.begin_nested():
+                migrate(connection, "head")
+        assert sql(connection, "SELECT version_num FROM alembic_version").scalar_one() == "0002_conditional_evidence"
+        assert sql(connection, "SELECT configuration->'context_length' FROM candidates WHERE id='legacy_numeric_string'").scalar_one() == "2048"
+        legacy.rollback()
+    assert sql(connection, "SELECT version_num FROM alembic_version").scalar_one() == original_head
