@@ -389,3 +389,21 @@ def test_migration_round_trip(db):
         migrate(connection, "head")
         assert sql(connection, "SELECT to_regclass('jobs') IS NOT NULL").scalar_one()
         connection.rollback()
+
+
+@pytest.mark.parametrize("field", ["context_length", "batch_size"])
+def test_candidate_numbers_are_not_numeric_json_strings(connection, field):
+    from models import Configuration
+
+    def insert(name, config):
+        sql(connection, """INSERT INTO candidates(recommendation_id,id,model_id,model_revision,configuration,confidence,reasons,execution_validation)
+          VALUES ('rec1',:id,'model1',:rev,CAST(:config AS jsonb),'unknown','[]','NOT_TESTED')""",
+            id=name, rev=REV, config=json.dumps(config))
+
+    valid = CONFIG | {field: 2048}
+    insert("number_" + field, valid)
+    saved = sql(connection, "SELECT configuration FROM candidates WHERE id=:id", id="number_" + field).scalar_one()
+    assert getattr(Configuration.model_validate(saved), field) == 2048
+    with pytest.raises(IntegrityError):
+        with connection.begin_nested():
+            insert("string_" + field, valid | {field: "2048"})
