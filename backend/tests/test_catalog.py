@@ -67,6 +67,19 @@ def test_http_evidence_format_and_invalid_json_are_redacted(trusted_client):
     response = trusted_client.post("/api/v1/models", content=encoded)
     assert response.status_code == 400 and not validate_payload("Error", response.json())
 
+@pytest.mark.parametrize("timestamp", ["0001-01-01T00:00:00+00:01", "9999-12-31T23:59:59-00:01"])
+def test_http_evidence_utc_overflow_is_a_redacted_input_error(trusted_client, monkeypatch, timestamp):
+    monkeypatch.setattr(catalog.database, "engine", lambda: pytest.fail("Invalid timestamp reached the database"))
+    payload = copy.deepcopy(EXAMPLES["Model"])
+    payload["support_evidence"][0]["checked_at"] = timestamp
+    response = trusted_client.post("/api/v1/models", json=payload,
+                                   headers={"Idempotency-Key": "timestamp-overflow-regression"})
+    assert response.status_code == 400
+    assert not validate_payload("Error", response.json())
+    assert response.json()["request_id"] == response.headers["X-Request-ID"]
+    assert timestamp not in response.text
+
+
 
 @pytest.mark.parametrize("principal", [catalog.Principal("alice"), catalog.Principal("alice", "worker", frozenset({"catalog:write"}))])
 def test_model_write_permission_checked_before_input_or_db(principal, monkeypatch):

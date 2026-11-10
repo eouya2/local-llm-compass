@@ -77,6 +77,7 @@ DB에서 만료 기록을 자동 삭제하는 작업은 없으며 보존/정리 
 404 없음/타인 소유, 409 immutable metadata/idempotency 충돌, 503 DB/key 이용 불가를 구분한다.
 요청 metadata는 최대 1 MiB다. 오류에는 field/code만 포함하고 원문 입력·token·연결 문자열·SQL은 반환하지 않는다.
 OpenAPI 공통 오류에 UNAVAILABLE/503을 추가했다. X-Request-ID/no-store 규칙은 유지한다.
+지원 근거의 `checked_at`은 UTC로 정규화합니다. 시간대 변환으로 표현 가능한 날짜 범위를 벗어나는 입력도 원문을 노출하지 않는 공통 400 오류와 request ID로 반환합니다.
 
 ## 작은 예제 데이터셋
 

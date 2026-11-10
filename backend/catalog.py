@@ -110,7 +110,7 @@ async def body(request, schema):
             for evidence in result["support_evidence"]:
                 evidence["checked_at"] = datetime.fromisoformat(evidence["checked_at"].replace("Z", "+00:00")).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         canonical(result)
-    except ValueError:
+    except (ValueError, OverflowError):
         raise HTTPException(400, "Invalid catalog value or text encoding") from None
     return result
 
