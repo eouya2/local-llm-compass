@@ -133,17 +133,33 @@ def dataset_access(connection, dataset_id, actor, *, write=False):
     raise HTTPException(404, "Catalog revision not found")
 
 
-def record(connection, kind, identifier, revision):
-    singular, _, response = KINDS[kind]
+def select_records(kind):
+    singular = KINDS[kind][0]
     fields = ("format,quantization,size_bytes,gated,access_conditions" if kind == "models" else "format,split")
-    row = execute(connection, f"SELECT {singular}_id,revision,license_id AS license,source,checksum,active,{fields} FROM {singular}_revisions WHERE {singular}_id=:id AND revision=:rev", id=identifier, rev=revision).mappings().first()
-    if row is None:
-        raise HTTPException(404, "Catalog revision not found")
+    columns = f"r.{singular}_id,r.revision,r.license_id AS license,r.source,r.checksum,r.active,"
+    columns += ",".join("r." + field for field in fields.split(","))
+    if kind == "models":
+        columns += """,(SELECT coalesce(jsonb_agg(jsonb_build_object(
+          'source',e.source,'checked_at',e.checked_at,'workload',e.workload,
+          'verdict',e.verdict,'explanation',e.explanation) ORDER BY e.id),'[]'::jsonb)
+          FROM support_evidence e WHERE e.model_id=r.model_id AND e.model_revision=r.revision) AS support_evidence"""
+    return f"SELECT {columns} FROM {singular}_revisions r"
+
+
+def serialize_record(kind, row):
     value = dict(row)
     if kind == "models":
-        evidence = execute(connection, "SELECT source,checked_at,workload,verdict,explanation FROM support_evidence WHERE model_id=:id AND model_revision=:rev ORDER BY id", id=identifier, rev=revision).mappings()
-        value["support_evidence"] = [dict(item) | {"checked_at": item["checked_at"].astimezone(timezone.utc).isoformat().replace("+00:00", "Z")} for item in evidence]
-    return response.model_validate(value).model_dump()
+        for evidence in value["support_evidence"]:
+            evidence["checked_at"] = datetime.fromisoformat(evidence["checked_at"].replace("Z", "+00:00")).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return KINDS[kind][2].model_validate(value).model_dump()
+
+
+def record(connection, kind, identifier, revision):
+    singular = KINDS[kind][0]
+    row = execute(connection, select_records(kind) + f" WHERE r.{singular}_id=:id AND r.revision=:rev", id=identifier, rev=revision).mappings().first()
+    if row is None:
+        raise HTTPException(404, "Catalog revision not found")
+    return serialize_record(kind, row)
 
 
 def register(connection, kind, payload, *, owner_id=None):
@@ -232,12 +248,13 @@ def listing(connection, kind, actor, response, limit, cursor):
             raise HTTPException(400, "Invalid catalog cursor") from None
     visibility = "AND (d.owner_id=:owner OR d.visibility='public_example')" if kind == "datasets" else ""
     join = "JOIN datasets d ON d.id=r.dataset_id" if kind == "datasets" else ""
-    rows = execute(connection, f"SELECT r.{singular}_id AS id,r.revision FROM {singular}_revisions r {join} WHERE r.active {visibility} AND (r.{singular}_id::text,r.revision::text)>(:after_id,:after_rev) ORDER BY r.{singular}_id,r.revision LIMIT :limit", owner=actor.user_id, after_id=after[0], after_rev=after[1], limit=limit + 1).mappings().all()
+    # Active filtering, metadata and evidence are read from one statement snapshot.
+    rows = execute(connection, select_records(kind) + f" {join} WHERE r.active {visibility} AND (r.{singular}_id::text,r.revision::text)>(:after_id,:after_rev) ORDER BY r.{singular}_id,r.revision LIMIT :limit", owner=actor.user_id, after_id=after[0], after_rev=after[1], limit=limit + 1).mappings().all()
     if len(rows) > limit:
         version, _, cipher = data_keys()
-        token = cipher.encrypt(canonical({"scope": scope, "after": [rows[limit - 1]["id"], rows[limit - 1]["revision"]]})).decode("ascii")
+        token = cipher.encrypt(canonical({"scope": scope, "after": [rows[limit - 1][singular + "_id"], rows[limit - 1]["revision"]]})).decode("ascii")
         response.headers["X-Next-Cursor"] = version + "." + token
-    return [record(connection, kind, row["id"], row["revision"]) for row in rows[:limit]]
+    return [serialize_record(kind, row) for row in rows[:limit]]
 
 
 @router.get("/models")

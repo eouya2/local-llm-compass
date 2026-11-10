@@ -69,7 +69,9 @@ DB에서 만료 기록을 자동 삭제하는 작업은 없으며 보존/정리 
 활성 목록은 limit 1..100(기본 50), (ID, revision) 정렬이다. 접근 가능한 행부터 필터링한다.
 다음 페이지가 있을 때만 X-Next-Cursor를 반환한다. cursor는 Fernet으로 보호하며 사용자·catalog 종류·활성/가시성 query에 묶인다.
 다른 사용자/다른 catalog/변조 cursor는 400이다. key rotation 시 이전 key를 보존해야 한다.
-목록은 변경 중인 DB의 keyset pagination이며 장기 snapshot 일관성을 보장하는 계약은 아니다.
+각 페이지는 활성 필터·metadata·지원 근거를 하나의 SQL statement snapshot으로 읽는다.
+다른 연결이 조회 중 비활성화를 commit해도 같은 응답에 서로 다른 시점의 active 값이 섞이지 않는다.
+다음 페이지는 새 요청의 snapshot을 사용하므로 여러 페이지 전체를 장기간 같은 시점에 고정하는 계약은 아니다.
 
 400 잘못된 입력/경로/query/key/cursor, 401 사용자 인증/상태, 403 역할/변경 권한,
 404 없음/타인 소유, 409 immutable metadata/idempotency 충돌, 503 DB/key 이용 불가를 구분한다.
