@@ -1,0 +1,30 @@
+{
+  "request": {
+    "contract_version": "rec-07-v0.1-draft",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "report_id": "fixture-cpu",
+    "placeholder": true,
+    "workload": "inference",
+    "priority": "memory",
+    "candidate_ids": [
+      "small-q4"
+    ],
+    "memory_pool_id": "ram",
+    "available_bytes": null,
+    "reserved_bytes": 1024,
+    "min_context_tokens": 256
+  },
+  "response": {
+    "contract_version": "rec-07-v0.1-draft",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "report_id": "fixture-cpu",
+    "placeholder": true,
+    "status": "needs_information",
+    "missing_fields": [
+      "available_bytes"
+    ],
+    "question": "실행 환경의 가용 메모리를 다시 확인해 주세요."
+  }
+}

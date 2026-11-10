@@ -1,0 +1,28 @@
+{
+  "request": {
+    "contract_version": "rec-07-v0.1-draft",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "report_id": "fixture-cpu",
+    "placeholder": true,
+    "workload": "inference",
+    "priority": "memory",
+    "candidate_ids": [
+      "small-q4"
+    ],
+    "memory_pool_id": "ram",
+    "available_bytes": 4096,
+    "reserved_bytes": -1,
+    "min_context_tokens": 256
+  },
+  "response": {
+    "contract_version": "rec-07-v0.1-draft",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "report_id": "fixture-cpu",
+    "placeholder": true,
+    "status": "invalid_request",
+    "field": "reserved_bytes",
+    "message": "예약 메모리는 0 이상이어야 합니다."
+  }
+}

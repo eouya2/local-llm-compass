@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "Task": {
+      "enum": [
+        "inference",
+        "lora",
+        "qlora"
+      ],
+      "title": "Task",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {
+      "const": "rec-07-v0.1-draft",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "catalog_revision": {
+      "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+      "title": "Catalog Revision",
+      "type": "string"
+    },
+    "algorithm_revision": {
+      "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+      "title": "Algorithm Revision",
+      "type": "string"
+    },
+    "report_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Report Id",
+      "type": "string"
+    },
+    "placeholder": {
+      "title": "Placeholder",
+      "type": "boolean"
+    },
+    "workload": {
+      "$ref": "#/$defs/Task"
+    },
+    "priority": {
+      "enum": [
+        "speed",
+        "memory",
+        "quality",
+        "context"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
+    "candidate_ids": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Candidate Ids",
+      "type": "array"
+    },
+    "memory_pool_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Memory Pool Id"
+    },
+    "available_bytes": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Available Bytes"
+    },
+    "reserved_bytes": {
+      "minimum": 0,
+      "title": "Reserved Bytes",
+      "type": "integer"
+    },
+    "min_context_tokens": {
+      "exclusiveMinimum": 0,
+      "title": "Min Context Tokens",
+      "type": "integer"
+    },
+    "dataset_revision": {
+      "anyOf": [
+        {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dataset Revision"
+    }
+  },
+  "required": [
+    "contract_version",
+    "catalog_revision",
+    "algorithm_revision",
+    "report_id",
+    "placeholder",
+    "workload",
+    "priority",
+    "candidate_ids",
+    "memory_pool_id",
+    "available_bytes",
+    "reserved_bytes",
+    "min_context_tokens"
+  ],
+  "title": "Request",
+  "type": "object"
+}
