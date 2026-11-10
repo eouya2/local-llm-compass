@@ -65,6 +65,7 @@ agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.
 오류가 난 모듈만 unknown으로 남기며 다른 성공 값은 보존합니다. 미설치·권한·timeout·잘못된 JSON/자료형·필드 누락을 구분합니다. 그 밖의 명령 실패는 계약에 정의된 `not_collected`를 쓰며 임의 오류 enum을 추가하지 않습니다. 오류 원문, serial, 사용자 경로, 장치 UUID·deviceId, Host/User/Network 모듈은 보고서에 넣지 않습니다. 보고서 ID는 매번 새로 만든 식별자이며 GPU ID는 **그 보고서 안에서만** 유효합니다.
 
 배포판 표시 이름(`OS.result.name`)에서는 `Debian GNU/Linux`처럼 이름 내부의 `/` 구두점을 보존합니다. 이 필드에서도 절대 경로, `~/`·`~user/`·`./`·`../` 경로, 여러 `/`로 이어진 경로 형태, Windows 경로·역슬래시, URI·이메일 형태의 `:`·`@`, 제어 문자는 거부합니다. 다른 텍스트 필드의 `/` 금지는 유지합니다. 단일 내부 슬래시를 가진 `vendor/name` 같은 문자열은 출처 정보 없이는 표시 이름과 상대 경로를 구분할 수 없으므로, 이 제한적인 표시 이름 허용이 모든 상대 경로의 비식별화를 보장하지는 않습니다.
+경로 구성요소에 공백이 있어도 `/`가 두 개 이상이면 거부합니다. 예를 들어 `relative/private dir/device`를 OS 이름으로 보존하지 않습니다.
 
 ## 테스트와 실제 검증
 

@@ -42,12 +42,12 @@ def safe_text(value, *, display_name=False):
     if re.search(r"[\x00-\x1f\x7f-\x9f\\:@]", value):
         return None
     if "/" in value:
-        if not display_name or value.rstrip().endswith("/"):
+        if not display_name or value.count("/") > 1 or value.rstrip().endswith("/"):
             return None
         # Reject rooted/home/dot-relative paths and multi-segment paths, even
         # inside a display label. A lone interior slash is ambiguous without
         # provenance, so accept it only in this designated display-name field.
-        if re.search(r"""(?:^|[\s"'=(\[{])(?:/|~|\.\.?/)|\S*/\S*/""", value):
+        if re.search(r"""(?:^|[\s"'=(\[{])(?:/|~|\.\.?/)""", value):
             return None
     return value.strip()
 

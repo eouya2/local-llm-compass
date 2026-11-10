@@ -445,6 +445,7 @@ def test_slash_allowance_does_not_extend_to_other_facts(normalize_report):
     "private-sentinel/", "OS /private-sentinel",
     "OS (/home/alice/private-sentinel)", "OS ../private-sentinel",
     "relative/private-sentinel/device", "https://private-sentinel.example",
+    "relative/private-sentinel dir/device",
     "private-sentinel@example.com", "private-sentinel\x85forged",
     "private-sentinel\nforged", "\x1b[31mprivate-sentinel", "x" * 257, 123, True, [], {},
 ])
