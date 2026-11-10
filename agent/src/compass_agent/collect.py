@@ -11,6 +11,9 @@ import time
 from pathlib import Path
 
 from .normalize import error_code, normalize, now
+from .gpu_probe import enrich_gpu
+from .memory_probe import enrich_memory
+from .runtime_probe import enrich_runtimes
 
 
 CONFIG = {
@@ -119,11 +122,12 @@ def _run(executable, arguments, timeout, *, config=None):
             reader.join(timeout=0.1)
 
 
-def collect(executable="fastfetch", timeout=10.0):
+def collect(executable="fastfetch", timeout=10.0, *, inventory_only=False):
     """Collect a report; probe failures are data, not uncaught process exceptions.
 
-    Timeout applies independently to version and inventory commands. Neither raw
-    output nor raw exception/diagnostic messages are included in a saved report.
+    Timeout applies independently to each command. Neither raw output nor raw
+    exception/diagnostic messages are included in a saved report. Optional probes
+    only inspect installed components; inventory_only selects Fastfetch alone.
     """
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and positive")
@@ -165,4 +169,9 @@ def collect(executable="fastfetch", timeout=10.0):
             code="version_not_checked", field_paths=["/evidence"],
             message="Fastfetch version could not be checked; parsed fields require review.",
         ))
+    if not inventory_only:
+        enrich_memory(report, run=_run, timeout=timeout)
+        enrich_gpu(report, run=_run, timeout=timeout)
+        enrich_runtimes(report, run=_run, timeout=timeout)
+        report["created_at"] = now()
     return report

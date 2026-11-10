@@ -1,6 +1,6 @@
 # HW-01 — 하드웨어 정보 계약 v0.1.0
 
-상태: **구현 초안·규격 검증 완료 후 backend/recommendation 역할 리뷰 필요**. 이 규격을 출력하는 [HW-02 로컬 감지기](../agent/README.ko.md)가 추가됐습니다. 설치·실행·API 연동은 후속 작업입니다. 이 문서는 사용 가능한 장비 목록을 제품 지원 범위로 제한하지 않습니다.
+상태: **backend/recommendation 리뷰 반영 후 #35로 develop 병합, HW-01 #12 완료**. 이 규격을 출력하는 [HW-02 로컬 감지기](../agent/README.ko.md)는 별도 #37에서 보강합니다. 설치·모델 실행·agent lifecycle 연결은 후속 작업입니다. 사용 가능한 장비 목록으로 제품 지원 범위를 제한하지 않습니다.
 
 - 기계가 읽는 규격: [JSON Schema](../contracts/hardware-capability.schema.json), Draft 2020-12
 - 예제: [M5 Max](../contracts/examples/hardware/apple-m5-max.json), [x86_64 WSL + AMD iGPU](../contracts/examples/hardware/wsl-x86-64-amd-igpu.json), [DGX Spark](../contracts/examples/hardware/dgx-spark.json)
@@ -43,7 +43,7 @@
 
 ### HW-02 감지 도구 연결
 
-공통 장치 수집은 Fastfetch 2.61.0을 기준으로 로컬 수집기·정규화·파일 저장을 구현했습니다. NVIDIA `nvidia-ml-py`/NVML, AMD SMI, Apple Metal·OS 보강은 후속 작업입니다. 아래는 직접 출력을 살펴보는 예시이며, 제품 CLI는 [감지기 안내](../agent/README.ko.md)의 고정 stdin 설정을 사용합니다.
+공통 수집은 Fastfetch 2.61.0을 기준으로 구현했습니다. HW-02에는 psutil 7.2.2 가용 RAM, NVIDIA `nvidia-ml-py`/NVML, AMD SMI, Apple Metal 및 제한된 runtime 설치 정보 probe가 추가됐습니다. M5 Max의 psutil/Metal은 실제 검증했으며 새 NVML/AMD 보강의 장비 실측은 미완료입니다. 아래는 직접 출력을 살펴보는 예시이며 제품 CLI는 [감지기 안내](../agent/README.ko.md)의 고정 stdin 설정을 사용합니다.
 
 ```sh
 fastfetch --format json --structure GPU:Memory
@@ -63,7 +63,9 @@ Fastfetch macOS의 `shared.total`은 Metal의 `recommendedMaxWorkingSetSize`에�
 
 AMD SMI의 WSL 경로는 실험적·선택형 backend이므로 native Linux와 같은 필드가 있다고 가정하지 않습니다. 실제 도구 build·드라이버·장치에서 확인되지 않은 값은 unknown입니다. Fastfetch와 vendor probe가 같은 하위 API를 사용했다면 별도 독립 관측으로 신뢰도를 높이지 않습니다. [AMD SMI WSL 조건](https://rocm.docs.amd.com/projects/amdsmi/en/develop/how-to/amdsmi-wsl-mode.html)
 
-HW-02의 로컬 부분에는 플랫폼별 합성 fixture·parser·오류 테스트와 [M5 Max 실측](evidence/hw02/M5_MAX.ko.md)이 있습니다. 초기 수집기는 가용량·GPU 유형·메모리 연결을 추측하지 않고 `probe_not_implemented`로 남깁니다. `gpu_inventory`는 확인된 장치가 있어도 `partial`, 빈 목록이면 `unknown`입니다. HW-05에서 모델 실행 결과와 자원 관측을 대조합니다. 아래 예제 3개는 기존 출처를 유지하며 새 Fastfetch 실측 보고서는 별도로 보관합니다. 세부 도입 상태와 역할별 증적은 [오픈소스 기록](OPEN_SOURCE.ko.md)에 있습니다.
+HW-02는 같은 scope의 RAM total/available과 pool을 함께 갱신하며, Linux에서 cgroup 경계·상위 한도를 확정할 수 없으면 둘 다 unknown으로 둡니다. NVML total/free와 AMD VRAM total은 `kind=unknown`, `scope=device`인 API 영역으로 기록합니다. 환경 RAM과의 독립성이 확인되지 않았으므로 합산 예산으로 쓰지 않습니다. Apple의 `hasUnifiedMemory`는 기존 RAM pool을 공유 참조하며 별도 VRAM pool을 만들지 않습니다. GPU inventory는 장치가 있어도 `partial`, 비어도 `unknown`; 유형·architecture·할당 한도와 미조회 필드는 그대로 unknown입니다.
+
+runtime 설치 정보는 현재 격리 Python의 distribution metadata/PATH 명령 범위만 관측합니다. 설치 여부가 실행 증거가 아니므로 `device_access/inference/lora/qlora`는 모두 `NOT_TESTED`입니다. [M5 Max 실측](evidence/hw02/M5_MAX.ko.md)과 합성 API/플랫폼 fixture 검사를 구분하며, 기존 예제 3개의 출처도 그대로 유지합니다. 세부 도입·미검증 상태는 [오픈소스 기록](OPEN_SOURCE.ko.md)을 참조하세요.
 
 ## 3. 각 값의 상태와 출처
 
@@ -146,7 +148,7 @@ python3 tools/render_issue_dependencies.py --check
 
 `check_hardware_semantics.py`는 참조·출처·메모리·실행 증거의 **교차 필드 규칙**을 검사합니다. JSON Schema 전체를 구현한 validator가 아닙니다. 소비자 구현에서는 Draft 2020-12 validator로 구조를 먼저 검사하고 date-time/URI format assertion을 활성화한 뒤 이 규칙을 적용합니다. `FormatChecker` 객체 생성만으로 충분하지 않으며 실제 등록된 format과 잘못된 입력의 거부를 확인해야 합니다.
 
-이번 작업은 기존 `jsonschema`로 스키마 구조와 예제의 필수 필드·타입·조건을 검사하고, 교차 필드 검사에서 날짜 파싱·시간대·시각 순서를 검사합니다. 현재 개발 환경의 validator에는 선택형 date-time/URI format checker가 없어 완전한 format assertion 검증을 했다고 주장하지 않습니다. 새 제품 의존성은 추가하지 않습니다.
+초기 HW-01 검증에서는 구조·교차 필드 검사를 수행했습니다. 이후 HW-02 테스트와 M5 Max 실측은 `jsonschema`의 date-time/URI format checker를 활성화하고 잘못된 입력의 거부도 검사합니다. 아래 명령은 **구조 검사만** 수행하며 전체 검증은 `agent/README.ko.md`의 테스트·의미 검사 절차를 따릅니다. 제품 보고서 규격은 v0.1.0을 유지합니다.
 
 `jsonschema`가 설치된 개발 환경의 구조 검증 명령:
 
@@ -164,7 +166,7 @@ for path in sorted(Path('contracts/examples/hardware').glob('*.json')):
 PY
 ```
 
-backend는 저장/API 계약과 nullable 표현을, recommendation은 메모리 pool·관찰 시각·unknown 처리와 작업별 판정을 검토합니다. frontend는 값의 상태와 실패 이유를 보여주고 infrastructure는 fixture와 실제 장비 증적을 구분합니다. 리뷰 의견이 반영되고 두 역할의 검토가 확인되기 전에는 HW-01을 닫지 않습니다.
+backend는 저장/API와 nullable 표현을, recommendation은 memory pool·관찰 시각·unknown과 작업별 판정을 검토합니다. 두 역할의 HW-01 리뷰가 반영되어 #35/#12는 완료했습니다. 이후 HW-02 보강에 대한 backend/infrastructure 리뷰와 실제 장비 증적은 별도이며, frontend는 값의 출처·상태·실패 이유를 보존합니다.
 
 ## 공식 근거
 

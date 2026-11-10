@@ -1,6 +1,6 @@
 # HW-02 로컬 하드웨어 감지기
 
-설치된 **Fastfetch의 JSON → HW-01 v0.1.0 JSON 파일**을 만드는 첫 구현입니다. API·DB·Docker 없이 호스트에서 실행합니다. 등록·인증·heartbeat, 환경 설치, 모델 실행은 아직 포함하지 않습니다.
+설치된 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. API·DB·Docker 없이 호스트에서 실행합니다. 등록·인증·heartbeat, 환경 설치, 모델 실행은 아직 포함하지 않습니다.
 
 ## 실행
 
@@ -10,7 +10,7 @@ Python 3.9 이상과 PATH에 있는 Fastfetch가 필요합니다. 현재 실제 
 
 ```sh
 python3 -m venv agent/.venv
-agent/.venv/bin/python -m pip install -e ./agent
+agent/.venv/bin/python -m pip install -e './agent[memory]'
 mkdir -p artifacts/hardware
 agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
 ```
@@ -19,12 +19,14 @@ Windows PowerShell:
 
 ```powershell
 py -m venv agent/.venv
-agent/.venv/Scripts/python -m pip install -e ./agent
+agent/.venv/Scripts/python -m pip install -e './agent[memory]'
 New-Item -ItemType Directory -Force artifacts/hardware
 agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.json
 ```
 
-`python -m compass_agent detect ...`로도 실행할 수 있습니다. `--fastfetch`로 설치된 실행 파일을 지정하고 `--timeout 10`으로 각 하위 프로세스의 제한 시간을 정합니다. 버전 조회와 실제 수집을 한 번씩 하므로 최대 대기 시간은 대략 두 배입니다. 기존 파일은 덮어쓰지 않으며 의도적으로 교체할 때만 `--force`를 사용합니다. 출력 디렉터리는 먼저 만들어야 합니다.
+`memory` extra는 `psutil==7.2.2`를 설치합니다. NVIDIA 상세 조회가 필요하면 운영자가 `pip install -e './agent[memory,nvidia]'`로 `nvidia-ml-py==13.615.71`도 선택합니다. NVML 드라이버 라이브러리는 별도 전제이며, AMD SMI는 해당 OS/장치에 맞는 설치를 사용합니다. Apple Metal은 OS API입니다. 라이브러리 부재·API 미지원은 unknown으로 남기며 감지기가 설치를 수행하지 않습니다.
+
+`python -m compass_agent detect ...`로도 실행할 수 있습니다. `--inventory-only`는 보강 probe 없이 기존 Fastfetch 수집만 수행합니다. `--fastfetch`로 설치된 실행 파일을 지정하고 `--timeout 10`으로 **각 하위 프로세스**의 제한 시간을 정합니다. 전체 제한 시간이 아니므로 최악 대기 시간은 해당 환경에서 실행하는 probe 수에 비례합니다. 기존 파일은 덮어쓰지 않으며 의도적으로 교체할 때만 `--force`를 사용합니다. 출력 디렉터리는 먼저 만들어야 합니다.
 
 | 종료 코드 | 의미 |
 | --- | --- |
@@ -60,7 +62,19 @@ agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.
 | WSL kernel marker | `execution_context=wsl`; 명시적 WSL2 marker일 때만 세대 2 | container 신호가 있으면 현재 경계는 container, WSL kernel 정보는 유지 |
 | `.dockerenv` / `.containerenv`, 알려진 DMI VM 신호 | container/VM 관찰 | 양성 신호만 사용. 부재로 native host를 단정하지 않으며 원본 DMI 문자열은 폐기 |
 
-**가용 RAM, GPU 전용 VRAM/가용량, 공유 pool 연결, GPU architecture·할당 한도, 런타임 설치·작업 실행은 후속 probe 대상**입니다. GPU vendor만으로 메모리 구성을 추측하지 않으므로 Spark의 공유 메모리를 전용 VRAM으로 만들거나 WSL AMD GPU에 guest RAM을 연결하지 않습니다. Apple `shared.total`도 Metal 권장 working set일 수 있어 RAM·가용량·할당 한도에 복사하지 않습니다. GPU `memory_pool_ids=[]`는 메모리 없음이 아니라 연결 관계 미확인입니다. `runtimes=[]`도 runtime 없음의 증거가 아닙니다.
+### 선택형 보강 probe
+
+| 경로 | 직접 확인하는 값 | 보존하는 한계 |
+| --- | --- | --- |
+| CPU/OS 메모리 | psutil 7.x의 total, macOS/Windows `available`; Linux kernel `MemAvailable` | OS 가용량 추정은 할당 보장이 아님. Linux cgroup v2의 경계·모든 상위 한도를 확인할 수 있을 때만 기록; 유한 한도·v1/hybrid·숨겨진 경계·container는 `virtualization_boundary` |
+| NVIDIA/NVML | 일치하는 장치의 total/free bytes·driver | API 메모리 영역을 `kind=unknown`, `scope=device`로 기록. Spark/NUMA/WDDM을 전용 VRAM으로 단정하거나 환경 RAM과 합산하지 않음 |
+| AMD/AMD SMI | `amdsmi_get_gpu_memory_total(VRAM)`의 bytes·driver | VRAM API 영역의 topology는 unknown. 가용량·APU 공유 연결을 추정하지 않으며 `total-used`를 계산하지 않음. WSL 도구/API 미지원은 unknown |
+| Apple/Metal | `hasUnifiedMemory`가 확인된 장치와 기존 `environment-ram`의 공유 연결 | CPU/GPU가 같은 pool ID를 사용해 중복 합산하지 않음. 권장 working set·최대 buffer 크기를 용량/가용량/할당 한도로 복사하지 않음 |
+| runtime 설치 정보 | 격리된 현재 Python의 distribution metadata, 해당 환경 PATH의 버전 명령 | 다른 venv·사용자 site·`PYTHONPATH`까지 조사한 결과가 아님. 프레임워크를 import하지 않고 장치 접근·추론·LoRA·QLoRA는 모두 `NOT_TESTED` |
+
+GPU 연결은 두 목록에서 vendor와 정제된 모델명이 정확히 하나씩 일치할 때만 수행합니다. 동명 장치 여러 개·조회 불가 handle·불일치는 index 순서로 대응하지 않고 unknown을 유지합니다. GPU architecture·장치 유형·addressable allocation limit과 Intel 상세 메모리 probe는 미확인입니다. `memory_pool_ids=[]`는 메모리 없음이 아니라 연결 관계 미확인입니다.
+
+Python distribution 부재는 **격리된 현재 interpreter 범위에서만** `installed=false`입니다. PATH 명령을 못 찾은 경우는 `installed=unknown`이며 시스템 전체 미설치로 단정하지 않습니다. `nvcc`는 toolkit compiler, `vulkaninfo`는 instance API 관측으로 이름에 구분하며 실제 ML runtime/장치 실행 증거로 승격하지 않습니다. 선택 도구 부재로 종료 `2`여도 다른 관측과 유효한 보고서는 보존됩니다.
 
 오류가 난 모듈만 unknown으로 남기며 다른 성공 값은 보존합니다. 미설치·권한·timeout·잘못된 JSON/자료형·필드 누락을 구분합니다. 그 밖의 명령 실패는 계약에 정의된 `not_collected`를 쓰며 임의 오류 enum을 추가하지 않습니다. 오류 원문, serial, 사용자 경로, 장치 UUID·deviceId, Host/User/Network 모듈은 보고서에 넣지 않습니다. 보고서 ID는 매번 새로 만든 식별자이며 GPU ID는 **그 보고서 안에서만** 유효합니다.
 
@@ -76,15 +90,15 @@ agent/.venv/bin/python -m ruff check agent/src agent/tests
 agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/report.json
 ```
 
-테스트는 합성 Fastfetch fixture를 변환해 Draft 2020-12 스키마(날짜·URI format 포함)와 기존 의미 검사를 함께 수행합니다. 명령/파일 오류, 고정 설정, shell 비사용, 원자적 저장, 개인정보 제외, 플랫폼 경계를 검사합니다. Python 제품 코드는 표준 라이브러리만 사용하며 pytest·jsonschema·Ruff는 테스트 의존성입니다. 직접·간접 테스트 패키지는 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
+테스트는 플랫폼별 Fastfetch/API fixture와 실제 child extractor 코드의 격리 실행으로 Draft 2020-12 스키마(날짜·URI format 포함), 의미 검사, cgroup 경계, 동명 GPU 매칭 거부, 메모리 타입/단위, runtime 부재와 실패의 구분, 원자적 저장과 개인정보 제외를 검사합니다. 기본 설치는 표준 라이브러리만 사용하며 memory/nvidia extra는 별도 선택입니다. pytest·jsonschema·Ruff는 테스트 의존성으로 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
 
-플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 원격 장비 실측이 아닙니다.** 실제 M5 Max 결과와 재현 정보는 [실측 기록](../docs/evidence/hw02/M5_MAX.ko.md)에 별도로 남깁니다. 2026-11-08에는 원격 DGX Spark·x86_64 WSL2에서도 같은 CLI의 3회 수집·오류 smoke·각 292개 테스트를 완료했습니다. [원격 실측 기록](../docs/evidence/hw02/REMOTE.ko.md)을 참조하세요.
+플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 실제 GPU/드라이버 검증이 아닙니다.** M5 Max의 기본 수집과 새 psutil/Metal 보강 실측은 [로컬 기록](../docs/evidence/hw02/M5_MAX.ko.md)을 참조하세요. 2026-11-08 Spark·WSL2의 3회 수집·오류 smoke·각 292개 테스트는 **이전 Fastfetch-only 구현** 기록입니다. 새 NVML/AMD 보강 코드의 원격 실측으로 재사용하지 않습니다. [원격 기록](../docs/evidence/hw02/REMOTE.ko.md)
 
 `agent-test.yml`은 Linux·macOS·Windows의 Python 3.13에서 감지기·HW-01 테스트와 lint를 실행하도록 구성합니다. 실제 GPU나 Fastfetch 설치가 없는 runner에서도 fixture/오류 테스트가 돌아갑니다. 실제 GPU 감지 smoke와 모델 추론/학습 smoke는 별도 증거입니다.
 
 ## 이후 연결
 
-HW-01 기능 브랜치 위에 `feature/13-local-hardware-detector`를 만들었습니다. HW-01이 develop에 들어가기 전까지 이 선행 관계를 유지합니다. HW-02 전체 완료에는 vendor별 보강 probe, runtime 확인, BE-01과 합의한 agent/worker 등록·인증·heartbeat·disconnect 및 lifecycle 테스트가 남아 있습니다. 이번 작업은 이를 기다리지 않고 가능한 **로컬 수집·정규화·저장 부분**입니다.
+HW-01은 역할 리뷰 후 #35로 develop에 병합됐으며 #12는 완료했습니다. HW-02는 `feature/13-local-hardware-detector` / #37에서 보강합니다. #13 전체 완료에는 새 probe의 장비별 실측과 BE 계약에 따른 등록·인증·heartbeat·disconnect/lifecycle 연결이 남습니다. 설치 계획·실행 검증은 HW-03 이후 작업이며, 설치 정보를 모델 실행 가능 판정으로 대신하지 않습니다.
 
 ## 변환 근거
 

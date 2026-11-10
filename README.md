@@ -77,7 +77,7 @@ flowchart LR
 - **실행 경계:** 하드웨어 agent는 호스트 진단·환경 준비와 CPU/Apple 네이티브 실행을 담당합니다. 일반 NVIDIA dGPU는 GPU worker를 기본으로 하며 Spark ARM64와 AMD는 OS·driver·backend 조합을 확인한 조건부 adapter/worker 경로로 다룹니다. API의 임의 문자열을 shell 명령으로 실행하지 않고 허용된 작업·백엔드·인자를 검증합니다.
 - **실행기 연결:** 호스트 agent가 동의받은 계획에 따라 네이티브 프로세스 또는 worker를 시작·중지합니다. backend는 등록된 장비·실행기에 한정된 인증과 작업 배정을 담당하고 infrastructure는 패키지·Compose·설정 전달을 제공합니다. 등록·인증·취소·연결 끊김 처리는 M1 계약에서 확정합니다.
 
-현재 [compose.example.yml](compose.example.yml)은 **구조 예제**입니다. [HW-01 하드웨어 계약](docs/HARDWARE_CONTRACT.ko.md)과 [HW-02 로컬 감지기](agent/README.ko.md)는 구현되어 Fastfetch 출력을 규격 JSON으로 저장할 수 있습니다. M5 Max와 [DGX Spark·WSL2](docs/evidence/hw02/REMOTE.ko.md)에서 실제 수집·규격 검사를 수행했습니다. Dockerfile·API·진단 화면·환경 설치·모델 실행 및 agent 등록/인증은 후속 작업입니다. 아래 전체 서비스 구조를 실행 가능한 완성 제품으로 해석하지 않습니다.
+현재 [compose.example.yml](compose.example.yml)은 **구조 예제**입니다. [HW-01 계약](docs/HARDWARE_CONTRACT.ko.md)은 #35로 develop에 병합됐고, [HW-02 감지기](agent/README.ko.md)는 #37에서 Fastfetch 수집과 선택형 메모리/GPU/runtime 보강을 제공합니다. 기본 수집은 M5 Max·[DGX Spark·WSL2](docs/evidence/hw02/REMOTE.ko.md), 새 psutil/Metal 보강은 M5 Max에서 실제 확인했습니다. 새 NVML/AMD 보강의 장비 실측은 미완료입니다. API/DB 등 다른 역할의 PR과 별개로, 등록·인증·lifecycle·설치·모델 실행·전체 Compose 통합이 완료된 서비스라는 뜻은 아닙니다.
 
 ### 지금 실행할 수 있는 하드웨어 진단
 
@@ -85,12 +85,12 @@ Python 3.9 이상과 Fastfetch가 설치된 macOS/Linux에서 저장소 루트 �
 
 ```sh
 python3 -m venv agent/.venv
-agent/.venv/bin/python -m pip install -e ./agent
+agent/.venv/bin/python -m pip install -e './agent[memory]'
 mkdir -p artifacts/hardware
 agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
 ```
 
-Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max](docs/evidence/hw02/M5_MAX.ko.md)와 [DGX Spark·WSL2 검증 기록](docs/evidence/hw02/REMOTE.ko.md)에 있습니다. 현재 OS·CPU·RAM 총량·GPU 모델/드라이버를 수집하며, 가용 메모리·GPU 메모리 구성·런타임과 실행 가능성은 별도 probe 전까지 미확인입니다. Apple·NVIDIA·Spark·AMD·Intel·WSL·CPU-only 입력을 fixture로 검사하며 실제 장비 검증과 구분합니다.
+Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max](docs/evidence/hw02/M5_MAX.ko.md)와 [이전 Spark·WSL2 기록](docs/evidence/hw02/REMOTE.ko.md)에 있습니다. OS·CPU·RAM·GPU 기본 정보에 psutil 가용 RAM, NVML/AMD 메모리 API, Apple 공유 pool 연결, 제한된 runtime 설치 정보를 보강합니다. 도구 부재·불명확한 경계는 unknown이며 모든 모델 실행 상태는 `NOT_TESTED`입니다. `--inventory-only`로 Fastfetch만 사용할 수 있습니다. CPU-only·Apple·NVIDIA·Spark·AMD·Intel·WSL fixture 검사와 실제 장비 검증은 구분합니다.
 
 ### 팀 간에 주고받을 공통 데이터
 
@@ -106,9 +106,9 @@ Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.k
 
 M1에서 이 데이터의 필수 필드·버전·오류 형식·고정 예제와 API 계약을 함께 확정합니다. 실행 작업은 `queued → running → succeeded/failed/cancelled`를 기본으로 두고 대기 중 취소·시간 초과·agent 연결 끊김 처리도 정의합니다. 설치 계획 확인과 동의가 끝난 요청만 실행 작업으로 제출합니다. 이후 각 담당자는 실제 상대 모듈 대신 같은 fixture를 사용하여 병렬 개발할 수 있습니다.
 
-하드웨어 감지는 **Fastfetch로 기본 장치 정보 수집 → 지원되는 NVIDIA/AMD/Apple 도구로 상세 정보 보강 → HW-01 규격 변환 → API 저장·추천 입력** 순서로 설계합니다. Fastfetch는 공통 감지 도구의 우선 도입 후보이며, NVIDIA는 `nvidia-ml-py`/NVML, AMD는 AMD SMI, Apple은 Metal 정보를 활용합니다. 장치별 도구가 없거나 값을 제공하지 않으면 확인한 정보만 보존하고 나머지는 unknown으로 남깁니다. GPU 발견·메모리 조회와 실제 추론·학습 성공은 별도로 확인합니다.
+하드웨어 감지는 **Fastfetch 기본 수집 → 선택형 probe → HW-01 JSON → API 저장·추천 입력** 구조입니다. 공통 RAM은 `psutil`, NVIDIA는 `nvidia-ml-py`/NVML, AMD는 AMD SMI, Apple은 Metal API를 연결합니다. CPU와 GPU 경로 모두 같은 출처·관찰 범위·unknown 규칙을 적용합니다. 모든 제조사 도구를 필수 설치하지 않으며 감지기가 패키지·드라이버를 자동 설치하지 않습니다. GPU 발견·메모리 조회·runtime 설치와 실제 추론·학습 성공은 별도입니다.
 
-Fastfetch의 전용/공유 메모리 수치는 API와 환경에 따라 의미가 다릅니다. 특히 Apple의 권장 GPU working set을 물리 RAM·남은 VRAM·확정 할당 한도로 복사하지 않습니다. 구체적인 필드 변환과 WSL/컨테이너 처리 기준은 [하드웨어 계약](docs/HARDWARE_CONTRACT.ko.md)에 있습니다. **현재는 문서상 도입 계획이며 감지 도구 설치·연동·실제 장비 검증은 HW-02 이후 작업입니다.**
+메모리 API 값은 곧바로 추천 예산이 아닙니다. Apple 공유 RAM은 하나의 pool로 참조하고 권장 working set을 VRAM·가용량·확정 할당 한도로 복사하지 않습니다. NVML/AMD API 영역은 topology가 미확정이면 `kind=unknown`으로 보존하며 환경 RAM과 합산하지 않습니다. WSL guest를 host로 승격하거나 container의 미확인 한도를 무제한으로 간주하지 않습니다. 상세 변환·미검증 범위는 [하드웨어 계약](docs/HARDWARE_CONTRACT.ko.md)과 [감지기 안내](agent/README.ko.md)를 따릅니다.
 
 ## 3. CPU·Apple Silicon·NVIDIA·Spark·AMD 지원 방향
 
@@ -195,13 +195,14 @@ CPU는 GPU가 없는 사용자의 필수 기본 경로이고 Apple, 일반 NVIDI
 
 | 도구 | 실제 연결할 기능 | 평가 증적 |
 | --- | --- | --- |
-| [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 공통 GPU·시스템 정보 수집의 우선 도입 후보; JSON 결과를 HW-01 규격으로 변환 | 고정 버전·라이선스, 실제 수집과 정규화 결과, 누락·실패·공유 메모리 분기 테스트 |
-| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) / [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | 지원되는 NVIDIA/AMD 장치의 메모리·드라이버 정보 보강 | OS·드라이버·도구 조합, 값의 단위·출처, 조회 실패 시 unknown 처리 |
+| [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 공통 GPU·시스템 수집 및 HW-01 변환 구현 | 2.61.0·MIT 기록, M5 Max/Spark/WSL 기본 수집, 실패·누락·경계 테스트 |
+| [psutil](https://pypi.org/project/psutil/7.2.2/) | 선택형 가용 RAM 조회 구현 | 7.2.2·BSD 3-clause 기록, M5 Max 실측, cgroup/OS 가용량 경계 테스트 |
+| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) / [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | NVIDIA/AMD 메모리 API·driver 보강 구현 | API fixture·오류 처리 검사; 실제 장비·driver/build 검증은 미완료 |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | 필수 CPU 추론 adapter, CUDA 추론 경로 | 연동 코드, 고정 버전·라이선스, 소형 모델 실행 로그 |
 | [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | 실제 Mac 실행 및 adapter 검증 결과, 장비 확보 시 추가 |
 | [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | CUDA LoRA / 4bit QLoRA 학습 경로 | 선택한 모델·GPU·패키지 조합의 학습·저장·재로딩 결과 |
 
-최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch 등을 활용한 공통 진단 기능과 llama.cpp 기반 필수 CPU 추론 기능에서 각각 활용 증거를 남깁니다. Metal은 운영체제 API이며 별도 오픈소스 도입으로 세지 않습니다. `nvidia-ml-py`의 공개 Python 래퍼와 드라이버가 제공하는 NVML도 구분합니다. 목록이나 dependency 선언만으로 충족 처리하지 않으며 수업 미사용 여부·고정 버전·라이선스·실제 연동을 확인합니다. `psutil`과 `huggingface_hub`는 시스템 정보 보조 수집·모델 카탈로그/다운로드의 추가 후보로 [오픈소스 기록 기준](docs/OPEN_SOURCE.ko.md)에 정리합니다.
+최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch·psutil의 공통 진단은 연동·실측 증거를 남겼으며 llama.cpp CPU 추론은 별도 실행 목표입니다. Metal은 OS API여서 오픈소스 도입 건수로 세지 않고, `nvidia-ml-py` 공개 래퍼와 드라이버의 NVML도 구분합니다. 목록·dependency 선언만으로 충족 처리하지 않으며 **수업 미사용 여부는 팀 확인이 필요**합니다. 버전·라이선스·실측과 `huggingface_hub` 등 후속 후보는 [오픈소스 기록](docs/OPEN_SOURCE.ko.md)을 참조하세요.
 
 ## 7. Git Branch·PR·Issue 운영
 
@@ -243,9 +244,9 @@ Issue·PR 템플릿은 준비되어 있습니다. Projects 칸반은 **Todo → 
 | [recommendation-test.yml](.github/workflows/recommendation-test.yml) | 메모리 경계·호환성·작업별 판정·설정 선택·동률/unknown 처리 | recommendation |
 | [integration-test.yml](.github/workflows/integration-test.yml) | 실제 Compose 기동·web/api/db 통신·볼륨 영속성·핵심 사용자 흐름 | infrastructure + 각 기능 담당 |
 
-현재 이 브랜치의 파일은 모듈별 경로 변경 시 PR/push 자동 실행과 수동 실행을 정의합니다. 문서만 바뀐 PR은 제품 테스트를 실행하지 않으며, **제품 코드·테스트와 실제 성공/실패 검출 기록은 아직 없습니다.** 첫 구현 PR에서 Workflow 자체와 공통 계약의 변경도 필요한 테스트를 실행하도록 경로 필터를 보완합니다. [CI 운영 기준](docs/CI.ko.md)
+각 Workflow는 자기 모듈과 관련 계약의 변경에 반응하도록 관리합니다. Agent tests는 실제 단위/계약 검사·lint와 Linux/macOS/Windows 실행 기록이 있습니다([HW-02 증적](docs/evidence/hw02/M5_MAX.ko.md)). 다른 역할의 개별 PR 검사와 전체 Compose 통합 완료 여부는 구분합니다. **서로 다른 Workflow 파일 5개가 있다는 사실만으로 평가 완료가 아니며**, 각 테스트의 실제 성공·실패 검출과 로그가 필요합니다. [CI 운영 기준](docs/CI.ko.md)
 
-기본 CI는 CPU 환경에서 실행하고 CPU-only·Apple·일반 NVIDIA·Spark·AMD topology의 정상·경계·오류 fixture를 검사합니다. 실제 CPU 소형 모델과 확보한 가속 장비의 실행 증거는 각각 별도로 기록합니다. 현재 하드웨어 계약/schema 검사와 단위 테스트는 존재하지만 제품 runtime과 실제 Actions run은 미구현·미검증입니다. 모의 데이터 테스트가 실제 장비 추론·학습 성공을 대신하지 않으며, 미확보 환경을 성공이나 미지원으로 단정하지 않습니다.
+기본 CI는 GPU 없는 환경에서 CPU-only·Apple·NVIDIA·Spark·AMD 등의 정상·경계·오류 fixture를 검사합니다. 실제 장비의 새 probe, 소형 모델 추론, LoRA/QLoRA 실행 및 Compose 통합은 각각 별도 증거가 필요합니다. 모의 데이터 검사나 runtime 설치 확인을 실제 실행 성공으로 대신하지 않으며, 미확보 환경을 성공이나 미지원으로 단정하지 않습니다.
 
 **CD는 로컬 설치형 제품의 버전 배포**를 뜻합니다. 검증된 main의 버전 태그를 기준으로 web/api 이미지, 지원 플랫폼별 agent 패키지, CUDA 지원 시 worker 이미지를 배포하는 별도 Workflow를 구현합니다. 소스 SHA·이미지 digest·패키지 checksum·지원 OS/runtime·DB 스키마를 manifest에 기록하고 설치→업데이트→데이터 보존→롤백을 검증합니다. 비공개 배포물 접근 절차도 포함하며 모델 가중치·사용자 데이터·토큰은 배포물에 넣지 않습니다. 배포 Workflow는 위 테스트 5개를 대신하지 않습니다. [CD #33](https://github.com/eouya2/local-llm-compass/issues/33)
 
