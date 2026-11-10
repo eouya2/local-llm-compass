@@ -351,6 +351,43 @@ def test_runner_revocation_serializes_lease_admission(db, operation, revoke_firs
         assert sql(connection, "SELECT cancel_requested FROM jobs WHERE id=:job", job=job).scalar_one() is admitted
 
 
+def test_runner_revocation_allows_event_lease_foreign_key(db):
+    suffix = uuid4().hex
+    runner, job, lease = ("runner_" + suffix, "job_" + suffix, "lease_" + suffix)
+    with db.begin() as connection:
+        sql(connection, """INSERT INTO runners(id,host_id,kind,name,state)
+          VALUES (:runner,'host1','agent','event race fixture','active')""", runner=runner)
+        add_job(connection, job)
+        sql(connection, """INSERT INTO leases(id,job_id,runner_id,expires_at)
+          VALUES (:lease,:job,:runner,clock_timestamp()+interval '1 minute')""",
+            lease=lease, job=job, runner=runner)
+
+    with db.connect() as writer, db.connect() as revoker, ThreadPoolExecutor(max_workers=1) as pool:
+        revoker_pid = sql(revoker, "SELECT pg_backend_pid()").scalar_one()
+        # Event sequencing already holds the job before its lease FK is checked.
+        sql(writer, "SELECT id FROM jobs WHERE id=:job FOR UPDATE", job=job)
+
+        def revoke():
+            sql(revoker, "UPDATE runners SET state='revoked' WHERE id=:runner", runner=runner)
+            revoker.commit()
+
+        future = pool.submit(revoke)
+        try:
+            wait_for_database_block(writer, revoker_pid)
+            sql(writer, """INSERT INTO job_events(job_id,sequence,lease_id,status)
+              VALUES (:job,1,:lease,'queued')""", job=job, lease=lease)
+            writer.commit()
+            future.result(timeout=20)
+        finally:
+            writer.rollback()
+
+    with db.connect() as connection:
+        assert sql(connection, "SELECT lease_id FROM job_events WHERE job_id=:job AND sequence=1", job=job).scalar_one() == lease
+        assert sql(connection, "SELECT state FROM runners WHERE id=:runner", runner=runner).scalar_one() == "revoked"
+        assert sql(connection, "SELECT released_at IS NOT NULL FROM leases WHERE id=:lease", lease=lease).scalar_one()
+        assert sql(connection, "SELECT cancel_requested FROM jobs WHERE id=:job", job=job).scalar_one()
+
+
 def test_runner_revocation_rejects_stale_repeatable_read_snapshot(db):
     suffix = uuid4().hex
     runner, job, lease = ("runner_" + suffix, "job_" + suffix, "lease_" + suffix)

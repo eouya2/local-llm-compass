@@ -62,11 +62,11 @@ def upgrade():
     UPDATE runners SET state = state WHERE id = NEW.runner_id AND state = 'active';
   END IF;
 """,
-        # An UPDATE's row lock precedes its BEFORE ROW trigger. Follow renewal's
-        # lease -> job order, rather than holding a job while waiting on a lease.
+        # Match renewal's lease -> job order, but allow event FK KEY SHARE
+        # while its sequencing trigger already holds the job.
         """
     PERFORM 1 FROM leases WHERE runner_id = NEW.id AND released_at IS NULL
-      ORDER BY job_id, id FOR UPDATE;
+      ORDER BY job_id, id FOR NO KEY UPDATE;
 """,
     )
 

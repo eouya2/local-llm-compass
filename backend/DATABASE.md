@@ -100,6 +100,7 @@ DB owner/superuser의 DDL 권한까지 방어하는 기능은 아니다.
 runner 상태값은 그대로지만 tuple을 갱신한다. `FOR KEY SHARE`는 state 변경을 차단하지 못하고,
 `FOR SHARE`만 사용하면 오래된 `REPEATABLE READ` snapshot에서 폐기가 새 lease를 보지 못할 수 있다.
 runner 폐기는 runner 변경 lock을 보유한 채 credential을 폐기하고, 미해제 lease를 `(job_id, id)` 순서로 모두 잠근 뒤 job 중지 요청과 lease 해제를 수행한다.
+lease 사전 잠금은 `FOR NO KEY UPDATE`를 사용한다. 갱신과는 직렬화하지만 이벤트의 lease FK 검사(`FOR KEY SHARE`)와 공존하므로, job을 먼저 잠근 이벤트 기록과 폐기 사이에 잠금 순환을 만들지 않는다.
 runner lock 때문에 새 배정이 폐기 조회 사이로 들어오지 못한다. `READ COMMITTED`에서 배정이 먼저 commit된 경우에는 trigger의 후속 조회에서 그 lease를 확인한다.
 `REPEATABLE READ`의 오래된 snapshot으로 폐기하려 하면 runner tuple 변경 때문에 SQLSTATE `40001`로 transaction이 실패한다.
 호출자는 전체 transaction을 rollback한 뒤 새 snapshot으로 재시도해야 한다. 배정마다 runner tuple 쓰기와 같은 runner의 배정 직렬화 비용을 감수한다.
