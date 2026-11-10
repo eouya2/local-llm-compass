@@ -43,11 +43,23 @@ def diagnostic(client, identity):
     return response.json()["diagnostic_id"]
 
 
-def report(diagnostic_id, **changes):
+def report(diagnostic_id, *, age=0):
     wrapper = json.loads((ROOT / "tests/fixtures/synthetic-capability.json").read_text(encoding="utf-8"))
     assert wrapper["test_only"] is True
     value = copy.deepcopy(wrapper["report"])
-    value.update(report_id="r_" + uuid4().hex, created_at=datetime.now(timezone.utc).isoformat(), **changes)
+    at = (datetime.now(timezone.utc) - timedelta(seconds=age)).isoformat()
+    def synthetic_time(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key.endswith("_at") and isinstance(item, str):
+                    value[key] = at
+                else:
+                    synthetic_time(item)
+        elif isinstance(value, list):
+            for item in value:
+                synthetic_time(item)
+    synthetic_time(value)
+    value.update(report_id="r_" + uuid4().hex, created_at=at)
     return {"diagnostic_id": diagnostic_id, "report": value}
 
 
@@ -121,8 +133,8 @@ def test_cancel_and_failure_are_terminal_and_do_not_store_late_reports(http):
 def test_report_age_rejects_without_state_or_idempotency_reservation(http, age):
     client, identity, db = http
     identifier = diagnostic(client, identity)
-    value = report(identifier)
-    value["report"]["created_at"] = (datetime.now(timezone.utc) - timedelta(seconds=age)).isoformat()
+    value = report(identifier, age=age)
+    assert not validate_payload("ReportUpload", value)  # Reach the API age gate, not a broken fixture.
     identity[0] = AGENT
     key = uuid4().hex
     assert post(client, "/hosts/host1/capabilities", value, key).status_code == 409
