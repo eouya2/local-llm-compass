@@ -12,6 +12,8 @@
 - 전체 DAG 검증은 `depends_on ∪ integration_after`로 수행하며 M1 → M2 → M3 역방향 의존을 허용하지 않는다.
 - M1 계약과 고정 fixture를 사용해 실제 상대 모듈이 없어도 M2 구현을 병렬 시작한다.
 
+전체 착수/종료 의존성은 [33개 Issue 의존성 표](ISSUE_DEPENDENCIES.ko.md)에서 확인한다.
+
 ## 역할별 권장 순서
 
 - frontend: step 1 `FE-01` → step 2 `FE-02`, `FE-03`, `FE-06` → step 3 `FE-04` → step 4 `FE-05`
@@ -29,7 +31,7 @@
 - infrastructure: 8개
 
 - 제품 파이프라인: 진단 → 목표 → catalog/model/config 추천 → 한국어 가이드/install plan → 정확한 plan/version 동의 → 격리 setup → 실행 → 이력/artifact/재현성
-- 플랫폼 기준: CPU native llama.cpp는 소형 모델 추론 최소 필수 경로다. Apple native MLX와 NVIDIA Linux/WSL2 Docker worker는 실제 장비가 있을 때 검증하며, 미보유·미실행은 `NOT_TESTED`로 남기고 `unsupported`와 구분한다.
+- 플랫폼 기준: [HW-01 하드웨어 계약](HARDWARE_CONTRACT.ko.md)은 CPU·Apple·NVIDIA dGPU/Spark·AMD iGPU/dGPU를 포함한다. 제공된 JSON 3개는 지원 범위의 한계가 아니다. CPU native llama.cpp는 소형 모델 추론 최소 필수 경로다. Apple native MLX·NVIDIA Linux/WSL2 Docker worker·AMD 후보 backend는 정확한 지원 조합과 실제 장비가 있을 때 검증하며, 미보유·미실행은 `NOT_TESTED`로 남기고 `unsupported`와 구분한다.
 - INF-04는 M2 fixture/scaffold를 조기 제공하고, 실제 제품의 최종 run·red→green·통신/영속성 증적은 INF-05가 소유한다.
 - INF-07은 선택형 서버 보호 작업이며 어떤 제품 Issue도 이를 의존하지 않는다.
 
@@ -842,7 +844,7 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 
 ## 목적
 
-추천과 설치 계획이 신뢰할 수 있도록 물리 호스트의 CPU·메모리·GPU·OS·드라이버를 출처와 함께 표현한다.
+추천과 설치 계획이 신뢰할 수 있도록 관찰 환경과 물리 호스트를 구분하여 CPU·메모리·GPU·OS·드라이버를 출처와 함께 표현한다.
 
 ## 범위
 
@@ -850,7 +852,8 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 - macOS·Linux·Windows 감지 필드
 - 물리 호스트와 VM/container 경계
 - 감지 불가 시 unknown 규칙
-- CPU native llama.cpp, Apple native MLX, NVIDIA Linux/WSL2 Docker worker를 대칭 표현
+- CPU 전용, Apple Silicon, 일반 NVIDIA dGPU, ARM64 DGX Spark, AMD iGPU/dGPU를 같은 계약으로 표현
+- CPU 아키텍처·GPU vendor·메모리 pool·runtime backend를 독립 표현; WSL/VM/container 관찰 범위 보존
 - 실행 검증 상태 NOT_TESTED를 unsupported와 분리
 
 ## 담당 / 협업 / 리뷰 역할
@@ -872,14 +875,14 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 
 ## 구체적 완료 조건
 
-- [ ] 총 메모리와 가용 메모리를 구분한다
-- [ ] GPU vendor·모델·VRAM·driver를 독립 필드로 둔다
-- [ ] Apple Silicon unified memory 특성을 표현한다
-- [ ] Docker Linux VM 내부 GPU를 물리 호스트 GPU로 간주하지 않는 규칙이 있다
-- [ ] 각 값에 probe 출처와 시간·신뢰도를 기록한다
+- [x] 총 메모리와 가용 메모리를 구분한다
+- [x] GPU vendor·모델·VRAM·driver를 독립 필드로 둔다
+- [x] Apple Silicon·DGX Spark 공유 메모리 및 AMD iGPU/dGPU 메모리 관계를 표현하고 중복 합산을 막는다
+- [x] Docker Linux VM 내부 GPU를 물리 호스트 GPU로 간주하지 않는 규칙이 있다
+- [x] 각 값에 probe 출처와 시간·신뢰도를 기록한다
 - [ ] backend·recommendation 역할 리뷰가 완료된다
-- [ ] CPU·Apple Silicon·NVIDIA Linux/WSL2 fixture가 같은 schema로 정규화된다
-- [ ] 장비 부재 또는 미실행은 NOT_TESTED이며 unsupported로 변환하지 않는다
+- [x] M5 Max·WSL AMD iGPU·DGX Spark JSON 3개와 CPU-only·NVIDIA dGPU/WSL2·AMD iGPU/dGPU·복수 GPU 합성 fixture를 같은 schema로 검증한다
+- [x] 장비 부재 또는 미실행은 NOT_TESTED이며 unsupported로 변환하지 않는다
 
 ## 테스트 / 증적
 
@@ -889,7 +892,7 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 
 ## 핸드오프 산출물 / 다음 issue
 
-- 핸드오프: CPU·Apple·NVIDIA/WSL2 capability schema와 플랫폼 fixture
+- 핸드오프: CPU·Apple·NVIDIA·AMD 공통 capability schema와 플랫폼 fixture
 - 다음 issue ID: [FE-01 (#1)](https://github.com/eouya2/local-llm-compass/issues/1), [FE-02 (#2)](https://github.com/eouya2/local-llm-compass/issues/2), [BE-01 (#6)](https://github.com/eouya2/local-llm-compass/issues/6), [BE-02 (#7)](https://github.com/eouya2/local-llm-compass/issues/7), [BE-05 (#10)](https://github.com/eouya2/local-llm-compass/issues/10), [HW-02 (#13)](https://github.com/eouya2/local-llm-compass/issues/13), [HW-03 (#14)](https://github.com/eouya2/local-llm-compass/issues/14), [REC-01 (#17)](https://github.com/eouya2/local-llm-compass/issues/17), [INF-03 (#25)](https://github.com/eouya2/local-llm-compass/issues/25), [INF-04 (#26)](https://github.com/eouya2/local-llm-compass/issues/26), [REC-07 (#30)](https://github.com/eouya2/local-llm-compass/issues/30)
 
 ## 범위 제외
@@ -897,9 +900,19 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 - 설치 실행
 - 성능 benchmark
 
+## HW-01 산출물과 검토 상태
+
+- 작업 브랜치: `feature/12-hardware-contract`
+- [하드웨어 계약·실패 처리 규칙](https://github.com/eouya2/local-llm-compass/blob/feature/12-hardware-contract/docs/HARDWARE_CONTRACT.ko.md) / [JSON Schema](https://github.com/eouya2/local-llm-compass/blob/feature/12-hardware-contract/contracts/hardware-capability.schema.json)
+- [환경별 예제 JSON 3개](https://github.com/eouya2/local-llm-compass/tree/feature/12-hardware-contract/contracts/examples/hardware) / [전체 Issue 의존성 표](https://github.com/eouya2/local-llm-compass/blob/feature/12-hardware-contract/docs/ISSUE_DEPENDENCIES.ko.md)
+- 검증: JSON Schema Draft 2020-12 구조·타입·조건, 교차 필드/타임스탬프/플랫폼 fixture 단위 테스트, 의존성 DAG·생성 문서 최신성 검사
+- M5 Max는 선택한 로컬 probe 정보만 observed. WSL/AMD는 reported, DGX Spark 사양은 reference이며 원격 실측과 구분한다.
+- 실제 감지기·설치·모델 실행은 HW-02 이후 범위다. 모든 예제의 실행 결과는 NOT_TESTED다.
+- backend·recommendation 담당자의 계약 검토가 남아 있으므로 Issue는 열린 상태로 유지한다.
+
 ---
 
-# HW-02 — CPU·Apple Silicon·NVIDIA 호스트 감지기와 agent/worker 경계 구현
+# HW-02 — 플랫폼별 호스트 감지기와 agent/worker 경계 구현
 
 - 역할: `hardware`
 - 역할 step: `2`
@@ -910,7 +923,7 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 
 ## 목적
 
-운영체제별 네이티브 probe로 CPU·Apple Silicon·NVIDIA capability를 수집하고, CPU/MLX host agent와 Linux/WSL2 CUDA worker의 실행·인증·lifecycle 경계를 구현한다.
+운영체제별 네이티브 probe로 CPU·Apple Silicon·NVIDIA·AMD capability를 수집하고, CPU/MLX host agent와 Linux/WSL2 CUDA worker의 실행·인증·lifecycle 경계를 구현한다.
 
 ## 범위
 
@@ -918,6 +931,8 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 - Linux /proc·sysfs·vendor tool probe
 - Windows system API 또는 PowerShell probe
 - macOS MLX agent 실행 가능성 점검
+- NVIDIA x86_64 dGPU/ARM64 Spark와 AMD iGPU/dGPU 구분; 정확한 장치·OS·driver·runtime 근거 수집
+- AMD ROCm/HIP/Vulkan 후보의 설치·접근 여부와 작업별 호환성 분리; vendor만으로 지원/미지원 판단 금지
 
 ## 담당 / 협업 / 리뷰 역할
 
@@ -941,6 +956,7 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 ## 구체적 완료 조건
 
 - [ ] probe 명령과 parser에 fixture 테스트가 있다
+- [ ] HW-01의 메모리 pool·unknown·출처 규칙을 지키고 AMD를 포함한 미구현 probe는 probe_not_implemented로 구분한다
 - [ ] 명령 실패를 0 또는 미지원으로 바꾸지 않고 unknown으로 기록한다
 - [ ] macOS agent가 Docker를 요구하지 않는다
 - [ ] Linux container/VM 신호를 report에 명시한다
@@ -951,7 +967,7 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 
 ## 테스트 / 증적
 
-- CPU·Apple·NVIDIA Linux/WSL2 fixture와 agent/worker lifecycle 계약 테스트
+- CPU·Apple·NVIDIA dGPU/WSL2·ARM64 Spark·AMD iGPU/dGPU fixture와 agent/worker lifecycle 계약 테스트
 - 실제 플랫폼 또는 승인된 runner의 원시 probe·정규화 report
 - parser 단위 테스트와 privacy field 검사
 - 증적에는 실행 명령, 적용 revision, 날짜, 성공/실패 원문을 포함하고 추정치는 실측과 분리한다.
@@ -1040,7 +1056,7 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 
 ---
 
-# HW-04 — CPU·Apple Silicon·CUDA 격리 실행환경·runtime runner 구현
+# HW-04 — 플랫폼별 격리 실행환경·runtime runner 구현
 
 - 역할: `hardware`
 - 역할 step: `4`
@@ -1059,6 +1075,8 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 - 지원되는 Apple Silicon 장비가 있을 때의 선택적 macOS 네이티브 MLX Python environment와 runtime adapter
 - 지원되는 NVIDIA 장비가 있을 때의 Linux/WSL2 Docker CUDA worker environment와 runtime adapter
 - CPU/MLX native 격리 directory와 CUDA worker model_cache/worker_outputs volume 경계
+- AMD는 정확한 GPU·OS·driver 지원 조합을 확인한 ROCm/HIP 또는 Vulkan adapter 후보로 검토하며 미검증 실행은 NOT_TESTED로 유지
+- NVIDIA x86_64 dGPU와 ARM64 Spark의 패키지·메모리 구조를 구분
 - runner 공통 start·stop·cancel·log 수집과 설치·실행·삭제·rollback 절차
 - REC-06 metadata·license·backend 지원 계약의 소비
 
@@ -1094,10 +1112,10 @@ REC-07 계약을 받는 얇은 추천 HTTP adapter와 저장된 추천 snapshot�
 - [ ] 서로 다른 작업의 cache write 경계를 분리한다
 - [ ] 부분 설치 실패 후 정리 절차를 검증한다
 - [ ] 환경 manifest에 framework·revision·license 참조를 포함한다
-- [ ] runner selector가 추천 결과와 capability로 CPU agent·MLX agent·CUDA worker 중 허용된 실행기만 선택한다
+- [ ] runner selector가 추천 결과와 capability로 CPU agent·MLX agent·CUDA worker 및 검증된 AMD adapter 중 허용된 실행기만 선택하고 미구현 경로는 이유를 반환한다
 - [ ] NVIDIA 장비가 있으면 Linux/WSL2 CUDA worker를 검증하고 없으면 NOT_TESTED로 남긴다
 - [ ] CPU/MLX native directory와 CUDA worker volume 사이에 cache·artifact 쓰기 경계를 강제한다
-- [ ] 세 runner가 동일한 start·stop·cancel·log 계약을 따르고 중단 후 잔류 process/container를 정리한다
+- [ ] 구현된 모든 runner가 동일한 start·stop·cancel·log 계약을 따르고 중단 후 잔류 process/container를 정리한다
 
 - [ ] 동의된 model revision만 분리 cache에 내려받고 expected checksum 불일치를 실행 전에 거부한다
 - [ ] 중단된 download의 partial file을 정리한 뒤 안전하게 retry하며 완성 artifact와 혼동하지 않는다
@@ -1558,7 +1576,7 @@ REC-08 선택 알고리즘을 실제 계산기·지원 행렬·smoke 결과와 �
 
 ---
 
-# REC-06 — CPU llama.cpp·Apple MLX·NVIDIA CUDA metadata·license·runner 지원 계약
+# REC-06 — 플랫폼별 metadata·license·runner 지원 계약
 
 - 역할: `recommendation`
 - 역할 step: `2`
@@ -1577,6 +1595,8 @@ CPU llama.cpp·Apple MLX-LM·NVIDIA CUDA runner의 source·revision·license·fo
 - 프로젝트 및 의존 라이선스 기록
 - backend별 지원 상태·필수 입력·출력·실행 제약 계약
 - CPU 필수 llama.cpp와 장비 조건부 MLX-LM 지원 정책
+- NVIDIA dGPU/Spark와 AMD iGPU/dGPU를 분리한 OS·아키텍처·driver·runtime·작업별 지원표
+- AMD ROCm/HIP/Vulkan은 후보이며 inference/LoRA/QLoRA 각각의 근거·미구현·NOT_TESTED를 구분
 - 수업 자료 대비 미사용 확인
 
 ## 담당 / 협업 / 리뷰 역할
@@ -1612,7 +1632,7 @@ CPU llama.cpp·Apple MLX-LM·NVIDIA CUDA runner의 source·revision·license·fo
 
 ## 테스트 / 증적
 
-- 세 플랫폼 source/revision/license/runner 계약 matrix 검증
+- CPU·Apple·NVIDIA·AMD source/revision/license/runner 계약 matrix 검증
 - upstream URL·revision·license snapshot과 backend 계약 schema 검증
 - CPU required·MLX optional 판정 fixture와 수업 미사용 확인표
 - HW-04 adapter가 소비할 계약 예제 검증
@@ -1620,7 +1640,7 @@ CPU llama.cpp·Apple MLX-LM·NVIDIA CUDA runner의 source·revision·license·fo
 
 ## 핸드오프 산출물 / 다음 issue
 
-- 핸드오프: 세 runtime의 source/revision/license/format/runner 지원 계약
+- 핸드오프: 플랫폼별 source/revision/license/format/runner 지원 계약
 - 다음 issue ID: [BE-03 (#8)](https://github.com/eouya2/local-llm-compass/issues/8), [HW-03 (#14)](https://github.com/eouya2/local-llm-compass/issues/14), [HW-04 (#15)](https://github.com/eouya2/local-llm-compass/issues/15), [REC-02 (#18)](https://github.com/eouya2/local-llm-compass/issues/18), [REC-03 (#19)](https://github.com/eouya2/local-llm-compass/issues/19), [REC-04 (#20)](https://github.com/eouya2/local-llm-compass/issues/20), [INF-04 (#26)](https://github.com/eouya2/local-llm-compass/issues/26), [FE-06 (#29)](https://github.com/eouya2/local-llm-compass/issues/29)
 
 ## 범위 제외
