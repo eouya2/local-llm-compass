@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -190,6 +191,8 @@ def validate_report_semantics(report):
                         fail(f"{runtime['id']}/{workload}: execution is in the future")
                     if workload != "device_access" and not result["model_revision"]:
                         fail(f"{runtime['id']}/{workload}: model workload lacks model revision")
+                    elif workload != "device_access" and not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", result["model_revision"]):
+                        fail(f"{runtime['id']}/{workload}: model revision must be an immutable 40/64-character lowercase hex digest")
                     if state == "PASSED" and runtime["installed"]["value"] is not True:
                         fail(f"{runtime['id']}/{workload}: success requires an installed runtime")
                 else:

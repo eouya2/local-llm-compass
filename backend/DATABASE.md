@@ -12,6 +12,9 @@ PostgreSQL 17, SQLAlchemy Core 연결, Psycopg 3, Alembic을 사용한다.
 conditional 행이 남아 있는 상태의 역방향 변경은 검증 실패로 차단하며, 근거를 삭제하거나 unknown으로 바꿔 rollback하지 않는다.
 `0003_candidate_json_types`는 context_length/batch_size가 JSON number인지 CHECK로 검사하며 기존 trigger의 양의 정수 검사도 유지한다.
 기존에 저장된 숫자 문자열이 있으면 migration은 실패하고 원본 이력/이전 head를 보존한다. 자동 형변환·삭제는 하지 않으며 별도 검토된 복구가 필요하다.
+`0004_runner_lease_gate`는 lease 신규 배정과 runner 폐기를 같은 runner 행 lock으로 직렬화한다.
+폐기가 먼저면 배정은 대기 후 거부되고, 배정이 먼저 commit되면 폐기가 해당 lease 해제와 job 중지 요청을 함께 반영한다.
+역방향 변경은 두 trigger 함수의 기존 동작만 복원하며 저장된 이력을 변경하지 않는다. 이전 runner 경쟁 방어도 함께 제거된다.
 공유된 migration은 수정하지 않고 새 revision으로 변경한다. 자동 생성은 사용하지 않는다.
 `database.py`는 연결만 만들며 import 시 접속하거나 테이블을 생성하지 않는다.
 
@@ -91,6 +94,25 @@ idempotency_records는 검증된 principal 종류/ID·method·path·key의 복�
 RLS는 도입하지 않았으며 API용 DB 자격 증명을 최종 사용자에게 배포하지 않는다.
 DB owner/superuser의 DDL 권한까지 방어하는 기능은 아니다.
 
+### Runner 폐기와 lease lock 순서
+
+신규 lease는 active runner에 `UPDATE runners SET state=state` → job `FOR UPDATE` 순서로 잠근다.
+runner 상태값은 그대로지만 tuple을 갱신한다. `FOR KEY SHARE`는 state 변경을 차단하지 못하고,
+`FOR SHARE`만 사용하면 오래된 `REPEATABLE READ` snapshot에서 폐기가 새 lease를 보지 못할 수 있다.
+runner 폐기는 runner 변경 lock을 보유한 채 credential을 폐기하고, 미해제 lease를 `(job_id, id)` 순서로 모두 잠근 뒤 job 중지 요청과 lease 해제를 수행한다.
+runner lock 때문에 새 배정이 폐기 조회 사이로 들어오지 못한다. `READ COMMITTED`에서 배정이 먼저 commit된 경우에는 trigger의 후속 조회에서 그 lease를 확인한다.
+`REPEATABLE READ`의 오래된 snapshot으로 폐기하려 하면 runner tuple 변경 때문에 SQLSTATE `40001`로 transaction이 실패한다.
+호출자는 전체 transaction을 rollback한 뒤 새 snapshot으로 재시도해야 한다. 배정마다 runner tuple 쓰기와 같은 runner의 배정 직렬화 비용을 감수한다.
+
+기존 lease의 UPDATE는 BEFORE ROW trigger 전에 이미 lease 행을 잠근다.
+갱신은 runner lock을 추가하지 않고 lease → job 순서를 유지하며, 폐기도 같은 순서를 사용해 서로 역순으로 기다리지 않는다.
+갱신이 먼저면 폐기는 그 갱신이 끝난 뒤 해제하고, 폐기가 먼저면 해제된 lease의 갱신은 거부된다.
+만료 후 갱신 금지, 해제 후 변경 금지, 해제 자체는 유효기간/runner gate와 별개로 가능한 기존 규칙을 유지한다.
+후속 scheduler/API도 runner를 변경/잠글 때는 먼저 runner, 기존 lease와 job을 함께 변경할 때는 lease → job 순서를 지켜야 한다.
+특히 terminal 결과 transaction은 lease를 해제한 뒤 job 상태를 변경하며, 여러 lease는 `(job_id, id)` 순서로 잠근다.
+이 순서가 없는 임의 다중 statement transaction 전체의 deadlock을 방지한다는 뜻은 아니다.
+consent/catalog gate의 별도 동시성 설계로 범위를 확대하지 않는다.
+
 ## JSON·비밀값·감사
 
 HW 보고서·수동 입력·decision snapshot·configuration은 JSONB로 보존한다.
@@ -125,6 +147,10 @@ TTL은 각 행의 expires_at을 사용하며 미합의 시간값을 DB 상수로
 - lease/idempotency 만료, host 대기 job에도 부분 index/만료 index를 둔다.
 
 `tests/test_database.py`는 실제 PostgreSQL에서 제약·migration 왕복·두 연결 경쟁·실행 계획을 검증한다.
+runner 경쟁 회귀는 두 연결에서 폐기 우선/배정 우선 및 기존 lease 갱신을 각각 고정 순서로 실행한다.
+sleep 대신 `pg_blocking_pids`로 실제 lock 대기를 확인하며, 연결 lock/statement timeout과 관찰 deadline을 둔다.
+결과는 폐기 후 배정 거부 또는 선행 배정의 해제·중지 요청이며, 폐기된 runner에 미해제 lease가 남지 않아야 한다.
+별도 `REPEATABLE READ` 회귀는 배정 이전 snapshot의 폐기가 `40001`로 실패하고 새 transaction에서 다시 폐기하면 lease가 해제되는지 검사한다.
 실행 계획은 각 5,000행의 합성 데이터와 기본 planner로 확인하며 scan을 강제하지 않는다.
 명령/revision/출력은 BE02_VERIFICATION.md에 기록한다. 제품 성능 측정 결과는 아니다.
 

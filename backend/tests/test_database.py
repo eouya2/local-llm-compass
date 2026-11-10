@@ -4,6 +4,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
+from time import monotonic
 from uuid import uuid4
 
 import pytest
@@ -11,7 +12,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 pytestmark = pytest.mark.database
 REV = "a" * 40
@@ -265,6 +266,121 @@ def test_runner_revocation_releases_lease_and_requests_stop(connection):
     assert sql(connection, "SELECT cancel_requested FROM jobs WHERE id='job1'").scalar_one()
     with pytest.raises(IntegrityError):
         sql(connection, "UPDATE runners SET state='active' WHERE id='runner1'")
+
+
+def wait_for_database_block(connection, blocked_pid):
+    # Observe PostgreSQL's actual wait graph, not thread scheduling or a sleep.
+    blocker_pid = sql(connection, "SELECT pg_backend_pid()").scalar_one()
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        if blocker_pid in sql(connection, "SELECT pg_blocking_pids(:pid)", pid=blocked_pid).scalar_one():
+            return
+    pytest.fail("competing transaction did not wait on the expected database lock")
+
+
+@pytest.mark.parametrize("operation", ["insert", "renew"])
+@pytest.mark.parametrize("revoke_first", [True, False])
+def test_runner_revocation_serializes_lease_admission(db, operation, revoke_first):
+    suffix = uuid4().hex
+    runner, job, lease = ("runner_" + suffix, "job_" + suffix, "lease_" + suffix)
+    with db.begin() as connection:
+        sql(connection, """INSERT INTO runners(id,host_id,kind,name,state)
+          VALUES (:runner,'host1','agent','race fixture','active')""", runner=runner)
+        add_job(connection, job)
+        if operation == "renew":
+            sql(connection, """INSERT INTO leases(id,job_id,runner_id,expires_at)
+              VALUES (:lease,:job,:runner,clock_timestamp()+interval '1 minute')""",
+                lease=lease, job=job, runner=runner)
+
+    def claim(connection):
+        if operation == "insert":
+            sql(connection, """INSERT INTO leases(id,job_id,runner_id,expires_at)
+              VALUES (:lease,:job,:runner,clock_timestamp()+interval '1 minute')""",
+                lease=lease, job=job, runner=runner)
+        else:
+            sql(connection, "UPDATE leases SET expires_at=expires_at+interval '1 minute' WHERE id=:lease", lease=lease)
+
+    def revoke(connection):
+        sql(connection, "UPDATE runners SET state='revoked' WHERE id=:runner", runner=runner)
+
+    with db.connect() as first, db.connect() as second, ThreadPoolExecutor(max_workers=1) as pool:
+        for connection in (first, second):
+            sql(connection, "SET lock_timeout='10s'")
+        second_pid = sql(second, "SELECT pg_backend_pid()").scalar_one()
+
+        def competing_transaction():
+            try:
+                if revoke_first:
+                    claim(second)
+                else:
+                    revoke(second)
+                second.commit()
+                return "committed"
+            except IntegrityError as rejected:
+                second.rollback()
+                assert rejected.orig.sqlstate == "23514"
+                return "rejected"
+
+        if revoke_first:
+            revoke(first)
+        elif operation == "insert":
+            claim(first)
+        else:
+            # Renewal already owns this row before its trigger runs. Let revoke
+            # acquire the runner and wait on the lease, then run the renewal:
+            # taking runner or job locks in the wrong order would deadlock.
+            sql(first, "SELECT id FROM leases WHERE id=:lease FOR UPDATE", lease=lease)
+
+        future = pool.submit(competing_transaction)
+        try:
+            wait_for_database_block(first, second_pid)
+            if not revoke_first and operation == "renew":
+                claim(first)
+            first.commit()
+            assert future.result(timeout=20) == ("rejected" if revoke_first else "committed")
+        finally:
+            # Release the blocker even if the synchronization assertion fails.
+            first.rollback()
+
+    with db.connect() as connection:
+        assert sql(connection, "SELECT state FROM runners WHERE id=:runner", runner=runner).scalar_one() == "revoked"
+        assert sql(connection, """SELECT count(*) FROM leases
+          WHERE runner_id=:runner AND released_at IS NULL""", runner=runner).scalar_one() == 0
+        admitted = operation == "renew" or not revoke_first
+        assert sql(connection, "SELECT count(*) FROM leases WHERE id=:lease", lease=lease).scalar_one() == int(admitted)
+        assert sql(connection, "SELECT cancel_requested FROM jobs WHERE id=:job", job=job).scalar_one() is admitted
+
+
+def test_runner_revocation_rejects_stale_repeatable_read_snapshot(db):
+    suffix = uuid4().hex
+    runner, job, lease = ("runner_" + suffix, "job_" + suffix, "lease_" + suffix)
+    with db.begin() as connection:
+        sql(connection, """INSERT INTO runners(id,host_id,kind,name,state)
+          VALUES (:runner,'host1','agent','snapshot fixture','active')""", runner=runner)
+        add_job(connection, job)
+
+    with db.connect().execution_options(isolation_level="REPEATABLE READ") as revoker:
+        # Establish the old snapshot before the other connection admits work.
+        assert sql(revoker, "SELECT state FROM runners WHERE id=:runner", runner=runner).scalar_one() == "active"
+        with db.begin() as claimant:
+            sql(claimant, """INSERT INTO leases(id,job_id,runner_id,expires_at)
+              VALUES (:lease,:job,:runner,clock_timestamp()+interval '1 minute')""",
+                lease=lease, job=job, runner=runner)
+
+        with pytest.raises(OperationalError) as rejected:
+            sql(revoker, "UPDATE runners SET state='revoked' WHERE id=:runner", runner=runner)
+        assert rejected.value.orig.sqlstate == "40001"
+        revoker.rollback()
+        # Retry the whole transaction with a fresh snapshot; no claim is lost.
+        with revoker.begin():
+            assert sql(revoker, "SELECT state FROM runners WHERE id=:runner", runner=runner).scalar_one() == "active"
+            assert sql(revoker, "SELECT released_at IS NULL FROM leases WHERE id=:lease", lease=lease).scalar_one()
+            sql(revoker, "UPDATE runners SET state='revoked' WHERE id=:runner", runner=runner)
+
+    with db.connect() as connection:
+        assert sql(connection, "SELECT state FROM runners WHERE id=:runner", runner=runner).scalar_one() == "revoked"
+        assert sql(connection, "SELECT released_at IS NOT NULL FROM leases WHERE id=:lease", lease=lease).scalar_one()
+        assert sql(connection, "SELECT cancel_requested FROM jobs WHERE id=:job", job=job).scalar_one()
 
 
 def test_credential_consumption_is_not_reversible(connection):
