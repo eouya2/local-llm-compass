@@ -35,9 +35,15 @@ def linux_scope_safe():
         for marker in ("/.dockerenv", "/run/.containerenv", "/run/systemd/container"):
             try:
                 os.stat(marker)
-                return False
             except FileNotFoundError:
-                pass
+                continue
+            if marker == "/run/systemd/container" and read(marker).strip() == "wsl":
+                release = read("/proc/sys/kernel/osrelease").lower()
+                if "microsoft" in release and "wsl2" in release:
+                    # WSL2 identifies the guest; it does not prove unlimited RAM.
+                    # Continue through every cgroup check below, never use host RAM.
+                    continue
+            return False
         if os.environ.get("container") or os.environ.get("KUBERNETES_SERVICE_HOST"):
             return False
         groups = read("/proc/self/cgroup").splitlines()

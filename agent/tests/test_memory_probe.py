@@ -331,6 +331,32 @@ def test_namespaced_root_with_unlimited_leaf_does_not_publish_host_ram(validator
     validate(report, validator)
 
 
+@pytest.mark.parametrize("changes,extra_markers,safe", [
+    ({}, (), True),
+    ({"/sys/fs/cgroup/user.slice/memory.max": "1048576\n"}, (), False),
+    ({"/sys/fs/cgroup/memory.max": "max\n"}, (), False),
+    ({"/proc/sys/kernel/osrelease": "6.8.0-generic\n"}, (), False),
+    ({"/proc/sys/kernel/osrelease": "4.4.0-Microsoft\n"}, (), False),
+    ({"/run/systemd/container": "docker\n"}, (), False),
+    ({"/run/systemd/container": PermissionError("private-path")}, (), False),
+    ({}, ("/.dockerenv",), False),
+])
+def test_child_wsl2_marker_still_requires_unlimited_guest_scope(changes, extra_markers, safe):
+    files = {
+        "/run/systemd/container": "wsl\n",
+        "/proc/sys/kernel/osrelease": "6.18.33.1-microsoft-standard-WSL2\n",
+    }
+    data, calls = child_output(files=files | changes,
+                              markers=("/run/systemd/container", *extra_markers))
+    if safe:
+        assert data["scope_safe"] is True
+        assert data["total"] == 16384 * 1024
+        assert data["available"] == 4096 * 1024
+    else:
+        assert data == {"reason": "virtualization_boundary"}
+        assert calls == []
+
+
 @pytest.mark.parametrize("options", [
     {"markers": ("/.dockerenv",)},
     {"markers": ("/run/.containerenv",)},
