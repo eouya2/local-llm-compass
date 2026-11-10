@@ -173,11 +173,11 @@ def invalidate_consents(connection, plan_id):
 
 
 def cancel_unclaimed(connection, *, plan_id=None, consent_id=None):
-    # A leased job needs runner acknowledgement before asserting that execution stopped.
+    # Any lease history requires a stop acknowledgement; revocation also releases leases.
     rows = c.execute(connection, """UPDATE jobs j SET status='cancelled',stopped_at=clock_timestamp()
       WHERE j.cancel_requested AND j.status='queued' AND
       ((CAST(:plan AS text) IS NOT NULL AND j.plan_id=:plan) OR (CAST(:consent AS text) IS NOT NULL AND j.consent_id=:consent))
-      AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.id AND l.released_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.id)
       RETURNING j.id""", plan=plan_id, consent=consent_id).scalars().all()
     for identifier in rows:
         c.execute(connection, "INSERT INTO job_results(job_id,status,execution_validation) VALUES (:id,'cancelled','NOT_TESTED')", id=identifier)

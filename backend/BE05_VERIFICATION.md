@@ -78,3 +78,31 @@ tests/fixtures/synthetic-capability.json은 HW-02 266f048의 apple-m5-max-macos.
 
 실제 인증·메시지 서명 정책/키 운영·TTL·보존 합의, HW-03/프론트 연결, 실행 요청/실행기 중지와 감사(BE-04),
 독립 리뷰와 선행 PR 통합은 남아 있다. #10을 닫거나 PR을 병합할 근거로 쓰지 않는다.
+
+## 하드웨어 소비자 재검토 및 중지 확인 경계 수정
+
+2026-11-10 KST, `fdeac26` 위에 적용한 수정이다. 위의 작성자 Windows/PG17 검증과 아래의 macOS/PG16.2 검증은 서로 다른 실행이며 혼용하지 않는다.
+
+- 기존 구현에서 queued 작업의 lease 발급 → runner 폐기(lease 해제, 중지 ACK 없음) → 동의 철회 또는 새 계획 supersede 순서를 재현했다.
+- 두 경로 모두 `cancelled`와 `stopped_at`을 잘못 기록하여 회귀 테스트가 각각 실패했다. 해제된 lease를 미배정 상태로 오인한 것이 원인이다.
+- 즉시 취소는 **lease 이력이 전혀 없는** queued 작업에만 적용하도록 수정했다. 과거 lease가 있으면 `cancel_requested=true`, `stopped_at=NULL`, 기존 nonterminal 상태를 보존하고 결과 행을 만들지 않는다. 실제 중지 확인·정리는 BE-04/HW 후속 경로의 책임이다.
+- `test_released_lease_without_stop_ack_does_not_assert_cleanup`는 실제 runner 폐기 DB trigger를 거쳐 철회·supersede 두 진입점을 검사한다.
+
+수정 후 backend 전체 검사:
+
+```sh
+PYTHONPATH=. PYTHONUTF8=1 python -m pytest tests -q
+```
+
+일회용 test DB의 `DATABASE_URL`을 설정한 결과는 **376 passed, 1 warning in 7.66s**다. DB 테스트를 skip하지 않았으며 기존 TestClient deprecation 경고 1개는 유지된다. 수정 전 같은 전체 범위는 374 passed였고, 새 회귀 2개는 수정 전 실패·수정 후 통과했다.
+
+### 실제 HTTP·DB smoke
+
+macOS M5 Max, Python 3.13.13, 일회용 PostgreSQL 16.2와 localhost Uvicorn 서버에서 실행했다.
+
+- 현재 HW-02 `266f048` CLI로 새 보고서를 수집했다: exit 0, 수집 오류 0개.
+- 진단 생성 → running 이벤트 → 실제 보고서 업로드(201) → 조회/동일 요청 replay까지 원본 report 객체가 그대로 유지되고 진단이 succeeded로 전환됐다.
+- 다른 host의 agent 조회는 403, 다른 소유자의 보고서 조회는 404, 잘못된 plan version 동의는 409였다.
+- runner 폐기로 해제된 lease 이력에 철회·supersede를 각각 적용했다. 두 경로 모두 `status=queued`, `cancel_requested=true`, `stopped_at=null`, 결과 행 0개를 확인했다.
+
+서버의 identity는 **검증용 Principal override**다. host/runner·추천 후보·작업·lease는 합성 DB 데이터이고 하드웨어 report만 이번 로컬 실측이다. 제품 로그인/등록·서명, 실제 worker 중지 ACK, 설치·모델/GPU 실행, Spark·WSL 재실측을 검증한 것이 아니다. 검증 서버·DB와 임시 스크립트는 종료·제거하며 제품 인증 경로는 계속 fail-closed다.

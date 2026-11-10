@@ -359,3 +359,27 @@ def test_leased_queued_revoke_requests_stop_without_asserting_cleanup(http):
         row = sql(connection, "SELECT status,cancel_requested,stopped_at FROM jobs WHERE id=:id", id=identifier).mappings().one()
         assert row == {"status": "queued", "cancel_requested": True, "stopped_at": None}
         assert sql(connection, "SELECT released_at FROM leases WHERE id=:id", id=lease).scalar_one() is None
+
+
+@pytest.mark.parametrize("operation", ["revoke", "supersede"])
+def test_released_lease_without_stop_ack_does_not_assert_cleanup(http, operation):
+    client, identity, db = http
+    current = new_plan(http)
+    value = grant(http, current)
+    identifier, lease, runner = ("test_" + uuid4().hex for _ in range(3))
+    with db.begin() as connection:
+        sql(connection, "INSERT INTO runners(id,host_id,kind,name,state) VALUES (:id,'host1','worker','synthetic','active')", id=runner)
+        add_job(connection, identifier, plan_id=current["plan_id"], consent_id=value["consent_id"])
+        sql(connection, "INSERT INTO leases(id,job_id,runner_id,expires_at) VALUES (:id,:job,:runner,clock_timestamp()+interval '1 minute')", id=lease, job=identifier, runner=runner)
+        # Credential revocation releases the lease, but no runner has acknowledged a stop.
+        sql(connection, "UPDATE runners SET state='revoked' WHERE id=:id", id=runner)
+    if operation == "revoke":
+        response = post(client, "/consents/" + value["consent_id"] + "/revoke")
+        assert response.status_code == 200 and response.json()["status"] == "revoked"
+    else:
+        assert new_plan(http)["version"] > current["version"]
+    with db.connect() as connection:
+        assert sql(connection, "SELECT released_at FROM leases WHERE id=:id", id=lease).scalar_one() is not None
+        row = sql(connection, "SELECT status,cancel_requested,stopped_at FROM jobs WHERE id=:id", id=identifier).mappings().one()
+        assert row == {"status": "queued", "cancel_requested": True, "stopped_at": None}
+        assert sql(connection, "SELECT count(*) FROM job_results WHERE job_id=:id", id=identifier).scalar_one() == 0
