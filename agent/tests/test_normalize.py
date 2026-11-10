@@ -412,7 +412,26 @@ def test_kernel_version_is_not_a_release_fallback(normalize_report):
     assert "private-build-user" not in json.dumps(report)
 
 
+@pytest.mark.parametrize("name", ["Debian GNU/Linux", "Example OS/Linux (Community)"])
+def test_os_display_name_preserves_interior_slash(normalize_report, name):
+    data = payload()
+    module(data, "OS")["result"]["name"] = name
+    report = normalize_report(data)
+    assert report["system"]["distribution"]["value"] == name
+    assert report["system"]["distribution"]["status"] == "observed"
+    assert report["errors"] == []
+
+
+def test_slash_allowance_does_not_extend_to_other_facts(normalize_report):
+    data = payload()
+    module(data, "CPU")["result"]["cpu"] = "private-sentinel/device"
+    report = normalize_report(data)
+    assert_unknown(report["cpu"]["model"], "parse_error")
+    assert "private-sentinel" not in json.dumps(report)
+
+
 @pytest.mark.parametrize("name,source_path,target", [
+    ("OS", ("name",), ("system", "distribution")),
     ("CPU", ("cpu",), ("cpu", "model")),
     ("Kernel", ("release",), ("system", "kernel_version")),
     ("GPU", (0, "name"), ("gpu_inventory", "devices", 0, "model")),
@@ -421,6 +440,12 @@ def test_kernel_version_is_not_a_release_fallback(normalize_report):
 ])
 @pytest.mark.parametrize("value", [
     "/Users/private-sentinel/device", "C:\\Users\\private-sentinel\\device",
+    "/home/alice/private-sentinel", "../private-sentinel", "./private-sentinel",
+    "~/private-sentinel", "~alice/private-sentinel", "//server/private-sentinel",
+    "private-sentinel/", "OS /private-sentinel",
+    "OS (/home/alice/private-sentinel)", "OS ../private-sentinel",
+    "relative/private-sentinel/device", "https://private-sentinel.example",
+    "private-sentinel@example.com", "private-sentinel\x85forged",
     "private-sentinel\nforged", "\x1b[31mprivate-sentinel", "x" * 257, 123, True, [], {},
 ])
 def test_invalid_text_fields_are_unknown_and_not_echoed(

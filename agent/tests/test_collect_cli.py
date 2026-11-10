@@ -1,10 +1,12 @@
 """Process failures, fixed probe configuration and atomic CLI output."""
 
+import errno
 import importlib
 import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -170,10 +172,65 @@ def test_cli_success_and_refuses_overwrite_before_collection(tmp_path, monkeypat
     assert cli.main(command + ["--force"]) == 0
 
 
+def test_cli_preserves_debian_distribution_without_collection_error(
+    tmp_path, monkeypatch, capsys
+):
+    inventory = (Path(__file__).with_name("fixtures") / "linux-intel-gpu.json").read_text(
+        encoding="utf-8"
+    )
+    responses = iter([result("2.61.0\n"), result(inventory)])
+    monkeypatch.setattr(collector, "_run", lambda *args, **kwargs: next(responses))
+    monkeypatch.setattr(collector, "context_signals", lambda: ())
+    output = tmp_path / "report.json"
+    assert cli.main(["detect", "--output", str(output)]) == 0
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["system"]["distribution"]["value"] == "Debian GNU/Linux"
+    assert report["system"]["distribution"]["status"] == "observed"
+    assert report["errors"] == []
+    assert capsys.readouterr().err == ""
+
+
 def test_cli_invalid_output_directory_is_safe(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "collect", lambda *args: normalize([]))
     assert cli.main(["detect", "--output", str(tmp_path / "missing" / "result")]) == 1
     assert str(tmp_path) not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("error", [errno.ENAMETOOLONG, errno.EACCES])
+def test_output_preflight_errors_are_sanitized_before_collection(
+    tmp_path, monkeypatch, capsys, error
+):
+    output = tmp_path / "private-sentinel.json"
+
+    def fail_exists(path):
+        raise OSError(error, os.strerror(error), str(path))
+
+    def unexpected_collection(*args):
+        pytest.fail("Output preflight failure must not collect hardware")
+
+    monkeypatch.setattr(cli.Path, "exists", fail_exists)
+    monkeypatch.setattr(cli, "collect", unexpected_collection)
+    assert cli.main(["detect", "--output", str(output)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "Could not save the report; check the output directory and permissions.\n"
+    )
+
+
+def test_module_cli_overlong_output_filename_is_sanitized(tmp_path):
+    output = tmp_path / ("private-sentinel-" + "x" * 300 + ".json")
+    completed = subprocess.run(
+        [sys.executable, "-m", "compass_agent", "detect", "--output", str(output),
+         "--fastfetch", str(tmp_path / "missing-fastfetch")],
+        capture_output=True, text=True, timeout=5,
+    )
+    assert completed.returncode == 1
+    assert completed.stdout == ""
+    assert completed.stderr == (
+        "Could not save the report; check the output directory and permissions.\n"
+    )
+    assert not list(tmp_path.glob(".hardware-*"))
 
 
 @pytest.mark.parametrize("timeout", ["0", "-1", "nan", "inf", "wrong"])

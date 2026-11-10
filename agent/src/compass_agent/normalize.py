@@ -34,12 +34,21 @@ def observed(value, evidence_id, confidence="high"):
                 confidence=confidence, reason=None)
 
 
-def safe_text(value):
-    # Never copy paths, control sequences or arbitrary raw diagnostics into facts.
+def safe_text(value, *, display_name=False):
+    # Only OS display names may contain slash punctuation. Other facts retain
+    # the stricter grammar; raw diagnostics are never passed through here.
     if not isinstance(value, str) or not value.strip() or len(value) > 256:
         return None
-    if re.search(r"[\x00-\x1f\x7f/\\:@]", value):
+    if re.search(r"[\x00-\x1f\x7f-\x9f\\:@]", value):
         return None
+    if "/" in value:
+        if not display_name or value.rstrip().endswith("/"):
+            return None
+        # Reject rooted/home/dot-relative paths and multi-segment paths, even
+        # inside a display label. A lone interior slash is ambiguous without
+        # provenance, so accept it only in this designated display-name field.
+        if re.search(r"""(?:^|[\s"'=(\[{])(?:/|~|\.\.?/)|\S*/\S*/""", value):
+            return None
     return value.strip()
 
 
@@ -104,7 +113,7 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
             reasons.setdefault(name, "missing_field")
             fail(reasons[name], path, f"Fastfetch {name} module did not yield a usable result.")
 
-    def fact(name, value, path, *, numeric=False, minimum=1, required=False):
+    def fact(name, value, path, *, numeric=False, minimum=1, required=False, display_name=False):
         key = "fastfetch-" + name.lower()
         if name in reasons:
             return unknown(reasons[name], key)
@@ -112,7 +121,8 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
             if required:
                 fail("missing_field", path, "A required inventory value is absent.")
             return unknown("missing_field", key)
-        valid = type(value) is int and value >= minimum if numeric else safe_text(value) is not None
+        valid = (type(value) is int and value >= minimum if numeric
+                 else safe_text(value, display_name=display_name) is not None)
         if not valid:
             fail("parse_error", path, "An inventory value has an invalid type, range or content.")
             return unknown("parse_error", key)
@@ -214,7 +224,8 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
                     physical_host_os=unknown("virtualization_boundary"),
                     physical_host_os_version=unknown("virtualization_boundary"),
                     wsl_version=wsl_version, kernel_version=release,
-                    distribution=fact("OS", os_data.get("name"), "/system/distribution")),
+                    distribution=fact("OS", os_data.get("name"), "/system/distribution",
+                                      display_name=True)),
         cpu=dict(model=fact("CPU", cpu.get("cpu"), "/cpu/model", required=True),
                  physical_cores=fact("CPU", cores.get("physical"), "/cpu/physical_cores", numeric=True),
                  logical_cores=fact("CPU", cores.get("logical"), "/cpu/logical_cores", numeric=True),

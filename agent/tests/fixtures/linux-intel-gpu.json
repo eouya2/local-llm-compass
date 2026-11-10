@@ -1,5 +1,5 @@
 [
-  {"type":"OS","result":{"name":"Debian GNU Linux","id":"debian","versionID":"13"}},
+  {"type":"OS","result":{"name":"Debian GNU/Linux","id":"debian","versionID":"13"}},
   {"type":"Kernel","result":{"name":"Linux","release":"6.12.0-amd64","architecture":"x86_64"}},
   {"type":"CPU","result":{"cpu":"Intel Core Ultra 7 155H","cores":{"physical":16,"logical":22}}},
   {"type":"Memory","result":{"total":34359738368,"used":8589934592}},

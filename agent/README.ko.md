@@ -34,6 +34,8 @@ agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.
 
 소비자는 종료 코드 외에 각 fact의 `status`·`reason`, `errors[]`, `gpu_inventory.status`를 읽어야 합니다. 0은 모든 GPU 기능 검증이나 모델 실행 성공을 뜻하지 않습니다.
 
+출력 파일 존재 여부를 확인하는 사전 검사도 파일 저장과 같은 오류 경계 안에서 처리합니다. 파일명 길이 초과나 디렉터리 접근 거부는 종료 코드 `1`과 일반적인 저장 실패 메시지로 반환하며, 예외의 원본 경로나 traceback은 출력하지 않습니다.
+
 ## 수집 범위와 변환
 
 외부 프로세스는 인자 배열로 호출하며 shell을 사용하지 않습니다. stdout은 1 MiB, stderr는 64 KiB까지 수집하고 초과하면 프로세스를 종료해 `parse_error`로 기록합니다. `fastfetch --version-raw`로 버전을 확인한 뒤 `fastfetch --config - --format json`에 아래 **프로젝트 소유 설정을 stdin으로** 전달합니다. 사용자 설정 파일의 모듈·명령·GPU 숨김 필터를 읽지 않습니다. Fastfetch 2.61.0은 이전의 `--gpu-*` 모듈 옵션 대신 JSON 설정을 사용합니다.
@@ -61,6 +63,8 @@ agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.
 **가용 RAM, GPU 전용 VRAM/가용량, 공유 pool 연결, GPU architecture·할당 한도, 런타임 설치·작업 실행은 후속 probe 대상**입니다. GPU vendor만으로 메모리 구성을 추측하지 않으므로 Spark의 공유 메모리를 전용 VRAM으로 만들거나 WSL AMD GPU에 guest RAM을 연결하지 않습니다. Apple `shared.total`도 Metal 권장 working set일 수 있어 RAM·가용량·할당 한도에 복사하지 않습니다. GPU `memory_pool_ids=[]`는 메모리 없음이 아니라 연결 관계 미확인입니다. `runtimes=[]`도 runtime 없음의 증거가 아닙니다.
 
 오류가 난 모듈만 unknown으로 남기며 다른 성공 값은 보존합니다. 미설치·권한·timeout·잘못된 JSON/자료형·필드 누락을 구분합니다. 그 밖의 명령 실패는 계약에 정의된 `not_collected`를 쓰며 임의 오류 enum을 추가하지 않습니다. 오류 원문, serial, 사용자 경로, 장치 UUID·deviceId, Host/User/Network 모듈은 보고서에 넣지 않습니다. 보고서 ID는 매번 새로 만든 식별자이며 GPU ID는 **그 보고서 안에서만** 유효합니다.
+
+배포판 표시 이름(`OS.result.name`)에서는 `Debian GNU/Linux`처럼 이름 내부의 `/` 구두점을 보존합니다. 이 필드에서도 절대 경로, `~/`·`~user/`·`./`·`../` 경로, 여러 `/`로 이어진 경로 형태, Windows 경로·역슬래시, URI·이메일 형태의 `:`·`@`, 제어 문자는 거부합니다. 다른 텍스트 필드의 `/` 금지는 유지합니다. 단일 내부 슬래시를 가진 `vendor/name` 같은 문자열은 출처 정보 없이는 표시 이름과 상대 경로를 구분할 수 없으므로, 이 제한적인 표시 이름 허용이 모든 상대 경로의 비식별화를 보장하지는 않습니다.
 
 ## 테스트와 실제 검증
 

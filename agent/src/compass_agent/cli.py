@@ -59,11 +59,11 @@ def main(argv=None):
                         help="Seconds per subprocess (default: 10)")
     detect.add_argument("--force", action="store_true", help="Replace the existing output atomically")
     args = parser.parse_args(argv)
-    if args.output.exists() and not args.force:
-        print("Output already exists; choose a new file or use --force.", file=sys.stderr)
-        return 1
-    report = collect(args.fastfetch, args.timeout)
     try:
+        if args.output.exists() and not args.force:
+            print("Output already exists; choose a new file or use --force.", file=sys.stderr)
+            return 1
+        report = collect(args.fastfetch, args.timeout)
         write_report(report, args.output, overwrite=args.force)
     except (OSError, ValueError):
         print("Could not save the report; check the output directory and permissions.", file=sys.stderr)
