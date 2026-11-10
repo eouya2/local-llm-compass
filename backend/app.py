@@ -9,6 +9,7 @@ from starlette.exceptions import HTTPException
 
 import database
 from catalog import router as catalog_router
+from capabilities import router as capabilities_router
 
 from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
 from models import Dataset, TrainingRow  # compatibility with initial contract tests
@@ -65,7 +66,8 @@ async def enrollment_only(request: Request):
 
 
 app.include_router(catalog_router)
-implemented = {(method.lower(), route.path) for route in catalog_router.routes for method in route.methods}
+app.include_router(capabilities_router)
+implemented = {(method.lower(), route.path) for router in (catalog_router, capabilities_router) for route in router.routes for method in route.methods}
 for method, path, _, _, _, roles, _ in OPERATIONS:
     if (method, "/api/v1" + path) in implemented:
         continue

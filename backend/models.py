@@ -110,7 +110,7 @@ class Diagnostic(Contract):
 
 class DiagnosticEvent(Contract):
     status: Literal["running", "failed"]
-    error_code: Text | None
+    error_code: Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")] | None
 
     @model_validator(mode="after")
     def failure_reason(self):

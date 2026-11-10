@@ -30,6 +30,8 @@ class Principal:
     user_id: str
     role: str = "user"
     permissions: frozenset[str] = frozenset()
+    runner_id: str | None = None
+    host_id: str | None = None
 
 
 def verified_principal(request: Request) -> Principal:
@@ -60,9 +62,9 @@ def data_keys():
 
 
 @contextmanager
-def transaction(actor):
-    if actor.role != "user":
-        raise HTTPException(403, "User role required")
+def transaction(actor, *, roles=("user",)):
+    if actor.role not in roles:
+        raise HTTPException(403, "Caller role is not allowed")
     engine = None
     try:
         engine = database.engine()
@@ -71,11 +73,18 @@ def transaction(actor):
             found = execute(connection, "SELECT id FROM users WHERE id=:id AND deactivated_at IS NULL FOR SHARE", id=actor.user_id).first()
             if not found:
                 raise HTTPException(401, "Active user required", headers={"WWW-Authenticate": "Bearer"})
+            if actor.role != "user":
+                found = execute(connection, """SELECT r.id FROM runners r JOIN hosts h ON h.id=r.host_id
+                  WHERE r.id=:runner AND r.host_id=:host AND h.owner_id=:owner
+                    AND r.kind=:role AND r.state='active' FOR SHARE OF r""",
+                    runner=actor.runner_id, host=actor.host_id, owner=actor.user_id, role=actor.role).first()
+                if not found:
+                    raise HTTPException(403, "Active bound runner required")
             yield connection
     except IntegrityError:
-        raise HTTPException(409, "Catalog metadata conflicts with an existing record") from None
+        raise HTTPException(409, "Resource conflicts with an existing record or state") from None
     except (SQLAlchemyError, ValueError):
-        raise HTTPException(503, "Catalog database is unavailable") from None
+        raise HTTPException(503, "Backend database is unavailable") from None
     finally:
         if engine is not None:
             engine.dispose()
@@ -193,17 +202,32 @@ def register(connection, kind, payload, *, owner_id=None):
 
 
 def mutate(connection, request, actor, kind, payload, identifier=None, revision=None):
+    def operation():
+        if identifier is None:
+            return register(connection, kind, payload, owner_id=actor.user_id if kind == "datasets" else None)
+        singular = KINDS[kind][0]
+        result = record(connection, kind, identifier, revision)
+        execute(connection, f"UPDATE {singular}_revisions SET active=false WHERE {singular}_id=:id AND revision=:rev", id=identifier, rev=revision)
+        return result | {"active": False}
+    return replayable(connection, request, actor, payload, 201 if identifier is None else 200, operation, catalog_scope=True)
+
+
+def replayable(connection, request, actor, payload, status, operation, *, catalog_scope=False):
+    """Reserve, mutate and save an encrypted response in the caller's transaction."""
     key = request.headers.get("Idempotency-Key", "")
     if re.fullmatch(r"[A-Za-z0-9_-]{16,128}", key) is None:
         raise HTTPException(400, "Valid Idempotency-Key required")
     path = request.url.path
-    scope = ["catalog-replay-v1", actor.user_id, "POST", path, key]
+    principal_kind = "user" if actor.role == "user" else "runner"
+    principal_id = actor.user_id if actor.role == "user" else actor.runner_id
+    scope = (["catalog-replay-v1", actor.user_id, "POST", path, key] if catalog_scope else
+             ["backend-replay-v1", principal_kind, principal_id, actor.user_id, "POST", path, key])
     digest = "sha256:" + hashlib.sha256(canonical(payload)).hexdigest()
     locked = execute(connection, "SELECT pg_try_advisory_xact_lock(hashtextextended(:scope,0))", scope=canonical(scope).decode()).scalar_one()
     if not locked:
         raise HTTPException(409, "Request is in progress; retry with the same key", headers={"Retry-After": "1"})
-    parameters = dict(principal=actor.user_id, path=path, key=key)
-    existing = execute(connection, "SELECT *,expires_at<=clock_timestamp() AS expired FROM idempotency_records WHERE principal_kind='user' AND principal_id=:principal AND method='POST' AND path=:path AND key=:key FOR UPDATE", **parameters).mappings().first()
+    parameters = dict(kind=principal_kind, principal=principal_id, path=path, key=key)
+    existing = execute(connection, "SELECT *,expires_at<=clock_timestamp() AS expired FROM idempotency_records WHERE principal_kind=:kind AND principal_id=:principal AND method='POST' AND path=:path AND key=:key FOR UPDATE", **parameters).mappings().first()
     version, keys, cipher = data_keys()
     if existing:
         if existing["expired"] or existing["payload_hash"] != digest:
@@ -217,18 +241,10 @@ def mutate(connection, request, actor, kind, payload, identifier=None, revision=
         except (KeyError, ValueError, TypeError, InvalidToken):
             raise HTTPException(503, "Saved catalog response is unavailable") from None
         return JSONResponse(status_code=existing["http_status"], content=saved["body"])
-    execute(connection, "INSERT INTO idempotency_records(principal_kind,principal_id,method,path,key,payload_hash,expires_at) VALUES ('user',:principal,'POST',:path,:key,:digest,clock_timestamp()+interval '24 hours')", **parameters, digest=digest)
-    if identifier is None:
-        result = register(connection, kind, payload, owner_id=actor.user_id if kind == "datasets" else None)
-        status = 201
-    else:
-        singular = KINDS[kind][0]
-        result = record(connection, kind, identifier, revision)
-        execute(connection, f"UPDATE {singular}_revisions SET active=false WHERE {singular}_id=:id AND revision=:rev", id=identifier, rev=revision)
-        result["active"] = False
-        status = 200
+    execute(connection, "INSERT INTO idempotency_records(principal_kind,principal_id,method,path,key,payload_hash,expires_at) VALUES (:kind,:principal,'POST',:path,:key,:digest,clock_timestamp()+interval '24 hours')", **parameters, digest=digest)
+    result = operation()
     encrypted = cipher.encrypt(canonical({"scope": scope, "payload_hash": digest, "body": result}))
-    execute(connection, "UPDATE idempotency_records SET state='complete',http_status=:status,response_ciphertext=:encrypted,key_version=:version WHERE principal_kind='user' AND principal_id=:principal AND method='POST' AND path=:path AND key=:key", **parameters, status=status, encrypted=encrypted, version=version)
+    execute(connection, "UPDATE idempotency_records SET state='complete',http_status=:status,response_ciphertext=:encrypted,key_version=:version WHERE principal_kind=:kind AND principal_id=:principal AND method='POST' AND path=:path AND key=:key", **parameters, status=status, encrypted=encrypted, version=version)
     return JSONResponse(status_code=status, content=result)
 
 
