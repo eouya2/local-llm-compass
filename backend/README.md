@@ -52,8 +52,9 @@ examples/api.json은 독립 DTO 예제이며 상호 연결된 실행 시나리�
 
 BE-02 브랜치에는 실제 Alembic migration이 있다. DATABASE_URL을 설정한 테스트 DB에서
 `python -m alembic upgrade head` 후 전체 pytest를 실행한다. 임시 DB에서만 downgrade 왕복을 검사한다.
-계약 CI는 DB 테스트를 명시적으로 제외하고 기존 migration CI는 PostgreSQL에서 전체 테스트를 실행한다.
-BE-01 #38 브랜치만에는 DB migration이 없으므로 그 PR의 DB 검사 실패가 자동으로 해소되지는 않는다.
+계약 CI는 DB 테스트를 명시적으로 제외하고 migration CI는 PostgreSQL에서 전체 테스트를 실행한다.
+계약 전용 revision에서도 backend 테스트는 실제 실행한다. DB 모듈·migration·Alembic 설정이 모두 없는 단계만 migration을 생략하고 Actions summary에 미실행을 기록한다.
+DB 구현이 하나라도 들어오면 `alembic.ini`와 `migrations/versions`를 필수로 검사하고 upgrade → downgrade → upgrade를 수행한다. 일부 파일 누락을 계약 단계로 숨기지 않는다.
 실제 DB HTTP 연동·인증·작업 실행은 후속 구현이다. 미합의 항목은 Draft로 공유하고 승인·연결 검증 전 이슈를 닫거나 병합하지 않는다.
 
-프론트의 기본 화면 mock·수동 입력 분리·추천 상태 연결은 FRONTEND_HANDOFF.md를 참조한다. HW-01 pin은 재검증한 9f49fb2이며 공통 계약 병합/실제 업로드 검증은 남아 있다.
+프론트의 기본 화면 mock·수동 입력 분리·추천 상태 연결은 FRONTEND_HANDOFF.md를 참조한다. HW-01 pin은 고정 model revision 검증을 포함한 e5af805이며 공통 계약 병합/실제 업로드 검증은 남아 있다.

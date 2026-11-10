@@ -15253,7 +15253,8 @@
               "string",
               "null"
             ],
-            "minLength": 1
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "description": "Immutable 40/64-character lowercase hex revision; null is allowed for device_access and untested model workloads."
           },
           "configuration_id": {
             "type": [
