@@ -298,3 +298,64 @@ def test_cancel_commit_before_blocked_report_prevents_late_success(http, monkeyp
         release.set()
         response = pending.result(timeout=5)
     assert response.status_code == 409
+
+
+def test_plan_commit_before_waiting_consent_rechecks_latest_version(http, monkeypatch):
+    client, identity, _ = http
+    old = new_plan(http)
+    locked, waiting, release = Event(), Event(), Event()
+    original = api.host
+    def pause(connection, host_id, actor):
+        if actor.role == "user":
+            waiting.set()
+        result = original(connection, host_id, actor)
+        if actor.role == "agent":
+            locked.set()
+            assert release.wait(5)
+        return result
+    monkeypatch.setattr(api, "host", pause)
+    identity[0] = AGENT
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        newer = pool.submit(post, client, "/installation-plans", plan_value(old["version"] + 1))
+        assert locked.wait(5)
+        identity[0] = catalog.Principal("alice")
+        pending = pool.submit(post, client, "/installation-plans/" + old["plan_id"] + "/consents",
+                              dict(plan_version=old["version"], plan_digest=old["digest"]))
+        assert waiting.wait(5)
+        release.set()
+        assert newer.result(timeout=5).status_code == 201
+        assert pending.result(timeout=5).status_code == 409
+
+
+def test_runner_scoped_keys_and_revoked_identity_are_rechecked(http):
+    client, identity, db = http
+    identifiers = [diagnostic(client, identity), diagnostic(client, identity)]
+    runner = "runner_" + uuid4().hex
+    with db.begin() as connection:
+        sql(connection, "INSERT INTO runners(id,host_id,kind,name,state) VALUES (:id,'host1','agent','synthetic','active')", id=runner)
+    key = uuid4().hex
+    identity[0] = AGENT
+    assert post(client, "/hosts/host1/capabilities", report(identifiers[0]), key).status_code == 201
+    identity[0] = catalog.Principal("alice", "agent", runner_id=runner, host_id="host1")
+    value = report(identifiers[1])
+    assert post(client, "/hosts/host1/capabilities", value, key).status_code == 201
+    with db.begin() as connection:
+        assert sql(connection, "SELECT count(*) FROM idempotency_records WHERE key=:key AND principal_kind='runner'", key=key).scalar_one() == 2
+        sql(connection, "UPDATE runners SET state='revoked' WHERE id=:id", id=runner)
+    assert post(client, "/hosts/host1/capabilities", value, key).status_code == 403
+
+
+def test_leased_queued_revoke_requests_stop_without_asserting_cleanup(http):
+    client, identity, db = http
+    current = new_plan(http)
+    value = grant(http, current)
+    identifier, lease = "job_" + uuid4().hex, "lease_" + uuid4().hex
+    with db.begin() as connection:
+        add_job(connection, identifier, plan_id=current["plan_id"], consent_id=value["consent_id"])
+        sql(connection, "INSERT INTO leases(id,job_id,runner_id,expires_at) VALUES (:id,:job,'runner1',clock_timestamp()+interval '1 minute')", id=lease, job=identifier)
+    response = post(client, "/consents/" + value["consent_id"] + "/revoke")
+    assert response.status_code == 200 and response.json()["status"] == "revoked"
+    with db.connect() as connection:
+        row = sql(connection, "SELECT status,cancel_requested,stopped_at FROM jobs WHERE id=:id", id=identifier).mappings().one()
+        assert row == {"status": "queued", "cancel_requested": True, "stopped_at": None}
+        assert sql(connection, "SELECT released_at FROM leases WHERE id=:id", id=lease).scalar_one() is None

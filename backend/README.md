@@ -1,6 +1,6 @@
 # 백엔드 API 계약·DB·카탈로그 리뷰 초안
 
-Refs #6, #7, #8. Python/FastAPI 기반 계약·DB·카탈로그 검토 초안이다.
+Refs #6, #7, #8, #10. Python/FastAPI 기반 계약·DB·카탈로그·진단/동의 검토 초안이다.
 44개 API 동작의 요청·응답, 인증 경계, 소유권, 오류, idempotency, 학습 데이터와 HW-01 연결을 정의한다.
 
 ## 실행
@@ -22,6 +22,7 @@ http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 업무 API는 토큰 누락 401, 토큰 제공 시 501이다. enrollment도 501이다.
 성공 schema는 후속 구현용 계약이며 Try it out으로 데이터 저장·설치·작업 실행이 일어나지 않는다.
 BE-03의 8개 카탈로그 동작은 DB 구현과 HTTP/실DB 테스트가 있다. 기본 인증 검증기는 계속 401/501로 거부하며 실제 로그인 성공 경로는 없다.
+BE-05의 진단·capability·설치 계획·동의 12개 동작도 DB 구현이 있다. CAPABILITIES.md에서 서명·인증·HW-03 연결의 남은 경계를 확인한다.
 신뢰된 서버 principal 연결, 암호화 key 환경·공용 예제 등록과 남은 합의는 CATALOG.md를 참조한다.
 
 ## 검토 순서
@@ -38,6 +39,7 @@ BE-03의 8개 카탈로그 동작은 DB 구현과 HTTP/실DB 테스트가 있다
 10. CATALOG.md: BE-03 등록·조회·비활성화, 소유권·중복 요청·암호화·공용 예제와 테스트 경계.
 11. BE03_VERIFICATION.md: BE-03 실제 HTTP/DB 검사와 실패 검출·수정 기록.
 12. BE02_REVIEW_FIX_20261110.md / BE03_REVIEW_FIX_20261110.md: 숫자 타입·목록 snapshot 리뷰 수정의 재현과 검증.
+13. CAPABILITIES.md / BE05_VERIFICATION.md: 진단·보고서·설치 계획·동의 구현과 실제 검사 범위.
 
 `python app.py`는 인가 매트릭스도 함께 갱신한다. `validation.validate_payload`로 schema/format/교차 필드/HW 의미를 오프라인 검증한다.
 동의 해시는 `contract.plan_digest`로 계산하며 configuration 변경도 감지한다.
@@ -60,6 +62,6 @@ BE-02 브랜치에는 실제 Alembic migration이 있다. DATABASE_URL을 설정
 계약 CI는 DB 테스트를 명시적으로 제외하고 migration CI는 PostgreSQL에서 전체 테스트를 실행한다.
 계약 전용 revision에서도 backend 테스트는 실제 실행한다. DB 모듈·migration·Alembic 설정이 모두 없는 단계만 migration을 생략하고 Actions summary에 미실행을 기록한다.
 DB 구현이 하나라도 들어오면 `alembic.ini`와 `migrations/versions`를 필수로 검사하고 upgrade → downgrade → upgrade를 수행한다. 일부 파일 누락을 계약 단계로 숨기지 않는다.
-실제 DB HTTP 연동·인증·작업 실행은 후속 구현이다. 미합의 항목은 Draft로 공유하고 승인·연결 검증 전 이슈를 닫거나 병합하지 않는다.
+카탈로그/진단/계획/동의의 테스트용 HTTP→DB 연동과 제품 인증·작업 실행은 구분한다. 미합의 항목은 Draft로 공유하고 승인·연결 검증 전 이슈를 닫거나 병합하지 않는다.
 
 프론트의 기본 화면 mock·수동 입력 분리·추천 상태 연결은 FRONTEND_HANDOFF.md를 참조한다. HW-01 pin은 고정 model revision 검증을 포함한 e5af805이며 공통 계약 병합/실제 업로드 검증은 남아 있다.

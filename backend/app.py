@@ -1,4 +1,4 @@
-"""Draft API: catalog persistence is implemented; identity verification fails closed."""
+"""Draft catalog/capability/consent persistence; identity verification fails closed."""
 import json
 from uuid import uuid4
 
