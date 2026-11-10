@@ -6,10 +6,12 @@ on:
     branches: [main, develop]
     paths:
       - "recommendation/**"
+      - ".github/workflows/recommendation-test.yml"
   push:
     branches: [main, develop]
     paths:
       - "recommendation/**"
+      - ".github/workflows/recommendation-test.yml"
 
 permissions:
   contents: read
@@ -24,6 +26,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
+
+      - name: Check out BE-01 contracts for wire compatibility tests
+        uses: actions/checkout@v7
+        with:
+          ref: 1452c2ccba7905bdc83f47afc082139e37023f81
+          path: .contracts
+          sparse-checkout: backend
           persist-credentials: false
 
       - name: Validate recommendation scaffold
