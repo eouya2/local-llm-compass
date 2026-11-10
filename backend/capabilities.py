@@ -5,7 +5,6 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
 
 import catalog as c
@@ -75,13 +74,7 @@ async def payload(request: Request, actor: c.Actor):
         raise HTTPException(403, "Caller role is not allowed")
     schema = (m.DiagnosticEvent if path.endswith("/events") else m.ReportUpload if path.endswith("/capabilities")
               else m.PlanCreate if path == "/api/v1/installation-plans" else m.ConsentCreate if path.endswith("/consents") else m.Empty)
-    value = await c.body(request, schema)
-    if schema is m.ReportUpload:
-        try:
-            TypeAdapter(m.ID).validate_python(value["report"]["report_id"])
-        except ValidationError:
-            raise HTTPException(400, "Report ID exceeds the API identifier bounds") from None
-    return value
+    return await c.body(request, schema)
 
 
 Payload = Annotated[dict, Depends(payload)]

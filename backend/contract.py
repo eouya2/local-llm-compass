@@ -118,7 +118,10 @@ def openapi_contract():
                     for key, value in definitions.items()})
     schemas["HardwareReport"] = hw
     for name in ("ReportUpload", "Report"):
-        schemas[name]["properties"]["report"] = {"$ref": "#/components/schemas/HardwareReport"}
+        schemas[name]["properties"]["report"] = {"allOf": [
+            {"$ref": "#/components/schemas/HardwareReport"},
+            {"properties": {"report_id": {"maxLength": 128}}},
+        ]}
     schemas["RecommendationCreate"]["oneOf"] = [
         {"required": ["snapshot_id"], "properties": {"snapshot_id": {"type": "string"}, "host_id": {"type": "null"}, "report_id": {"type": "null"}}},
         {"required": ["host_id", "report_id"], "properties": {"host_id": {"type": "string"}, "report_id": {"type": "string"}, "snapshot_id": {"type": "null"}}},

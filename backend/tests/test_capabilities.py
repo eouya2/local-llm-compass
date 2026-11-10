@@ -1,9 +1,12 @@
 """Input/role boundaries only; no production credential verifier is substituted here."""
 from fastapi.testclient import TestClient
+import json
 import pytest
 
 from app import app
 import catalog
+from contract import ROOT
+from validation import validate_payload
 
 
 @pytest.mark.parametrize("path,role", [
@@ -30,3 +33,14 @@ def test_invalid_event_has_safe_400(monkeypatch, value):
     assert result.status_code == 400
     assert "private exception" not in result.text
     assert result.json()["request_id"] == result.headers["X-Request-ID"]
+
+
+def test_report_identifier_bound_is_in_export_and_http(monkeypatch):
+    value = json.loads((ROOT / "tests/fixtures/synthetic-capability.json").read_text(encoding="utf-8"))["report"]
+    value["report_id"] = "r" * 129
+    payload = {"diagnostic_id": "d1", "report": value}
+    assert {"field": "/report/report_id", "code": "INVALID_VALUE"} in validate_payload("ReportUpload", payload)
+    monkeypatch.setitem(app.dependency_overrides, catalog.verified_principal,
+                        lambda: catalog.Principal("alice", "agent", runner_id="runner1", host_id="host1"))
+    monkeypatch.setattr(catalog.database, "engine", lambda: pytest.fail("Invalid ID reached DB"))
+    assert TestClient(app).post("/api/v1/hosts/host1/capabilities", json=payload).status_code == 400

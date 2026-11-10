@@ -14192,7 +14192,18 @@
             "type": "string"
           },
           "report": {
-            "$ref": "#/components/schemas/HardwareReport"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HardwareReport"
+              },
+              {
+                "properties": {
+                  "report_id": {
+                    "maxLength": 128
+                  }
+                }
+              }
+            ]
           },
           "host_id": {
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
@@ -14662,7 +14673,18 @@
             "type": "string"
           },
           "report": {
-            "$ref": "#/components/schemas/HardwareReport"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HardwareReport"
+              },
+              {
+                "properties": {
+                  "report_id": {
+                    "maxLength": 128
+                  }
+                }
+              }
+            ]
           }
         },
         "required": [
