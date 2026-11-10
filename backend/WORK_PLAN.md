@@ -105,4 +105,5 @@ BE-01/02 PR을 develop에 병합한 것은 아니며 REC의 미수정 구현을 
 - Draft PR #42, Refs #10, 담당 audrnjs9530, 리뷰 요청 eouya2/alswjd0125. Issue #10은 open/in-review다.
 - 인증·서명 정책은 미연결/미합의이며 기본401/501을 유지한다. 합성 입력·테스트 신원은 실제 장비/로그인/설치 성공 증거가 아니다.
 - CAPABILITIES.md와 BE05_VERIFICATION.md에 잠정 TTL·HW-03/BE-04 인계·실제 실패/수정·원격 DB 결과를 구분한다.
+- 소스 4c57a9f는 실제 PostgreSQL 374개(비DB270+DB104, skip 없음), 계약270개가 통과했다. 신규 BE-05 검사는 비DB12+DB22개다.
 - frontend/하드웨어/추천/인프라 소유 구현은 변경하지 않는다. 기존 PR #38/#39/#41과 새 #42는 Draft, Issue 종료와 GitHub 병합은 별도다.
