@@ -1,6 +1,6 @@
 {
   "request": {
-    "contract_version": "rec-07-v0.1-draft",
+    "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "report_id": "fixture-cpu",
@@ -13,10 +13,13 @@
     "memory_pool_id": "ram",
     "available_bytes": 4095,
     "reserved_bytes": 1024,
-    "min_context_tokens": 256
+    "min_context_tokens": 256,
+    "device_id": "cpu",
+    "runtime_id": "cpu-demo",
+    "addressable_memory_limit_bytes": null
   },
   "response": {
-    "contract_version": "rec-07-v0.1-draft",
+    "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "report_id": "fixture-cpu",

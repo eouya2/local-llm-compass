@@ -31,7 +31,8 @@ class ContractTests(unittest.TestCase):
                     selected = reply.selected
                     self.assertIn(selected.candidate_id, req.candidate_ids)
                     self.assertEqual(selected.workload, req.workload)
-                    self.assertLessEqual(selected.estimated_memory_bytes + req.reserved_bytes, req.available_bytes)
+                    self.assertIsNotNone(req.memory_budget_bytes())
+                    self.assertLessEqual(selected.estimated_memory_bytes, req.memory_budget_bytes())
                     if selected.training:
                         self.assertEqual(selected.training.dataset_revision, req.dataset_revision)
                 elif reply.status == "needs_information":

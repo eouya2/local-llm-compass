@@ -1,6 +1,6 @@
 {
   "request": {
-    "contract_version": "rec-07-v0.1-draft",
+    "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "report_id": "fixture-cuda",
@@ -14,10 +14,13 @@
     "available_bytes": 4096,
     "reserved_bytes": 1024,
     "min_context_tokens": 256,
-    "dataset_revision": "dddddddddddddddddddddddddddddddddddddddd"
+    "dataset_revision": "dddddddddddddddddddddddddddddddddddddddd",
+    "device_id": "gpu0",
+    "runtime_id": "cuda-demo",
+    "addressable_memory_limit_bytes": 3072
   },
   "response": {
-    "contract_version": "rec-07-v0.1-draft",
+    "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "report_id": "fixture-cuda",

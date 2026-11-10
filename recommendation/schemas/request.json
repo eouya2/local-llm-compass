@@ -11,9 +11,59 @@
     }
   },
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "available_bytes": {
+            "type": "integer"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "memory_pool_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "workload": {
+            "const": "inference"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "dataset_revision": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "device_id": {
+            "const": "cpu"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "addressable_memory_limit_bytes": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
   "properties": {
     "contract_version": {
-      "const": "rec-07-v0.1-draft",
+      "const": "rec-07-v0.2-draft",
       "title": "Contract Version",
       "type": "string"
     },
@@ -36,6 +86,30 @@
     "placeholder": {
       "title": "Placeholder",
       "type": "boolean"
+    },
+    "runtime_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Runtime Id",
+      "type": "string"
+    },
+    "device_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Device Id",
+      "type": "string"
+    },
+    "addressable_memory_limit_bytes": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Addressable Memory Limit Bytes"
     },
     "workload": {
       "$ref": "#/$defs/Task"
@@ -115,6 +189,9 @@
     "algorithm_revision",
     "report_id",
     "placeholder",
+    "runtime_id",
+    "device_id",
+    "addressable_memory_limit_bytes",
     "workload",
     "priority",
     "candidate_ids",

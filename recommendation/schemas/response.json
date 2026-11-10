@@ -2,6 +2,31 @@
   "$defs": {
     "Choice": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "training": {
+                "type": "object"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "workload": {
+                "const": "inference"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "training": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "candidate_id": {
           "minLength": 1,
@@ -103,10 +128,17 @@
           "type": "integer"
         },
         "support": {
-          "$ref": "#/$defs/Support"
+          "const": "supported",
+          "title": "Support",
+          "type": "string"
         },
         "execution_validation": {
-          "$ref": "#/$defs/Verification"
+          "enum": [
+            "PASSED",
+            "NOT_TESTED"
+          ],
+          "title": "Execution Validation",
+          "type": "string"
         },
         "confidence": {
           "enum": [
@@ -156,7 +188,7 @@
       "additionalProperties": false,
       "properties": {
         "contract_version": {
-          "const": "rec-07-v0.1-draft",
+          "const": "rec-07-v0.2-draft",
           "title": "Contract Version",
           "type": "string"
         },
@@ -215,7 +247,7 @@
       "additionalProperties": false,
       "properties": {
         "contract_version": {
-          "const": "rec-07-v0.1-draft",
+          "const": "rec-07-v0.2-draft",
           "title": "Contract Version",
           "type": "string"
         },
@@ -278,7 +310,7 @@
       "additionalProperties": false,
       "properties": {
         "contract_version": {
-          "const": "rec-07-v0.1-draft",
+          "const": "rec-07-v0.2-draft",
           "title": "Contract Version",
           "type": "string"
         },
@@ -332,9 +364,40 @@
     },
     "Ready": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "placeholder": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "selected": {
+                "properties": {
+                  "execution_validation": {
+                    "const": "NOT_TESTED"
+                  }
+                }
+              },
+              "alternatives": {
+                "items": {
+                  "properties": {
+                    "execution_validation": {
+                      "const": "NOT_TESTED"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "contract_version": {
-          "const": "rec-07-v0.1-draft",
+          "const": "rec-07-v0.2-draft",
           "title": "Contract Version",
           "type": "string"
         },
@@ -387,16 +450,6 @@
       "title": "Ready",
       "type": "object"
     },
-    "Support": {
-      "enum": [
-        "supported",
-        "conditional",
-        "unsupported",
-        "unknown"
-      ],
-      "title": "Support",
-      "type": "string"
-    },
     "Task": {
       "enum": [
         "inference",
@@ -426,15 +479,6 @@
       ],
       "title": "Training",
       "type": "object"
-    },
-    "Verification": {
-      "enum": [
-        "NOT_TESTED",
-        "PASSED",
-        "FAILED"
-      ],
-      "title": "Verification",
-      "type": "string"
     }
   },
   "discriminator": {
