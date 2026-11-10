@@ -298,3 +298,36 @@ def test_account_deactivation_blocks_read_write_and_existing_replay(http):
         sql(connection, "UPDATE users SET deactivated_at=clock_timestamp() WHERE id=:id", id=user)
     assert post(client, "/models", payload, key).status_code == 401
     assert client.get("/api/v1/models").status_code == 401
+
+
+@pytest.mark.parametrize("kind", ["models", "datasets"])
+def test_active_page_is_one_snapshot_when_deactivation_commits_between_reads(http, monkeypatch, kind):
+    client, _, db = http
+    payload = model() if kind == "models" else dataset()
+    assert post(client, "/" + kind, payload).status_code == 201
+    singular = "model" if kind == "models" else "dataset"
+    identifier = payload[singular + "_id"]
+    original = catalog.execute
+    interleaved = []
+
+    def deactivate_after_listing_statement(connection, statement, **values):
+        result = original(connection, statement, **values)
+        if "WHERE r.active" in statement and not interleaved:
+            # The listing SELECT has completed. Commit a different connection before
+            # the HTTP handler can issue any subsequent detail/evidence SELECT.
+            with db.begin() as writer:
+                sql(writer, f"UPDATE {singular}_revisions SET active=false WHERE {singular}_id=:id AND revision=:rev",
+                    id=identifier, rev=payload["revision"])
+            interleaved.append(True)
+        return result
+
+    monkeypatch.setattr(catalog, "execute", deactivate_after_listing_statement)
+    response = client.get("/api/v1/" + kind + "?limit=100")
+    assert response.status_code == 200 and interleaved
+    assert all(item["active"] is True for item in response.json())
+    # A page is a point-in-time view. The next request sees the committed change,
+    # while exact revision reads must continue to expose the inactive history.
+    next_page = client.get("/api/v1/" + kind + "?limit=100")
+    assert all(item[singular + "_id"] != identifier for item in next_page.json())
+    historical = client.get("/api/v1" + revision_path(kind, payload))
+    assert historical.status_code == 200 and historical.json()["active"] is False
