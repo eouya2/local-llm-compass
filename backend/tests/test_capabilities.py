@@ -44,3 +44,17 @@ def test_report_identifier_bound_is_in_export_and_http(monkeypatch):
                         lambda: catalog.Principal("alice", "agent", runner_id="runner1", host_id="host1"))
     monkeypatch.setattr(catalog.database, "engine", lambda: pytest.fail("Invalid ID reached DB"))
     assert TestClient(app).post("/api/v1/hosts/host1/capabilities", json=payload).status_code == 400
+
+
+@pytest.mark.parametrize("schema,field,role,path", [
+    ("PlanCreate", "version", "agent", "/installation-plans"),
+    ("ConsentCreate", "plan_version", "user", "/installation-plans/p1/consents"),
+])
+def test_version_outside_db_integer_range_is_400(monkeypatch, schema, field, role, path):
+    examples = json.loads((ROOT / "examples/api.json").read_text(encoding="utf-8"))
+    value = examples[schema] | {field: 2147483648}
+    assert validate_payload(schema, value)
+    monkeypatch.setitem(app.dependency_overrides, catalog.verified_principal,
+                        lambda: catalog.Principal("alice", role, runner_id="runner1", host_id="host1"))
+    monkeypatch.setattr(catalog.database, "engine", lambda: pytest.fail("Invalid version reached DB"))
+    assert TestClient(app).post("/api/v1" + path, json=value).status_code == 400

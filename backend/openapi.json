@@ -12138,6 +12138,7 @@
         "properties": {
           "plan_version": {
             "exclusiveMinimum": 0,
+            "maximum": 2147483647,
             "title": "Plan Version",
             "type": "integer"
           },
@@ -12205,6 +12206,7 @@
         "properties": {
           "plan_version": {
             "exclusiveMinimum": 0,
+            "maximum": 2147483647,
             "title": "Plan Version",
             "type": "integer"
           },
@@ -13708,6 +13710,7 @@
           },
           "version": {
             "exclusiveMinimum": 0,
+            "maximum": 2147483647,
             "title": "Version",
             "type": "integer"
           },
@@ -13880,6 +13883,7 @@
           },
           "version": {
             "exclusiveMinimum": 0,
+            "maximum": 2147483647,
             "title": "Version",
             "type": "integer"
           },

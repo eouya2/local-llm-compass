@@ -245,7 +245,7 @@ class PlanCreate(Contract):
     recommendation_id: ID
     candidate_id: ID
     configuration: Configuration
-    version: Annotated[int, Field(gt=0)]
+    version: Annotated[int, Field(gt=0, le=2147483647)]
     changes: Annotated[list[PlanChange], Field(min_length=1)]
 
 
@@ -256,7 +256,7 @@ class Plan(PlanCreate):
 
 
 class ConsentCreate(Contract):
-    plan_version: Annotated[int, Field(gt=0)]
+    plan_version: Annotated[int, Field(gt=0, le=2147483647)]
     plan_digest: Digest
 
 
