@@ -1,6 +1,6 @@
 # 백엔드 작업 계획과 인계 상태
 
-업데이트: 2026-11-09. 사용자와 합의한 진행 순서의 기록이다. 팀의 승인 기록을 대신하지 않는다.
+업데이트: 2026-11-10. 사용자와 합의한 진행 순서의 기록이다. 팀의 승인 기록을 대신하지 않는다.
 이후 작업 시작 시 이 문서와 PR의 최신 리뷰/Checks, git status를 함께 확인한다.
 
 ## 진행 순서
@@ -35,7 +35,7 @@ DB migration/API 구현은 백엔드 책임이고, CI 실행 환경/적용 방�
 
 ## 외부 답변·수정 대기
 
-- [ ] frontend alswjd0125: COMMENTED 부분 검토와 3개 질문 답변 반영. 전체 DTO 검토·독립 승인은 대기
+- [ ] frontend alswjd0125: COMMENTED 질문 3개에 답변 게시 완료. 전체 DTO 검토·독립 승인은 대기
 - [ ] infrastructure jongwoon02: 사용자 인증 발급/보관, catalog:write 부여, enrollment/TTL/lease 검토
 - [ ] infrastructure: BE-01 계약 CI와 BE-02 migration CI 적용 방식 합의
 - [ ] recommendation: REC-07 초안, backend별 config/학습 필수 설정, algorithm/catalog revision 형식 확인
@@ -79,3 +79,12 @@ BE-01/02 PR을 develop에 병합한 것은 아니며 REC의 미수정 구현을 
 - BE-03 리뷰 역할은 recommendation/front-end이며 독립 승인과 REC-06/07 실제 연결 뒤 종료 여부를 판단한다.
 - Draft PR #41, 검토 요청 Henrik-404/alswjd0125. 소스 fee0acd의 실제 PostgreSQL 327개(비DB 256 + DB 71)가 통과했다.
 - BE03_VERIFICATION.md에 최초 원격 실패/수정과 최신 성공 원문·명령·revision을 구분해 기록했다.
+
+## 2026-11-10 리뷰 수정
+
+- BE-02 #39 숫자 문자열 허용 결함을 회귀 테스트로 재현했다. 기존 migration은 고정하고 0003 CHECK로 보완했다.
+- BE-03 #41 활성 목록 조회/상세 조회 경합을 두 연결로 재현하고 metadata/근거를 단일 SQL snapshot으로 읽도록 수정했다.
+- 두 수정은 BE-03 의존 브랜치에 모두 반영했다. 코드 c30a5b3의 BE-02 실제 DB 280개, 코드 17770bd의 BE-03 332개가 통과했다.
+- REC-01 f22041a는 테스트 8개/현재 실행 상태 DTO 호환성을 확인한 뒤 백엔드 재검토 승인을 게시했다. HW 독립 재검토/freeze는 별도다.
+- 실패/성공 원문·명령·revision은 BE02_REVIEW_FIX_20261110.md와 BE03_REVIEW_FIX_20261110.md에 기록한다.
+- 우리 PR의 수정에 대한 독립 재검토와 인증/key 운영·HW/REC 최종 통합은 계속 대기한다. Draft·열린 Issue 상태를 유지한다.
