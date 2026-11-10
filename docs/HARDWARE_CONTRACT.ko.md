@@ -43,7 +43,7 @@
 
 ### HW-02 감지 도구 연결
 
-공통 수집은 Fastfetch 2.61.0을 기준으로 구현했습니다. HW-02에는 psutil 7.2.2 가용 RAM, NVIDIA `nvidia-ml-py`/NVML, AMD SMI, Apple Metal 및 제한된 runtime 설치 정보 probe가 추가됐습니다. M5 Max의 psutil/Metal은 실제 검증했으며 새 NVML/AMD 보강의 장비 실측은 미완료입니다. 아래는 직접 출력을 살펴보는 예시이며 제품 CLI는 [감지기 안내](../agent/README.ko.md)의 고정 stdin 설정을 사용합니다.
+공통 수집은 Fastfetch 2.61.0을 기준으로 구현했습니다. HW-02에는 psutil 7.2.2 가용 RAM, NVIDIA `nvidia-ml-py`/NVML, AMD SMI, Apple Metal 및 제한된 runtime 설치 정보 probe가 있습니다. RAM은 M5 Max·Spark·WSL2에서, Metal 공유 연결은 M5 Max에서 확인했습니다. Spark는 NVML driver 조회와 메모리 API NotSupported 처리를, WSL은 AMD SMI 부재 처리를 실측했으며 GPU 메모리 조회 성공은 미검증입니다. 아래는 직접 출력을 살펴보는 예시이며 제품 CLI는 [감지기 안내](../agent/README.ko.md)의 고정 stdin 설정을 사용합니다.
 
 ```sh
 fastfetch --format json --structure GPU:Memory
@@ -64,6 +64,8 @@ Fastfetch macOS의 `shared.total`은 Metal의 `recommendedMaxWorkingSetSize`에�
 AMD SMI의 WSL 경로는 실험적·선택형 backend이므로 native Linux와 같은 필드가 있다고 가정하지 않습니다. 실제 도구 build·드라이버·장치에서 확인되지 않은 값은 unknown입니다. Fastfetch와 vendor probe가 같은 하위 API를 사용했다면 별도 독립 관측으로 신뢰도를 높이지 않습니다. [AMD SMI WSL 조건](https://rocm.docs.amd.com/projects/amdsmi/en/develop/how-to/amdsmi-wsl-mode.html)
 
 HW-02는 같은 scope의 RAM total/available과 pool을 함께 갱신하며, Linux에서 cgroup 경계·상위 한도를 확정할 수 없으면 둘 다 unknown으로 둡니다. NVML total/free와 AMD VRAM total은 `kind=unknown`, `scope=device`인 API 영역으로 기록합니다. 환경 RAM과의 독립성이 확인되지 않았으므로 합산 예산으로 쓰지 않습니다. Apple의 `hasUnifiedMemory`는 기존 RAM pool을 공유 참조하며 별도 VRAM pool을 만들지 않습니다. GPU inventory는 장치가 있어도 `partial`, 비어도 `unknown`; 유형·architecture·할당 한도와 미조회 필드는 그대로 unknown입니다.
+
+WSL2의 systemd virtualization marker `wsl`은 guest 식별자입니다. 일치하는 WSL2 kernel을 확인해도 cgroup 검사를 건너뛰지 않으며, 모든 경계·상위 한도가 확인된 경우에만 guest MemAvailable을 관측합니다. 실제 container marker·유한 한도·숨겨진 cgroup root는 여전히 unknown입니다. 이 값으로 Windows host RAM이나 AMD GPU 메모리를 채우지 않습니다.
 
 runtime 설치 정보는 현재 격리 Python의 distribution metadata/PATH 명령 범위만 관측합니다. 설치 여부가 실행 증거가 아니므로 `device_access/inference/lora/qlora`는 모두 `NOT_TESTED`입니다. [M5 Max 실측](evidence/hw02/M5_MAX.ko.md)과 합성 API/플랫폼 fixture 검사를 구분하며, 기존 예제 3개의 출처도 그대로 유지합니다. 세부 도입·미검증 상태는 [오픈소스 기록](OPEN_SOURCE.ko.md)을 참조하세요.
 

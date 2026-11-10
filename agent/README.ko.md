@@ -74,6 +74,8 @@ agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.
 
 GPU 연결은 두 목록에서 vendor와 정제된 모델명이 정확히 하나씩 일치할 때만 수행합니다. 동명 장치 여러 개·조회 불가 handle·불일치는 index 순서로 대응하지 않고 unknown을 유지합니다. GPU architecture·장치 유형·addressable allocation limit과 Intel 상세 메모리 probe는 미확인입니다. `memory_pool_ids=[]`는 메모리 없음이 아니라 연결 관계 미확인입니다.
 
+WSL2의 `/run/systemd/container=wsl` 표시는 일반 컨테이너의 증거로 취급하지 않습니다. marker와 WSL2 kernel을 함께 확인한 뒤에도 전체 cgroup v2 경계·상위 `memory.max` 검사를 그대로 적용합니다. 유한 한도·숨겨진 root·실제 container marker는 계속 unknown이며, 관측한 RAM은 Windows host가 아닌 WSL guest 범위입니다.
+
 Python distribution 부재는 **격리된 현재 interpreter 범위에서만** `installed=false`입니다. PATH 명령을 못 찾은 경우는 `installed=unknown`이며 시스템 전체 미설치로 단정하지 않습니다. `nvcc`는 toolkit compiler, `vulkaninfo`는 instance API 관측으로 이름에 구분하며 실제 ML runtime/장치 실행 증거로 승격하지 않습니다. 선택 도구 부재로 종료 `2`여도 다른 관측과 유효한 보고서는 보존됩니다.
 
 오류가 난 모듈만 unknown으로 남기며 다른 성공 값은 보존합니다. 미설치·권한·timeout·잘못된 JSON/자료형·필드 누락을 구분합니다. 그 밖의 명령 실패는 계약에 정의된 `not_collected`를 쓰며 임의 오류 enum을 추가하지 않습니다. 오류 원문, serial, 사용자 경로, 장치 UUID·deviceId, Host/User/Network 모듈은 보고서에 넣지 않습니다. 보고서 ID는 매번 새로 만든 식별자이며 GPU ID는 **그 보고서 안에서만** 유효합니다.
@@ -92,7 +94,7 @@ agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/repo
 
 테스트는 플랫폼별 Fastfetch/API fixture와 실제 child extractor 코드의 격리 실행으로 Draft 2020-12 스키마(날짜·URI format 포함), 의미 검사, cgroup 경계, 동명 GPU 매칭 거부, 메모리 타입/단위, runtime 부재와 실패의 구분, 원자적 저장과 개인정보 제외를 검사합니다. 기본 설치는 표준 라이브러리만 사용하며 memory/nvidia extra는 별도 선택입니다. pytest·jsonschema·Ruff는 테스트 의존성으로 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
 
-플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 실제 GPU/드라이버 검증이 아닙니다.** M5 Max의 기본 수집과 새 psutil/Metal 보강 실측은 [로컬 기록](../docs/evidence/hw02/M5_MAX.ko.md)을 참조하세요. 2026-11-08 Spark·WSL2의 3회 수집·오류 smoke·각 292개 테스트는 **이전 Fastfetch-only 구현** 기록입니다. 새 NVML/AMD 보강 코드의 원격 실측으로 재사용하지 않습니다. [원격 기록](../docs/evidence/hw02/REMOTE.ko.md)
+플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 실제 GPU/드라이버 검증이 아닙니다.** [M5 Max 기록](../docs/evidence/hw02/M5_MAX.ko.md)과 [Spark·WSL2 기록](../docs/evidence/hw02/REMOTE.ko.md)에 revision별 결과를 분리했습니다. 2026-11-11 KST에는 두 원격 장비에서 가용 RAM, 실제 CLI 3회, 네 종류 오류 smoke 및 각각 583개 테스트를 확인했습니다. Spark의 NVML 메모리 API는 NotSupported, WSL의 AMD SMI는 미설치였으므로 GPU 메모리 조회 성공으로 기록하지 않습니다.
 
 `agent-test.yml`은 Linux·macOS·Windows의 Python 3.13에서 감지기·HW-01 테스트와 lint를 실행하도록 구성합니다. 실제 GPU나 Fastfetch 설치가 없는 runner에서도 fixture/오류 테스트가 돌아갑니다. 실제 GPU 감지 smoke와 모델 추론/학습 smoke는 별도 증거입니다.
 

@@ -85,3 +85,5 @@ agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/enri
 ### 이번 revision의 미검증 범위
 
 Spark SSH는 ED25519-SK 서명 `invalid format`, WSL SSH는 YubiKey `device not found`로 인증 단계에서 차단됐습니다. 원격 설치·실행은 하지 않았고, 11월 8일 Fastfetch-only 실측을 새 NVML/AMD 보강 검증으로 계산하지 않습니다. 일반 NVIDIA dGPU·AMD APU/dGPU·Intel·다중 GPU·native Windows·실제 cgroup/container의 새 보강, 모델 실행 및 등록·인증·lifecycle도 미검증입니다. 따라서 #13 전체를 닫지 않습니다.
+
+후속 **2026-11-11 KST** 검증에서는 FIDO 지원 SSH 클라이언트와 YubiKey 터치로 인증을 해결하고, WSL2 marker 수정 `58f28f7`을 포함해 Spark·WSL을 재측정했습니다. [새 원격 기록](REMOTE.ko.md)을 따르며 위 초기 차단 기록은 당시 상태로 유지합니다. 같은 수정본의 M5 Max CLI도 다시 실행해 가용 RAM·단일 공유 pool·schema/format/의미 검사·NOT_TESTED 보존을 확인했습니다. 이때 로컬 통합 테스트는 **591 passed +89 subtests**, Ruff 통과였습니다.

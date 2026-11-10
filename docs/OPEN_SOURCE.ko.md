@@ -2,16 +2,16 @@
 
 언어 자체나 PostgreSQL 사용만으로 이 평가 항목을 충족했다고 기록하지 않습니다. 팀원이 수업에서 배우지 않은 도구인지 공통 설계 Issue에서 확인하고 실제 연동 증적을 남깁니다.
 
-**현재 상태: Fastfetch 연동과 선택형 RAM/GPU/runtime 보강 구현.** Fastfetch 2.61.0의 기본 수집은 M5 Max·DGX Spark·WSL2에서 검증했고, 새 psutil/Metal 보강은 M5 Max에서 실제 검증했습니다. NVML/AMD 보강은 API fixture 검사와 실제 장비 검증을 구분하며 후자는 아직 미완료입니다. [코드·실행법](../agent/README.ko.md) / [M5 Max 실측](evidence/hw02/M5_MAX.ko.md) / [이전 Spark·WSL2 실측](evidence/hw02/REMOTE.ko.md). API·화면 통합과 수업 미사용 확인이 남아 있으므로 평가 항목 전체 완료는 아닙니다.
+**현재 상태: Fastfetch 연동과 선택형 RAM/GPU/runtime 보강 구현.** Fastfetch와 psutil RAM 조회는 M5 Max·DGX Spark·WSL2에서, Metal 공유 연결은 M5 Max에서 실측했습니다. Spark NVML은 driver 조회와 메모리 API NotSupported 처리를 확인했고 WSL은 AMD SMI 부재를 unknown으로 보존했습니다. NVIDIA/AMD의 GPU 메모리 조회 성공·모델 실행과는 구분합니다. [코드·실행법](../agent/README.ko.md) / [M5 Max](evidence/hw02/M5_MAX.ko.md) / [Spark·WSL2](evidence/hw02/REMOTE.ko.md). API·화면 통합과 수업 미사용 확인이 남아 있으므로 평가 항목 전체 완료는 아닙니다.
 
 ## 공통 하드웨어 감지와 장치별 보강
 
 | 도구 | 도입 방향과 실제 연결할 기능 | 라이선스·공식 근거 | 담당 작업 |
 | --- | --- | --- | --- |
 | [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 로컬 수집·HW-01 변환 구현, 검증 기준 2.61.0. 설치된 외부 실행 파일을 호출 | [MIT (2.61.0)](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/LICENSE), [GPU 필드·플랫폼별 출처](https://github.com/fastfetch-cli/fastfetch/wiki/Modules-GPU) | HW-02 로컬 부분 구현; HW-05 실행 중 실제 값 대조 후속 |
-| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) | optional `nvidia` extra에 **13.615.71** 고정. NVML의 직접 total/free bytes와 driver 조회 구현; import는 `pynvml` | BSD 3-clause Python 래퍼. 드라이버/NVML 자체는 별도 | HW-02 API fixture 검사; 새 코드 NVIDIA/Spark 실측 미완료 |
-| [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | 설치된 모듈의 `amdsmi_get_gpu_memory_total(VRAM)` bytes·driver 조회 구현. 가용량은 계산하지 않음 | MIT. [ROCm/rocm-systems](https://github.com/ROCm/rocm-systems/tree/develop/projects/amdsmi); 장비별 build·라이선스 기록 필요 | HW-02 API fixture 검사; 장비/build 고정 및 실측 미완료 |
-| [psutil](https://pypi.org/project/psutil/7.2.2/) | optional `memory` extra에 **7.2.2** 고정. OS RAM total/available; Linux kernel MemAvailable 및 별도 cgroup 경계 검사 | [BSD 3-clause](https://github.com/giampaolo/psutil/blob/master/LICENSE) | HW-02 M5 Max 실제 RAM 조회·출처·unknown 처리 검증 |
+| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) | optional `nvidia` extra에 **13.615.71** 고정. NVML의 직접 total/free bytes와 driver 조회 구현; import는 `pynvml` | BSD 3-clause Python 래퍼. 드라이버/NVML 자체는 별도 | Spark GB10/driver615.71.09에서 driver 조회 성공, 메모리 API NotSupported 실측. 메모리 조회 성공은 미검증 |
+| [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | 설치된 모듈의 `amdsmi_get_gpu_memory_total(VRAM)` bytes·driver 조회 구현. 가용량은 계산하지 않음 | MIT. [ROCm/rocm-systems](https://github.com/ROCm/rocm-systems/tree/develop/projects/amdsmi); 장비별 build·라이선스 기록 필요 | API fixture 검사와 WSL의 모듈 부재 unknown 처리 실측; 실제 AMD SMI 조회 성공은 미검증 |
+| [psutil](https://pypi.org/project/psutil/7.2.2/) | optional `memory` extra에 **7.2.2** 고정. OS RAM total/available; Linux kernel MemAvailable 및 별도 cgroup 경계 검사 | [BSD 3-clause](https://github.com/giampaolo/psutil/blob/master/LICENSE) | M5 Max/Spark/WSL2 실제 RAM 조회 및 WSL2 marker 경계 회귀 검증 |
 
 Fastfetch를 감지 시작점으로 사용하고 필요한 필드에만 보강 도구를 연결합니다. 모든 제조사의 도구를 필수 설치하지 않습니다. NVIDIA의 NVML 라이브러리·드라이버 자체를 오픈소스라고 표현하지 않으며, Apple Metal은 운영체제 API이므로 별도의 오픈소스 도입 건수로 세지 않습니다.
 

@@ -77,7 +77,7 @@ flowchart LR
 - **실행 경계:** 하드웨어 agent는 호스트 진단·환경 준비와 CPU/Apple 네이티브 실행을 담당합니다. 일반 NVIDIA dGPU는 GPU worker를 기본으로 하며 Spark ARM64와 AMD는 OS·driver·backend 조합을 확인한 조건부 adapter/worker 경로로 다룹니다. API의 임의 문자열을 shell 명령으로 실행하지 않고 허용된 작업·백엔드·인자를 검증합니다.
 - **실행기 연결:** 호스트 agent가 동의받은 계획에 따라 네이티브 프로세스 또는 worker를 시작·중지합니다. backend는 등록된 장비·실행기에 한정된 인증과 작업 배정을 담당하고 infrastructure는 패키지·Compose·설정 전달을 제공합니다. 등록·인증·취소·연결 끊김 처리는 M1 계약에서 확정합니다.
 
-현재 [compose.example.yml](compose.example.yml)은 **구조 예제**입니다. [HW-01 계약](docs/HARDWARE_CONTRACT.ko.md)은 #35로 develop에 병합됐고, [HW-02 감지기](agent/README.ko.md)는 #37에서 Fastfetch 수집과 선택형 메모리/GPU/runtime 보강을 제공합니다. 기본 수집은 M5 Max·[DGX Spark·WSL2](docs/evidence/hw02/REMOTE.ko.md), 새 psutil/Metal 보강은 M5 Max에서 실제 확인했습니다. 새 NVML/AMD 보강의 장비 실측은 미완료입니다. API/DB 등 다른 역할의 PR과 별개로, 등록·인증·lifecycle·설치·모델 실행·전체 Compose 통합이 완료된 서비스라는 뜻은 아닙니다.
+현재 [compose.example.yml](compose.example.yml)은 **구조 예제**입니다. [HW-01 계약](docs/HARDWARE_CONTRACT.ko.md)은 #35로 develop에 병합됐고, [HW-02 감지기](agent/README.ko.md)는 #37에서 Fastfetch와 선택형 메모리/GPU/runtime 보강을 제공합니다. 가용 RAM은 M5 Max·[DGX Spark·WSL2](docs/evidence/hw02/REMOTE.ko.md), Metal 공유 pool은 M5 Max에서 실측했습니다. Spark NVML은 driver 조회 성공과 메모리 API `NotSupported` 처리를, WSL은 AMD SMI 부재 시 unknown 처리를 확인했습니다. GPU 메모리 조회 성공·모델 실행·등록/인증/lifecycle·전체 Compose 통합 완료를 뜻하지 않습니다.
 
 ### 지금 실행할 수 있는 하드웨어 진단
 
@@ -90,7 +90,7 @@ mkdir -p artifacts/hardware
 agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
 ```
 
-Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max](docs/evidence/hw02/M5_MAX.ko.md)와 [이전 Spark·WSL2 기록](docs/evidence/hw02/REMOTE.ko.md)에 있습니다. OS·CPU·RAM·GPU 기본 정보에 psutil 가용 RAM, NVML/AMD 메모리 API, Apple 공유 pool 연결, 제한된 runtime 설치 정보를 보강합니다. 도구 부재·불명확한 경계는 unknown이며 모든 모델 실행 상태는 `NOT_TESTED`입니다. `--inventory-only`로 Fastfetch만 사용할 수 있습니다. CPU-only·Apple·NVIDIA·Spark·AMD·Intel·WSL fixture 검사와 실제 장비 검증은 구분합니다.
+Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max](docs/evidence/hw02/M5_MAX.ko.md)와 [Spark·WSL2 기록](docs/evidence/hw02/REMOTE.ko.md)에 있습니다. OS·CPU·RAM·GPU 기본 정보에 psutil 가용 RAM, NVML/AMD 메모리 API, Apple 공유 pool 연결, 제한된 runtime 설치 정보를 보강합니다. 도구 부재·불명확한 경계는 unknown이며 모든 모델 실행 상태는 `NOT_TESTED`입니다. `--inventory-only`로 Fastfetch만 사용할 수 있습니다. CPU-only·Apple·NVIDIA·Spark·AMD·Intel·WSL fixture 검사와 실제 장비 검증은 구분합니다.
 
 ### 팀 간에 주고받을 공통 데이터
 
@@ -196,8 +196,8 @@ CPU는 GPU가 없는 사용자의 필수 기본 경로이고 Apple, 일반 NVIDI
 | 도구 | 실제 연결할 기능 | 평가 증적 |
 | --- | --- | --- |
 | [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 공통 GPU·시스템 수집 및 HW-01 변환 구현 | 2.61.0·MIT 기록, M5 Max/Spark/WSL 기본 수집, 실패·누락·경계 테스트 |
-| [psutil](https://pypi.org/project/psutil/7.2.2/) | 선택형 가용 RAM 조회 구현 | 7.2.2·BSD 3-clause 기록, M5 Max 실측, cgroup/OS 가용량 경계 테스트 |
-| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) / [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | NVIDIA/AMD 메모리 API·driver 보강 구현 | API fixture·오류 처리 검사; 실제 장비·driver/build 검증은 미완료 |
+| [psutil](https://pypi.org/project/psutil/7.2.2/) | 선택형 가용 RAM 조회 구현 | 7.2.2·BSD 3-clause 기록, M5 Max/Spark/WSL2 실측, cgroup 경계 테스트 |
+| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) / [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | NVIDIA/AMD 메모리 API·driver 보강 구현 | Spark의 NVML driver/메모리 API 오류와 WSL의 AMD SMI 부재 처리 실측; GPU 메모리 조회 성공은 미검증 |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | 필수 CPU 추론 adapter, CUDA 추론 경로 | 연동 코드, 고정 버전·라이선스, 소형 모델 실행 로그 |
 | [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | 실제 Mac 실행 및 adapter 검증 결과, 장비 확보 시 추가 |
 | [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | CUDA LoRA / 4bit QLoRA 학습 경로 | 선택한 모델·GPU·패키지 조합의 학습·저장·재로딩 결과 |
