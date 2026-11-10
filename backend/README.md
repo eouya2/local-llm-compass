@@ -47,9 +47,9 @@ examples/api.json은 독립 DTO 예제이며 상호 연결된 실행 시나리�
 - [ ] HW-01 리뷰 수정·최종 공통 계약 연결
 - [ ] BE-02 DB migration 및 이후 실제 인증/권한/작업 API 구현 (후속 이슈)
 
-이 PR은 기존 backend migration CI 요건을 완화하지 않는다. 계약 전용 CI를 추가하고,
-기존 backend / migration-pytest는 BE-02의 Alembic이 없으므로 실패할 것으로 예상한다.
-실패를 숨기거나 migration 통과로 표시하지 않는다. 인프라 리뷰에서 M1 계약과 M2 구현 CI의 분리를 결정한다.
-이 제약과 미확정 계약 때문에 Draft PR로 공유하며 승인·연결 검증 전 이슈 종료/병합을 하지 않는다.
+계약 전용 revision에서도 `backend / migration-pytest`는 backend 테스트를 실제 실행합니다.
+DB 모듈·migration·Alembic 설정이 모두 없는 단계만 migration 실행을 생략하고 그 사실을 Actions summary에 남깁니다.
+DB 구현이 하나라도 들어오면 `alembic.ini`와 `migrations/versions`를 필수로 검사하고 upgrade → downgrade → upgrade를 수행합니다. 일부 파일 누락을 계약 단계로 숨기지 않습니다.
+계약 전용 CI도 별도로 유지합니다. 미확정 계약과 역할 승인이 남아 있어 Draft와 Issue 열린 상태를 유지합니다.
 
-프론트의 기본 화면 mock·수동 입력 분리·추천 상태 연결은 FRONTEND_HANDOFF.md를 참조한다. HW-01 pin은 재검증한 9f49fb2이며 공통 계약 병합/실제 업로드 검증은 남아 있다.
+프론트의 기본 화면 mock·수동 입력 분리·추천 상태 연결은 FRONTEND_HANDOFF.md를 참조한다. HW-01 pin은 고정 model revision 검증을 포함한 e5af805이며 공통 계약 병합/실제 업로드 검증은 남아 있다.
