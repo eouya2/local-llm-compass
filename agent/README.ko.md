@@ -1,6 +1,6 @@
-# HW-02 로컬 하드웨어 감지기
+# 로컬 하드웨어 감지와 설치 계획
 
-설치된 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. API·DB·Docker 없이 호스트에서 실행합니다. 등록·인증·heartbeat, 환경 설치, 모델 실행은 아직 포함하지 않습니다.
+`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성합니다. 등록·인증·heartbeat, 실제 환경 설치, 모델 실행은 포함하지 않습니다.
 
 ## 실행
 
@@ -83,6 +83,70 @@ Python distribution 부재는 **격리된 현재 interpreter 범위에서만** `
 배포판 표시 이름(`OS.result.name`)에서는 `Debian GNU/Linux`처럼 이름 내부의 `/` 구두점을 보존합니다. 이 필드에서도 절대 경로, `~/`·`~user/`·`./`·`../` 경로, 여러 `/`로 이어진 경로 형태, Windows 경로·역슬래시, URI·이메일 형태의 `:`·`@`, 제어 문자는 거부합니다. 다른 텍스트 필드의 `/` 금지는 유지합니다. 단일 내부 슬래시를 가진 `vendor/name` 같은 문자열은 출처 정보 없이는 표시 이름과 상대 경로를 구분할 수 없으므로, 이 제한적인 표시 이름 허용이 모든 상대 경로의 비식별화를 보장하지는 않습니다.
 경로 구성요소에 공백이 있어도 `/`가 두 개 이상이면 거부합니다. 예를 들어 `relative/private dir/device`를 OS 이름으로 보존하지 않습니다.
 
+## HW-03 로컬 설치 계획
+
+`feature/14-install-plan` / #14의 plan-only 기능입니다. `planned`는 검토할 로컬 계획이 생성됐다는 뜻이지, 실행 가능 판정·서버 동의·설치 성공이 아닙니다. 이 명령은 네트워크 요청, 패키지 설치, 모델 다운로드, subprocess 실행을 하지 않습니다. 사용자가 지정한 JSON 출력만 기존 원자적 저장 방식으로 기록합니다.
+
+```sh
+agent/.venv/bin/python -m pip install -e './agent[plan]'
+agent/.venv/bin/llm-compass-agent plan --input request.json --output plan.json
+# PLAN_DIGEST에는 검토 시 따로 보관한 sha256:... 값을 설정합니다.
+agent/.venv/bin/llm-compass-agent check-plan --input plan.json --expected-digest "$PLAN_DIGEST"
+```
+
+Windows에서는 실행 파일 경로를 `agent/.venv/Scripts/llm-compass-agent.exe`로 바꿉니다. `plan` 자체에는 Fastfetch가 필요하지 않습니다. 이미 수집한 보고서와 추천·카탈로그 입력이 필요합니다. `--force` 없는 덮어쓰기는 거부하며 입력 파일을 출력으로 덮어쓰는 것은 `--force`로도 허용하지 않습니다.
+
+### 입력과 공급 책임
+
+정확한 입력 구조는 [request schema](src/compass_agent/plan_contracts/request.json), 소비 계약과 원본 hash는 [manifest](src/compass_agent/plan_contracts/manifest.json)를 따릅니다.
+
+| 입력 | 의미 |
+| --- | --- |
+| `schema_version`, `host_id`, `recommendation_id`, `version` | `hw03-request-v1`, 서버 식별자, 증가시킬 계획 version. 로컬 생성기가 서버 ID를 발급하지 않음 |
+| `hardware` | 원본 HW-01 보고서. observation·출처·scope·시간·메모리 topology를 그대로 검사 |
+| `recommendation_request`, `recommendation_response` | REC-07 원 요청과 응답 전체. 대상 runtime/device/pool·목표·예산·선택 설정을 생략하지 않음 |
+| `catalog.revision`, `catalog.model`, `catalog.dataset` | 추천과 같은 catalog revision, 고정 BE Model metadata, 추론에서는 dataset=null |
+| `catalog.artifacts` | runtime·dependency·model의 source, version, SHA-256, 크기, 플랫폼, license/access와 resolved wheel 의존성. 다운로드 없이 공급 metadata를 검사 |
+| `catalog.model_layout` | GGUF 단일 파일 또는 safetensors 전체 snapshot archive의 파일별 경로·역할·크기·checksum과 shard 연결 |
+| `catalog.runtime_environment` | prebuilt runtime 조건, Python version/ABI·wheel platform·완전한 dependency set 선언, 또는 OCI platform |
+
+artifact와 layout metadata는 카탈로그 공급자가 제공해야 합니다. 생성기가 패키지 이름으로 checksum·다운로드 크기·라이선스·Python ABI·모델 파일 목록을 추측하지 않습니다. `model_layout`/`runtime_environment`가 null이거나 필요한 정보가 없으면 추가 정보를 요구합니다. metadata의 진위·archive 실제 내용·wheel METADATA·설치 환경은 HW-04에서 다시 검증해야 합니다.
+
+### 생성 경로와 검증
+
+- **CPU:** 관측 OS/architecture에 맞는 prebuilt llama.cpp archive와 GGUF 모델. 소스 archive를 추출하는 것만으로 빌드가 완료된다고 처리하지 않습니다.
+- **Apple:** macOS/aarch64·Metal 대상과 MLX wheel 집합. Python/ABI/platform과 정규화한 distribution 이름·고정 의존성 집합을 검사하며 safetensors 전체 snapshot을 계획에 넣습니다.
+- **NVIDIA:** Linux x86_64/aarch64의 CUDA 대상과 정확한 OCI digest/platform. Spark에 x86_64 이미지를 적용하지 않습니다. llama.cpp/GGUF 또는 PyTorch/safetensors의 모델 형식도 구분합니다.
+- **AMD:** CPU 대상 선택은 가능합니다. 현재 REC-07에는 AMD 가속 runner 매핑이 없으므로 CUDA로 치환하거나 가속 지원을 만들어내지 않습니다.
+
+계획은 허용된 데이터 명령만 생성합니다. 파일 다운로드·checksum 확인·격리 환경/volume 준비·검증된 모델 배치의 목적과 rollback을 포함하지만, **HW-04 실행기를 호출하지 않습니다.** rollback은 해당 계획이 만든 자원에 한정하고 기존 파일·공유 cache/image를 삭제하지 않습니다. 시스템 패키지·드라이버 설치와 sudo는 계획에 자동 추가하지 않습니다.
+
+원본 입력 전체·설치 단계·rollback·license/access·모델 및 파일 checksum·생성/만료시각을 로컬 SHA-256에 묶습니다. `check-plan`은 외부에 보관한 digest와 비교하고 원래 입력에서 계획을 재구축하여 단계 삽입·순서 변경·변조·만료를 거부합니다. 로컬 검토 TTL은 M1 잠정 1800초이고 서버 만료시각이 아닙니다. 검사 성공은 **동의 발급이나 실행 권한이 아닙니다.**
+
+다운로드 합계와 staging+설치 파일의 디스크 추정량을 보여주지만 실제 디스크 여유 공간은 측정하지 않습니다. 명시한 Python/system-library/container 전제의 현재 충족 여부도 설치 단계에서 확인해야 합니다. 메모리 예산·지원 판정은 실제 할당/추론 성공을 보장하지 않습니다.
+
+### 출력·종료 코드
+
+| 결과 | 의미 |
+| --- | --- |
+| `planned` / exit 0 | 완전한 로컬 계획 생성. `execution_authorized=false`, 백엔드 제출은 여전히 차단 |
+| `needs_information` / exit 2 | 필수 관측·binding·layout/environment 정보 등이 부족. 실행 단계 없는 결과 저장 |
+| `blocked` / exit 2 | placeholder/예제, 형식·대상 충돌, 초과 예산, 미합의 training 전달 등. 실행 단계 없는 결과 저장 |
+| 입력·변조·만료 오류 / exit 2 | 오류 코드와 필드 위치만 출력. 원본 입력·secret·경로 traceback을 출력하지 않음 |
+| 파일 오류 / exit 1 | 기존 파일·출력 충돌·권한 등. 기존 내용을 보존 |
+
+JSON 입출력은 4 MiB 한도이며 duplicate key·NaN/Infinity·잘못된 UTF-8·타입을 거부합니다. 확장된 결과가 한도를 넘으면 기존 출력을 바꾸지 않고 거부합니다. 예제/합성 fixture는 실측 증거가 아니며 `placeholder=false`만으로 관측 신뢰도를 높이지 않습니다.
+
+태그 확장의 자원 사용량도 제한합니다. Python 환경은 `3.<0..99>.<0..999>`, macOS 배포 태그는 major 11..99/minor 0..99를 받으며, 관측 OS가 불명확하거나 더 오래됐으면 호환 태그를 열거하지 않습니다. wheel 압축 태그는 파일당 Cartesian 조합 256개 이하로 제한합니다. 범위 안에서는 `packaging`의 CPython·abi3·이전 minor 순수 Python 호환 규칙을 사용합니다. 이 범위는 파서 한도이며 해당 버전의 MLX 지원 보증이 아닙니다.
+
+### 백엔드 연결 경계
+
+BE 제품 기준은 `94f9523`, REC는 `3f572ba`, HW 입력 계약은 `1f99b31`입니다. 서버가 Plan ID/hash/expiry 및 사용자 동의를 생성하는 권한을 로컬에서 대신하지 않습니다.
+
+현재 BE PlanCreate에는 artifact source/checksum·전체 설치 단계/rollback·REC target을 구조적으로 묶을 필드가 없습니다. `backend_preview`는 기존 inference DTO와 digest를 비교하기 위한 **제출 금지 preview**이며 전체 설치 계획 digest와 다릅니다. 설명 문자열이나 version에 숨겨 넣어 해결하지 않습니다. 구조화된 manifest/target 결합과 실제 인증·동의 API가 합의·구현되기 전에는 제출/실행을 차단합니다. LoRA/QLoRA는 rank/dataset/target 매핑이 미합의라 명시적으로 차단하며 필드를 버리지 않습니다.
+
+현재 HW-02 보고서의 runtime/device binding과 GPU allocation limit이 unknown이면 자동으로 채우지 않습니다. M5의 신선한 실제 보고서를 넣어도 연결 근거가 부족하면 계획이 차단되는 것이 맞습니다. 따라서 로컬 생성기 검증만으로 #14 전체나 실제 환경 구성 완료를 선언하지 않습니다.
+
 ## 테스트와 실제 검증
 
 ```sh
@@ -92,15 +156,24 @@ agent/.venv/bin/python -m ruff check agent/src agent/tests
 agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/report.json
 ```
 
-테스트는 플랫폼별 Fastfetch/API fixture와 실제 child extractor 코드의 격리 실행으로 Draft 2020-12 스키마(날짜·URI format 포함), 의미 검사, cgroup 경계, 동명 GPU 매칭 거부, 메모리 타입/단위, runtime 부재와 실패의 구분, 원자적 저장과 개인정보 제외를 검사합니다. 기본 설치는 표준 라이브러리만 사용하며 memory/nvidia extra는 별도 선택입니다. pytest·jsonschema·Ruff는 테스트 의존성으로 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
+테스트는 플랫폼별 Fastfetch/API fixture와 실제 child extractor 코드의 격리 실행으로 Draft 2020-12 스키마(날짜·URI format 포함), 의미 검사, cgroup 경계, 동명 GPU 매칭 거부, 메모리 타입/단위, runtime 부재와 실패의 구분, 원자적 저장과 개인정보 제외를 검사합니다. 기본 감지 설치는 표준 라이브러리만 사용하며 memory/nvidia/plan extra는 별도 선택입니다. pytest·jsonschema·packaging·Ruff는 테스트 의존성으로 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
 
 플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 실제 GPU/드라이버 검증이 아닙니다.** [M5 Max 기록](../docs/evidence/hw02/M5_MAX.ko.md)과 [Spark·WSL2 기록](../docs/evidence/hw02/REMOTE.ko.md)에 revision별 결과를 분리했습니다. 2026-11-11 KST에는 두 원격 장비에서 가용 RAM, 실제 CLI 3회, 네 종류 오류 smoke 및 각각 583개 테스트를 확인했습니다. Spark의 NVML 메모리 API는 NotSupported, WSL의 AMD SMI는 미설치였으므로 GPU 메모리 조회 성공으로 기록하지 않습니다.
 
 `agent-test.yml`은 Linux·macOS·Windows의 Python 3.13에서 감지기·HW-01 테스트와 lint를 실행하도록 구성합니다. 실제 GPU나 Fastfetch 설치가 없는 runner에서도 fixture/오류 테스트가 돌아갑니다. 실제 GPU 감지 smoke와 모델 추론/학습 smoke는 별도 증거입니다.
 
+HW-03 변경에서 실제 수행한 검증:
+
+- `agent/tests tests recommendation/tests`: **838 passed, 89 subtests passed**. `agent/src agent/tests` Ruff 통과.
+- wheel을 빌드해 별도 환경에 설치한 뒤 CPU/MLX/CUDA 합성 입력으로 `plan`→`check-plan` 실행. 변조·만료·placeholder·개행 ID·부정 registry·과대 태그 거부, 4 MiB 초과 출력의 기존 파일 보존, Python 3.12 symlink-loop 오류 비노출 확인.
+- 세 preview를 고정 BE 코드의 `PlanCreate` 검증과 `plan_digest`로 비교해 일치 확인. HTTP 등록·서버 동의·실제 설치 검증은 아님.
+- 신선한 **실제 M5 보고서 + 합성 추천/카탈로그**에서는 runtime/device binding과 GPU 할당 상한 누락을 `needs_information`으로 반환. 설치 단계는 생성되지 않았고, unknown을 임의의 용량·지원 판정으로 바꾸지 않음.
+
+위 계획 생성 검증은 DGX Spark·WSL의 실제 설치·추론·학습 성공 증거가 아닙니다.
+
 ## 이후 연결
 
-HW-01은 역할 리뷰 후 #35로 develop에 병합됐으며 #12는 완료했습니다. HW-02는 `feature/13-local-hardware-detector` / #37에서 보강합니다. #13 전체 완료에는 새 probe의 장비별 실측과 BE 계약에 따른 등록·인증·heartbeat·disconnect/lifecycle 연결이 남습니다. 설치 계획·실행 검증은 HW-03 이후 작업이며, 설치 정보를 모델 실행 가능 판정으로 대신하지 않습니다.
+HW-01은 역할 리뷰 후 #35로 develop에 병합됐으며 #12는 완료했습니다. HW-02는 `feature/13-local-hardware-detector` / #37에서 보강합니다. #13에는 BE 계약에 따른 등록·인증·heartbeat·disconnect/lifecycle 연결이 남습니다. HW-03은 위 로컬 생성기를 제공하지만 전체 manifest/target을 결합한 서버 동의와 REC-06 실데이터 연결은 미완료입니다. 실제 환경 구성·모델 실행은 HW-04/05 범위이며 설치 정보나 계획 생성으로 성공을 대신하지 않습니다.
 
 ## 변환 근거
 
