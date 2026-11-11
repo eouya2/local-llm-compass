@@ -1,6 +1,6 @@
-# 로컬 하드웨어 감지와 설치 계획
+# 로컬 하드웨어 감지·설치 계획·개발용 CPU 실행기
 
-`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 등록·인증·heartbeat, 실제 환경 설치, 모델 실행은 포함하지 않습니다.
+`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 별도 `llm-compass-runner`는 명시적 개발용 승인에 한해 로컬 CPU 추론을 실행합니다. 제품 등록·인증·동의 기반 환경 설치/모델 실행과는 연결하지 않았습니다.
 
 ## 실행
 
@@ -186,6 +186,67 @@ BE 제품 기준은 `94f9523`, REC는 `3f572ba`, HW 입력 계약은 `1f99b31`�
 
 현재 HW-02 보고서의 runtime/device binding과 GPU allocation limit이 unknown이면 자동으로 채우지 않습니다. M5의 신선한 실제 보고서를 넣어도 연결 근거가 부족하면 계획이 차단되는 것이 맞습니다. 따라서 로컬 생성기 검증만으로 #14 전체나 실제 환경 구성 완료를 선언하지 않습니다.
 
+## HW-04 개발용 CPU 실행기
+
+### 범위와 승인
+
+`feature/15-runtime-runner`는 HW-03 위에 놓인 CPU 경로입니다. 사용자용 서비스 installer·추천 실행 버튼·서버 worker가 아닙니다. 기존 HW-03의 `execution_authorized=false`와 제출 금지 preview는 그대로 유지합니다. 개발자가 검토한 **전체 요청 digest**를 명시적으로 전달해야 실행되며, 다른 요청/다른 digest/HW-03 preview는 거부합니다. 서버 인증/동의가 완성되기 전 제품 요청을 이 경로로 우회하지 않습니다.
+
+```sh
+python3 -m venv agent/.venv
+agent/.venv/bin/python -m pip install -e './agent[plan]'
+mkdir -p artifacts/runner
+
+# source URL·checksum·라이선스/제한·실행 매개변수 전체를 먼저 검토합니다.
+agent/.venv/bin/llm-compass-runner review \
+  --request agent/examples/cpu-smoke-b12110-macos-arm64.json
+
+# 검토한 digest를 REVIEWED_DIGEST에 직접 넣고, 이미 확보한 두 파일 경로를 지정합니다.
+agent/.venv/bin/llm-compass-runner run \
+  --request agent/examples/cpu-smoke-b12110-macos-arm64.json \
+  --runtime "$RUNTIME_ARCHIVE" --model "$MODEL_GGUF" \
+  --workspace artifacts/runner \
+  --approve-development-digest "$REVIEWED_DIGEST"
+
+# 완료 이벤트가 출력한 job_dir를 JOB_DIR로 지정합니다. 로그/manifest는 보존합니다.
+agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
+```
+
+실행 요청은 [M5 CPU 예제](examples/cpu-smoke-b12110-macos-arm64.json), 검증 규칙은 [runner_contract.py](src/compass_agent/runner_contract.py)의 `request_schema()`를 따릅니다. HW-03 artifact 정의와 검증기를 재사용합니다. 예제의 upstream 모델은 **CI 전용·production 사용 금지**이고 모델 카드에 라이선스가 명시되지 않아 `UNSPECIFIED_UPSTREAM_CI_ONLY`로 기록했습니다. 이 문자열은 승인된 라이선스나 배포 허가가 아닙니다. 바이너리/모델은 저장소·wheel에 포함하지 않으며 자동 다운로드도 하지 않습니다.
+
+### 공통 실행 계약과 파일 경계
+
+| API/상태 | 의미 |
+| --- | --- |
+| `CpuRunner.start()` | 한 번만 시작. 승인·host/architecture·디스크 확인 후 private snapshot 검증·추출, 고정 argv로 실행 |
+| `wait()` | `succeeded/failed/timed_out/stopped/cancelled/output_limit` 결과와 manifest 반환. 종료·자식 정리까지 기다림 |
+| `stop()` / `cancel()` | 정지/취소 요청. 실행 전 호출하면 프로세스를 시작하지 않음. 완료 후 호출해도 결과를 바꾸지 않음 |
+| `logs()` | private stdout/stderr 파일 경로. 사용자 프롬프트·모델 출력·로컬 경로가 있을 수 있어 원문 외부 공유 금지 |
+| `close()` | 남은 실행 취소·회수. CLI Ctrl+C는 cancel/130, SIGTERM은 stop/143 |
+| `cleanup` | 종료와 정리가 확인된 작업만 runtime/model/home/tmp 제거. 로그·manifest·사용자 추가 파일 보존 |
+
+- 새 `cpu-run-*` 디렉터리와 모델 사본을 작업마다 분리합니다. 입력 파일과 전역 Python/driver를 변경하지 않습니다. 성공 시 runtime을 보존하고, 실패·취소 시 사본을 정리합니다. 재실행은 새 디렉터리를 사용합니다.
+- source 일반 파일을 private snapshot으로 복사한 후 SHA-256·크기·압축 내용·바이너리 platform을 검사하고 **그 snapshot**만 추출합니다. `extractall`, shell, 임의 명령/추가 argv를 사용하지 않습니다. 내부 라이브러리 alias 외 경로 이탈·특수 파일·링크는 거부합니다.
+- 지원 profile은 고정 llama.cpp **b12110 / `llama-completion`**입니다. `--device none`, GPU layers 0, op-offload 해제, fit 해제, offline 모드를 강제합니다. HOME/TMP/cache를 작업 안에 두고 토큰·proxy·loader injection·사용자 LLAMA 옵션 환경 변수를 전달하지 않습니다.
+- context는 이 profile에서 256 이상·256 배수로 제한합니다. 요청한 context와 실제 `generate: n_ctx` 로그가 다르거나 확인되지 않으면 성공으로 기록하지 않습니다. batch/ubatch도 context와 512 중 작은 값으로 고정합니다.
+- 토큰·thread·context·실행 timeout·합산 로그 크기는 요청에 묶이고 상한이 있습니다. timeout은 모델 subprocess 실행 구간이며 snapshot/추출은 별도 byte budget으로 제한합니다. OS 전체 메모리·CPU quota를 제공하는 sandbox는 아닙니다.
+- Linux/macOS의 소유 process group에 TERM 후 KILL을 보내고 leader를 마지막에 회수합니다. 일부러 `setsid/setpgid`로 탈출하는 프로그램, 외부 SIGCHLD reaper, 악성 바이너리는 지원하지 않습니다. 실행 전 checksum 일치는 신뢰할 수 있는 배포 출처·라이선스 확인을 대신하지 않습니다.
+- macOS는 zombie-only group에도 EPERM을 반환할 수 있어 bounded `/bin/ps` 상태 조회가 **살아 있는 멤버 없음**을 확인한 경우만 정리 완료로 취급합니다. 실제 권한 오류·불완전 조회는 실패입니다. 정리를 확인하지 못하면 runtime을 보존하고 수동 cleanup도 거부합니다.
+- native Windows는 descendant containment 구현 전 `unsupported_process_platform`으로 실행 전 거부합니다. WSL/Linux는 별도 Linux 경로이며 Windows native 지원과 혼동하지 않습니다. Linux 실제 llama.cpp 실행, Spark/WSL 실장비 신규 runner, MLX/CUDA/AMD 가속은 이번 검증에 포함되지 않았습니다.
+
+### M5 실제 검증과 미완료 범위
+
+[정제된 실행 기록](../docs/evidence/hw04/M5_MAX.json)에 입력·소스 hash, 실제 생성 문장, CPU buffer/offload 로그, 종료 결과를 기록했습니다.
+
+- runner 관련 3개 파일 **122 passed** 후 정리 실패 경계 회귀를 추가하고, 영향받은 parent 테스트 **25 passed**를 확인했습니다. 최종 고정 Ruff 0.14.4도 통과했습니다.
+- 실제 M5 Max에서 CPU 추론 성공, `offloaded 0/6`, CPU model/KV/compute buffer 확인. 16-token 설정이며 이는 모델 품질/성능 benchmark가 아닙니다.
+- 초기 smoke에서 context 128이 실제 256으로 보정되는 현상을 발견해 입력 경계와 실제 context 대조를 추가했습니다. 최종 실행은 요청/관측 모두 256입니다.
+- 실제 실행 중 Ctrl+C → cancelled/130, SIGTERM → stopped/143; runtime/model 사본 제거 확인.
+- wheel을 별도 venv에 설치해 동일 입력 재실행·동일 생성문, 새 작업 디렉터리 확인. cleanup 후 runtime/model 제거와 manifest/log 보존 확인.
+- manifest의 `server_consent_verified=false`, `hardware_report_updated=false`는 유지합니다. 프로세스 성공을 HW-01 전체나 다른 모델·설정의 PASSED로 자동 승격하지 않습니다.
+
+REC-06 catalog/license 정책, 제품 plan/동일 hash·명시적 동의 결합, 자동 다운로드·gated secret·학습 dataset, MLX/CUDA/AMD adapter, native Windows, REC-08 선택 및 HW-05 통합은 남아 있습니다. HW-04 전체 완료 체크와 #15 종료는 하지 않습니다. build source revision은 고정했지만 upstream 사전 빌드의 전체 CMake 옵션은 확인하지 못해 `build.options=null`로 보존합니다.
+
 ## 테스트와 실제 검증
 
 ```sh
@@ -226,7 +287,7 @@ HW-03 변경에서 실제 수행한 검증:
 
 ## 이후 연결
 
-HW-01은 역할 리뷰 후 #35로 develop에 병합됐으며 #12는 완료했습니다. HW-02는 `feature/13-local-hardware-detector` / #37에서 보강합니다. #13에는 BE 계약에 따른 등록·인증·heartbeat·disconnect/lifecycle 연결이 남습니다. HW-03은 위 로컬 생성기를 제공하지만 전체 manifest/target을 결합한 서버 동의와 REC-06 실데이터 연결은 미완료입니다. 실제 환경 구성·모델 실행은 HW-04/05 범위이며 설치 정보나 계획 생성으로 성공을 대신하지 않습니다.
+HW-01은 역할 리뷰 후 #35로 develop에 병합됐으며 #12는 완료했습니다. HW-02는 `feature/13-local-hardware-detector` / #37에서 보강합니다. #13에는 BE 계약에 따른 등록·인증·heartbeat·disconnect/lifecycle 연결이 남습니다. HW-03은 로컬 생성기를 제공하지만 전체 manifest/target을 결합한 서버 동의와 REC-06 실데이터 연결은 미완료입니다. HW-04는 위 개발용 CPU 경로만 실측했으며, 제품 설치·모델 실행·전체 HW-05 완료로 대신하지 않습니다.
 
 ## 변환 근거
 
