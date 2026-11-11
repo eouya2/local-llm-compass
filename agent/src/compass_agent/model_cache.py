@@ -118,15 +118,17 @@ def _open_url(url, timeout, *, cancel_event=None):
                     active_socket.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
-                # shutdown alone need not wake a Windows receive. HTTP's
-                # makefile references can defer socket.close(); detach first
-                # so their later close cannot close a reused descriptor.
-                descriptor = active_socket.detach()
-                if descriptor >= 0:
-                    try:
-                        socket.close(descriptor)
-                    except OSError:
-                        pass
+                if os.name == "nt":
+                    # Windows receive may need native close despite HTTP's
+                    # makefile references. Detach avoids a later reused-handle close.
+                    descriptor = active_socket.detach()
+                    if descriptor >= 0:
+                        try:
+                            socket.close(descriptor)
+                        except OSError:
+                            pass
+                # POSIX shutdown wakes the reader; leave descriptor close to
+                # that reader so a concurrent close cannot race its pending select.
 
     finished = threading.Event()
 
