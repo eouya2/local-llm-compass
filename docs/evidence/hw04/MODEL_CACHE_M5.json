@@ -1,0 +1,118 @@
+{
+  "schema_version": "hw04-model-cache-smoke-v1",
+  "recorded_at": "2026-11-11T14:01:55.599051+00:00",
+  "scope": "explicit local development approval; public single-file models only",
+  "base_commit": "0c31dc44c09e22b482ebf1916ce08d1a78da871d",
+  "host": {
+    "cpu": "Apple M5 Max",
+    "os": "macos",
+    "architecture": "aarch64",
+    "python": "3.13.13"
+  },
+  "source_sha256": {
+    "agent/src/compass_agent/model_cache.py": "bb2201d56fa47efd03395238d33cbf32b0498ad1fffc4a7e27c4c0d2795b67bd",
+    "agent/src/compass_agent/runner_cli.py": "94e33db64afc4c70844bfcccf85ead98c01c824b19ff0386faf9a0a0d65d88cc",
+    "agent/tests/test_model_cache.py": "537ec2b58e02fe11c023e55adca08fbb04a88a38ce1df91958e3cee250c09f01"
+  },
+  "wheel_sha256": "3d806c00f28d8cf7f9f469a8170f324e0bf160ac2ef9b9edf326389fc0078d8b",
+  "request_file": "agent/examples/cpu-smoke-b12110-macos-arm64.json",
+  "request_digest": "sha256:3be5f2b8b9602f2d0bf152e6e324ba6bc35820f1a668d14156825357244c018d",
+  "model": {
+    "id": "ci-model",
+    "kind": "model",
+    "role": "model",
+    "name": "stories260K-ci-only",
+    "version": "96f460f9c1e2ca43d0adc1c682b832525a2c0ea3",
+    "format": "file",
+    "source": "https://huggingface.co/ggml-org/models/resolve/96f460f9c1e2ca43d0adc1c682b832525a2c0ea3/tinyllamas/stories260K.gguf",
+    "checksum": "sha256:270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+    "download_bytes": 1185376,
+    "installed_bytes": 1185376,
+    "license": "UNSPECIFIED_UPSTREAM_CI_ONLY",
+    "gated": false,
+    "access_conditions": null,
+    "os": "macos",
+    "architecture": "aarch64",
+    "requires": []
+  },
+  "commands": [
+    "llm-compass-runner review --request \"$REQUEST\"",
+    "llm-compass-runner fetch-model --request \"$REQUEST\" --cache \"$CACHE\" --approve-development-digest \"$REVIEWED_DIGEST\" --timeout 60 --attempts 3",
+    "llm-compass-runner run --request \"$REQUEST\" --runtime \"$RUNTIME_ARCHIVE\" --model \"$CACHED_MODEL\" --workspace \"$WORKSPACE\" --approve-development-digest \"$REVIEWED_DIGEST\"",
+    "llm-compass-runner cleanup --job \"$JOB\""
+  ],
+  "upstream_download": {
+    "model_path": "$CACHE/a33e014d6088937d92d627e4768ce7bca48ac09af09702421f579c6d90561a95/model.gguf",
+    "cache_key": "a33e014d6088937d92d627e4768ce7bca48ac09af09702421f579c6d90561a95",
+    "cache_hit": false,
+    "attempts": 1,
+    "checksum": "sha256:270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+    "size_bytes": 1185376,
+    "server_consent_verified": false,
+    "state": "cached"
+  },
+  "cache_reuse": {
+    "cache_hit": true,
+    "attempts": 0,
+    "actual_bytes_rehashed": true,
+    "wheel_install_verified": true
+  },
+  "local_tls_lifecycle": {
+    "blocked-sigint-cache": {
+      "exit_code": 130,
+      "result": {
+        "state": "cancelled",
+        "reason": "model_download_cancelled"
+      },
+      "cache_empty_after_cancel": true,
+      "subsequent_download_valid": true
+    },
+    "blocked-sigterm-cache": {
+      "exit_code": 143,
+      "result": {
+        "state": "stopped",
+        "reason": "model_download_cancelled"
+      },
+      "cache_empty_after_cancel": true,
+      "subsequent_download_valid": true
+    },
+    "retry": {
+      "attempts": 2,
+      "requests": 2,
+      "no_range_or_auth": true,
+      "checksum": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d"
+    },
+    "offline_cache_hit": true
+  },
+  "regressions": {
+    "command": "python -m pytest agent/tests/test_model_cache.py -q",
+    "result": "55 passed",
+    "lint": "Ruff 0.14.4: All checks passed"
+  },
+  "discovered_and_fixed": "Stalled response body delayed cancellation until data resumed; socket watchdog now interrupts active connections on cancellation. Same real TLS CLI scenario passes SIGINT/SIGTERM completion within 1.5s assertion.",
+  "installed_wheel_cpu_run": {
+    "state": "succeeded",
+    "process": {
+      "state": "succeeded",
+      "returncode": 0,
+      "stdout_bytes": 54,
+      "stderr_bytes": 12137
+    },
+    "observed_context_tokens": 256,
+    "stdout": ", there was a little girl named Lily. She loved to e\n\n",
+    "cleanup_exit_code": 0,
+    "job_model_removed": true,
+    "shared_cache_preserved": true
+  },
+  "server_consent_verified": false,
+  "hardware_report_updated": false,
+  "limits": [
+    "Current CPU development request: nongated single GGUF, at most 1 GiB; runtime is supplied locally, not downloaded.",
+    "No gated credentials, server consent, production catalog/license approval, split models, MLX/CUDA/AMD/training integration.",
+    "Upstream sample is CI-only and prohibited for production; license unspecified upstream.",
+    "Public download and real model run verified on M5 Max only; synthetic platform CI is separate.",
+    "Hard-link-capable cache filesystem required. Windows root must be under user home; ACL privacy is a deployment prerequisite.",
+    "SIGKILL/power failure may leave private partial directories or an empty entry; never adopted/scavenged automatically. Corrupt/incomplete existing entries fail closed and require operator remediation.",
+    "Blocking OS DNS resolution/filesystem calls cannot be forcibly interrupted; active network sockets are interrupted."
+  ]
+}

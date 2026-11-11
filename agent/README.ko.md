@@ -212,7 +212,40 @@ agent/.venv/bin/llm-compass-runner run \
 agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
 ```
 
-실행 요청은 [M5 CPU 예제](examples/cpu-smoke-b12110-macos-arm64.json), 검증 규칙은 [runner_contract.py](src/compass_agent/runner_contract.py)의 `request_schema()`를 따릅니다. HW-03 artifact 정의와 검증기를 재사용합니다. 예제의 upstream 모델은 **CI 전용·production 사용 금지**이고 모델 카드에 라이선스가 명시되지 않아 `UNSPECIFIED_UPSTREAM_CI_ONLY`로 기록했습니다. 이 문자열은 승인된 라이선스나 배포 허가가 아닙니다. 바이너리/모델은 저장소·wheel에 포함하지 않으며 자동 다운로드도 하지 않습니다.
+실행 요청은 [M5 CPU 예제](examples/cpu-smoke-b12110-macos-arm64.json), 검증 규칙은 [runner_contract.py](src/compass_agent/runner_contract.py)의 `request_schema()`를 따릅니다. HW-03 artifact 정의와 검증기를 재사용합니다. 예제의 upstream 모델은 **CI 전용·production 사용 금지**이고 모델 카드에 라이선스가 명시되지 않아 `UNSPECIFIED_UPSTREAM_CI_ONLY`로 기록했습니다. 이 문자열은 승인된 라이선스나 배포 허가가 아닙니다. 바이너리/모델은 저장소·wheel에 포함하지 않습니다. `run`은 다운로드하지 않으며, 공개 모델 취득은 다음 명시적 명령으로 분리합니다.
+
+### 승인된 공개 모델 다운로드·캐시
+
+동일한 전체 요청을 먼저 검토하고 승인한 뒤 실행합니다. 기존 CPU 개발 요청의 **공개 단일 GGUF·최대 1 GiB** 범위입니다. gated token·분할 모델·제품 서버 동의를 지원한다고 해석하지 않습니다.
+
+```sh
+agent/.venv/bin/llm-compass-runner fetch-model \
+  --request agent/examples/cpu-smoke-b12110-macos-arm64.json \
+  --cache artifacts/models \
+  --approve-development-digest "$REVIEWED_DIGEST" \
+  --timeout 60 --attempts 3
+```
+
+출력 JSON의 `model_path`를 위 `run --model`의 `MODEL_GGUF`로 지정합니다. runtime archive는 별도로 확보해야 합니다. `fetch-model`은 모델을 실행하지 않습니다. Python에서는 `model_cache.acquire_model(spec, cache_root, approved_digest=..., cancel_event=...)`을 사용합니다.
+
+| 경계 | 동작 |
+| --- | --- |
+| 승인·revision | 전체 요청을 복사한 뒤 schema/digest 검증. 잘못된 승인·변경된 요청은 네트워크/파일 생성 전에 거부 |
+| 캐시 키 | 승인된 model artifact 전체의 SHA-256. ID·revision·source·checksum 등의 변경은 별도 경로 |
+| 다운로드 | HTTPS만 허용, redirect 최대 5회. 환경 proxy·인증·cookie를 상속하지 않으며 signed redirect URL이나 응답 본문을 오류에 노출하지 않음 |
+| 파일 검증 | size/layout checksum의 일관성, 실제 크기·SHA-256 확인. 부분 HTTP 응답·인코딩된 응답·잘못된 bytes는 공개하지 않음 |
+| 재시도 | 연결 단절·408/429/5xx 등 일시 오류만 최대 3회. 매번 새 private staging에서 처음부터 시작하며 Range 이어받기를 하지 않음 |
+| 취소·기한 | Ctrl+C → 130, SIGTERM → 143. 대기 중인 네트워크 소켓도 중단하고 자신의 staging 제거. 전체 취득 기한 기본 60초 |
+| 캐시 재사용 | 파일 존재만으로 신뢰하지 않고 매번 크기·hash 재검증. 정상 hit는 network attempts=0 |
+| 공개·동시성 | 검증·fsync 후 hard link로 완성 파일만 원자적으로 공개하고 기존 파일을 덮어쓰지 않음. 동시에 먼저 공개된 파일도 재검증 |
+| 작업 간 분리 | 실행기는 캐시에서 자기 작업용 사본을 만들어 다시 검증. 실행 cleanup은 공통 캐시를 삭제하지 않음 |
+
+- 캐시 filesystem은 **동일 volume hard link를 지원**해야 합니다. POSIX는 소유자 및 디렉터리 0700/파일 0600 경계를 검사합니다. Windows 캐시는 사용자 home 아래여야 하며 배포 시 별도 사용자 ACL 설정이 필요합니다. `chmod`를 Windows 개인정보 보호 보장으로 설명하지 않습니다.
+- 사용자 소유의 정상 캐시를 전제로 하며 같은 사용자 권한의 악성 프로세스를 격리하는 sandbox가 아닙니다. 손상·symlink·불완전한 기존 entry는 거부하고 자동 삭제/교체하지 않습니다. 운영자가 원인을 확인한 뒤 해당 entry를 별도로 보관하거나 제거하고 다시 시도해야 합니다.
+- SIGKILL·전원 종료는 cleanup을 실행할 수 없어 `.partial-*` 또는 빈 entry가 남을 수 있습니다. 이를 완성 모델로 재사용하거나 다른 작업의 부분 파일을 자동 청소하지 않습니다. 완료 파일의 공개는 원자적이지만 entry 디렉터리는 잠시 비어 있을 수 있어 동시 호출이 실패 후 재시도를 요구할 수 있습니다.
+- blocking OS DNS·filesystem 호출 자체는 강제 중단할 수 없습니다. 취소/기한에 맞춰 활성 네트워크 소켓은 중단하고, 위 OS 호출은 반환 직후 상태를 검사합니다. checksum은 publisher 신뢰·모델 안전성·라이선스 승인을 대신하지 않습니다.
+
+[M5 취득 증적](../docs/evidence/hw04/MODEL_CACHE_M5.json): 테스트 **55 passed**, Ruff 통과, upstream 고정 모델 **1,185,376 bytes** 다운로드·재사용, 실제 TLS의 응답 정지 중 SIGINT/SIGTERM 취소·빈 캐시 확인·재다운로드, 503 이후 재시도, 서버 종료 후 cache hit를 확인했습니다. 설치한 wheel에서 캐시 모델을 CPU 실행기에 전달해 실제 문장을 생성하고 cleanup 후 공통 캐시가 남는 것까지 검증했습니다. 이 결과는 다른 장비의 실제 다운로드/모델 실행이나 제품 서버 동의 통합 완료를 뜻하지 않습니다.
 
 ### 공통 실행 계약과 파일 경계
 
@@ -245,7 +278,7 @@ agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
 - wheel을 별도 venv에 설치해 동일 입력 재실행·동일 생성문, 새 작업 디렉터리 확인. cleanup 후 runtime/model 제거와 manifest/log 보존 확인.
 - manifest의 `server_consent_verified=false`, `hardware_report_updated=false`는 유지합니다. 프로세스 성공을 HW-01 전체나 다른 모델·설정의 PASSED로 자동 승격하지 않습니다.
 
-REC-06 catalog/license 정책, 제품 plan/동일 hash·명시적 동의 결합, 자동 다운로드·gated secret·학습 dataset, MLX/CUDA/AMD adapter, native Windows, REC-08 선택 및 HW-05 통합은 남아 있습니다. HW-04 전체 완료 체크와 #15 종료는 하지 않습니다. build source revision은 고정했지만 upstream 사전 빌드의 전체 CMake 옵션은 확인하지 못해 `build.options=null`로 보존합니다.
+REC-06 catalog/license 정책, 제품 plan/동일 hash·명시적 동의 결합, runtime·분할 모델 다운로드·gated secret·학습 dataset, MLX/CUDA/AMD adapter, native Windows 실행, REC-08 선택 및 HW-05 통합은 남아 있습니다. HW-04 전체 완료 체크와 #15 종료는 하지 않습니다. build source revision은 고정했지만 upstream 사전 빌드의 전체 CMake 옵션은 확인하지 못해 `build.options=null`로 보존합니다.
 
 ## 테스트와 실제 검증
 

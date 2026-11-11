@@ -104,7 +104,9 @@ HW-03은 [로컬 설치 계획 CLI](agent/README.ko.md#hw-03-로컬-설치-계�
 
 HW-04의 첫 경로로 [명시적 로컬 CPU 실행기](agent/README.ko.md#hw-04-개발용-cpu-실행기)를 제공합니다. 검토한 요청 digest와 실제 로컬 artifact checksum을 다시 확인하고, 새 작업 디렉터리에 llama.cpp와 GGUF를 분리 배치한 뒤 제한된 CPU 추론을 수행합니다. M5 Max에서 실제 텍스트 생성·취소·종료·wheel 재실행·정리를 확인했습니다. [정제 검증 기록](docs/evidence/hw04/M5_MAX.json)을 참고하세요.
 
-**개발용 실행 승인과 제품 서버 동의는 별개입니다.** HW-03 preview를 실행 승인으로 받지 않으며 추천/API에 연결하지 않았습니다. 현재 runner는 macOS/Linux의 신뢰된 로컬 실행 파일만 대상으로 하고 native Windows는 실행 전 거부합니다. MLX·CUDA·AMD 가속, 자동 다운로드/gated token, 학습·dataset, 서버 plan/hash/동의 통합은 아직 구현되지 않았습니다. 고정 소형 CI 샘플의 성공을 전체 HW-04/05 또는 모든 장비의 모델 지원 완료로 표시하지 않습니다.
+공개 단일 모델은 별도 [`fetch-model` 명령](agent/README.ko.md#승인된-공개-모델-다운로드캐시)으로 취득할 수 있습니다. 전체 개발 요청 승인, 고정 revision·checksum·실제 크기 검증, 모델별 캐시, 중단 파일 정리와 제한된 재시도를 제공합니다. M5에서 실제 다운로드 → 캐시 재사용 → CPU 실행 → 작업 정리를 확인했습니다. [취득 검증 기록](docs/evidence/hw04/MODEL_CACHE_M5.json). 현재 공개 단일 GGUF·최대 1 GiB 범위이며 runtime 자동 다운로드와 gated 접근은 제외합니다.
+
+**개발용 실행 승인과 제품 서버 동의는 별개입니다.** HW-03 preview를 실행 승인으로 받지 않으며 추천/API에 연결하지 않았습니다. 현재 runner는 macOS/Linux의 신뢰된 로컬 실행 파일만 대상으로 하고 native Windows는 실행 전 거부합니다. MLX·CUDA·AMD 가속, runtime·분할 모델 다운로드/gated token, 학습·dataset, 서버 plan/hash/동의 통합은 아직 구현되지 않았습니다. 고정 소형 CI 샘플의 성공을 전체 HW-04/05 또는 모든 장비의 모델 지원 완료로 표시하지 않습니다.
 
 
 ### 팀 간에 주고받을 공통 데이터
