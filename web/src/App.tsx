@@ -1,13 +1,8 @@
 import { useState } from 'react'
 import HardwarePage from './pages/HardwarePage'
 import HardwareConsentPage from './pages/HardwareConsentPage'
+import type { HardwareInfo } from './types/hardware'
 import './App.css'
-
-type HardwareInfo = {
-  cpu: string
-  gpu: string
-  ram: string
-}
 
 function App() {
   const [page, setPage] = useState(0)
@@ -16,6 +11,10 @@ function App() {
     cpu: '',
     gpu: '',
     ram: '',
+    gpuStatus: 'unknown',
+    memoryType: 'unknown',
+    sharedMemoryGb: '',
+    environment: 'unknown',
   })
 
   return (
@@ -39,7 +38,8 @@ function App() {
               ← 이전
             </button>
           </div>
-          <HardwareConsentPage />
+
+          <HardwareConsentPage hardware={hardware} />
         </>
       )}
     </>

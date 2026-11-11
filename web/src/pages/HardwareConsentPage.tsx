@@ -1,28 +1,68 @@
 import { useState } from 'react'
+import type { HardwareInfo } from '../types/hardware'
 
-function HardwareConsentPage() {
+type Props = {
+  hardware: HardwareInfo
+}
+
+function HardwareConsentPage({ hardware }: Props) {
   const [agreed, setAgreed] = useState(false)
   const [message, setMessage] = useState('')
 
-  
-  const hardware = {
-    cpu: 'Apple Silicon (예시)',
-    gpu: 'Apple GPU (예시)',
-    memory: '16GB (예시)',
-    disk: '확인되지 않음',
+  // 입력값이 없으면 확인되지 않음으로 표시
+  function displayValue(value: string) {
+    return value.trim() || '확인되지 않음'
   }
 
+  function getMemoryType() {
+    if (hardware.memoryType === 'shared') {
+      return 'CPU·GPU 공유 메모리'
+    }
+
+    if (hardware.memoryType === 'dedicated') {
+      return '별도 GPU 메모리'
+    }
+
+    return '확인되지 않음'
+  }
+
+  function getEnvironment() {
+    if (hardware.environment === 'host') {
+      return 'host - 실제 컴퓨터'
+    }
+
+    if (hardware.environment === 'guest') {
+      return 'guest - 가상 실행 환경'
+    }
+
+    return '확인되지 않음'
+  }
+
+  function getGpuStatus() {
+    if (hardware.gpuStatus === 'complete') {
+      return '전체 확인'
+    }
+
+    if (hardware.gpuStatus === 'partial') {
+      return '일부 확인'
+    }
+
+    return '확인되지 않음'
+  }
+
+  
   function handleConfirm() {
     if (!agreed) return
 
     setMessage(
-      '동의가 확인되었습니다. 실제 설치는 진행되지 않습니다.'
+      '예시 설치 계획을 확인했습니다. 실제 설치나 동의 API 요청은 진행되지 않았습니다.'
     )
   }
 
+ 
   function handleCancel() {
     setAgreed(false)
-    setMessage('설치 계획을 취소했습니다. 실행된 작업은 없습니다.')
+    setMessage('확인을 취소했습니다. 실행된 작업은 없습니다.')
   }
 
   return (
@@ -33,57 +73,99 @@ function HardwareConsentPage() {
       </header>
 
       <div className="step">
-        <span>설치 계획 확인</span>
+        <span>STEP 02 · 설치 계획 확인</span>
         <h2>하드웨어 진단 및 설치 계획</h2>
         <p>
-          하드웨어 정보와 설치 계획을 확인해 주세요.
+          입력한 하드웨어 정보와 예시 설치 계획을 확인해 주세요.
         </p>
       </div>
 
+      {/* 1. 하드웨어 정보 */}
       <section className="card">
-        <h3>1. 하드웨어 진단 결과</h3>
+        <h3>1. 하드웨어 정보 확인</h3>
+
         <p className="description">
-          아래 정보는 화면 테스트용 예시입니다.
+          앞 화면에서 입력하거나 예제 데이터로 선택한 정보입니다.
+          실제 진단으로 검증된 결과는 아닙니다.
         </p>
 
         <div className="info-row">
           <span>CPU</span>
-          <strong>{hardware.cpu}</strong>
+          <strong>{displayValue(hardware.cpu)}</strong>
         </div>
 
         <div className="info-row">
           <span>GPU</span>
-          <strong>{hardware.gpu}</strong>
+          <strong>{displayValue(hardware.gpu)}</strong>
         </div>
 
         <div className="info-row">
-          <span>메모리</span>
-          <strong>{hardware.memory}</strong>
+          <span>RAM</span>
+          <strong>
+            {hardware.ram.trim()
+              ? `${hardware.ram} GB`
+              : '확인되지 않음'}
+          </strong>
+        </div>
+
+        <div className="info-row">
+          <span>GPU 확인 상태</span>
+          <strong>{getGpuStatus()}</strong>
+        </div>
+
+        <div className="info-row">
+          <span>메모리 구성</span>
+          <strong>{getMemoryType()}</strong>
+        </div>
+
+        {hardware.memoryType === 'shared' && (
+          <div className="info-row">
+            <span>공유 메모리 pool</span>
+            <strong>
+              {hardware.sharedMemoryGb.trim()
+                ? `${hardware.sharedMemoryGb} GB`
+                : '확인되지 않음'}
+            </strong>
+          </div>
+        )}
+
+        <div className="info-row">
+          <span>하드웨어 확인 환경</span>
+          <strong>{getEnvironment()}</strong>
         </div>
 
         <div className="info-row">
           <span>디스크 여유 공간</span>
-          <strong className="unknown">{hardware.disk}</strong>
+          <strong className="unknown">확인되지 않음</strong>
         </div>
 
         <p className="notice">
           확인되지 않은 정보는 지원 불가를 의미하지 않습니다.
+          공유 메모리는 RAM과 GPU 메모리를 중복 합산하지 않습니다.
         </p>
       </section>
 
+      {/* 2. 설치 계획 */}
       <section className="card">
         <h3>2. 설치 계획</h3>
+
         <p className="description">
-          실제 설치가 아닌 예시 계획입니다.
+          실제 설치 계획 API가 아직 연결되지 않았습니다.
+          아래 내용은 화면 구성을 확인하기 위한 예시입니다.
         </p>
 
         <div className="info-row">
-          <span>실행 환경</span>
-          <strong>MLX (예시)</strong>
+          <span>실행 방식</span>
+          <strong>미정 (백엔드 연동 필요)</strong>
         </div>
 
         <div className="info-row">
-          <span>모델</span>
+          <span>실행 환경</span>
+          <strong>{getEnvironment()}</strong>
+        </div>
+
+        <div className="info-row">
+          <span>추천 모델</span>
           <strong>미정</strong>
         </div>
 
@@ -93,23 +175,95 @@ function HardwareConsentPage() {
         </div>
 
         <div className="info-row">
+          <span>설치 변경 사항</span>
+          <strong>계획 생성 후 확인 가능</strong>
+        </div>
+
+        <div className="info-row">
+          <span>설치 패키지 / 이미지</span>
+          <strong>미정</strong>
+        </div>
+
+        <div className="info-row">
+          <span>필요한 권한</span>
+          <strong>확인 필요</strong>
+        </div>
+
+        <div className="info-row">
+          <span>예상 다운로드 용량</span>
+          <strong className="unknown">확인되지 않음</strong>
+        </div>
+
+        <div className="info-row">
           <span>필요 디스크 용량</span>
           <strong className="unknown">확인 필요</strong>
         </div>
 
         <div className="info-row">
           <span>설치 명령어</span>
-          <strong>계획 확정 후 제공</strong>
+          <strong>계획 확정 후 확인 필요</strong>
+        </div>
+
+        <div className="info-row">
+          <span>계획 버전</span>
+          <strong>미발급</strong>
+        </div>
+
+        <div className="info-row">
+          <span>계획 식별값</span>
+          <strong>미발급</strong>
+        </div>
+
+        <div className="info-row">
+          <span>계획 유효기간</span>
+          <strong>미발급</strong>
         </div>
 
         <p className="notice">
-          실제 실행 전에는 설치 파일, 용량, 권한,
-          위험 요소와 복구 방법을 안내해야 합니다.
+          실제 설치 전에는 변경 사항과 필요한 권한,
+          위험 요소 및 복구 방법을 확인해야 합니다.
+          현재는 설치 계획이 확정되지 않았습니다.
         </p>
       </section>
 
+      {/* 3. 설치 위험 및 복구 안내 */}
       <section className="card">
-        <h3>3. 설치 계획 동의</h3>
+        <h3>3. 설치 전 확인 사항</h3>
+
+        <p className="description">
+          실제 설치를 진행하기 전에 다음 내용을 확인해야 합니다.
+        </p>
+
+        <div className="info-row">
+          <span>설치 위험 요소</span>
+          <strong>계획 확정 후 안내</strong>
+        </div>
+
+        <div className="info-row">
+          <span>기존 환경 변경 여부</span>
+          <strong>확인 필요</strong>
+        </div>
+
+        <div className="info-row">
+          <span>복구 방법</span>
+          <strong>확인 필요</strong>
+        </div>
+
+        <p className="notice">
+          현재는 실제 설치 계획이 없으므로 위험 요소와
+          복구 방법을 확정할 수 없습니다.
+          설치 명령이나 시스템 변경은 실행하지 않습니다.
+        </p>
+      </section>
+
+      {/* 4. 예시 계획 확인 */}
+      <section className="card">
+        <h3>4. 예시 계획 확인</h3>
+
+        <p className="description">
+          아래 체크박스는 예시 화면을 확인했다는 의미입니다.
+          실제 설치 실행에 대한 동의는 아닙니다.
+        </p>
 
         <label className="checkbox-row">
           <input
@@ -120,8 +274,10 @@ function HardwareConsentPage() {
               setMessage('')
             }}
           />
+
           <span>
-            위 예시 계획을 확인했습니다.
+            현재 계획은 예시이며 실제 설치나
+            시스템 변경이 진행되지 않는다는 내용을 확인했습니다.
           </span>
         </label>
 
@@ -140,7 +296,7 @@ function HardwareConsentPage() {
             onClick={handleConfirm}
             disabled={!agreed}
           >
-            동의 확인
+            확인 완료
           </button>
         </div>
 

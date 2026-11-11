@@ -195,3 +195,30 @@ footer {
   margin: 24px auto 0;
   padding: 0 20px;
 }
+
+.form-field select {
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 15px;
+  width: 100%;
+  background: white;
+  color: #1e293b;
+}
+
+.form-field select:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.section-heading {
+  margin-top: 32px !important;
+  padding-top: 20px;
+  border-top: 1px solid #e2e8f0;
+}
+.field-help {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
