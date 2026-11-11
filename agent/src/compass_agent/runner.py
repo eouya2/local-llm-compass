@@ -173,7 +173,13 @@ class CpuRunner:
                 self._manifest["error"] = "runtime_configuration_mismatch"
         self._manifest.update(state=state, process=result, finished_at=_stamp())
         if state != "succeeded":
-            self._remove_runtime()
+            try:
+                self._remove_runtime()
+            except OSError:
+                self._manifest.update(error="runner_cleanup_failed",
+                                      cleanup_confirmed=False, runtime_retained=True)
+                self._save()
+                raise PlanError("runner_cleanup_failed") from None
         else:
             self._manifest["runtime_retained"] = True
         self._save()

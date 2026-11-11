@@ -265,6 +265,7 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 - 토큰·thread·context·실행 timeout·합산 로그 크기는 요청에 묶이고 상한이 있습니다. timeout은 모델 subprocess 실행 구간이며 snapshot/추출은 별도 byte budget으로 제한합니다. OS 전체 메모리·CPU quota를 제공하는 sandbox는 아닙니다.
 - Linux/macOS의 소유 process group에 TERM 후 KILL을 보내고 leader를 마지막에 회수합니다. 일부러 `setsid/setpgid`로 탈출하는 프로그램, 외부 SIGCHLD reaper, 악성 바이너리는 지원하지 않습니다. 실행 전 checksum 일치는 신뢰할 수 있는 배포 출처·라이선스 확인을 대신하지 않습니다.
 - macOS는 zombie-only group에도 EPERM을 반환할 수 있어 bounded `/bin/ps` 상태 조회가 **살아 있는 멤버 없음**을 확인한 경우만 정리 완료로 취급합니다. 실제 권한 오류·불완전 조회는 실패입니다. 정리를 확인하지 못하면 runtime을 보존하고 수동 cleanup도 거부합니다.
+- 실행 종료 후 사본 삭제가 실패하면 최초 `wait()`는 `runner_cleanup_failed` 코드의 예외를 발생시키고, 종료 상태·process 결과와 함께 `cleanup_confirmed=false`, `runtime_retained=true`, 종료 시각을 manifest에 저장합니다. 일부 디렉터리만 삭제됐을 수도 있어 잔여 파일 가능성을 보수적으로 표시합니다. 반복 `wait()`·`close()`는 그 결과를 유지하며 자동 삭제 재시도를 하지 않고, 수동 `cleanup`도 거부합니다. 실패·취소·context 불일치의 삭제 실패 회귀를 포함한 parent 테스트 **28 passed**로 확인했습니다.
 - native Windows는 descendant containment 구현 전 `unsupported_process_platform`으로 실행 전 거부합니다. WSL/Linux는 별도 Linux 경로이며 Windows native 지원과 혼동하지 않습니다. Linux 실제 llama.cpp 실행, Spark/WSL 실장비 신규 runner, MLX/CUDA/AMD 가속은 이번 검증에 포함되지 않았습니다.
 
 ### M5 실제 검증과 미완료 범위
