@@ -517,7 +517,7 @@ def test_local_review_ttl_boundary(seconds, expired):
 @pytest.mark.parametrize("raw", [
     b'{"x":1,"x":2}', b'{"nested":{"x":1,"x":2}}', b'{"x":NaN}',
     b'{"x":Infinity}', b'{"x":-Infinity}', b'{"x":"\xff"}', b'{"x":',
-    b' ' * (4 * 1024 * 1024 + 1),
+    pytest.param(b' ' * (4 * 1024 * 1024 + 1), id="oversized-document"),
 ])
 def test_json_loader_rejects_ambiguous_nonfinite_invalid_or_oversized_documents(tmp_path, raw):
     path = tmp_path / "untrusted.json"
