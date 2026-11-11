@@ -216,6 +216,14 @@ HW-03 변경에서 실제 수행한 검증:
 
 공개 MLX wheel/실제 전체 model snapshot·CUDA OCI image의 실물 검사는 아직 수행하지 않았으며 해당 파서는 합성 fixture 검증입니다. 위 결과는 설치·GPU 접근·추론·학습·서버 동의 API 통합 성공이 아닙니다. 독립 코드/아키텍처 리뷰 도구가 결과를 반환하지 못했으므로 이를 리뷰 승인으로 기록하지 않으며 PR은 Draft로 유지합니다.
 
+### Windows `WIN32_NT` OS 판정 보정
+
+[#37의 Windows 실장비 제보](https://github.com/eouya2/local-llm-compass/pull/37#issuecomment-6785243898)에 따라 `Kernel.name="WIN32_NT"`를 Windows로 인식합니다. `OS.id="Windows 11"`·`idLike="Windows"`·`name="Windows"` 조합에서도 OS fact의 근거는 `fastfetch-kernel`입니다. 문자열 접두사나 CPU/GPU 제조사로 OS를 추정하지 않으며 알 수 없는 kernel 이름은 계속 unknown으로 남깁니다.
+
+제보된 Ryzen 7 7800X3D + AMD Radeon Graphics + RTX 4080 SUPER는 **한 보고서 안의 CPU와 두 GPU**로 보존합니다. 제보 필드를 재구성한 합성 회귀 입력으로 OS/출처·두 GPU vendor·미확인 allocation limit 보존을 검사했습니다. 이는 해당 Windows 장비의 수정 후 실측이 아니며, VRAM·추론 성공 증거로 사용하지 않습니다.
+
+보정 후 로컬 `agent/tests tests`는 **585 passed, 69 subtests passed**, Ruff 통과했습니다. 재구성 Windows 입력을 실제 `detect --inventory-only` CLI에 전달해 exit 0·`os=windows`를 확인했고, 실제 M5의 같은 명령도 exit 0·`os=macos`였습니다. 두 결과는 HW-01 의미 검사를 통과했습니다. Windows 실장비 재검증은 제보자에게 요청합니다. 별도의 `llama-cli command_unavailable` 오류는 OS 판정과 독립적이며, runtime 설치나 실행 성공으로 바꾸지 않습니다.
+
 ## 이후 연결
 
 HW-01은 역할 리뷰 후 #35로 develop에 병합됐으며 #12는 완료했습니다. HW-02는 `feature/13-local-hardware-detector` / #37에서 보강합니다. #13에는 BE 계약에 따른 등록·인증·heartbeat·disconnect/lifecycle 연결이 남습니다. HW-03은 위 로컬 생성기를 제공하지만 전체 manifest/target을 결합한 서버 동의와 REC-06 실데이터 연결은 미완료입니다. 실제 환경 구성·모델 실행은 HW-04/05 범위이며 설치 정보나 계획 생성으로 성공을 대신하지 않습니다.
