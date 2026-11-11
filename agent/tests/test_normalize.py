@@ -142,6 +142,42 @@ def test_cross_platform_inventory_preserves_only_observed_facts(
         assert report["system"]["wsl_version"]["status"] == "not_applicable"
 
 
+@pytest.mark.parametrize("kernel_name,expected_os", [
+    ("WIN32_NT", "windows"), ("WIN32_NT-custom", None),
+])
+def test_windows_reported_kernel_with_amd_and_nvidia_devices(
+    normalize_report, kernel_name, expected_os,
+):
+    # Reconstruct PR #37's reported fields, not a capture from that machine.
+    data = payload("windows-nvidia-dxgi")
+    module(data, "Kernel")["result"]["name"] = kernel_name
+    module(data, "OS")["result"].update(id="Windows 11", idLike="Windows", name="Windows")
+    module(data, "CPU")["result"] = {
+        "cpu": "AMD Ryzen 7 7800X3D", "cores": {"physical": 8, "logical": 16},
+    }
+    module(data, "GPU")["result"] = [
+        {"name": "AMD Radeon Graphics", "vendor": "AMD"},
+        {"name": "NVIDIA GeForce RTX 4080 SUPER", "vendor": "NVIDIA"},
+    ]
+    report = normalize_report(data)
+    if expected_os is None:
+        assert_unknown(report["system"]["os"], "missing_field")
+    else:
+        assert report["system"]["os"]["value"] == expected_os
+        assert report["system"]["os"]["status"] == "observed"
+        assert report["system"]["os"]["evidence_id"] == "fastfetch-kernel"
+        assert report["system"]["wsl_version"]["status"] == "not_applicable"
+    assert report["cpu"]["model"]["value"] == "AMD Ryzen 7 7800X3D"
+    assert [(gpu["vendor"]["value"], gpu["model"]["value"])
+            for gpu in report["gpu_inventory"]["devices"]] == [
+        ("amd", "AMD Radeon Graphics"), ("nvidia", "NVIDIA GeForce RTX 4080 SUPER"),
+    ]
+    assert report["gpu_inventory"]["status"] == "partial"
+    for gpu in report["gpu_inventory"]["devices"]:
+        assert_unknown(gpu["addressable_memory_limit_bytes"], "probe_not_implemented")
+        assert gpu["memory_pool_ids"] == []
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_memory_topology_limits_and_model_support_require_separate_probes(normalize_report, name):
     report = normalize_report(payload(name))

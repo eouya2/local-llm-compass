@@ -131,7 +131,7 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
     os_data, kernel, cpu, memory = (modules.get(n, {}) for n in ("OS", "Kernel", "CPU", "Memory"))
     kernel_name = safe_text(kernel.get("name"))
     os_name = {"Darwin": "macos", "Linux": "linux", "Windows_NT": "windows",
-               "Windows NT": "windows", "Windows": "windows"}.get(kernel_name)
+               "Windows NT": "windows", "Windows": "windows", "WIN32_NT": "windows"}.get(kernel_name)
     os_source = "fastfetch-kernel"
     if not os_name:
         os_id = safe_text(os_data.get("id"))

@@ -98,6 +98,15 @@ agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/repo
 
 `agent-test.yml`은 Linux·macOS·Windows의 Python 3.13에서 감지기·HW-01 테스트와 lint를 실행하도록 구성합니다. 실제 GPU나 Fastfetch 설치가 없는 runner에서도 fixture/오류 테스트가 돌아갑니다. 실제 GPU 감지 smoke와 모델 추론/학습 smoke는 별도 증거입니다.
 
+### Windows `WIN32_NT` OS 판정 보정
+
+[#37의 Windows 실장비 제보](https://github.com/eouya2/local-llm-compass/pull/37#issuecomment-6785243898)에 따라 `Kernel.name="WIN32_NT"`를 Windows로 인식합니다. `OS.id="Windows 11"`·`idLike="Windows"`·`name="Windows"` 조합에서도 OS fact의 근거는 `fastfetch-kernel`입니다. 문자열 접두사나 CPU/GPU 제조사로 OS를 추정하지 않으며 알 수 없는 kernel 이름은 계속 unknown으로 남깁니다.
+
+제보된 Ryzen 7 7800X3D + AMD Radeon Graphics + RTX 4080 SUPER는 **한 보고서 안의 CPU와 두 GPU**로 보존합니다. 제보 필드를 재구성한 합성 회귀 입력으로 OS/출처·두 GPU vendor·미확인 allocation limit 보존을 검사했습니다. 이는 해당 Windows 장비의 수정 후 실측이 아니며, VRAM·추론 성공 증거로 사용하지 않습니다.
+
+보정 후 로컬 `agent/tests tests`는 **585 passed, 69 subtests passed**, Ruff 통과했습니다. 재구성 Windows 입력을 실제 `detect --inventory-only` CLI에 전달해 exit 0·`os=windows`를 확인했고, 실제 M5의 같은 명령도 exit 0·`os=macos`였습니다. 두 결과는 HW-01 의미 검사를 통과했습니다. Windows 실장비 재검증은 제보자에게 요청합니다. 별도의 `llama-cli command_unavailable` 오류는 OS 판정과 독립적이며, runtime 설치나 실행 성공으로 바꾸지 않습니다.
+
+
 ## 이후 연결
 
 HW-01은 역할 리뷰 후 #35로 develop에 병합됐으며 #12는 완료했습니다. HW-02는 `feature/13-local-hardware-detector` / #37에서 보강합니다. #13 전체 완료에는 새 probe의 장비별 실측과 BE 계약에 따른 등록·인증·heartbeat·disconnect/lifecycle 연결이 남습니다. 설치 계획·실행 검증은 HW-03 이후 작업이며, 설치 정보를 모델 실행 가능 판정으로 대신하지 않습니다.
