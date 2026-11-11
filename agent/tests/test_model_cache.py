@@ -452,11 +452,17 @@ def test_cancel_interrupts_a_socket_waiting_for_headers(tmp_path, monkeypatch):
     spec, _, _ = request(tmp_path)
     root = tmp_path / "cache"
     cancelled, entered, finished = threading.Event(), threading.Event(), threading.Event()
-    receiving, peer = socket.socketpair()
+    # Match HTTPSConnection: TCP with a finite socket timeout, not an
+    # indefinitely blocking socketpair whose shutdown semantics vary by OS.
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        listener.settimeout(5)
+        receiving = socket.create_connection(listener.getsockname(), timeout=5)
+        peer, _ = listener.accept()
     errors = []
 
     def blocked_headers(handler, connection_class, request, **kwargs):
         connection = connection_class(request.host, timeout=request.timeout, **kwargs)
+        receiving.settimeout(request.timeout)
         connection.sock = receiving
         entered.set()
         receiving.recv(1)

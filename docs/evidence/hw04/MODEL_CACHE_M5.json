@@ -106,6 +106,20 @@
   },
   "server_consent_verified": false,
   "hardware_report_updated": false,
+  "ci_followup": {
+    "initial_run": "https://github.com/eouya2/local-llm-compass/actions/runs/43034903041",
+    "observed_failures": [
+      "Linux process liveness test helper received ESRCH while reading an exiting process's /proc stat.",
+      "Windows blocked-header fixture did not finish within the cancellation bound."
+    ],
+    "test_corrections": [
+      "Treat ProcessLookupError from /proc read as process exit, alongside FileNotFoundError.",
+      "Use loopback TCP with the actual connection timeout instead of an indefinitely blocking socketpair; retain the same cancellation and cleanup assertions."
+    ],
+    "focused_verification": "5 passed; Ruff passed. Platform CI must separately verify the corrected fixtures.",
+    "production_code_changed": false,
+    "earlier_source_hashes": "The test source hash above records the original 55-case local run, before these fixture-only corrections."
+  },
   "limits": [
     "Current CPU development request: nongated single GGUF, at most 1 GiB; runtime is supplied locally, not downloaded.",
     "No gated credentials, server consent, production catalog/license approval, split models, MLX/CUDA/AMD/training integration.",
