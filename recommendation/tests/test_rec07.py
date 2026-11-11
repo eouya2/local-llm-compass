@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 from pydantic import ValidationError
-from contract import Request, Response
+from rec07_contract import Request, Response
 
 ROOT = Path(__file__).resolve().parents[1]
 

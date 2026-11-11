@@ -5,7 +5,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
-from contract import Request, Response
+from rec07_contract import Request, Response
 
 
 ROOT = Path(__file__).resolve().parents[1]

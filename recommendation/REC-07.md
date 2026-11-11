@@ -30,3 +30,7 @@ report_id에서 runtime_id를 찾고 해당 runtime.device_ids에 device_id가 �
 placeholder의 selected와 모든 alternatives는 NOT_TESTED여야 한다. 실제 PASSED는 같은 보고서·runtime·device에서 작업별 execution의 model_revision, configuration_id와 증거 참조·관측 시각이 해당 설정에 대응할 때만 전달한다. device_access 성공은 모델 실행 성공의 근거로 사용할 수 없다.
 
 BE Configuration 매핑만으로 학습 설정을 전달하면 lora_rank와 dataset_revision이 유실된다. backend 담당과 버전 있는 학습 설정 매핑 및 HW-03 동의 plan hash에 포함될 필드를 합의하기 전까지 학습 요청의 실행 전달은 보류한다. context priority 매핑도 동결 전 합의 항목이다.
+
+## Python 모듈 연결
+
+REC의 공개 import는 from rec07_contract import Request, Response이다. backend의 contract 모듈과 함께 사용할 때 별칭이나 import 경로 우선순위 조정이 필요하지 않다. 회귀 테스트는 CI에 고정한 BE-01 1452c2c의 실제 contract.py/models.py를 이용해 단독 대조군과 두 import 순서·두 경로 순서를 독립 interpreter에서 검증한다.
