@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ChangeEvent } from 'react'
 import type { HardwareInfo, GpuInventoryStatus } from '../types/hardware'
 import {
   mockHardware,
@@ -26,6 +27,10 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
     useState<DiagnosisStatus>('idle')
 
   
+  const [ramBadInput, setRamBadInput] = useState(false)
+  const [sharedMemoryBadInput, setSharedMemoryBadInput] = useState(false)
+
+  
   function updateHardware<K extends keyof HardwareInfo>(
     field: K,
     value: HardwareInfo[K]
@@ -37,26 +42,55 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
   }
 
   
+  function resetInputErrors() {
+    setRamBadInput(false)
+    setSharedMemoryBadInput(false)
+  }
+
+
+  function handleRamChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+
+    setRamBadInput(input.validity.badInput)
+    updateHardware('ram', input.value)
+  }
+
+ 
+  function handleSharedMemoryChange(
+    event: ChangeEvent<HTMLInputElement>
+  ) {
+    const input = event.currentTarget
+
+    setSharedMemoryBadInput(input.validity.badInput)
+    updateHardware('sharedMemoryGb', input.value)
+  }
+
+  
   function selectMock(data: HardwareInfo) {
+    resetInputErrors()
     onChange({ ...data })
     setDiagnosisStatus('success')
   }
 
-  // 직접 입력 선택
+ 
   function handleManual() {
+    resetInputErrors()
     setMethod('manual')
     setDiagnosisStatus('idle')
   }
 
-  // 자동 진단 선택
+  
   function handleAuto() {
+    resetInputErrors()
     setMethod('auto')
     setDiagnosisStatus('idle')
   }
 
-  // 진단 실패 또는 정보 없음 상태
+  
   function showDiagnosisStatus(status: 'failure' | 'no_data') {
-    // 이전에 선택한 예제 데이터가 남지 않도록 초기화
+    resetInputErrors()
+
+    
     onChange({
       cpu: '',
       gpu: '',
@@ -70,19 +104,28 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
     setDiagnosisStatus(status)
   }
 
-  // RAM은 미확인 상태를 허용하지만 잘못된 숫자는 제한
-  const isValidRam =
-    hardware.ram.trim() === '' ||
-    (Number.isFinite(Number(hardware.ram)) &&
-      Number(hardware.ram) > 0)
+  
+  function isValidPositiveNumber(value: string) {
+    if (value.trim() === '') {
+      return true
+    }
 
-  // 공유 메모리도 미확인 상태 허용
+    const number = Number(value)
+
+    return Number.isFinite(number) && number > 0
+  }
+
+  
+  const isValidRam =
+    !ramBadInput && isValidPositiveNumber(hardware.ram)
+
+ 
   const isValidSharedMemory =
     hardware.memoryType !== 'shared' ||
-    hardware.sharedMemoryGb.trim() === '' ||
-    (Number.isFinite(Number(hardware.sharedMemoryGb)) &&
-      Number(hardware.sharedMemoryGb) > 0)
+    (!sharedMemoryBadInput &&
+      isValidPositiveNumber(hardware.sharedMemoryGb))
 
+ 
   const canGoNext = isValidRam && isValidSharedMemory
 
   return (
@@ -135,7 +178,10 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             <button
               type="button"
               className="cancel-button"
-              onClick={() => setDiagnosisStatus('loading')}
+              onClick={() => {
+                resetInputErrors()
+                setDiagnosisStatus('loading')
+              }}
             >
               진단 중
             </button>
@@ -230,7 +276,8 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
               </p>
 
               <p>
-                RAM: {hardware.ram
+                RAM:{' '}
+                {hardware.ram
                   ? `${hardware.ram} GB`
                   : '확인되지 않음'}
               </p>
@@ -247,7 +294,9 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
                 </p>
               )}
 
-              <p>하드웨어 확인 환경: {hardware.environment}</p>
+              <p>
+                하드웨어 확인 환경: {hardware.environment}
+              </p>
 
               <p>
                 이 결과는 화면 테스트용 가상 데이터입니다.
@@ -304,34 +353,40 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             미확인 정보는 지원되지 않는다는 뜻이 아닙니다.
           </p>
 
+          {/* CPU */}
           <div className="form-field">
             <label htmlFor="cpu">CPU</label>
+
             <input
               id="cpu"
               type="text"
               placeholder="예: Apple M2 (미확인 시 빈칸)"
               value={hardware.cpu}
-              onChange={(e) =>
-                updateHardware('cpu', e.target.value)
+              onChange={(event) =>
+                updateHardware('cpu', event.target.value)
               }
             />
           </div>
 
+          {/* GPU */}
           <div className="form-field">
             <label htmlFor="gpu">GPU</label>
+
             <input
               id="gpu"
               type="text"
               placeholder="예: Apple GPU"
               value={hardware.gpu}
-              onChange={(e) =>
-                updateHardware('gpu', e.target.value)
+              onChange={(event) =>
+                updateHardware('gpu', event.target.value)
               }
             />
           </div>
 
+          {/* RAM */}
           <div className="form-field">
             <label htmlFor="ram">RAM (GB)</label>
+
             <input
               id="ram"
               type="number"
@@ -339,12 +394,25 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
               step="any"
               placeholder="예: 16 (미확인 시 빈칸)"
               value={hardware.ram}
-              onChange={(e) =>
-                updateHardware('ram', e.target.value)
+              onChange={handleRamChange}
+              aria-invalid={!isValidRam}
+              aria-describedby={
+                !isValidRam ? 'ram-error' : 'ram-help'
               }
             />
 
-            <p className="field-help">
+            {!isValidRam && (
+              <p
+                id="ram-error"
+                className="field-help"
+                role="alert"
+              >
+                RAM은 0보다 큰 숫자로 입력하거나
+                빈칸으로 두세요. 잘못된 숫자는 사용할 수 없습니다.
+              </p>
+            )}
+
+            <p id="ram-help" className="field-help">
               RAM을 모르면 빈칸으로 두세요.
               입력하는 경우 0보다 큰 값을 입력해야 합니다.
             </p>
@@ -357,10 +425,10 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             <select
               id="gpuStatus"
               value={hardware.gpuStatus}
-              onChange={(e) =>
+              onChange={(event) =>
                 updateHardware(
                   'gpuStatus',
-                  e.target.value as GpuInventoryStatus
+                  event.target.value as GpuInventoryStatus
                 )
               }
             >
@@ -398,12 +466,16 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             <select
               id="memoryType"
               value={hardware.memoryType}
-              onChange={(e) =>
-                updateHardware(
-                  'memoryType',
-                  e.target.value as HardwareInfo['memoryType']
-                )
-              }
+              onChange={(event) => {
+                const memoryType =
+                  event.target.value as HardwareInfo['memoryType']
+
+                updateHardware('memoryType', memoryType)
+
+                if (memoryType !== 'shared') {
+                  setSharedMemoryBadInput(false)
+                }
+              }}
             >
               <option value="unknown">확인되지 않음</option>
               <option value="shared">CPU·GPU 공유 메모리</option>
@@ -411,6 +483,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             </select>
           </div>
 
+          {/* 공유 메모리 */}
           {hardware.memoryType === 'shared' && (
             <div className="form-field">
               <label htmlFor="sharedMemory">
@@ -424,12 +497,30 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
                 step="any"
                 placeholder="예: 16"
                 value={hardware.sharedMemoryGb}
-                onChange={(e) =>
-                  updateHardware('sharedMemoryGb', e.target.value)
+                onChange={handleSharedMemoryChange}
+                aria-invalid={!isValidSharedMemory}
+                aria-describedby={
+                  !isValidSharedMemory
+                    ? 'shared-memory-error'
+                    : 'shared-memory-help'
                 }
               />
 
-              <p className="field-help">
+              {!isValidSharedMemory && (
+                <p
+                  id="shared-memory-error"
+                  className="field-help"
+                  role="alert"
+                >
+                  공유 메모리는 0보다 큰 숫자로 입력하거나
+                  빈칸으로 두세요. 잘못된 숫자는 사용할 수 없습니다.
+                </p>
+              )}
+
+              <p
+                id="shared-memory-help"
+                className="field-help"
+              >
                 CPU와 GPU가 공유하는 메모리입니다.
                 RAM과 GPU 메모리를 중복 합산하지 않습니다.
                 확인하지 못했다면 빈칸으로 두세요.
@@ -448,10 +539,10 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             <select
               id="environment"
               value={hardware.environment}
-              onChange={(e) =>
+              onChange={(event) =>
                 updateHardware(
                   'environment',
-                  e.target.value as HardwareInfo['environment']
+                  event.target.value as HardwareInfo['environment']
                 )
               }
             >
