@@ -25,7 +25,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
   const [diagnosisStatus, setDiagnosisStatus] =
     useState<DiagnosisStatus>('idle')
 
-  // 하드웨어 입력값 변경
+  
   function updateHardware<K extends keyof HardwareInfo>(
     field: K,
     value: HardwareInfo[K]
@@ -36,7 +36,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
     })
   }
 
-  // 예제 데이터 선택
+  
   function selectMock(data: HardwareInfo) {
     onChange({ ...data })
     setDiagnosisStatus('success')
@@ -54,20 +54,36 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
     setDiagnosisStatus('idle')
   }
 
-  // 진단 실패 또는 정보 없음 상태 선택
+  // 진단 실패 또는 정보 없음 상태
   function showDiagnosisStatus(status: 'failure' | 'no_data') {
+    // 이전에 선택한 예제 데이터가 남지 않도록 초기화
+    onChange({
+      cpu: '',
+      gpu: '',
+      ram: '',
+      gpuStatus: 'unknown',
+      memoryType: 'unknown',
+      sharedMemoryGb: '',
+      environment: 'unknown',
+    })
+
     setDiagnosisStatus(status)
   }
 
-  // 다음 버튼 활성화 조건
-  const canGoNext =
-    hardware.cpu.trim() !== '' &&
-    Number(hardware.ram) > 0 &&
-    (hardware.gpuStatus !== 'complete' ||
-      hardware.gpu.trim() !== '') &&
-    (hardware.memoryType !== 'shared' ||
-      hardware.sharedMemoryGb === '' ||
+  // RAM은 미확인 상태를 허용하지만 잘못된 숫자는 제한
+  const isValidRam =
+    hardware.ram.trim() === '' ||
+    (Number.isFinite(Number(hardware.ram)) &&
+      Number(hardware.ram) > 0)
+
+  // 공유 메모리도 미확인 상태 허용
+  const isValidSharedMemory =
+    hardware.memoryType !== 'shared' ||
+    hardware.sharedMemoryGb.trim() === '' ||
+    (Number.isFinite(Number(hardware.sharedMemoryGb)) &&
       Number(hardware.sharedMemoryGb) > 0)
+
+  const canGoNext = isValidRam && isValidSharedMemory
 
   return (
     <main className="container">
@@ -166,7 +182,8 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
               <strong>하드웨어 진단에 실패했습니다.</strong>
               <p>
                 진단 도구 연결 실패 등의 상황을 가정한 예제입니다.
-                직접 입력으로 계속 진행할 수 있습니다.
+                하드웨어 정보를 확인하지 못해도 다음 단계로
+                진행할 수 있습니다.
               </p>
 
               <button
@@ -185,7 +202,8 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
               <strong>확인된 하드웨어 정보가 없습니다.</strong>
               <p>
                 정보가 없다는 것은 하드웨어가 지원되지 않는다는
-                뜻이 아닙니다.
+                뜻이 아닙니다. 미확인 상태로 다음 단계에
+                진행할 수 있습니다.
               </p>
 
               <button
@@ -203,19 +221,33 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             <div className="notice" role="status">
               <h3>예제 진단 결과</h3>
 
-              <p>CPU: {hardware.cpu}</p>
-              <p>GPU: {hardware.gpu || '확인되지 않음'}</p>
-              <p>RAM: {hardware.ram} GB</p>
+              <p>
+                CPU: {hardware.cpu || '확인되지 않음'}
+              </p>
+
+              <p>
+                GPU: {hardware.gpu || '확인되지 않음'}
+              </p>
+
+              <p>
+                RAM: {hardware.ram
+                  ? `${hardware.ram} GB`
+                  : '확인되지 않음'}
+              </p>
+
               <p>GPU 확인 상태: {hardware.gpuStatus}</p>
               <p>메모리 구성: {hardware.memoryType}</p>
 
               {hardware.memoryType === 'shared' && (
                 <p>
-                  공유 메모리: {hardware.sharedMemoryGb || '미확인'} GB
+                  공유 메모리:{' '}
+                  {hardware.sharedMemoryGb
+                    ? `${hardware.sharedMemoryGb} GB`
+                    : '확인되지 않음'}
                 </p>
               )}
 
-              <p>실행 환경: {hardware.environment}</p>
+              <p>하드웨어 확인 환경: {hardware.environment}</p>
 
               <p>
                 이 결과는 화면 테스트용 가상 데이터입니다.
@@ -244,7 +276,10 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             </button>
           </div>
 
-          {diagnosisStatus === 'success' && (
+          {/* 진단 완료, 실패, 정보 없음 상태에서 다음 이동 허용 */}
+          {(diagnosisStatus === 'success' ||
+            diagnosisStatus === 'failure' ||
+            diagnosisStatus === 'no_data') && (
             <div className="button-group">
               <button
                 type="button"
@@ -264,12 +299,17 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
         <section className="card">
           <h3>하드웨어 정보 입력</h3>
 
+          <p className="notice">
+            확인하지 못한 정보는 비워 두어도 됩니다.
+            미확인 정보는 지원되지 않는다는 뜻이 아닙니다.
+          </p>
+
           <div className="form-field">
             <label htmlFor="cpu">CPU</label>
             <input
               id="cpu"
               type="text"
-              placeholder="예: Apple M2"
+              placeholder="예: Apple M2 (미확인 시 빈칸)"
               value={hardware.cpu}
               onChange={(e) =>
                 updateHardware('cpu', e.target.value)
@@ -295,13 +335,19 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
             <input
               id="ram"
               type="number"
-              min="1"
-              placeholder="예: 16"
+              min="0"
+              step="any"
+              placeholder="예: 16 (미확인 시 빈칸)"
               value={hardware.ram}
               onChange={(e) =>
                 updateHardware('ram', e.target.value)
               }
             />
+
+            <p className="field-help">
+              RAM을 모르면 빈칸으로 두세요.
+              입력하는 경우 0보다 큰 값을 입력해야 합니다.
+            </p>
           </div>
 
           {/* GPU 상태 */}
@@ -374,7 +420,8 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
               <input
                 id="sharedMemory"
                 type="number"
-                min="1"
+                min="0"
+                step="any"
                 placeholder="예: 16"
                 value={hardware.sharedMemoryGb}
                 onChange={(e) =>
@@ -385,6 +432,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
               <p className="field-help">
                 CPU와 GPU가 공유하는 메모리입니다.
                 RAM과 GPU 메모리를 중복 합산하지 않습니다.
+                확인하지 못했다면 빈칸으로 두세요.
               </p>
             </div>
           )}
@@ -416,6 +464,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
           <p className="notice">
             host는 실제 컴퓨터 환경이고,
             guest는 가상머신이나 컨테이너 내부에서 확인한 환경입니다.
+            이 값이 실제 설치 대상을 결정하지는 않습니다.
           </p>
 
           <div className="button-group">

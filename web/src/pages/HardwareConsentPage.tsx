@@ -26,6 +26,8 @@ function HardwareConsentPage({ hardware }: Props) {
     return '확인되지 않음'
   }
 
+  // 하드웨어를 확인한 환경
+  // 실제 설치 계획의 실행 대상과는 구분
   function getEnvironment() {
     if (hardware.environment === 'host') {
       return 'host - 실제 컴퓨터'
@@ -50,7 +52,7 @@ function HardwareConsentPage({ hardware }: Props) {
     return '확인되지 않음'
   }
 
-  
+  // 예시 계획 확인
   function handleConfirm() {
     if (!agreed) return
 
@@ -59,7 +61,7 @@ function HardwareConsentPage({ hardware }: Props) {
     )
   }
 
- 
+  // 예시 확인 취소
   function handleCancel() {
     setAgreed(false)
     setMessage('확인을 취소했습니다. 실행된 작업은 없습니다.')
@@ -159,9 +161,12 @@ function HardwareConsentPage({ hardware }: Props) {
           <strong>미정 (백엔드 연동 필요)</strong>
         </div>
 
+        {/* 수정: 하드웨어 확인 환경과 설치 대상을 구분 */}
         <div className="info-row">
-          <span>실행 환경</span>
-          <strong>{getEnvironment()}</strong>
+          <span>설치 계획의 실행 대상</span>
+          <strong className="unknown">
+            미정 (계획 응답 대기)
+          </strong>
         </div>
 
         <div className="info-row">
@@ -223,6 +228,13 @@ function HardwareConsentPage({ hardware }: Props) {
           실제 설치 전에는 변경 사항과 필요한 권한,
           위험 요소 및 복구 방법을 확인해야 합니다.
           현재는 설치 계획이 확정되지 않았습니다.
+        </p>
+
+        <p className="notice">
+          하드웨어에서 확인한 host/guest 환경은
+          실제 설치 대상이 아닙니다.
+          설치 대상은 서버에서 계획이 확정된 뒤
+          별도로 표시됩니다.
         </p>
       </section>
 
