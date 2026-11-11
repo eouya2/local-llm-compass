@@ -289,6 +289,7 @@ def _archive(stream, artifact, layout, environment, budget):
                 _fail("archive_entry_limit")
             for member in archive.infolist():
                 directory = member.is_dir()
+                _safe_name(member.orig_filename, directory)
                 mode = member.external_attr >> 16
                 filetype = stat.S_IFMT(mode)
                 if (member.flag_bits & 1 or filetype not in (0, stat.S_IFDIR if directory else stat.S_IFREG)

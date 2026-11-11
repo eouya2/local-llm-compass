@@ -212,6 +212,7 @@ HW-03 변경에서 실제 수행한 검증:
 - `ggml-org/models` revision `96f460f9c1e2ca43d0adc1c682b832525a2c0ea3`의 `tinyllamas/stories260K.gguf` 실제 1,185,376 bytes와 SHA-256 `270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d`, header 확인. upstream이 **CI용·production 사용 금지**로 명시한 검사 샘플이며 추천/배포 승인 아님.
 - 새 실제 M5 보고서 + 합성 카탈로그의 `preflight`에서도 memory budget/runtime-device binding/allocation limit 누락을 유지하고 `needs_information` 반환. 이번 Spark·WSL SSH는 각각 20초 시간 초과하여 HW-03 원격 실행 검증에 포함하지 않음.
 - Windows CI가 드러낸 `stat`/`fstat`의 `ctime` 의미 차이를 수정했습니다([CPython upstream 이슈](https://github.com/python/cpython/issues/157671)). 경로와 descriptor의 inode/size/mtime은 서로 비교하고, ctime은 각각 같은 API의 검사 전후 값으로 비교하여 변경 감지를 유지합니다. 검사 전에 수정된 정상 파일과 검사 중 변조를 구분하는 회귀 검사 포함.
+- ZIP 경로 검사는 정규화된 이름뿐 아니라 원본 member 이름에도 적용합니다. Windows ZIP writer가 역슬래시를 자동 변환해 악성 경로 fixture를 정상화하던 문제도 수정하여 동일한 wire 입력을 모든 OS에서 검사합니다.
 
 공개 MLX wheel/실제 전체 model snapshot·CUDA OCI image의 실물 검사는 아직 수행하지 않았으며 해당 파서는 합성 fixture 검증입니다. 위 결과는 설치·GPU 접근·추론·학습·서버 동의 API 통합 성공이 아닙니다. 독립 코드/아키텍처 리뷰 도구가 결과를 반환하지 못했으므로 이를 리뷰 승인으로 기록하지 않으며 PR은 Draft로 유지합니다.
 

@@ -73,7 +73,12 @@ def archive_file(tmp_path, files, format="zip", extras=()):
     if format == "zip":
         with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for name, data in files.items():
-                archive.writestr(name, data)
+                # Preserve hostile wire names; ZipInfo(name) normalizes Windows
+                # separators before writing, silently removing this test input.
+                member = zipfile.ZipInfo()
+                member.filename = member.orig_filename = name
+                member.compress_type = archive.compression
+                archive.writestr(member, data)
             for info, data in extras:
                 archive.writestr(info, data)
     else:
