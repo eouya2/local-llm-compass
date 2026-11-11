@@ -164,3 +164,56 @@ def test_uncertain_process_cleanup_retains_runtime_and_blocks_deletion(tmp_path,
     with pytest.raises(PlanError, match="job_not_finished"):
         cleanup_run(runner.job_dir)
     runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+@pytest.mark.parametrize("process_state,observed_context,expected_state", [
+    ("failed", None, "failed"),
+    ("cancelled", None, "cancelled"),
+    ("succeeded", 512, "failed"),
+])
+def test_terminal_cleanup_failure_is_persisted_and_not_retried(
+        tmp_path, monkeypatch, process_state, observed_context, expected_state):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    process_result = {"state": process_state, "returncode": 0 if process_state == "succeeded" else 1,
+                      "stdout_bytes": 0, "stderr_bytes": 0}
+    monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: self)
+    monkeypatch.setattr(runner_module.ProcessRunner, "wait", lambda self: process_result)
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner.start()
+    runner.logs()["stderr"].write_text(
+        "" if observed_context is None else f"generate: n_ctx = {observed_context},\n")
+    remove = runner_module.shutil.rmtree
+    removed = []
+
+    def deny_model_deletion(path):
+        removed.append(path.name)
+        if path.name == "model":
+            raise PermissionError("injected model cleanup failure")
+        remove(path)
+
+    monkeypatch.setattr(runner_module.shutil, "rmtree", deny_model_deletion)
+    with pytest.raises(PlanError, match="runner_cleanup_failed"):
+        runner.wait()
+    saved = json.loads((runner.job_dir / "manifest.json").read_text())
+    assert saved["state"] == expected_state
+    assert saved["process"] == process_result
+    assert saved["error"] == "runner_cleanup_failed"
+    assert saved["cleanup_confirmed"] is False and saved["runtime_retained"] is True
+    assert saved["finished_at"] is not None
+    assert saved["server_consent_verified"] is False and saved["hardware_report_updated"] is False
+    if observed_context is not None:
+        assert saved["observed_context_tokens"] == observed_context
+    assert not (runner.job_dir / "runtime").exists()
+    assert (runner.job_dir / "model/model.gguf").read_bytes() == model.read_bytes()
+    assert runner.wait() == saved
+    runner.close()
+    assert runner.wait() == saved
+    assert json.loads((runner.job_dir / "manifest.json").read_text()) == saved
+    assert removed == ["runtime", "model"]
+    with pytest.raises(PlanError, match="job_not_finished"):
+        cleanup_run(runner.job_dir)
