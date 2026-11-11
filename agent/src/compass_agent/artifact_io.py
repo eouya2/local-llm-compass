@@ -64,8 +64,9 @@ class _Reader:
         return True
 
 
-def _identity(info):
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+def _identity(info, *, include_ctime=True):
+    value = info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+    return value + (info.st_ctime_ns,) if include_ctime else value
 
 
 @contextmanager
@@ -79,11 +80,14 @@ def open_regular(path, budget):
     descriptor = os.open(path, flags)
     with os.fdopen(descriptor, "rb") as handle:
         opened = os.fstat(handle.fileno())
-        if not stat.S_ISREG(opened.st_mode) or _identity(before) != _identity(opened):
+        # Windows path stat can expose creation time as ctime while fstat uses
+        # change time. Compare ctime only within the same API, not across them.
+        if (not stat.S_ISREG(opened.st_mode)
+                or _identity(before, include_ctime=False) != _identity(opened, include_ctime=False)):
             raise PlanError("artifact_changed")
         yield _Reader(handle, opened.st_size, budget)
         if (_identity(opened) != _identity(os.fstat(handle.fileno()))
-                or _identity(opened) != _identity(path.lstat())):
+                or _identity(before) != _identity(path.lstat())):
             raise PlanError("artifact_changed")
 
 

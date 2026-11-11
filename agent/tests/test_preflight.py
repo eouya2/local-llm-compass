@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from datetime import datetime, timedelta, timezone
 import struct
 from types import SimpleNamespace
@@ -153,6 +154,18 @@ def test_unknown_workspace_does_not_invent_available_space(tmp_path):
 def test_invalid_budget_refused(limit):
     with pytest.raises(PlanError):
         ReadBudget(limit)
+
+
+def test_regular_file_changed_before_inspection_is_readable(tmp_path):
+    path = tmp_path / "rewritten"
+    path.write_bytes(b"before")
+    expected = b"updated content"
+    path.write_bytes(expected)
+    os.utime(path, (1_000_000, 1_000_000))
+    with open_regular(path, ReadBudget()) as stream:
+        checksum, size = hash_stream(stream, expected_size=len(expected))
+    assert checksum == "sha256:" + hashlib.sha256(expected).hexdigest()
+    assert size == len(expected)
 
 
 def test_file_mutation_during_inspection_refused(tmp_path):

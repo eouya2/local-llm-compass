@@ -203,7 +203,7 @@ agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/repo
 
 HW-03 변경에서 실제 수행한 검증:
 
-- `agent/tests tests recommendation/tests`: **1,054 passed, 89 subtests passed**. `agent/src agent/tests` Ruff 통과. 대안 대상 충돌, 파일 변조·누락·IO 한도, wheel metadata/marker/RECORD, OCI graph/platform, archive/link 경계 회귀 포함.
+- `agent/tests tests recommendation/tests`: **1,055 passed, 89 subtests passed**. `agent/src agent/tests` Ruff 통과. 대안 대상 충돌, 파일 변조·누락·IO 한도, wheel metadata/marker/RECORD, OCI graph/platform, archive/link 경계 회귀 포함.
 - wheel을 빌드해 별도 환경에 설치한 뒤 CPU/MLX/CUDA 합성 입력으로 `plan`→`check-plan` 실행. 변조·만료·placeholder·개행 ID·부정 registry·과대 태그 거부, 4 MiB 초과 출력의 기존 파일 보존, Python 3.12 symlink-loop 오류 비노출 확인.
 - 세 preview를 고정 BE 코드의 `PlanCreate` 검증과 `plan_digest`로 비교해 일치 확인. HTTP 등록·서버 동의·실제 설치 검증은 아님.
 - 신선한 **실제 M5 보고서 + 합성 추천/카탈로그**에서는 runtime/device binding과 GPU 할당 상한 누락을 `needs_information`으로 반환. 설치 단계는 생성되지 않았고, unknown을 임의의 용량·지원 판정으로 바꾸지 않음.
@@ -211,6 +211,7 @@ HW-03 변경에서 실제 수행한 검증:
 - **실제 공개 파일:** llama.cpp [b12110](https://github.com/ggml-org/llama.cpp/releases/tag/b12110)의 macOS ARM64·Ubuntu x64·Windows CPU x64 archive를 GitHub asset SHA-256과 대조한 뒤 설치된 검사기로 inventory·payload 크기·binary platform을 확인. macOS/Linux의 정상 라이브러리 alias도 검사. Windows/Linux 파일을 M5에서 검사한 것이지 해당 OS에서 실행한 결과가 아님.
 - `ggml-org/models` revision `96f460f9c1e2ca43d0adc1c682b832525a2c0ea3`의 `tinyllamas/stories260K.gguf` 실제 1,185,376 bytes와 SHA-256 `270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d`, header 확인. upstream이 **CI용·production 사용 금지**로 명시한 검사 샘플이며 추천/배포 승인 아님.
 - 새 실제 M5 보고서 + 합성 카탈로그의 `preflight`에서도 memory budget/runtime-device binding/allocation limit 누락을 유지하고 `needs_information` 반환. 이번 Spark·WSL SSH는 각각 20초 시간 초과하여 HW-03 원격 실행 검증에 포함하지 않음.
+- Windows CI가 드러낸 `stat`/`fstat`의 `ctime` 의미 차이를 수정했습니다([CPython upstream 이슈](https://github.com/python/cpython/issues/157671)). 경로와 descriptor의 inode/size/mtime은 서로 비교하고, ctime은 각각 같은 API의 검사 전후 값으로 비교하여 변경 감지를 유지합니다. 검사 전에 수정된 정상 파일과 검사 중 변조를 구분하는 회귀 검사 포함.
 
 공개 MLX wheel/실제 전체 model snapshot·CUDA OCI image의 실물 검사는 아직 수행하지 않았으며 해당 파서는 합성 fixture 검증입니다. 위 결과는 설치·GPU 접근·추론·학습·서버 동의 API 통합 성공이 아닙니다. 독립 코드/아키텍처 리뷰 도구가 결과를 반환하지 못했으므로 이를 리뷰 승인으로 기록하지 않으며 PR은 Draft로 유지합니다.
 
