@@ -120,6 +120,21 @@
     "production_code_changed": false,
     "earlier_source_hashes": "The test source hash above records the original 55-case local run, before these fixture-only corrections."
   },
+  "socket_close_followup": {
+    "second_run": "https://github.com/eouya2/local-llm-compass/actions/runs/43035635183",
+    "observation": "Linux/macOS passed, but Windows cancellation still failed with a TCP timeout fixture. Fixture mismatch was not the complete cause.",
+    "fix": "After shutdown, detach and close the native socket descriptor so buffered HTTP makefile references cannot defer cancellation or later close a reused descriptor.",
+    "regression": "The blocked-header test now uses a TCP socket with timeout and a buffered makefile read. All 55 model-cache tests and Ruff pass locally.",
+    "real_tls_sigint": {"exit_code": 130, "elapsed_seconds": 0.059294332982972264, "partial_removed": true},
+    "real_tls_sigterm": {"exit_code": 143, "elapsed_seconds": 0.0634630830027163, "partial_removed": true},
+    "final_source_sha256": {
+      "agent/src/compass_agent/model_cache.py": "163c0bdfd06a4b430b37248e97619c163b4ee128318b13c44667a8ec610c2a81",
+      "agent/src/compass_agent/runner_cli.py": "94e33db64afc4c70844bfcccf85ead98c01c824b19ff0386faf9a0a0d65d88cc",
+      "agent/tests/test_model_cache.py": "d635ae336e18be416fb0a49dc491eb3777359319d26ebce86177025a176713de"
+    },
+    "final_wheel_sha256": "1e20b6e7a47d8526214202bda9c98f627fe7502fe29d0f62dff84f58e496795b",
+    "final_wheel_smoke": "New upstream download succeeded in one attempt; CPU generated the same recorded text and job cleanup succeeded. Runtime source and request are unchanged."
+  },
   "limits": [
     "Current CPU development request: nongated single GGUF, at most 1 GiB; runtime is supplied locally, not downloaded.",
     "No gated credentials, server consent, production catalog/license approval, split models, MLX/CUDA/AMD/training integration.",

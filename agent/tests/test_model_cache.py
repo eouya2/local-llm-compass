@@ -465,7 +465,8 @@ def test_cancel_interrupts_a_socket_waiting_for_headers(tmp_path, monkeypatch):
         receiving.settimeout(request.timeout)
         connection.sock = receiving
         entered.set()
-        receiving.recv(1)
+        with receiving.makefile("rb") as response_body:
+            response_body.read(1)
         raise http.client.RemoteDisconnected("closed while waiting for headers")
 
     def acquire_in_thread():
