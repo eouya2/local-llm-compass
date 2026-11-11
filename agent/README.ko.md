@@ -1,6 +1,6 @@
 # 로컬 하드웨어 감지와 설치 계획
 
-`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성합니다. 등록·인증·heartbeat, 실제 환경 설치, 모델 실행은 포함하지 않습니다.
+`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 등록·인증·heartbeat, 실제 환경 설치, 모델 실행은 포함하지 않습니다.
 
 ## 실행
 
@@ -110,7 +110,7 @@ Windows에서는 실행 파일 경로를 `agent/.venv/Scripts/llm-compass-agent.
 | `catalog.model_layout` | GGUF 단일 파일 또는 safetensors 전체 snapshot archive의 파일별 경로·역할·크기·checksum과 shard 연결 |
 | `catalog.runtime_environment` | prebuilt runtime 조건, Python version/ABI·wheel platform·완전한 dependency set 선언, 또는 OCI platform |
 
-artifact와 layout metadata는 카탈로그 공급자가 제공해야 합니다. 생성기가 패키지 이름으로 checksum·다운로드 크기·라이선스·Python ABI·모델 파일 목록을 추측하지 않습니다. `model_layout`/`runtime_environment`가 null이거나 필요한 정보가 없으면 추가 정보를 요구합니다. metadata의 진위·archive 실제 내용·wheel METADATA·설치 환경은 HW-04에서 다시 검증해야 합니다.
+artifact와 layout metadata는 카탈로그 공급자가 제공해야 합니다. 생성기가 패키지 이름으로 checksum·다운로드 크기·라이선스·Python ABI·모델 파일 목록을 추측하지 않습니다. `model_layout`/`runtime_environment`가 null이거나 필요한 정보가 없으면 추가 정보를 요구합니다. `plan`은 metadata를 검사하고, 아래 `preflight`는 실제 로컬 바이트를 검사합니다. 출처·라이선스의 진위, 설치 환경과 사용 직전 파일 무결성은 별도 검증 대상입니다.
 
 ### 생성 경로와 검증
 
@@ -119,11 +119,13 @@ artifact와 layout metadata는 카탈로그 공급자가 제공해야 합니다.
 - **NVIDIA:** Linux x86_64/aarch64의 CUDA 대상과 정확한 OCI digest/platform. Spark에 x86_64 이미지를 적용하지 않습니다. llama.cpp/GGUF 또는 PyTorch/safetensors의 모델 형식도 구분합니다.
 - **AMD:** CPU 대상 선택은 가능합니다. 현재 REC-07에는 AMD 가속 runner 매핑이 없으므로 CUDA로 치환하거나 가속 지원을 만들어내지 않습니다.
 
+선택 후보뿐 아니라 **모든 대안 후보**도 같은 REC 요청의 runtime/device/pool 대상과 대조합니다. CPU 대상에 CUDA/PyTorch 대안을 섞으면 거부합니다. 정상적인 같은 대상 대안에 별도의 artifact 카탈로그를 요구하지 않습니다.
+
 계획은 허용된 데이터 명령만 생성합니다. 파일 다운로드·checksum 확인·격리 환경/volume 준비·검증된 모델 배치의 목적과 rollback을 포함하지만, **HW-04 실행기를 호출하지 않습니다.** rollback은 해당 계획이 만든 자원에 한정하고 기존 파일·공유 cache/image를 삭제하지 않습니다. 시스템 패키지·드라이버 설치와 sudo는 계획에 자동 추가하지 않습니다.
 
 원본 입력 전체·설치 단계·rollback·license/access·모델 및 파일 checksum·생성/만료시각을 로컬 SHA-256에 묶습니다. `check-plan`은 외부에 보관한 digest와 비교하고 원래 입력에서 계획을 재구축하여 단계 삽입·순서 변경·변조·만료를 거부합니다. 로컬 검토 TTL은 M1 잠정 1800초이고 서버 만료시각이 아닙니다. 검사 성공은 **동의 발급이나 실행 권한이 아닙니다.**
 
-다운로드 합계와 staging+설치 파일의 디스크 추정량을 보여주지만 실제 디스크 여유 공간은 측정하지 않습니다. 명시한 Python/system-library/container 전제의 현재 충족 여부도 설치 단계에서 확인해야 합니다. 메모리 예산·지원 판정은 실제 할당/추론 성공을 보장하지 않습니다.
+`plan`은 다운로드 합계와 staging+설치 파일의 디스크 추정량만 계산합니다. `preflight`에서는 지정한 로컬 workspace의 여유 공간도 측정하지만 실행 대상 장비의 공간을 증명하는 것은 아닙니다. 명시한 Python/system-library/container 전제의 현재 충족 여부는 설치 단계에서 확인해야 합니다. 메모리 예산·지원 판정은 실제 할당/추론 성공을 보장하지 않습니다.
 
 ### 출력·종료 코드
 
@@ -138,6 +140,43 @@ artifact와 layout metadata는 카탈로그 공급자가 제공해야 합니다.
 JSON 입출력은 4 MiB 한도이며 duplicate key·NaN/Infinity·잘못된 UTF-8·타입을 거부합니다. 확장된 결과가 한도를 넘으면 기존 출력을 바꾸지 않고 거부합니다. 예제/합성 fixture는 실측 증거가 아니며 `placeholder=false`만으로 관측 신뢰도를 높이지 않습니다.
 
 태그 확장의 자원 사용량도 제한합니다. Python 환경은 `3.<0..99>.<0..999>`, macOS 배포 태그는 major 11..99/minor 0..99를 받으며, 관측 OS가 불명확하거나 더 오래됐으면 호환 태그를 열거하지 않습니다. wheel 압축 태그는 파일당 Cartesian 조합 256개 이하로 제한합니다. 범위 안에서는 `packaging`의 CPython·abi3·이전 minor 순수 Python 호환 규칙을 사용합니다. 이 범위는 파서 한도이며 해당 버전의 MLX 지원 보증이 아닙니다.
+
+### 다운로드 없이 실제 파일 사전 검사
+
+운영자가 별도로 확보한 파일을 artifact ID별 JSON으로 연결합니다. 상대 경로는 이 JSON 파일의 디렉터리 기준입니다. OCI 입력은 docker save tar가 아니라 **OCI image-layout 디렉터리**입니다.
+
+```json
+{
+  "runtime": "./downloads/runtime.tar.gz",
+  "model": "./downloads/model.gguf"
+}
+```
+
+```sh
+agent/.venv/bin/llm-compass-agent preflight \
+  --input request.json --artifacts local-paths.json \
+  --workspace existing-workspace --output preflight.json \
+  --plan plan.json --expected-digest "$PLAN_DIGEST"
+```
+
+`--plan`과 `--expected-digest`는 함께 지정합니다. 검토한 계획의 입력·digest·만료를 확인하고 현재 보고서의 신선함도 다시 검사합니다. 둘 다 생략하면 파일 부분 검사는 가능하지만 `reviewed_plan_missing`으로 전체 상태는 `needs_information`입니다. 원본 HW 보고서의 관찰 시각은 갱신하지 않습니다.
+
+| 대상 | 실제 검사 | 검사하지 않는 범위 |
+| --- | --- | --- |
+| 모든 파일 | 전체 SHA-256·download bytes, 읽는 동안 변경 여부 | 출처/라이선스 진위·다운로드 |
+| GGUF | 고정 단일 파일과 GGUF 2/3 header | tensor 의미·모델 로드·추론 |
+| 모델 ZIP/tar | 정확한 파일 목록·각 크기/SHA·JSON·weights index 연결 | safetensors tensor 의미·모델 품질 |
+| runtime ZIP/tar | 안전한 목록·일반 파일 bytes 합계·entrypoint ELF/Mach-O/PE의 OS/architecture | 동적 라이브러리 호환성·실행 권한·실제 기동 |
+| wheel | METADATA/WHEEL/RECORD, Python 조건·대상 플랫폼 marker·고정 의존성 집합 | 설치·import·MLX 실행 |
+| OCI layout | pinned index/manifest·선택 platform·config/layer blob 크기와 SHA | layer 추출·실제 설치 크기·CUDA/컨테이너 실행 |
+| workspace | 로컬 free bytes와 카탈로그 staging+installed 추정치 비교 | executor 장비 일치·공간 예약·미래 가용량 |
+
+압축을 풀어 저장하거나 바이너리를 실행하지 않습니다. 경로 이탈·중복/case 충돌·특수 파일을 거부합니다. runtime tar에서만 같은 디렉터리의 일반 파일로 끝나는 심볼릭 링크 체인(최대 32개)을 검사하며, dangling/cycle·디렉터리 링크·hardlink·ZIP/model 링크는 거부합니다. 일반 파일 합계는 실제 디스크 점유량이나 링크 inode 비용의 측정값이 아닙니다.
+
+원본+압축 해제 읽기 합계의 기본 한도는 1 GiB이며 `--max-bytes`로 명시적으로 변경합니다. archive 항목은 4,096개, JSON은 4 MiB로 제한합니다. 검사 한도·파일 부재·미지원 binary는 미확인으로 남기고 checksum·구조·platform 충돌은 차단합니다. `--force`로도 입력·plan·artifact를 덮어쓰거나 OCI 입력 디렉터리 내부에 결과를 기록하지 못합니다.
+
+출력은 `hw03-preflight-v1`이며 request/plan digest, 개별 artifact 결과, workspace 범위, 읽기량과 `inspection_digest`를 포함합니다. `verified`/exit 0은 **표에 적힌 로컬 검사 범위만 통과**했다는 뜻입니다. `needs_information`·`blocked`는 exit 2, 파일 입출력 오류는 exit 1입니다. 항상 `execution_authorized=false`이며 서버 동의·대상 장비 인증이 아닙니다. 파일·디스크·하드웨어는 바뀔 수 있으므로 HW-04가 사용 직전 다시 검사해야 합니다.
+
 
 ### 백엔드 연결 경계
 
@@ -164,12 +203,16 @@ agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/repo
 
 HW-03 변경에서 실제 수행한 검증:
 
-- `agent/tests tests recommendation/tests`: **838 passed, 89 subtests passed**. `agent/src agent/tests` Ruff 통과.
+- `agent/tests tests recommendation/tests`: **1,054 passed, 89 subtests passed**. `agent/src agent/tests` Ruff 통과. 대안 대상 충돌, 파일 변조·누락·IO 한도, wheel metadata/marker/RECORD, OCI graph/platform, archive/link 경계 회귀 포함.
 - wheel을 빌드해 별도 환경에 설치한 뒤 CPU/MLX/CUDA 합성 입력으로 `plan`→`check-plan` 실행. 변조·만료·placeholder·개행 ID·부정 registry·과대 태그 거부, 4 MiB 초과 출력의 기존 파일 보존, Python 3.12 symlink-loop 오류 비노출 확인.
 - 세 preview를 고정 BE 코드의 `PlanCreate` 검증과 `plan_digest`로 비교해 일치 확인. HTTP 등록·서버 동의·실제 설치 검증은 아님.
 - 신선한 **실제 M5 보고서 + 합성 추천/카탈로그**에서는 runtime/device binding과 GPU 할당 상한 누락을 `needs_information`으로 반환. 설치 단계는 생성되지 않았고, unknown을 임의의 용량·지원 판정으로 바꾸지 않음.
+- 갱신 wheel을 별도 환경에 설치해 합성 파일의 `plan`→검토 digest 결합 `preflight`를 실제 CLI로 실행. 정상 exit 0, 1-byte 검사 한도·변조 exit 2, `--force` artifact 덮어쓰기 거부와 원본 보존 확인.
+- **실제 공개 파일:** llama.cpp [b12110](https://github.com/ggml-org/llama.cpp/releases/tag/b12110)의 macOS ARM64·Ubuntu x64·Windows CPU x64 archive를 GitHub asset SHA-256과 대조한 뒤 설치된 검사기로 inventory·payload 크기·binary platform을 확인. macOS/Linux의 정상 라이브러리 alias도 검사. Windows/Linux 파일을 M5에서 검사한 것이지 해당 OS에서 실행한 결과가 아님.
+- `ggml-org/models` revision `96f460f9c1e2ca43d0adc1c682b832525a2c0ea3`의 `tinyllamas/stories260K.gguf` 실제 1,185,376 bytes와 SHA-256 `270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d`, header 확인. upstream이 **CI용·production 사용 금지**로 명시한 검사 샘플이며 추천/배포 승인 아님.
+- 새 실제 M5 보고서 + 합성 카탈로그의 `preflight`에서도 memory budget/runtime-device binding/allocation limit 누락을 유지하고 `needs_information` 반환. 이번 Spark·WSL SSH는 각각 20초 시간 초과하여 HW-03 원격 실행 검증에 포함하지 않음.
 
-위 계획 생성 검증은 DGX Spark·WSL의 실제 설치·추론·학습 성공 증거가 아닙니다.
+공개 MLX wheel/실제 전체 model snapshot·CUDA OCI image의 실물 검사는 아직 수행하지 않았으며 해당 파서는 합성 fixture 검증입니다. 위 결과는 설치·GPU 접근·추론·학습·서버 동의 API 통합 성공이 아닙니다. 독립 코드/아키텍처 리뷰 도구가 결과를 반환하지 못했으므로 이를 리뷰 승인으로 기록하지 않으며 PR은 Draft로 유지합니다.
 
 ## 이후 연결
 

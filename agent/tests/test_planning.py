@@ -969,3 +969,33 @@ def test_prebuilt_system_requirements_are_bound_to_review_not_installed():
     assert result["plan"]["operations"] == original["plan"]["operations"]
     with pytest.raises(PlanError):
         verify_plan(result, original["digest"], now=NOW)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_same_target_alternative_does_not_require_another_artifact_catalog(profile):
+    request = make_request(profile)
+    alternative = deepcopy(request["recommendation_response"]["selected"])
+    alternative["candidate_id"] = "same-target-alternative"
+    request["recommendation_request"]["candidate_ids"].append(alternative["candidate_id"])
+    request["recommendation_response"]["alternatives"] = [alternative]
+    result = build_plan(request, now=NOW)
+    assert result["status"] == "planned"
+    verify_plan(result, result["digest"], now=NOW)
+
+
+@pytest.mark.parametrize("runner,backend,code", [
+    ("cuda-worker", "pytorch", "runner_device_mismatch"),
+    ("cpu-native", "pytorch", "profile_backend_mismatch"),
+])
+def test_alternative_cannot_escape_the_single_request_target(runner, backend, code):
+    request = make_request()
+    alternative = deepcopy(request["recommendation_response"]["selected"])
+    alternative.update(candidate_id="other-target", runner=runner, backend=backend)
+    request["recommendation_request"]["candidate_ids"].append(alternative["candidate_id"])
+    request["recommendation_response"]["alternatives"] = [alternative]
+    validate(request["recommendation_request"], "recommendation_request")
+    validate(request["recommendation_response"], "recommendation_response")
+    result = build_plan(request, now=NOW)
+    assert_no_plan(result, "blocked")
+    assert any(issue["code"] == code and issue["field"].startswith(
+        "/recommendation_response/alternatives/0/") for issue in result["issues"])

@@ -330,14 +330,15 @@ def _fact(fact, field, evidence, scopes, blocked, missing, now):
     return fact["value"]
 
 
-def _target(report, rec, selected, blocked, missing, now):
+def _target(report, rec, selected, blocked, missing, now,
+            choice_field="/recommendation_response/selected"):
     evidence = {item["id"]: item for item in report["evidence"]}
     operating_system = _fact(report["system"]["os"], "/hardware/system/os", evidence,
                              {"execution_environment"}, blocked, missing, now)
     architecture = _fact(report["system"]["architecture"], "/hardware/system/architecture",
                          evidence, {"execution_environment"}, blocked, missing, now)
     if operating_system is not None and selected["os"] != operating_system:
-        _issue(blocked, "operating_system_mismatch", "/recommendation_response/selected/os")
+        _issue(blocked, "operating_system_mismatch", choice_field + "/os")
     if operating_system is not None and operating_system not in {"linux", "macos", "windows"}:
         _issue(blocked, "unsupported_platform", "/hardware/system/os")
     if architecture is not None and architecture not in {"aarch64", "x86_64"}:
@@ -389,19 +390,19 @@ def _target(report, rec, selected, blocked, missing, now):
     if runtime is not None and runtime["backend"] != expected_backend:
         _issue(blocked, "runtime_backend_mismatch", "/recommendation_request/runtime_id")
     if (runner == "cpu-native") != cpu:
-        _issue(blocked, "runner_device_mismatch", "/recommendation_response/selected/runner")
+        _issue(blocked, "runner_device_mismatch", choice_field + "/runner")
     if runner == "cpu-native" and selected["backend"] != "llama.cpp":
-        _issue(blocked, "profile_backend_mismatch", "/recommendation_response/selected/backend")
+        _issue(blocked, "profile_backend_mismatch", choice_field + "/backend")
     if runner == "mlx-native":
         if selected["backend"] != "mlx" or (operating_system is not None and operating_system != "macos") or (
                 architecture is not None and architecture != "aarch64"):
-            _issue(blocked, "profile_platform_mismatch", "/recommendation_response/selected/runner")
+            _issue(blocked, "profile_platform_mismatch", choice_field + "/runner")
         if vendor is not None and vendor != "apple":
             _issue(blocked, "profile_vendor_mismatch", "/recommendation_request/device_id")
     if runner == "cuda-worker":
         if selected["backend"] not in {"pytorch", "llama.cpp"} or (
                 operating_system is not None and operating_system != "linux"):
-            _issue(blocked, "profile_platform_mismatch", "/recommendation_response/selected/runner")
+            _issue(blocked, "profile_platform_mismatch", choice_field + "/runner")
         if vendor is not None and vendor != "nvidia":
             _issue(blocked, "accelerator_mapping_unagreed" if vendor == "amd" else "profile_vendor_mismatch",
                    "/recommendation_request/device_id")
@@ -601,11 +602,9 @@ def build_plan(request, *, now=None):
         selected = response["selected"]
         _choices(rec, response, blocked, missing)
         operating_system, architecture = _target(report, rec, selected, blocked, missing, now)
-        if operating_system is not None:
-            for index, alternative in enumerate(response["alternatives"]):
-                if alternative["os"] != operating_system:
-                    _issue(blocked, "operating_system_mismatch",
-                           "/recommendation_response/alternatives/" + str(index) + "/os")
+        for index, alternative in enumerate(response["alternatives"]):
+            _target(report, rec, alternative, blocked, missing, now,
+                    choice_field="/recommendation_response/alternatives/" + str(index))
         _manifest(request, selected, operating_system, architecture, blocked, missing)
         _model_layout(request, selected, blocked, missing)
         _runtime_environment(request, selected, architecture, blocked, missing, now)

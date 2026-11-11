@@ -44,6 +44,13 @@ def load_json(path):
     """Read a bounded JSON document; duplicates are not silently overwritten."""
     with Path(path).open("rb") as handle:
         data = handle.read(MAX_INPUT_BYTES + 1)
+    return decode_json(data)
+
+
+def decode_json(data):
+    """Decode bounded UTF-8 bytes with the same strict rules as file inputs."""
+    if not isinstance(data, bytes):
+        raise PlanError("invalid_json")
     if len(data) > MAX_INPUT_BYTES:
         raise PlanError("input_too_large")
     try:

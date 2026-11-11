@@ -96,6 +96,8 @@ Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.k
 
 HW-03은 [로컬 설치 계획 CLI](agent/README.ko.md#hw-03-로컬-설치-계획)를 제공합니다. HW-01 보고서·REC-07 원 요청/응답·고정 카탈로그와 전체 artifact/layout metadata를 받아 CPU·Apple·NVIDIA의 설치 단계, 파일 checksum, 권한, 디스크 추정, rollback을 계산하고 전체 검토 범위를 hash에 묶습니다. 생성 과정에서 다운로드·설치·모델 실행은 하지 않습니다. 원본 관측/binding이나 필수 metadata가 부족하면 이유를 반환하며 임의 값으로 채우지 않습니다.
 
+`preflight`는 이미 확보한 artifact의 실제 SHA-256·크기, archive/model layout·wheel metadata/의존성·OCI platform을 읽기 전용으로 검사하고 로컬 workspace의 디스크 여유를 확인합니다. 검토한 plan digest와 연결하며, 입력·파일·원본 관측이 부족하면 부분 성공을 전체 준비 완료로 승격하지 않습니다. 다운로드·추출·설치·바이너리 실행은 하지 않습니다. `verified`도 로컬 파일 검사 결과일 뿐 해당 GPU에서의 실행 성공이나 서버 동의가 아닙니다.
+
 **로컬 계획 완성 ≠ 서버 동의·실행 승인.** 현재 BE 계약에는 전체 artifact/target 결합이 없어 API 제출을 차단하며, training 매핑도 합의 전입니다. 기존 BE 형태의 preview와 전체 로컬 계획 hash를 구분합니다. 현재 구현·입력 형식·재검증·한계는 위 CLI 안내를 따릅니다.
 
 ### 팀 간에 주고받을 공통 데이터
