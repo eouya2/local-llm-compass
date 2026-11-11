@@ -1,0 +1,15 @@
+{
+  "schema_version": "catalog-example-v1",
+  "provenance": "synthetic-example",
+  "file": "train.jsonl",
+  "rows": 1,
+  "dataset": {
+    "dataset_id": "compass-example-text-v1",
+    "revision": "5e5976843b72ba994358214b8d041a974816fa29",
+    "format": "jsonl-text-v1",
+    "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+    "license": "CC0-1.0",
+    "source": "https://github.com/eouya2/local-llm-compass/blob/5e5976843b72ba994358214b8d041a974816fa29/backend/examples/train.jsonl",
+    "split": "train"
+  }
+}
