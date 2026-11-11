@@ -162,17 +162,25 @@ def openapi_contract():
         is_catalog = suffix.startswith(("/models", "/datasets"))
         is_capability = ("/diagnostics" in suffix or "/capabilities" in suffix or
                          suffix.startswith(("/installation-plans", "/consents")))
+        is_lifecycle = suffix in {"/me", "/hosts", "/hosts/{host_id}", "/hosts/{host_id}/runners",
+                                  "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
+                                  "/runners/{runner_id}/revoke"}
+        implemented = is_catalog or is_capability or is_lifecycle
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
-        success_description = ("Persisted response after trusted identity verification; default verifier returns 501" if is_catalog or is_capability
-                               else "Proposed success response (stub returns 501)")
+        if is_lifecycle:
+            success_description = "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable"
+        elif implemented:
+            success_description = "Persisted response after trusted identity verification"
+        else:
+            success_description = "Proposed success response (stub returns 501)"
         responses = {str(status): {"description": success_description, "headers": headers,
                                    "content": {"application/json": {"schema": response_schema}}}}
         responses[str(status)]["content"]["application/json"]["example"] = (
             [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
             else examples[response.__name__])
         for code, name in ERRORS.items():
-            if code == 503 and not (is_catalog or is_capability):
+            if code == 503 and not implemented:
                 continue
             responses[str(code)] = {"description": name, "headers": headers,
                 "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"},
@@ -209,4 +217,4 @@ def openapi_contract():
         paths.setdefault(path, {})[method] = operation
     return {"openapi": "3.1.0", "info": {"title": "Local LLM Compass API contract draft", "version": "0.1.0"},
             "paths": paths, "components": {"schemas": schemas, "securitySchemes": {
-                "HTTPBearer": {"type": "http", "scheme": "bearer", "description": "Verified user/agent/worker credential; issuer pending review"}}}}
+                "HTTPBearer": {"type": "http", "scheme": "bearer", "description": "Verified user or scoped runner credential; user identity provider pending review"}}}}

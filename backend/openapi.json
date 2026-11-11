@@ -70,7 +70,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -239,6 +239,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [],
@@ -261,7 +285,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -434,6 +458,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -477,7 +525,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -655,6 +703,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -695,7 +767,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -868,6 +940,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -900,7 +996,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -1076,6 +1172,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1125,7 +1245,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants. Single-use enrollment secret substitutes for Bearer; expired/used/invalid secret is 401.",
         "responses": {
           "200": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -1296,6 +1416,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1341,7 +1485,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -1510,6 +1654,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1563,7 +1731,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -1735,6 +1903,30 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1789,7 +1981,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "202": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -2035,7 +2227,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -2286,7 +2478,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -2523,7 +2715,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -2783,7 +2975,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -3040,7 +3232,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -4153,7 +4345,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -5260,7 +5452,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -5522,7 +5714,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -5799,7 +5991,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -6052,7 +6244,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -6327,7 +6519,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -6577,7 +6769,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -6828,7 +7020,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -7069,7 +7261,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -7771,7 +7963,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -8060,7 +8252,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -8312,7 +8504,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -8566,7 +8758,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -8797,7 +8989,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Persisted response after trusted identity verification; default verifier returns 501",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -16394,7 +16586,7 @@
       "HTTPBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Verified user/agent/worker credential; issuer pending review"
+        "description": "Verified user or scoped runner credential; user identity provider pending review"
       }
     }
   }
