@@ -55,7 +55,7 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 - agent의 diagnostic events는 running/failed를 보고한다. failed에는 안정된 error_code만 필수이며 원문 예외는 금지한다. 사용자 cancel은 terminal이 아니면 cancelled로 전환한다. 취소/timeout 이후 늦은 보고서는 409이며 상태를 되돌리지 않는다. terminal 상태의 반복 cancel은 현재 결과를 반환한다.
 - capability 업로드는 검증된 agent credential과 HTTPS 경계를 전제로 한다. host binding·schema version·report_id 중복·시각의 허용 범위를 함께 검사한다. 허용 report age 10분, future skew 60초는 제안이다. 메시지 자체 서명이 필요한지, 서명 대상/키 수명/배포는 BE-05·HW·인프라 협의 항목이며 서명 검증을 구현했다고 주장하지 않는다.
 - live 업로드는 report_kind=observation만 허용한다. example은 계약 테스트 전용이다.
-- `hardware.validate_hardware`가 JSON Schema → date-time/URI format → HW 의미 검사를 순서대로 수행한다. PR #35의 수정된 9f49fb2 checker를 고정해 local_probe/reference와 관찰 범위를 검사한다.
+- `hardware.validate_hardware`가 JSON Schema → date-time/URI format → HW 의미 검사를 순서대로 수행한다. PR #35의 e5af805 checker를 고정해 local_probe/reference·관찰 범위와 immutable model revision을 검사한다.
 - unknown은 null을 유지한다. GPU inventory partial/unknown을 GPU 없음으로 바꾸지 않는다. memory pool은 ID 기준이고 CPU RAM과 공유 GPU 메모리를 합산하지 않는다.
 - 수동 입력 snapshot은 provenance=user_report이고 executable=false다. 입력값 null은 unknown이며 0으로 치환하지 않는다. 관측 보고서를 덮어쓰지 않는다.
 - 추천은 host_id+report_id 또는 snapshot_id 중 하나만 받는다. host 없이도 정보 부족 응답을 받을 수 있다. 실제 실행은 host에 묶인 최신 observation 기반 추천으로 다시 계산한다.
@@ -73,7 +73,7 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 - job 생성과 claim 시 모두 소유권, 최신 host observation(10분 이내 제안), 추천 후보/설정 일치, plan/consent 유효성, runner 연결/역할을 재검사한다. 수동 snapshot만으로 job 생성 불가.
 - 설치/모델 다운로드도 동의된 계획 범위에서만 실행한다. 임의 명령 문자열을 API로 실행하지 않는다.
 - queued → running → succeeded/failed/cancelled/timed_out. queued → cancelled/timed_out도 가능. terminal 상태는 되돌리지 않는다.
-- cancel은 요청 상태 cancel_requested=true와 완료 cancelled를 구분한다. queued는 즉시 취소, running은 runner가 안전 정리 후 cancelled. 이미 terminal이면 같은 결과를 반환한다.
+- cancel은 요청 상태 cancel_requested=true와 완료 cancelled를 구분한다. lease 이력이 전혀 없는 queued만 즉시 취소하고, 과거/해제된 lease라도 있거나 running이면 실제 중지 확인 전 완료를 확정하지 않는다. runner 폐기의 released_at은 stop ACK가 아니다. 이미 terminal이면 같은 결과를 반환한다.
 - claim은 상태를 바꾸므로 GET 대신 POST. host/runner에 맞는 queued job 1개를 원자 배정하고 60초 lease를 발급한다. 없음은 job/lease_id/expires_at 모두 null인 200.
 - lease 갱신은 20초 주기 제안. runner_id+job_id+lease_id가 일치하고 유효할 때만 허용한다. 늦은 이벤트/갱신은 409. event sequence는 lease 안에서 단조 증가하며 같은 sequence 다른 payload는 409.
 - heartbeat 20초, 60초 무응답이면 offline. lease 만료 시 job은 timed_out. 중복 실행 방지를 위해 자동 재배정하지 않는다. runner는 갱신 실패 시 로컬 실행을 중지하고 수동 재시도는 새 작업으로 생성한다.
@@ -95,7 +95,7 @@ license/source 문자열이 존재한다는 것이 라이선스 진위·접근 �
 
 - frontend: 필드/오류/unknown/needs_information과 화면 연결, 사용자 인증 UX.
 - infrastructure: 사용자 인증 발급·보관, runner enrollment/폐기, TTL/lease/CI 단계 분리.
-- HW-01: PR #35 수정 revision 9f49fb2 pin 반영. 공통 계약 병합 및 report 업로드·실제 agent 연결 검증은 남아 있다.
+- HW-01: e5af805 pin 반영과 PR #35 develop 병합 완료. 실제 제품 인증의 agent 연결·최종 HW 통합은 남아 있다.
 - REC-07: 추천 목표/설정/후보와 미연결 미리보기 계약 합의.
 - 승인 기록과 HW-01 최종 연결 전에는 #6을 닫지 않는다.
 

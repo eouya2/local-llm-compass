@@ -107,3 +107,14 @@ BE-01/02 PR을 develop에 병합한 것은 아니며 REC의 미수정 구현을 
 - CAPABILITIES.md와 BE05_VERIFICATION.md에 잠정 TTL·HW-03/BE-04 인계·실제 실패/수정·원격 DB 결과를 구분한다.
 - 소스 4c57a9f는 실제 PostgreSQL 374개(비DB270+DB104, skip 없음), 계약270개가 통과했다. 신규 BE-05 검사는 비DB12+DB22개다.
 - frontend/하드웨어/추천/인프라 소유 구현은 변경하지 않는다. 기존 PR #38/#39/#41과 새 #42는 Draft, Issue 종료와 GitHub 병합은 별도다.
+
+## 2026-11-11 연동 회신·재리뷰
+
+- 사용자 요청으로 새4개 작업을 진행했다. BE-05 소스94f9523으로 fast-forward하고 released lease/중지 미확인 경계를 재검증했다.
+- 새 hosted PostgreSQL 실행376개(비DB270+DB106) 및 신규 철회/supersede 회귀2개가 모두 통과했다. 로컬DB/제품 신원·stop ACK 검증과 구분한다.
+- HW-02 1f99b31은 로컬590passed/1Windows symlink skip/89subtests·Ruff, 원격3OS각577개를 확인하고 scoped 승인했다. 새 원본 report3종과 합성8종의 backend 소비도 검증했다.
+- REC-07 3f572ba의13unittest는 통과하지만 BE와 top-level contract import 충돌을 재현했다. 고유 namespace 수정이 필요하며 추천 소스는 직접 수정하지 않는다.
+- INTEGRATION_BASELINE.md에 같은commit의OpenAPI/DTO/digest 기준, 구현된 저장과 미구현 인증/등록/lifecycle·서명, M1잠정값, 역할별 후속 작업을 구분했다.
+- REC07_MAPPING_PROPOSAL.md는 버전 있는 training/target/dataset/hash·context 매핑의 협의안이다. 실제DTO/DB계약을 변경하거나 rank/dataset을 버리는 adapter를 추가하지 않았다.
+- BE-02 d7945d8과 BE-03 e36a544는 각각 최신REC승인을 받았다. BE-01/03/05 frontend, BE-01/02 infrastructure와 최종 운영·연동 조건은 계속 남아 있다.
+- 새증적과한계는 REVIEW_HANDOFF_20261111.md를 따른다. HW-01 #35/develop병합·#12종료는 확인했으며 우리PR병합·Issue종료·Draft해제는 하지 않는다.
