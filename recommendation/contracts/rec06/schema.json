@@ -1,0 +1,509 @@
+{
+  "$defs": {
+    "CourseReview": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "unknown",
+            "not_used",
+            "used"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "references": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "note": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "references",
+        "note"
+      ],
+      "title": "CourseReview",
+      "type": "object"
+    },
+    "Dependency": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Role",
+          "type": "string"
+        },
+        "license_review": {
+          "const": "unknown",
+          "title": "License Review",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "role",
+        "license_review",
+        "reason"
+      ],
+      "title": "Dependency",
+      "type": "object"
+    },
+    "Platform": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "os": {
+          "enum": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "title": "Os",
+          "type": "string"
+        },
+        "architecture": {
+          "enum": [
+            "x86_64",
+            "aarch64"
+          ],
+          "title": "Architecture",
+          "type": "string"
+        },
+        "execution_context": {
+          "enum": [
+            "native",
+            "wsl"
+          ],
+          "title": "Execution Context",
+          "type": "string"
+        },
+        "device": {
+          "enum": [
+            "cpu",
+            "apple-silicon",
+            "nvidia-dgpu",
+            "nvidia-spark",
+            "amd-igpu",
+            "amd-dgpu"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "runtime_backend": {
+          "enum": [
+            "cpu",
+            "metal",
+            "cuda",
+            "rocm",
+            "vulkan"
+          ],
+          "title": "Runtime Backend",
+          "type": "string"
+        },
+        "driver_requirement": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Driver Requirement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "os",
+        "architecture",
+        "execution_context",
+        "device",
+        "runtime_backend",
+        "driver_requirement"
+      ],
+      "title": "Platform",
+      "type": "object"
+    },
+    "Row": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "platform_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Platform Id",
+          "type": "string"
+        },
+        "workload": {
+          "enum": [
+            "inference",
+            "lora",
+            "qlora"
+          ],
+          "title": "Workload",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "backend": {
+          "enum": [
+            "llama.cpp",
+            "mlx",
+            "pytorch"
+          ],
+          "title": "Backend",
+          "type": "string"
+        },
+        "rec07_runner": {
+          "anyOf": [
+            {
+              "enum": [
+                "cpu-native",
+                "mlx-native",
+                "cuda-worker"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rec07 Runner"
+        },
+        "requirement": {
+          "enum": [
+            "required",
+            "optional",
+            "candidate"
+          ],
+          "title": "Requirement",
+          "type": "string"
+        },
+        "formats": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Formats",
+          "type": "array"
+        },
+        "support": {
+          "enum": [
+            "supported",
+            "conditional",
+            "unsupported",
+            "unknown"
+          ],
+          "title": "Support",
+          "type": "string"
+        },
+        "support_scope": {
+          "const": "project_path_contract",
+          "title": "Support Scope",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "conditions": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Conditions",
+          "type": "array"
+        },
+        "implementation": {
+          "enum": [
+            "development_only",
+            "not_implemented",
+            "blocked"
+          ],
+          "title": "Implementation",
+          "type": "string"
+        },
+        "execution_validation": {
+          "const": "NOT_TESTED",
+          "title": "Execution Validation",
+          "type": "string"
+        },
+        "required_inputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Inputs",
+          "type": "array"
+        },
+        "outputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Outputs",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "platform_id",
+        "workload",
+        "source_ids",
+        "backend",
+        "rec07_runner",
+        "requirement",
+        "formats",
+        "support",
+        "support_scope",
+        "evidence",
+        "conditions",
+        "implementation",
+        "execution_validation",
+        "required_inputs",
+        "outputs",
+        "limitations"
+      ],
+      "title": "Row",
+      "type": "object"
+    },
+    "Snapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "repository": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Repository",
+          "type": "string"
+        },
+        "revision": {
+          "maxLength": 40,
+          "minLength": 40,
+          "pattern": "^[a-f0-9]{40}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "selection_basis": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Selection Basis",
+          "type": "string"
+        },
+        "license_spdx": {
+          "enum": [
+            "MIT",
+            "Apache-2.0"
+          ],
+          "title": "License Spdx",
+          "type": "string"
+        },
+        "license_url": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "License Url",
+          "type": "string"
+        },
+        "license_snapshot": {
+          "$ref": "#/$defs/Snapshot"
+        },
+        "documents": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Documents",
+          "type": "array"
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/Dependency"
+          },
+          "minItems": 1,
+          "title": "Dependencies",
+          "type": "array"
+        },
+        "dependency_audit": {
+          "const": "incomplete",
+          "title": "Dependency Audit",
+          "type": "string"
+        },
+        "collected_on": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Collected On",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "repository",
+        "revision",
+        "selection_basis",
+        "license_spdx",
+        "license_url",
+        "license_snapshot",
+        "documents",
+        "dependencies",
+        "dependency_audit",
+        "collected_on"
+      ],
+      "title": "Source",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "rec-06-v0.1-draft",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "rec07_revision": {
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$",
+      "title": "Rec07 Revision",
+      "type": "string"
+    },
+    "adapter_owner": {
+      "const": "hardware/HW-04",
+      "title": "Adapter Owner",
+      "type": "string"
+    },
+    "frozen": {
+      "const": false,
+      "title": "Frozen",
+      "type": "boolean"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "platforms": {
+      "items": {
+        "$ref": "#/$defs/Platform"
+      },
+      "minItems": 1,
+      "title": "Platforms",
+      "type": "array"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/Row"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+    },
+    "course_review": {
+      "$ref": "#/$defs/CourseReview"
+    }
+  },
+  "required": [
+    "schema_version",
+    "rec07_revision",
+    "adapter_owner",
+    "frozen",
+    "sources",
+    "platforms",
+    "rows",
+    "course_review"
+  ],
+  "title": "Catalog",
+  "type": "object"
+}

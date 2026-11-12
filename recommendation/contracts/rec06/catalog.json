@@ -1,0 +1,2191 @@
+{
+  "schema_version": "rec-06-v0.1-draft",
+  "rec07_revision": "95f2db8237a3a9208ae43ae41116f6220e37db55",
+  "adapter_owner": "hardware/HW-04",
+  "frozen": false,
+  "sources": [
+    {
+      "id": "llama.cpp",
+      "repository": "https://github.com/ggml-org/llama.cpp",
+      "revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+      "selection_basis": "Existing HW-04 b12110 source pin; build options are not attested.",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/LICENSE",
+      "license_snapshot": {
+        "path": "licenses/llama.cpp.txt",
+        "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+      },
+      "documents": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md",
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/README.md"
+      ],
+      "dependencies": [
+        {
+          "name": "ggml / vendored third-party components",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "build-selected OpenMP/BLAS/CUDA/HIP/Vulkan libraries",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        }
+      ],
+      "dependency_audit": "incomplete",
+      "collected_on": "2026-11-12"
+    },
+    {
+      "id": "mlx-lm",
+      "repository": "https://github.com/ml-explore/mlx-lm",
+      "revision": "56230fa02b8ff8330daf26dc95c28480423ed5fe",
+      "selection_basis": "Existing project OPEN_SOURCE LoRA documentation pin.",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/ml-explore/mlx-lm/blob/56230fa02b8ff8330daf26dc95c28480423ed5fe/LICENSE",
+      "license_snapshot": {
+        "path": "licenses/mlx-lm.txt",
+        "sha256": "ccfab7ccb2ea306f71531c8ca77bb55507606cd90768b1e32b8b52ab5b48cf01"
+      },
+      "documents": [
+        "https://github.com/ml-explore/mlx-lm/blob/56230fa02b8ff8330daf26dc95c28480423ed5fe/README.md",
+        "https://github.com/ml-explore/mlx-lm/blob/56230fa02b8ff8330daf26dc95c28480423ed5fe/mlx_lm/LORA.md"
+      ],
+      "dependencies": [
+        {
+          "name": "mlx",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "transformers",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "tokenizers",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "numpy",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        }
+      ],
+      "dependency_audit": "incomplete",
+      "collected_on": "2026-11-12"
+    },
+    {
+      "id": "peft",
+      "repository": "https://github.com/huggingface/peft",
+      "revision": "2f01ee6681b164efa52d8be7d21831eb3e113cbe",
+      "selection_basis": "Upstream main resolved on 2026-11-12 for contract review; not a qualified release.",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/LICENSE",
+      "license_snapshot": {
+        "path": "licenses/peft.txt",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "documents": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md"
+      ],
+      "dependencies": [
+        {
+          "name": "torch",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "transformers",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "accelerate",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "safetensors",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        }
+      ],
+      "dependency_audit": "incomplete",
+      "collected_on": "2026-11-12"
+    },
+    {
+      "id": "bitsandbytes",
+      "repository": "https://github.com/bitsandbytes-foundation/bitsandbytes",
+      "revision": "a616886cacf86701514f0cb1d6be760f967481c0",
+      "selection_basis": "Upstream main resolved on 2026-11-12 for contract review; not a qualified release.",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/a616886cacf86701514f0cb1d6be760f967481c0/LICENSE",
+      "license_snapshot": {
+        "path": "licenses/bitsandbytes.txt",
+        "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+      },
+      "documents": [
+        "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/a616886cacf86701514f0cb1d6be760f967481c0/README.md"
+      ],
+      "dependencies": [
+        {
+          "name": "torch",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "numpy",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        },
+        {
+          "name": "platform-specific accelerator libraries",
+          "role": "Build/runtime dependency candidate; selected build/wheel lock required",
+          "license_review": "unknown",
+          "reason": "Not a transitive SBOM. Exact version, bundled license and selected binary review remain pending."
+        }
+      ],
+      "dependency_audit": "incomplete",
+      "collected_on": "2026-11-12"
+    }
+  ],
+  "platforms": [
+    {
+      "id": "cpu-linux",
+      "os": "linux",
+      "architecture": "x86_64",
+      "execution_context": "native",
+      "device": "cpu",
+      "runtime_backend": "cpu",
+      "driver_requirement": "CPU ISA and selected binary ABI must match; no GPU driver requirement."
+    },
+    {
+      "id": "cpu-apple",
+      "os": "macos",
+      "architecture": "aarch64",
+      "execution_context": "native",
+      "device": "cpu",
+      "runtime_backend": "cpu",
+      "driver_requirement": "Native arm64 CPU binary; Metal acceleration is not implied."
+    },
+    {
+      "id": "cpu-windows",
+      "os": "windows",
+      "architecture": "x86_64",
+      "execution_context": "native",
+      "device": "cpu",
+      "runtime_backend": "cpu",
+      "driver_requirement": "Windows ABI binary required; current HW-04 native runner refuses Windows."
+    },
+    {
+      "id": "apple-metal",
+      "os": "macos",
+      "architecture": "aarch64",
+      "execution_context": "native",
+      "device": "apple-silicon",
+      "runtime_backend": "metal",
+      "driver_requirement": "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion."
+    },
+    {
+      "id": "nvidia-linux",
+      "os": "linux",
+      "architecture": "x86_64",
+      "execution_context": "native",
+      "device": "nvidia-dgpu",
+      "runtime_backend": "cuda",
+      "driver_requirement": "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed."
+    },
+    {
+      "id": "nvidia-wsl",
+      "os": "linux",
+      "architecture": "x86_64",
+      "execution_context": "wsl",
+      "device": "nvidia-dgpu",
+      "runtime_backend": "cuda",
+      "driver_requirement": "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed."
+    },
+    {
+      "id": "nvidia-windows",
+      "os": "windows",
+      "architecture": "x86_64",
+      "execution_context": "native",
+      "device": "nvidia-dgpu",
+      "runtime_backend": "cuda",
+      "driver_requirement": "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed."
+    },
+    {
+      "id": "nvidia-spark",
+      "os": "linux",
+      "architecture": "aarch64",
+      "execution_context": "native",
+      "device": "nvidia-spark",
+      "runtime_backend": "cuda",
+      "driver_requirement": "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed."
+    },
+    {
+      "id": "amd-igpu-wsl-rocm",
+      "os": "linux",
+      "architecture": "x86_64",
+      "execution_context": "wsl",
+      "device": "amd-igpu",
+      "runtime_backend": "rocm",
+      "driver_requirement": "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support."
+    },
+    {
+      "id": "amd-igpu-wsl-vulkan",
+      "os": "linux",
+      "architecture": "x86_64",
+      "execution_context": "wsl",
+      "device": "amd-igpu",
+      "runtime_backend": "vulkan",
+      "driver_requirement": "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support."
+    },
+    {
+      "id": "amd-igpu-windows-rocm",
+      "os": "windows",
+      "architecture": "x86_64",
+      "execution_context": "native",
+      "device": "amd-igpu",
+      "runtime_backend": "rocm",
+      "driver_requirement": "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support."
+    },
+    {
+      "id": "amd-igpu-windows-vulkan",
+      "os": "windows",
+      "architecture": "x86_64",
+      "execution_context": "native",
+      "device": "amd-igpu",
+      "runtime_backend": "vulkan",
+      "driver_requirement": "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support."
+    },
+    {
+      "id": "amd-dgpu-linux-rocm",
+      "os": "linux",
+      "architecture": "x86_64",
+      "execution_context": "native",
+      "device": "amd-dgpu",
+      "runtime_backend": "rocm",
+      "driver_requirement": "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support."
+    },
+    {
+      "id": "amd-dgpu-linux-vulkan",
+      "os": "linux",
+      "architecture": "x86_64",
+      "execution_context": "native",
+      "device": "amd-dgpu",
+      "runtime_backend": "vulkan",
+      "driver_requirement": "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support."
+    }
+  ],
+  "rows": [
+    {
+      "id": "cpu-linux-inference",
+      "platform_id": "cpu-linux",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "required",
+      "formats": [
+        "gguf"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "CPU ISA and selected binary ABI must match; no GPU driver requirement.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "development_only",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "cpu-linux-lora",
+      "platform_id": "cpu-linux",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unsupported",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "CPU ISA and selected binary ABI must match; no GPU driver requirement.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "cpu-linux-qlora",
+      "platform_id": "cpu-linux",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unsupported",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "CPU ISA and selected binary ABI must match; no GPU driver requirement.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "cpu-apple-inference",
+      "platform_id": "cpu-apple",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "required",
+      "formats": [
+        "gguf"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Native arm64 CPU binary; Metal acceleration is not implied.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "development_only",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "cpu-apple-lora",
+      "platform_id": "cpu-apple",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unsupported",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Native arm64 CPU binary; Metal acceleration is not implied.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "cpu-apple-qlora",
+      "platform_id": "cpu-apple",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unsupported",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Native arm64 CPU binary; Metal acceleration is not implied.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "cpu-windows-inference",
+      "platform_id": "cpu-windows",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "required",
+      "formats": [
+        "gguf"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Windows ABI binary required; current HW-04 native runner refuses Windows.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "blocked",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "cpu-windows-lora",
+      "platform_id": "cpu-windows",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unsupported",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Windows ABI binary required; current HW-04 native runner refuses Windows.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "blocked",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "cpu-windows-qlora",
+      "platform_id": "cpu-windows",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cpu-native",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unsupported",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Windows ABI binary required; current HW-04 native runner refuses Windows.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "blocked",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "apple-metal-inference",
+      "platform_id": "apple-metal",
+      "workload": "inference",
+      "source_ids": [
+        "mlx-lm"
+      ],
+      "backend": "mlx",
+      "rec07_runner": "mlx-native",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ml-explore/mlx-lm/blob/56230fa02b8ff8330daf26dc95c28480423ed5fe/README.md"
+      ],
+      "conditions": [
+        "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "apple-metal-lora",
+      "platform_id": "apple-metal",
+      "workload": "lora",
+      "source_ids": [
+        "mlx-lm"
+      ],
+      "backend": "mlx",
+      "rec07_runner": "mlx-native",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ml-explore/mlx-lm/blob/56230fa02b8ff8330daf26dc95c28480423ed5fe/mlx_lm/LORA.md"
+      ],
+      "conditions": [
+        "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "apple-metal-qlora",
+      "platform_id": "apple-metal",
+      "workload": "qlora",
+      "source_ids": [
+        "mlx-lm"
+      ],
+      "backend": "mlx",
+      "rec07_runner": "mlx-native",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ml-explore/mlx-lm/blob/56230fa02b8ff8330daf26dc95c28480423ed5fe/mlx_lm/LORA.md"
+      ],
+      "conditions": [
+        "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-linux-inference",
+      "platform_id": "nvidia-linux",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-linux-lora",
+      "platform_id": "nvidia-linux",
+      "workload": "lora",
+      "source_ids": [
+        "peft"
+      ],
+      "backend": "pytorch",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-linux-qlora",
+      "platform_id": "nvidia-linux",
+      "workload": "qlora",
+      "source_ids": [
+        "peft",
+        "bitsandbytes"
+      ],
+      "backend": "pytorch",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md",
+        "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/a616886cacf86701514f0cb1d6be760f967481c0/README.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-wsl-inference",
+      "platform_id": "nvidia-wsl",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-wsl-lora",
+      "platform_id": "nvidia-wsl",
+      "workload": "lora",
+      "source_ids": [
+        "peft"
+      ],
+      "backend": "pytorch",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-wsl-qlora",
+      "platform_id": "nvidia-wsl",
+      "workload": "qlora",
+      "source_ids": [
+        "peft",
+        "bitsandbytes"
+      ],
+      "backend": "pytorch",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md",
+        "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/a616886cacf86701514f0cb1d6be760f967481c0/README.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-windows-inference",
+      "platform_id": "nvidia-windows",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-windows-lora",
+      "platform_id": "nvidia-windows",
+      "workload": "lora",
+      "source_ids": [
+        "peft"
+      ],
+      "backend": "pytorch",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-windows-qlora",
+      "platform_id": "nvidia-windows",
+      "workload": "qlora",
+      "source_ids": [
+        "peft",
+        "bitsandbytes"
+      ],
+      "backend": "pytorch",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md",
+        "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/a616886cacf86701514f0cb1d6be760f967481c0/README.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-spark-inference",
+      "platform_id": "nvidia-spark",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-spark-lora",
+      "platform_id": "nvidia-spark",
+      "workload": "lora",
+      "source_ids": [
+        "peft"
+      ],
+      "backend": "pytorch",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "nvidia-spark-qlora",
+      "platform_id": "nvidia-spark",
+      "workload": "qlora",
+      "source_ids": [
+        "peft",
+        "bitsandbytes"
+      ],
+      "backend": "pytorch",
+      "rec07_runner": "cuda-worker",
+      "requirement": "optional",
+      "formats": [
+        "safetensors-snapshot"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/huggingface/peft/blob/2f01ee6681b164efa52d8be7d21831eb3e113cbe/README.md",
+        "https://github.com/bitsandbytes-foundation/bitsandbytes/blob/a616886cacf86701514f0cb1d6be760f967481c0/README.md"
+      ],
+      "conditions": [
+        "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-wsl-rocm-inference",
+      "platform_id": "amd-igpu-wsl-rocm",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-wsl-rocm-lora",
+      "platform_id": "amd-igpu-wsl-rocm",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-wsl-rocm-qlora",
+      "platform_id": "amd-igpu-wsl-rocm",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-wsl-vulkan-inference",
+      "platform_id": "amd-igpu-wsl-vulkan",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-wsl-vulkan-lora",
+      "platform_id": "amd-igpu-wsl-vulkan",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-wsl-vulkan-qlora",
+      "platform_id": "amd-igpu-wsl-vulkan",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-windows-rocm-inference",
+      "platform_id": "amd-igpu-windows-rocm",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-windows-rocm-lora",
+      "platform_id": "amd-igpu-windows-rocm",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-windows-rocm-qlora",
+      "platform_id": "amd-igpu-windows-rocm",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-windows-vulkan-inference",
+      "platform_id": "amd-igpu-windows-vulkan",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-windows-vulkan-lora",
+      "platform_id": "amd-igpu-windows-vulkan",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-igpu-windows-vulkan-qlora",
+      "platform_id": "amd-igpu-windows-vulkan",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-dgpu-linux-rocm-inference",
+      "platform_id": "amd-dgpu-linux-rocm",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-dgpu-linux-rocm-lora",
+      "platform_id": "amd-dgpu-linux-rocm",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-dgpu-linux-rocm-qlora",
+      "platform_id": "amd-dgpu-linux-rocm",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-dgpu-linux-vulkan-inference",
+      "platform_id": "amd-dgpu-linux-vulkan",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-dgpu-linux-vulkan-lora",
+      "platform_id": "amd-dgpu-linux-vulkan",
+      "workload": "lora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
+      "id": "amd-dgpu-linux-vulkan-qlora",
+      "platform_id": "amd-dgpu-linux-vulkan",
+      "workload": "qlora",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": null,
+      "requirement": "candidate",
+      "formats": [
+        "gguf"
+      ],
+      "support": "unknown",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Exact device/gfx ID, OS, driver and HIP or Vulkan build require independent task evidence. WSL is not native host support.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
+        "No training contract in the selected project llama.cpp runner. AMD training alternatives remain unimplemented/unknown, not CUDA substitutions.",
+        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld.",
+        "REC-07 has no ROCm/Vulkan runner enum. Keep mapping null until a reviewed versioned change."
+      ],
+      "implementation": "not_implemented",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy",
+        "dataset ID/revision/full metadata snapshot",
+        "lora_rank and task-specific quantization configuration"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    }
+  ],
+  "course_review": {
+    "status": "unknown",
+    "references": [],
+    "note": "No syllabus or assignment inventory was supplied. Do not claim these tools were unused in class."
+  }
+}

@@ -1,5 +1,7 @@
 # REC-01 지원 행렬 초안 v0.1
 
+플랫폼별 소스·라이선스·runner 계약 초안과 남은 연동 조건은 [REC-06.md](REC-06.md)를 참고한다.
+
 행 하나는 작업·실행기·OS·가속기·백엔드 버전·정밀도·모델·revision·라이선스 조합이다. Python 계약은 support_matrix.py의 Cell, Evidence, Decision에 정의한다. fixtures/placeholder.json은 세 실행 경로의 합성 입력이다. 추론 근거를 LoRA나 QLoRA에 재사용하지 않는다.
 
 근거에는 같은 행의 적용 버전, 공식 문서 URL 또는 코드·실측 artifact 참조, 수집일과 만료일을 기록한다. 유효기간은 양 끝 날짜를 포함한다. 근거가 충돌하거나 유효한 근거가 없으면 unknown이다. 추정치는 별도 estimates에 가정·단위·만료일과 함께 기록하고 판정에 사용하지 않는다.
