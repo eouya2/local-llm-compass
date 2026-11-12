@@ -26,11 +26,11 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
   const [diagnosisStatus, setDiagnosisStatus] =
     useState<DiagnosisStatus>('idle')
 
-  
+ 
   const [ramBadInput, setRamBadInput] = useState(false)
   const [sharedMemoryBadInput, setSharedMemoryBadInput] = useState(false)
 
-  
+
   function updateHardware<K extends keyof HardwareInfo>(
     field: K,
     value: HardwareInfo[K]
@@ -47,7 +47,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
     setSharedMemoryBadInput(false)
   }
 
-
+  
   function handleRamChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget
 
@@ -55,7 +55,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
     updateHardware('ram', input.value)
   }
 
- 
+  
   function handleSharedMemoryChange(
     event: ChangeEvent<HTMLInputElement>
   ) {
@@ -72,14 +72,14 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
     setDiagnosisStatus('success')
   }
 
- 
+
   function handleManual() {
     resetInputErrors()
     setMethod('manual')
     setDiagnosisStatus('idle')
   }
 
-  
+ 
   function handleAuto() {
     resetInputErrors()
     setMethod('auto')
@@ -104,7 +104,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
     setDiagnosisStatus(status)
   }
 
-  
+ 
   function isValidPositiveNumber(value: string) {
     if (value.trim() === '') {
       return true
@@ -119,13 +119,13 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
   const isValidRam =
     !ramBadInput && isValidPositiveNumber(hardware.ram)
 
- 
+  
   const isValidSharedMemory =
     hardware.memoryType !== 'shared' ||
     (!sharedMemoryBadInput &&
       isValidPositiveNumber(hardware.sharedMemoryGb))
 
- 
+  
   const canGoNext = isValidRam && isValidSharedMemory
 
   return (
@@ -215,6 +215,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
           {diagnosisStatus === 'loading' && (
             <div className="notice" role="status">
               <strong>하드웨어 정보를 확인하고 있습니다.</strong>
+
               <p>
                 현재는 진단 중 화면을 보여주는 테스트입니다.
                 실제 하드웨어를 검사하지 않습니다.
@@ -226,6 +227,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
           {diagnosisStatus === 'failure' && (
             <div className="notice" role="alert">
               <strong>하드웨어 진단에 실패했습니다.</strong>
+
               <p>
                 진단 도구 연결 실패 등의 상황을 가정한 예제입니다.
                 하드웨어 정보를 확인하지 못해도 다음 단계로
@@ -246,6 +248,7 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
           {diagnosisStatus === 'no_data' && (
             <div className="notice" role="status">
               <strong>확인된 하드웨어 정보가 없습니다.</strong>
+
               <p>
                 정보가 없다는 것은 하드웨어가 지원되지 않는다는
                 뜻이 아닙니다. 미확인 상태로 다음 단계에
@@ -394,6 +397,12 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
               step="any"
               placeholder="예: 16 (미확인 시 빈칸)"
               value={hardware.ram}
+              onInput={(event) => {
+                // onChange가 감지하지 못하는 잘못된 입력도 확인
+                setRamBadInput(
+                  event.currentTarget.validity.badInput
+                )
+              }}
               onChange={handleRamChange}
               aria-invalid={!isValidRam}
               aria-describedby={
@@ -497,6 +506,12 @@ function HardwarePage({ hardware, onChange, onNext }: Props) {
                 step="any"
                 placeholder="예: 16"
                 value={hardware.sharedMemoryGb}
+                onInput={(event) => {
+                  
+                  setSharedMemoryBadInput(
+                    event.currentTarget.validity.badInput
+                  )
+                }}
                 onChange={handleSharedMemoryChange}
                 aria-invalid={!isValidSharedMemory}
                 aria-describedby={
