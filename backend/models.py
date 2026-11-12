@@ -8,6 +8,8 @@ ID = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}
 Revision = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{40}([a-f0-9]{24})?$")]
 Digest = Annotated[str, StringConstraints(pattern=r"^sha256:[a-f0-9]{64}$")]
 Bytes = Annotated[int, Field(ge=0)]
+JobSequence = Annotated[int, Field(gt=0, le=2**63 - 1)]
+JOB_FAILURE_PATTERN = r"^[A-Z][A-Z0-9_]{0,63}$"
 Workload = Literal["inference", "lora", "qlora"]
 Role = Literal["user", "agent", "worker"]
 
@@ -310,8 +312,9 @@ class Artifact(Contract):
     artifact_id: ID
     kind: Literal["adapter", "output", "metrics"]
     checksum: Digest
-    size_bytes: Bytes
-    media_type: Text
+    size_bytes: Annotated[Bytes, Field(le=2**63 - 1)]
+    media_type: Annotated[str, StringConstraints(
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9.+_-]{0,126}/[A-Za-z0-9][A-Za-z0-9.+_-]{0,126}$")]
 
 
 class JobResult(Contract):
@@ -324,8 +327,9 @@ class JobResult(Contract):
 
 class ResultUpload(JobResult):
     status: Literal["succeeded", "failed", "cancelled"]
+    failure_code: Annotated[str, StringConstraints(pattern=JOB_FAILURE_PATTERN)] | None
     lease_id: ID
-    sequence: Annotated[int, Field(gt=0)]
+    sequence: JobSequence
 
 
 class LogUpload(Contract):
@@ -348,7 +352,7 @@ class Lease(Contract):
 
 class JobEvent(Contract):
     lease_id: ID
-    sequence: Annotated[int, Field(gt=0)]
+    sequence: JobSequence
     status: Literal["running"] = Field(description="Terminal status is submitted atomically via ResultUpload")
     progress: Annotated[int, Field(ge=0, le=100)]
     message: Text | None
