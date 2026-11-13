@@ -1,0 +1,82 @@
+name: local-llm-compass
+
+# Local single-user stack. Only the web entry point is published, on loopback.
+# Required values come from `.env` (see `.env.example`).
+
+services:
+  web:
+    build:
+      context: ./web
+    environment:
+      LOCAL_OWNER_TOKEN: ${LOCAL_OWNER_TOKEN:?Set LOCAL_OWNER_TOKEN in .env}
+      # Browsers and agents must use exactly this loopback port (Host/Origin checks).
+      WEB_PORT: ${WEB_PORT:-8080}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--header", "Host: localhost:${WEB_PORT:-8080}", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - frontend
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://compass:${DB_PASSWORD:?Set DB_PASSWORD in .env}@db:5432/compass
+      LOCAL_OWNER_TOKEN: ${LOCAL_OWNER_TOKEN:?Set LOCAL_OWNER_TOKEN in .env}
+      CATALOG_ACTIVE_KEY_VERSION: local-v1
+      CATALOG_DATA_KEYS: '{"local-v1":"${CATALOG_DATA_KEY:?Set CATALOG_DATA_KEY in .env}"}'
+      # Defaults are the local verification values from backend/RUNNER_LIFECYCLE.md.
+      RUNNER_LIFECYCLE_POLICY: '${RUNNER_LIFECYCLE_POLICY:-{"enrollment_ttl_seconds":600,"access_ttl_seconds":3600,"offline_after_seconds":60}}'
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - frontend
+      - backend
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: compass
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: compass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U compass -d compass"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    networks:
+      - backend
+
+volumes:
+  postgres_data:
+
+networks:
+  frontend:
+  backend:
+    internal: true
