@@ -18,7 +18,7 @@ BE-03 브랜치의 catalog 구현/실DB 테스트와 인증 공급자 미연결 
 - enrollment 응답 유실 시 자동 재사용하지 않고 소유자가 기존 runner를 폐기하고 새로 등록한다. secret/credential 응답은 no-store, 로그 금지.
 - credential 갱신은 M1에서 소유자 재등록 방식으로 제한한다. revoke 즉시 token·배정 lease를 무효화하고, 해당 runner의 이후 요청은 401. 작업 정리는 아래 연결 끊김 규칙 적용.
 - user 토큰은 runner API에, agent/worker 토큰은 사용자 API에 사용할 수 없다. role/scope 오류 403.
-- 현재 서버는 이 검증기를 구현하지 않았다. 토큰 누락 401, 제공된 문자열은 신뢰하지 않고 501. 실제 인증 성공을 모사하지 않는다.
+- runner lifecycle 브랜치는 scoped agent/worker credential의 발급·검증·폐기와 heartbeat를 구현한다. 사용자 로그인·검증기는 연동 대기 중이며 미검증 사용자 Bearer에는 501을 반환한다. 구현 및 설정은 [RUNNER_LIFECYCLE.md](RUNNER_LIFECYCLE.md)를 따른다.
 
 ## 소유권과 오류
 
@@ -32,7 +32,7 @@ BE-03 브랜치의 catalog 구현/실DB 테스트와 인증 공급자 미연결 
 - 공용 모델 등록·비활성화는 검증된 user principal에 서버가 부여한 `catalog:write` 권한까지 필요하다. 역할 이름이나 요청 본문으로 권한을 부여하지 않는다. 권한 부여/운영 절차는 인프라 리뷰 대상이다. 데이터셋 비활성화는 등록 소유자만 가능하며 공용 예제는 운영 프로비저닝으로 관리한다.
 - 모델·데이터셋은 ID+revision별 immutable metadata다. 동일 조합의 다른 metadata는 409. 새 등록은 active=true, 비활성화는 active=false로 전환한다. 반복 비활성화는 현재 결과를 반환한다. 새 추천/작업에는 활성 항목만 허용하며, 과거 snapshot과 정확한 revision 조회는 보존한다.
 - 400 입력 형식·schema·교차 필드 오류, 401 인증 실패, 403 역할/scope 불허, 404 없음/타인 소유, 409 상태·중복 키·동의·lease 충돌.
-- BE-03 catalog의 DB/암호화 key 이용 불가는 원문을 노출하지 않는 503/UNAVAILABLE이다.
+- catalog·capability·runner lifecycle의 DB/암호화 key 이용 불가는 원문을 노출하지 않는 503/UNAVAILABLE이다.
 - 모든 응답에 서버 생성 UUID `X-Request-ID`. 오류 본문 `request_id`와 같아야 한다. 클라이언트 헤더로 덮어쓰지 않는다.
 - 오류 details는 JSON Pointer field와 안정된 code(REQUIRED/INVALID_VALUE/CONFLICT)만 반환한다. 원문 데이터·토큰·경로·스택은 반환하지 않는다.
 - 목록은 limit 1..100(기본 50), after_id 이후 ID 오름차순. 빈 배열로 마지막 페이지 표시. 소유권 필터를 먼저 적용한다. 카탈로그 목록은 active 항목의 (ID, revision) 순 opaque cursor와 X-Next-Cursor를 사용한다. cursor는 사용자/필터에 묶고 마지막 페이지에서는 헤더를 생략한다. 로그는 after_sequence 이후 순서대로 조회한다.

@@ -26,18 +26,47 @@ KINDS = {"models": ("model", m.Model, m.ModelRecord), "datasets": ("dataset", m.
 
 @dataclass(frozen=True)
 class Principal:
-    """Created by a future trusted verifier, never from request identity headers/body."""
+    """Identity and resource scope established by a trusted verifier."""
     user_id: str
     role: str = "user"
     permissions: frozenset[str] = frozenset()
     runner_id: str | None = None
     host_id: str | None = None
+    credential_hash: str | None = None
+
+
+RUNNER_TOKEN_PREFIX = "lc_runner_"
+
+
+def secret_digest(value):
+    return "sha256:" + hashlib.sha256(value.encode("ascii")).hexdigest()
+
+
+def unauthenticated(message="Invalid or expired credential"):
+    return HTTPException(401, message, headers={"WWW-Authenticate": "Bearer"})
 
 
 def verified_principal(request: Request) -> Principal:
     parts = request.headers.get("Authorization", "").split()
     if len(parts) != 2 or parts[0].lower() != "bearer":
-        raise HTTPException(401, "Bearer token required", headers={"WWW-Authenticate": "Bearer"})
+        raise unauthenticated("Bearer token required")
+    token = parts[1]
+    if token.startswith(RUNNER_TOKEN_PREFIX):
+        if re.fullmatch(RUNNER_TOKEN_PREFIX + r"[A-Za-z0-9_-]{43}", token) is None:
+            raise unauthenticated()
+        digest = secret_digest(token)
+        with db_transaction() as connection:
+            identity = execute(connection, """SELECT r.id AS runner_id,r.host_id,r.kind,h.owner_id
+                FROM credentials c JOIN runners r ON r.id=c.runner_id
+                JOIN hosts h ON h.id=r.host_id JOIN users u ON u.id=h.owner_id
+                WHERE c.secret_hash=:digest AND c.purpose='access'
+                  AND c.revoked_at IS NULL AND c.expires_at>clock_timestamp()
+                  AND r.state IN ('active','offline') AND u.deactivated_at IS NULL""",
+                digest=digest).mappings().first()
+            if identity is None:
+                raise unauthenticated()
+            return Principal(identity["owner_id"], identity["kind"], runner_id=identity["runner_id"],
+                             host_id=identity["host_id"], credential_hash=digest)
     raise HTTPException(501, "Trusted identity verifier is not configured")
 
 
@@ -62,24 +91,11 @@ def data_keys():
 
 
 @contextmanager
-def transaction(actor, *, roles=("user",)):
-    if actor.role not in roles:
-        raise HTTPException(403, "Caller role is not allowed")
+def db_transaction():
     engine = None
     try:
         engine = database.engine()
         with engine.begin() as connection:
-            # Lock through commit so a concurrent account deactivation cannot race a write/replay.
-            found = execute(connection, "SELECT id FROM users WHERE id=:id AND deactivated_at IS NULL FOR SHARE", id=actor.user_id).first()
-            if not found:
-                raise HTTPException(401, "Active user required", headers={"WWW-Authenticate": "Bearer"})
-            if actor.role != "user":
-                found = execute(connection, """SELECT r.id FROM runners r JOIN hosts h ON h.id=r.host_id
-                  WHERE r.id=:runner AND r.host_id=:host AND h.owner_id=:owner
-                    AND r.kind=:role AND r.state='active' FOR SHARE OF r""",
-                    runner=actor.runner_id, host=actor.host_id, owner=actor.user_id, role=actor.role).first()
-                if not found:
-                    raise HTTPException(403, "Active bound runner required")
             yield connection
     except IntegrityError:
         raise HTTPException(409, "Resource conflicts with an existing record or state") from None
@@ -92,6 +108,43 @@ def transaction(actor, *, roles=("user",)):
 
 def execute(connection, statement, **values):
     return connection.execute(text(statement), values)
+
+
+def lock_active_user(connection, user_id):
+    # Match the user → runner → credential order used by account deactivation.
+    return execute(connection, "SELECT id FROM users WHERE id=:id AND deactivated_at IS NULL FOR SHARE",
+                   id=user_id).first()
+
+
+@contextmanager
+def transaction(actor, *, roles=("user",), heartbeat=False):
+    if actor.role not in roles:
+        raise HTTPException(403, "Caller role is not allowed")
+    with db_transaction() as connection:
+        if not lock_active_user(connection, actor.user_id):
+            raise unauthenticated("Active user required")
+        if actor.role != "user":
+            # Heartbeats write the runner tuple, so take the write lock directly.
+            runner_lock = "FOR NO KEY UPDATE OF r" if heartbeat else "FOR SHARE OF r"
+            found = execute(connection, """SELECT r.id FROM runners r JOIN hosts h ON h.id=r.host_id
+                WHERE r.id=:runner AND r.host_id=:host AND h.owner_id=:owner
+                  AND r.kind=:role AND (r.state='active' OR (:heartbeat AND r.state='offline'))
+                """ + runner_lock, runner=actor.runner_id, host=actor.host_id, owner=actor.user_id,
+                role=actor.role, heartbeat=heartbeat).first()
+            if not found:
+                if actor.credential_hash is not None:
+                    raise unauthenticated()
+                raise HTTPException(403, "Active bound runner required")
+            if actor.credential_hash is not None:
+                # Recheck after taking the runner lock. Revocation may have won
+                # after the initial bearer lookup, or the credential may now be expired.
+                valid = execute(connection, """SELECT id FROM credentials
+                    WHERE runner_id=:runner AND secret_hash=:digest AND purpose='access'
+                      AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR SHARE""",
+                    runner=actor.runner_id, digest=actor.credential_hash).first()
+                if not valid:
+                    raise unauthenticated()
+        yield connection
 
 
 def check_write(actor, kind):
@@ -212,7 +265,7 @@ def mutate(connection, request, actor, kind, payload, identifier=None, revision=
     return replayable(connection, request, actor, payload, 201 if identifier is None else 200, operation, catalog_scope=True)
 
 
-def replayable(connection, request, actor, payload, status, operation, *, catalog_scope=False):
+def replayable(connection, request, actor, payload, status, operation, *, catalog_scope=False, replay_guard=None):
     """Reserve, mutate and save an encrypted response in the caller's transaction."""
     key = request.headers.get("Idempotency-Key", "")
     if re.fullmatch(r"[A-Za-z0-9_-]{16,128}", key) is None:
@@ -240,6 +293,8 @@ def replayable(connection, request, actor, payload, status, operation, *, catalo
                 raise ValueError
         except (KeyError, ValueError, TypeError, InvalidToken):
             raise HTTPException(503, "Saved catalog response is unavailable") from None
+        if replay_guard is not None:
+            replay_guard(saved["body"])
         return JSONResponse(status_code=existing["http_status"], content=saved["body"])
     execute(connection, "INSERT INTO idempotency_records(principal_kind,principal_id,method,path,key,payload_hash,expires_at) VALUES (:kind,:principal,'POST',:path,:key,:digest,clock_timestamp()+interval '24 hours')", **parameters, digest=digest)
     result = operation()
