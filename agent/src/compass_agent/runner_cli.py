@@ -29,7 +29,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         from .planning_validation import PlanError, load_json
-        from .runner_contract import validate_request
+        from .runner_contract import DEVELOPMENT_REQUEST, validate_request
     except ModuleNotFoundError as error:
         if error.name not in {"jsonschema", "packaging"}:
             raise
@@ -48,6 +48,9 @@ def main(argv=None):
             return 0
         spec = load_json(args.request)
         digest = validate_request(spec)
+        if spec["schema_version"] != DEVELOPMENT_REQUEST:
+            # Job requests are built only by the connected agent from a checked lease.
+            raise PlanError("development_request_required")
         if args.command == "review":
             print(json.dumps({"request": spec, "development_approval_digest": digest,
                               "server_consent_verified": False}, ensure_ascii=False, indent=2))
