@@ -6,7 +6,7 @@ Refs #22. 기준 develop은 `a45ac4d`, REC-07 참조는
 
 ## 파일과 검증
 
-- `contracts/rec06/catalog.json`: 고정 소스 4개, 플랫폼 14개, 작업별 행 42개.
+- `contracts/rec06/catalog.json`: 고정 소스 4개, 플랫폼 16개, 작업별 행 48개.
 - `contracts/rec06/licenses/`: 해당 revision의 원본 LICENSE bytes와 카탈로그 SHA-256.
 - `contracts/rec06/schema.json`: 구조 검사용 JSON Schema.
 - `rec06_contract.py`: 구조·참조·정책 검증과 로컬 LICENSE checksum 검사.
@@ -84,3 +84,34 @@ recommendation 디렉터리에서 `python -m unittest discover -s tests -v` 또�
 `python -m pytest tests -q`로 검증한다. 테스트는 외부 다운로드나 모델 실행 없이
 플랫폼/작업 격리, 잘못된 pin·참조·라이선스 bytes, 모델 metadata 누락과 인계 경계를
 검사한다. 기존 REC-01 테스트의 고정 BE Git 객체는 여전히 필요하다.
+
+
+## HW 리뷰 반영 (2026-11-13)
+
+모델 revision은 소스 commit과 별도로 40/64자리 lowercase hex를 받으며 모델 checksum은
+`sha256:<64 hex>`만 받는다. LICENSE Snapshot.sha256은 기존 raw 64 hex를 유지한다.
+고정 문서 URL은 owner/repo/blob/revision을 경로 구성요소로 대조하고 query/fragment,
+빈 경로·점 경로·역슬래시·percent encoding을 거부한다. URL을 정규화해 다른 revision으로
+이동시키지 않는다.
+
+Linux aarch64의 `cpu-linux-aarch64`와 WSL x86_64의 `cpu-wsl`을 추가했다.
+각각 추론 필수, LoRA/QLoRA는 기존 CPU 행과 같은 상태다. GPU 유형이 unknown이어도
+CPU 경로 대조에는 GPU 정보를 요구하지 않는다. 실행 검증 상태는 여전히 NOT_TESTED다.
+
+profile execution_context는 HW-01의 `native_host`/`wsl`과 맞췄다. vm/container/unknown은
+이 초안 profile과 매칭하지 않는다. 표시용 device 이름과 별도로 gpu_vendor/device_kind를
+보존한다. `Platform.matches`는 이미 상태·scope·소유권·runtime/device/pool 관계를 검증한
+값의 키 비교만 수행하며 원본 보고서를 파싱하는 adapter가 아니다.
+
+HW 보완에 따라 Spark는 device_kind=soc를 요구하지 않는다. Linux/aarch64/NVIDIA는
+후보 조건이며 일반 NVIDIA dGPU는 x86_64로 한정한다. 이 후보 조건은 Jetson도 만족하므로
+자동 선택에는 충분하지 않다. 독립된 근거로 Spark임을 확인한 소비자가
+`verified_platform="dgx-spark"`를 공급할 때만 Spark profile과 매칭한다. 현재 HW 보고서만으로
+그 근거를 만들 수 없다면 unknown을 유지한다. GPU 모델명 문자열로 추정하지 않는다.
+이 확인값은 HW wire 필드 추가가 아니며 실제 공급 adapter는 후속 합의 대상이다.
+
+AMD integrated/discrete는 관측된 device_kind를 요구한다. HW가 WSL adapter flag 관측을
+제공하기 전에는 매칭하지 않으며 native Linux의 device_kind가 unknown인 동안
+amd-dgpu-linux-* 행도 실제 보고서에서 선택하지 않는다. NVIDIA dGPU와 Apple GPU 역시
+요구하는 유형이 unknown이면 선택하지 않는다. Spark/WSL CPU 실측 증적은 해당 CPU 경로의
+근거이며 CUDA/ROCm/Vulkan 또는 모델 전체 지원으로 승계하지 않는다.

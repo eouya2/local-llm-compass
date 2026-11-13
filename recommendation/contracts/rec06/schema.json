@@ -100,7 +100,7 @@
         },
         "execution_context": {
           "enum": [
-            "native",
+            "native_host",
             "wsl"
           ],
           "title": "Execution Context",
@@ -117,6 +117,38 @@
           ],
           "title": "Device",
           "type": "string"
+        },
+        "gpu_vendor": {
+          "anyOf": [
+            {
+              "enum": [
+                "nvidia",
+                "amd",
+                "apple"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gpu Vendor"
+        },
+        "device_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "discrete",
+                "integrated",
+                "soc"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Device Kind"
         },
         "runtime_backend": {
           "enum": [
@@ -142,6 +174,8 @@
         "architecture",
         "execution_context",
         "device",
+        "gpu_vendor",
+        "device_kind",
         "runtime_backend",
         "driver_requirement"
       ],

@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 Text = Annotated[str, Field(min_length=1, pattern=r"\S")]
 Revision = Annotated[str, Field(min_length=40, max_length=40, pattern=r"^[a-f0-9]{40}$")]
 Digest = Annotated[str, Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")]
+ModelRevision = Annotated[str, Field(pattern=r"^[a-f0-9]{40}([a-f0-9]{24})?$", max_length=64)]
+ArtifactChecksum = Annotated[str, Field(pattern=r"^sha256:[a-f0-9]{64}$", min_length=71, max_length=71)]
 Task = Literal["inference", "lora", "qlora"]
 Support = Literal["supported", "conditional", "unsupported", "unknown"]
 
@@ -51,11 +53,21 @@ class Source(Strict):
         date.fromisoformat(self.collected_on)
         repo = urlsplit(self.repository)
         if (repo.scheme != "https" or repo.netloc != "github.com"
-                or repo.query or repo.fragment or len(repo.path.strip("/").split("/")) != 2):
+                or repo.query or repo.fragment or len(repo.path.split("/")) != 3
+                or any(p in {"", ".", ".."} for p in repo.path.split("/")[1:])
+                or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in self.repository)
+                or any(c in self.repository for c in "%\\?#")):
             raise ValueError("repository must be a canonical GitHub owner/repository URL")
         prefix = self.repository + "/blob/" + self.revision + "/"
         for url in [self.license_url, *self.documents]:
-            if not url.startswith(prefix) or any(c.isspace() for c in url):
+            parsed = urlsplit(url)
+            suffix = url[len(prefix):]
+            if (parsed.scheme != "https" or parsed.netloc != "github.com"
+                    or parsed.path.split("/")[1:5] != [*repo.path.split("/")[1:], "blob", self.revision]
+                    or not url.startswith(prefix) or parsed.query or parsed.fragment
+                    or any(c in url for c in "%\\?#")
+                    or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url)
+                    or any(p in {"", ".", ".."} for p in suffix.split("/"))):
                 raise ValueError("source URLs must refer to the exact source revision")
         path = self.license_snapshot.path
         if (not path.startswith("licenses/") or "\\" in path
@@ -68,10 +80,44 @@ class Platform(Strict):
     id: Text
     os: Literal["linux", "macos", "windows"]
     architecture: Literal["x86_64", "aarch64"]
-    execution_context: Literal["native", "wsl"]
+    execution_context: Literal["native_host", "wsl"]
     device: Literal["cpu", "apple-silicon", "nvidia-dgpu", "nvidia-spark", "amd-igpu", "amd-dgpu"]
+    gpu_vendor: Literal["nvidia", "amd", "apple"] | None
+    device_kind: Literal["discrete", "integrated", "soc"] | None
     runtime_backend: Literal["cpu", "metal", "cuda", "rocm", "vulkan"]
     driver_requirement: Text
+
+    @model_validator(mode="after")
+    def device_fields(self):
+        expected = {"cpu": (None, None), "apple-silicon": ("apple", "soc"),
+                    "nvidia-dgpu": ("nvidia", "discrete"), "nvidia-spark": ("nvidia", None),
+                    "amd-igpu": ("amd", "integrated"), "amd-dgpu": ("amd", "discrete")}
+        if (self.gpu_vendor, self.device_kind) != expected[self.device]:
+            raise ValueError("display label must agree with explicit vendor/device kind")
+        if (self.runtime_backend == "cpu") != (self.device == "cpu"):
+            raise ValueError("CPU profile must not depend on GPU identity")
+        if self.device == "nvidia-dgpu" and self.architecture != "x86_64":
+            raise ValueError("general NVIDIA dGPU profiles are x86_64 only")
+        if self.device == "nvidia-spark" and (self.os, self.architecture) != ("linux", "aarch64"):
+            raise ValueError("Spark candidate requires Linux aarch64")
+        return self
+
+    def matches(self, *, os, architecture, execution_context, runtime_backend,
+                gpu_vendor=None, device_kind=None, verified_platform=None):
+        """Compare normalized known values, never infer GPU kind from model names.
+
+        Caller must resolve HW fact status/scope, ownership and runtime/device/pool
+        links first. This is a profile-key comparison, not a raw report adapter.
+        """
+        if (os, architecture, execution_context, runtime_backend) != (
+                self.os, self.architecture, self.execution_context, self.runtime_backend):
+            return False
+        if self.runtime_backend == "cpu":
+            return True
+        if self.device == "nvidia-spark":
+            # Architecture/vendor alone also match Jetson. No device-name inference.
+            return gpu_vendor == "nvidia" and verified_platform == "dgx-spark"
+        return (gpu_vendor, device_kind) == (self.gpu_vendor, self.device_kind)
 
 
 class Row(Strict):
@@ -163,11 +209,11 @@ def load_catalog(path: str | Path) -> Catalog:
 
 class ModelMetadata(Strict):
     model_id: Text
-    revision: Revision | None
+    revision: ModelRevision | None
     license: Text | None
     license_reference: Text | None
     format: Text
-    checksum: Digest | None
+    checksum: ArtifactChecksum | None
     placeholder: bool
 
     @model_validator(mode="after")

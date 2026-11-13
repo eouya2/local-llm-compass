@@ -25,7 +25,7 @@ class Rec06Tests(unittest.TestCase):
         return ModelMetadata.model_validate({
             "model_id": "synthetic-only", "revision": "a" * 40,
             "license": "MIT", "license_reference": "https://example.org/LICENSE",
-            "format": "gguf", "checksum": "b" * 64, "placeholder": True,
+            "format": "gguf", "checksum": "sha256:" + "b" * 64, "placeholder": True,
         } | changes)
 
     def cpu(self):
@@ -48,7 +48,8 @@ class Rec06Tests(unittest.TestCase):
                     Catalog.model_validate(data)
 
     def test_all_platforms_keep_three_workloads_separate(self):
-        self.assertEqual(len(self.catalog.platforms), 14)
+        self.assertEqual(len(self.catalog.platforms), 16)
+        self.assertEqual(len(self.catalog.rows), 48)
         for platform in self.catalog.platforms:
             with self.subTest(platform=platform.id):
                 rows = [r for r in self.catalog.rows if r.platform_id == platform.id]
@@ -66,7 +67,7 @@ class Rec06Tests(unittest.TestCase):
         self.assertEqual(inspect_handoff(self.catalog, self.cpu().id, self.model()),
                          inspect_handoff(modified, self.cpu().id, self.model()))
         required = [r for r in modified.rows if r.requirement == "required"]
-        self.assertEqual(len(required), 3)
+        self.assertEqual(len(required), 5)
         self.assertTrue(all(r.rec07_runner == "cpu-native" and r.workload == "inference"
                             for r in required))
 
@@ -145,6 +146,58 @@ class Rec06Tests(unittest.TestCase):
         self.assertEqual(result.model_dump(mode="json"), fixture["expected"])
         with self.assertRaisesRegex(ValueError, "unknown contract row"):
             inspect_handoff(self.catalog, "absent", self.model())
+
+    def test_model_pin_wire_formats(self):
+        for length in (40, 64):
+            model = self.model(revision="a" * length)
+            result = inspect_handoff(self.catalog, self.cpu().id, model)
+            self.assertNotIn("revision", result.missing)
+            self.assertNotIn("checksum", result.missing)
+            self.assertEqual(model.checksum, "sha256:" + "b" * 64)
+        for revision in ("main", "a" * 39, "a" * 41, "a" * 63, "a" * 65, "A" * 40):
+            with self.subTest(revision=revision), self.assertRaises(ValidationError):
+                self.model(revision=revision)
+        for checksum in ("b" * 64, "sha256:" + "b" * 63, "sha512:" + "b" * 64):
+            with self.subTest(checksum=checksum), self.assertRaises(ValidationError):
+                self.model(checksum=checksum)
+
+    def test_pinned_urls_reject_traversal_and_alternate_components(self):
+        source = self.raw["sources"][0]
+        prefix = source["repository"] + "/blob/" + source["revision"] + "/"
+        urls = [prefix + tail for tail in ("../main/README.md", "./README.md", "a//README.md",
+                "%2e%2e/main/README.md", "%252e%252e/main/README.md", "a\\README.md",
+                "README.md?raw=1", "README.md#section", "README.md\n")]
+        urls += [prefix.replace("ggml-org", "other") + "README.md",
+                 prefix.replace("/blob/", "/raw/") + "README.md"]
+        for url in urls:
+            for field in ("license_url", "documents"):
+                with self.subTest(url=url, field=field):
+                    data = deepcopy(self.raw)
+                    data["sources"][0][field] = url if field == "license_url" else [url]
+                    with self.assertRaises(ValidationError):
+                        Catalog.model_validate(data)
+
+    def test_cpu_fallback_and_gpu_unknown_profile_keys(self):
+        profiles = {p.id: p for p in self.catalog.platforms}
+        for name, arch, context in (("cpu-linux-aarch64", "aarch64", "native_host"),
+                                    ("cpu-wsl", "x86_64", "wsl")):
+            key = dict(os="linux", architecture=arch, execution_context=context, runtime_backend="cpu")
+            self.assertTrue(profiles[name].matches(**key))
+            for unknown_context in (None, "unknown", "vm", "container", "native"):
+                self.assertFalse(profiles[name].matches(**(key | {"execution_context": unknown_context})))
+        for p in self.catalog.platforms:
+            if p.runtime_backend == "cpu":
+                continue
+            key = dict(os=p.os, architecture=p.architecture, execution_context=p.execution_context,
+                       runtime_backend=p.runtime_backend, gpu_vendor=p.gpu_vendor)
+            self.assertFalse(p.matches(**key, device_kind=None))
+            self.assertFalse(p.matches(**key, device_kind="unknown"))
+        spark = profiles["nvidia-spark"]
+        key = dict(os="linux", architecture="aarch64", execution_context="native_host",
+                   runtime_backend="cuda", gpu_vendor="nvidia", device_kind="discrete")
+        self.assertFalse(spark.matches(**key))  # Also matches Jetson; insufficient identity.
+        self.assertTrue(spark.matches(**key, verified_platform="dgx-spark"))
+        self.assertFalse(profiles["nvidia-linux"].matches(**key))
 
 
 if __name__ == "__main__":
