@@ -92,10 +92,10 @@ docker compose up --build --wait
 
 브라우저에서 <http://localhost:8080> 을 엽니다. 종료는 `docker compose down`, DB까지 지우려면 `docker compose down --volumes`입니다.
 
-- **공개 포트:** `web`만 `127.0.0.1:8080`에 공개합니다. `api`(8000)와 `db`(5432)는 컨테이너 내부 네트워크에만 있습니다. api는 시작할 때 `alembic upgrade head`를 적용합니다.
+- **공개 포트:** `web`만 `127.0.0.1:8080`에 공개합니다(8080이 이미 쓰이면 `.env`의 `WEB_PORT`로 변경, 브라우저·agent도 같은 포트 사용). `api`(8000)와 `db`(5432)는 컨테이너 내부 네트워크에만 있습니다. api는 시작할 때 `alembic upgrade head`를 적용합니다.
 - **경로:** web(nginx)이 `/api/`와 `/health`, `/health/ready`를 경로 그대로 api에 전달하고 나머지는 SPA로 응답합니다. agent는 `http://127.0.0.1:8080`을 서버 주소로 사용합니다. 현재 web 화면은 API를 호출하지 않는 mock 데이터 화면이며, API 연결 시 상대 경로 `/api/v1`을 사용합니다.
-- **owner 토큰(D1):** `Authorization` 헤더가 없는 `/api/` 요청에만 nginx가 `Bearer $LOCAL_OWNER_TOKEN`을 붙입니다. agent의 runner 자격 증명은 그대로 통과합니다. 토큰은 응답·접근 로그에 남기지 않습니다. 같은 PC의 다른 프로세스도 8080에 헤더 없이 요청하면 owner로 전달되는 로컬 단일 사용자 구조입니다. 백엔드의 owner 토큰 검증은 아직 구현되지 않아 사용자 API는 현재 501을 반환합니다.
-- **브라우저 보호:** Host가 `localhost:8080`·`127.0.0.1:8080`·`[::1]:8080`이 아니면 421(DNS rebinding 차단), `/api/` 요청의 `Origin`이 이 세 출처가 아니거나 `Sec-Fetch-Site`가 `cross-site`·`same-site`이면 403입니다. 다른 localhost 포트의 페이지도 same-site이므로 함께 거부합니다.
+- **owner 토큰(D1):** `Authorization` 헤더가 없는 `/api/` 요청에만 nginx가 `Bearer $LOCAL_OWNER_TOKEN`을 붙입니다. agent의 runner 자격 증명은 그대로 통과합니다. 토큰은 응답·접근 로그에 남기지 않습니다. 같은 PC의 다른 프로세스도 이 포트에 헤더 없이 요청하면 owner로 전달되는 로컬 단일 사용자 구조입니다. 백엔드의 owner 토큰 검증은 #59에서 추가됩니다.
+- **브라우저 보호:** Host가 `localhost`·`127.0.0.1`·`[::1]`과 `WEB_PORT`(기본 8080)의 조합이 아니면 421(DNS rebinding 차단), `/api/` 요청의 `Origin`이 이 세 출처가 아니거나 `Sec-Fetch-Site`가 `cross-site`·`same-site`이면 403입니다. 다른 localhost 포트의 페이지도 same-site이므로 함께 거부합니다. `WEB_PORT`가 1–65535의 숫자가 아니면 web 컨테이너가 시작을 거부합니다.
 - **선택 설정:** `RUNNER_LIFECYCLE_POLICY`를 생략하면 [runner 등록 문서](backend/RUNNER_LIFECYCLE.md)의 로컬 검증값을 사용합니다. `CATALOG_DATA_KEY`는 key version `local-v1`의 Fernet 키로 쓰입니다.
 - **검증:** 기동 후 `python3 -m pip install -r tests/integration/requirements.txt && python3 -m pytest tests/integration`으로 smoke test를 실행합니다.
 

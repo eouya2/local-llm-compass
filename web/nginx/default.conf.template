@@ -1,20 +1,20 @@
-# Rendered by the nginx image entrypoint (envsubst limited to LOCAL_OWNER_TOKEN).
+# Rendered by the nginx image entrypoint (envsubst limited to LOCAL_OWNER_TOKEN and WEB_PORT).
 
 # DNS-rebinding guard: only the loopback entry point published by compose.yml.
 map $http_host $compass_host_allowed {
     default 0;
-    "localhost:8080" 1;
-    "127.0.0.1:8080" 1;
-    "[::1]:8080" 1;
+    "localhost:${WEB_PORT}" 1;
+    "127.0.0.1:${WEB_PORT}" 1;
+    "[::1]:${WEB_PORT}" 1;
 }
 
 # Browsers send Origin on cross-origin and state-changing requests; agents send none.
 map $http_origin $compass_origin_allowed {
     default 0;
     "" 1;
-    "http://localhost:8080" 1;
-    "http://127.0.0.1:8080" 1;
-    "http://[::1]:8080" 1;
+    "http://localhost:${WEB_PORT}" 1;
+    "http://127.0.0.1:${WEB_PORT}" 1;
+    "http://[::1]:${WEB_PORT}" 1;
 }
 
 # Other localhost ports are "same-site", so only same-origin, user-initiated

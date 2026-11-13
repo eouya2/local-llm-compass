@@ -1,4 +1,4 @@
-"""Smoke tests for compose.yml through the published web entry point (127.0.0.1:8080).
+"""Smoke tests for compose.yml through the published web entry point (127.0.0.1:WEB_PORT).
 
 Product user authentication is not implemented in the backend yet: owner Bearer
 tokens are answered with 501, so user endpoints are only checked for not being
@@ -8,7 +8,7 @@ import socket
 
 import pytest
 
-ALLOWED_ORIGIN = "http://127.0.0.1:8080"
+from conftest import BASE_URL as ALLOWED_ORIGIN
 # Well-formed but unknown one-time secret: the backend must look it up in the database.
 UNKNOWN_ENROLLMENT_SECRET = "lc_enroll_" + "A" * 43
 
