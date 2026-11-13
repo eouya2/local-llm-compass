@@ -99,8 +99,15 @@ Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.k
 
 이 브랜치의 `llm-compass-agent doctor`는 설치된 Fastfetch·psutil의 준비 상태를 로컬 JSON으로 반환합니다. `connect`는 고정 BE 계약의 일회용 enrollment와 인증 heartbeat를 수행하는 foreground 클라이언트입니다. 상태는 [로컬 온보딩 스키마](contracts/agent-onboarding.schema.json)로 분리하며 HW-01 보고서나 서버의 host 상태로 덮어쓰지 않습니다.
 
-**실제 서버 연결은 아직 미완료입니다.** 현재 BE 인증·enrollment·heartbeat는 미구현이며 실제 서버의 501을 `not_implemented`로 표시하고 종료합니다. 테스트 서버의 성공은 제품 인증 성공이 아닙니다. 로컬 준비 완료/heartbeat 성공은 GPU 접근·모델 실행·설치 동의가 아니고, 이 클라이언트는 진단 자동 배정·보고서 업로드나 모델 실행을 하지 않습니다. FE 설치 화면, INF 배포 패키지, 실제 인증·lifecycle/보고서 연결 완료 전에는 #13을 닫지 않습니다. 실행법과 검증 경계는 [agent 안내](agent/README.ko.md)를 따릅니다.
+**제품 서버 연결은 아직 미완료입니다.** 등록·heartbeat는 BE #47에서 구현 중이며, 이 client를 해당 revision의 로컬 서버에 연결해 등록·heartbeat·secret 재사용 거부·폐기 후 `offline`을 확인했습니다. 다만 사용자 신원은 테스트용 주입이었고 제품 사용자 인증·HTTPS는 정해지지 않았습니다. 등록 API가 없는 서버의 501은 `not_implemented`로 표시하고 종료합니다. 로컬 준비 완료/heartbeat 성공은 GPU 접근·모델 실행·설치 동의가 아니고, 이 클라이언트는 진단 자동 배정·보고서 업로드나 모델 실행을 하지 않습니다. FE 설치 화면, INF 배포 패키지, 실제 인증·lifecycle/보고서 연결 완료 전에는 #13을 닫지 않습니다. 실행법과 검증 경계는 [agent 안내](agent/README.ko.md)를 따릅니다.
 
+### 설치하지 않고 계획 생성하기
+
+HW-03은 [로컬 설치 계획 CLI](agent/README.ko.md#hw-03-로컬-설치-계획)를 제공합니다. HW-01 보고서·REC-07 원 요청/응답·고정 카탈로그와 전체 artifact/layout metadata를 받아 CPU·Apple·NVIDIA의 설치 단계, 파일 checksum, 권한, 디스크 추정, rollback을 계산하고 전체 검토 범위를 hash에 묶습니다. 생성 과정에서 다운로드·설치·모델 실행은 하지 않습니다. 원본 관측/binding이나 필수 metadata가 부족하면 이유를 반환하며 임의 값으로 채우지 않습니다.
+
+`preflight`는 이미 확보한 artifact의 실제 SHA-256·크기, archive/model layout·wheel metadata/의존성·OCI platform을 읽기 전용으로 검사하고 로컬 workspace의 디스크 여유를 확인합니다. 검토한 plan digest와 연결하며, 입력·파일·원본 관측이 부족하면 부분 성공을 전체 준비 완료로 승격하지 않습니다. 다운로드·추출·설치·바이너리 실행은 하지 않습니다. `verified`도 로컬 파일 검사 결과일 뿐 해당 GPU에서의 실행 성공이나 서버 동의가 아닙니다.
+
+**로컬 계획 완성 ≠ 서버 동의·실행 승인.** 현재 BE 계약에는 전체 artifact/target 결합이 없어 API 제출을 차단하며, training 매핑도 합의 전입니다. 기존 BE 형태의 preview와 전체 로컬 계획 hash를 구분합니다. 현재 구현·입력 형식·재검증·한계는 위 CLI 안내를 따릅니다.
 
 ### 팀 간에 주고받을 공통 데이터
 
