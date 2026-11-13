@@ -1,0 +1,300 @@
+"""Approval and failed-run boundaries; real llama.cpp smoke is recorded separately."""
+
+import copy
+import json
+import os
+
+import pytest
+
+from compass_agent import runner_contract
+from compass_agent.planning_validation import PlanError
+from compass_agent.runner import CpuRunner, cleanup_run
+from compass_agent.runner_contract import ADAPTER, SOURCE_REVISION, validate_request
+from test_runner_artifacts import binary, inputs
+
+
+def request(tmp_path):
+    spec, runtime, model, unused = inputs(
+        tmp_path, files={"bin/llama-completion": binary()})
+    spec.update(schema_version="development-cpu-run-v1", scope="local_development_only",
+                adapter=ADAPTER, build={"source_revision": SOURCE_REVISION, "options": None,
+                                      "provenance_url": "https://github.com/ggml-org/llama.cpp"},
+                parameters={"prompt": "Once upon a time", "max_tokens": 16,
+                            "context_tokens": 256, "threads": 2, "seed": 1,
+                            "timeout_seconds": 10, "log_limit_bytes": 65536})
+    spec["runtime_artifact"].update(name="llama.cpp", version="b12110")
+    spec["model_artifact"]["version"] = "a" * 40
+    spec["runtime_environment"]["entrypoint"] = "bin/llama-completion"
+    return spec, runtime, model
+
+
+@pytest.mark.parametrize("field,value", [
+    ("max_tokens", True), ("max_tokens", 0), ("max_tokens", 256),
+    ("context_tokens", 0), ("context_tokens", 128), ("context_tokens", 257),
+    ("threads", -1), ("timeout_seconds", 0),
+    ("timeout_seconds", float("nan")), ("log_limit_bytes", 2 ** 40),
+    ("prompt", "bad\x00prompt"),
+])
+def test_invalid_resource_or_prompt_input_is_rejected(tmp_path, field, value):
+    spec, _, _ = request(tmp_path)
+    spec["parameters"][field] = value
+    with pytest.raises(PlanError):
+        validate_request(spec)
+
+
+def test_server_preview_cannot_be_used_as_developer_consent(tmp_path):
+    spec, runtime, model = request(tmp_path)
+    digest = validate_request(spec)
+    with pytest.raises(PlanError, match="development_approval_mismatch"):
+        CpuRunner(spec, runtime, model, tmp_path, approved_digest="sha256:" + "0" * 64)
+    altered = copy.deepcopy(spec)
+    altered["parameters"]["prompt"] = "Changed after review"
+    with pytest.raises(PlanError, match="development_approval_mismatch"):
+        CpuRunner(altered, runtime, model, tmp_path, approved_digest=digest)
+    spec["scope"] = "server_approved"
+    with pytest.raises(PlanError, match="invalid_runner_request"):
+        validate_request(spec)
+    with pytest.raises(PlanError):
+        validate_request({"status": "planned", "execution_authorized": False})
+    assert not list(tmp_path.glob("cpu-run-*"))
+
+
+@pytest.mark.parametrize("mutation", ["gated", "source_secret", "unlocked_revision", "entry_escape",
+                                      "duplicate_id", "wrong_arch", "extra_args"])
+def test_unreviewable_artifact_or_command_is_rejected(tmp_path, mutation):
+    spec, _, _ = request(tmp_path)
+    if mutation == "gated":
+        spec["model_artifact"]["gated"] = True
+    elif mutation == "source_secret":
+        spec["model_artifact"]["source"] = "https://example.org/model?token=private"
+    elif mutation == "unlocked_revision":
+        spec["model_artifact"]["version"] = "main"
+    elif mutation == "entry_escape":
+        spec["runtime_environment"]["entrypoint"] = "../llama-completion"
+    elif mutation == "duplicate_id":
+        spec["model_artifact"]["id"] = spec["runtime_artifact"]["id"]
+    elif mutation == "wrong_arch":
+        spec["model_artifact"]["architecture"] = "aarch64"
+    else:
+        spec["parameters"]["extra_args"] = ["--gpu-layers", "99"]
+    with pytest.raises(PlanError):
+        validate_request(spec)
+
+
+def test_windows_is_rejected_before_staging(tmp_path, monkeypatch):
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "AMD64")
+    with pytest.raises(PlanError, match="unsupported_process_platform"):
+        CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    assert not list(tmp_path.glob("cpu-run-*"))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native runner is POSIX-only")
+def test_failed_staging_preserves_evidence_and_sources(tmp_path, monkeypatch):
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    # Validation fails on pinned bytes before any native executable can launch.
+    spec["runtime_artifact"]["checksum"] = "sha256:" + "0" * 64
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    original = runtime.read_bytes(), model.read_bytes()
+    with pytest.raises(PlanError, match="artifact_checksum_mismatch"):
+        runner.start()
+    manifest = json.loads((runner.job_dir / "manifest.json").read_text())
+    assert manifest["state"] == "failed"
+    assert manifest["error"] == "artifact_checksum_mismatch"
+    assert manifest["server_consent_verified"] is False
+    assert not (runner.job_dir / "runtime").exists()
+    assert not (runner.job_dir / "model").exists()
+    assert (runtime.read_bytes(), model.read_bytes()) == original
+    foreign = runner.job_dir / "user-note.txt"
+    foreign.write_text("keep")
+    cleanup_run(runner.job_dir)
+    assert foreign.read_text() == "keep"
+    assert json.loads((runner.job_dir / "manifest.json").read_text())["state"] == "failed"
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native runner is POSIX-only")
+@pytest.mark.parametrize("method,expected", [("stop", "stopped"), ("cancel", "cancelled")])
+def test_stop_before_start_never_reads_missing_assets(tmp_path, monkeypatch, method, expected):
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    runtime.unlink()
+    model.unlink()
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    getattr(runner, method)()
+    runner.start()
+    result = runner.wait()
+    assert result["state"] == expected
+    assert result["process"] is None
+    assert not (runner.job_dir / "runtime").exists()
+    runner.close()
+
+
+def test_cleanup_refuses_unowned_directory(tmp_path):
+    protected = tmp_path / "keep.txt"
+    protected.write_text("keep")
+    with pytest.raises(PlanError, match="invalid_job_directory"):
+        cleanup_run(tmp_path)
+    assert protected.read_text() == "keep"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native runner is POSIX-only")
+def test_uncertain_process_cleanup_retains_runtime_and_blocks_deletion(tmp_path, monkeypatch):
+    from compass_agent.runner_process import ProcessRunner
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+
+    def cleanup_failure(_self):
+        raise PlanError("process_cleanup_failed")
+
+    monkeypatch.setattr(ProcessRunner, "start", cleanup_failure)
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    with pytest.raises(PlanError, match="process_cleanup_failed"):
+        runner.start()
+    manifest = json.loads((runner.job_dir / "manifest.json").read_text())
+    assert manifest["state"] == "failed" and manifest["cleanup_confirmed"] is False
+    assert manifest["runtime_retained"] is True
+    assert (runner.job_dir / "runtime/bin/llama-completion").is_file()
+    with pytest.raises(PlanError, match="job_not_finished"):
+        cleanup_run(runner.job_dir)
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+@pytest.mark.parametrize("process_state,observed_context,expected_state", [
+    ("failed", None, "failed"),
+    ("cancelled", None, "cancelled"),
+    ("succeeded", 512, "failed"),
+])
+def test_terminal_cleanup_failure_is_persisted_and_not_retried(
+        tmp_path, monkeypatch, process_state, observed_context, expected_state):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    process_result = {"state": process_state, "returncode": 0 if process_state == "succeeded" else 1,
+                      "stdout_bytes": 0, "stderr_bytes": 0}
+    monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: self)
+    monkeypatch.setattr(runner_module.ProcessRunner, "wait", lambda self: process_result)
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner.start()
+    runner.logs()["stderr"].write_text(
+        "" if observed_context is None else f"generate: n_ctx = {observed_context},\n")
+    remove = runner_module.shutil.rmtree
+    removed = []
+
+    def deny_model_deletion(path):
+        removed.append(path.name)
+        if path.name == "model":
+            raise PermissionError("injected model cleanup failure")
+        remove(path)
+
+    monkeypatch.setattr(runner_module.shutil, "rmtree", deny_model_deletion)
+    with pytest.raises(PlanError, match="runner_cleanup_failed"):
+        runner.wait()
+    saved = json.loads((runner.job_dir / "manifest.json").read_text())
+    assert saved["state"] == expected_state
+    assert saved["process"] == process_result
+    assert saved["error"] == "runner_cleanup_failed"
+    assert saved["cleanup_confirmed"] is False and saved["runtime_retained"] is True
+    assert saved["finished_at"] is not None
+    assert saved["server_consent_verified"] is False and saved["hardware_report_updated"] is False
+    if observed_context is not None:
+        assert saved["observed_context_tokens"] == observed_context
+    assert not (runner.job_dir / "runtime").exists()
+    assert (runner.job_dir / "model/model.gguf").read_bytes() == model.read_bytes()
+    assert runner.wait() == saved
+    runner.close()
+    assert runner.wait() == saved
+    assert json.loads((runner.job_dir / "manifest.json").read_text()) == saved
+    assert removed == ["runtime", "model"]
+    with pytest.raises(PlanError, match="job_not_finished"):
+        cleanup_run(runner.job_dir)
+
+
+def _fail_terminal_saves(monkeypatch, runner_module, failures):
+    write = runner_module.write_report
+    attempts = []
+
+    def flaky(manifest, path, **options):
+        if manifest["finished_at"] is not None:
+            attempts.append(manifest["state"])
+            if failures is None or len(attempts) <= failures:
+                raise OSError(28, "injected manifest write failure")
+        write(manifest, path, **options)
+
+    monkeypatch.setattr(runner_module, "write_report", flaky)
+    return attempts
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+@pytest.mark.parametrize("process_state,expected_state", [("succeeded", "succeeded"), ("failed", "failed")])
+def test_failed_terminal_manifest_write_is_retried(tmp_path, monkeypatch, process_state, expected_state):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    process_result = {"state": process_state, "returncode": 0 if process_state == "succeeded" else 1,
+                      "stdout_bytes": 0, "stderr_bytes": 0}
+    monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: self)
+    monkeypatch.setattr(runner_module.ProcessRunner, "wait", lambda self: process_result)
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner.start()
+    runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
+    attempts = _fail_terminal_saves(monkeypatch, runner_module, failures=2)
+    manifest_path = runner.job_dir / "manifest.json"
+    with pytest.raises(OSError):
+        runner.wait()
+    assert json.loads(manifest_path.read_text())["state"] == "running"
+    with pytest.raises(PlanError, match="job_not_finished"):
+        cleanup_run(runner.job_dir)
+    with pytest.raises(OSError):
+        runner.wait()
+    assert json.loads(manifest_path.read_text())["state"] == "running"
+    runner.close()
+    saved = json.loads(manifest_path.read_text())
+    assert saved == runner.wait()
+    assert saved["state"] == expected_state and saved["process"] == process_result
+    assert saved["finished_at"] is not None
+    assert saved["runtime_retained"] is (expected_state == "succeeded")
+    assert attempts == [expected_state] * 3
+    cleanup_run(runner.job_dir)
+    assert not (runner.job_dir / "runtime").exists()
+    assert json.loads(manifest_path.read_text())["state"] == expected_state
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_cli_reports_persistent_manifest_write_failure_once(tmp_path, monkeypatch, capsys):
+    from compass_agent import runner as runner_module
+    from compass_agent import runner_cli
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: self)
+    monkeypatch.setattr(runner_module.ProcessRunner, "wait", lambda self: {
+        "state": "failed", "returncode": 1, "stdout_bytes": 0, "stderr_bytes": 0})
+    attempts = _fail_terminal_saves(monkeypatch, runner_module, failures=None)
+    source = tmp_path / "request.json"
+    source.write_text(json.dumps(spec), encoding="utf-8")
+    workspace = tmp_path / "jobs"
+    workspace.mkdir()
+    code = runner_cli.main(["run", "--request", str(source), "--runtime", str(runtime),
+                            "--model", str(model), "--workspace", str(workspace),
+                            "--approve-development-digest", validate_request(spec)])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.err.count("runner_io_failed") == 1 and "Traceback" not in captured.err
+    assert attempts == ["failed", "failed"]
+    job = next(workspace.iterdir())
+    assert json.loads((job / "manifest.json").read_text())["state"] == "running"
+    with pytest.raises(PlanError, match="job_not_finished"):
+        cleanup_run(job)
