@@ -89,7 +89,7 @@ def transition_allowed(current, target):
 
 
 ERRORS = {400: "INVALID_REQUEST", 401: "UNAUTHENTICATED", 403: "FORBIDDEN",
-          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED"}
+          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED", 503: "UNAVAILABLE"}
 
 
 def authorization_markdown():
@@ -156,14 +156,19 @@ def openapi_contract():
     }}}
     for method, suffix, request, response, status, roles, ownership in OPERATIONS:
         path = "/api/v1" + suffix
+        is_catalog = suffix.startswith(("/models", "/datasets"))
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
-        responses = {str(status): {"description": "Proposed success response (stub returns 501)", "headers": headers,
+        success_description = ("Catalog response after trusted identity verification; default verifier returns 501" if is_catalog
+                               else "Proposed success response (stub returns 501)")
+        responses = {str(status): {"description": success_description, "headers": headers,
                                    "content": {"application/json": {"schema": response_schema}}}}
         responses[str(status)]["content"]["application/json"]["example"] = (
             [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
             else examples[response.__name__])
         for code, name in ERRORS.items():
+            if code == 503 and not is_catalog:
+                continue
             responses[str(code)] = {"description": name, "headers": headers,
                 "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"},
                     "example": {"code": name, "message": name, "request_id": "00000000-0000-4000-8000-000000000001", "details": []}}}}

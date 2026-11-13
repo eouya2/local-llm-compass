@@ -1,17 +1,19 @@
-"""Runnable documentation server. Business endpoints always fail closed."""
+"""Draft API: catalog persistence is implemented; identity verification fails closed."""
 import json
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
 import database
+from catalog import router as catalog_router
 
 from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
 from models import Dataset, TrainingRow  # compatibility with initial contract tests
 
-app = FastAPI(title="BE-01 contract preview", version="0.1.0")
+app = FastAPI(title="Local LLM Compass backend draft", version="0.1.0")
 app.openapi = openapi_contract
 
 
@@ -26,9 +28,17 @@ async def request_id(request: Request, call_next):
 
 @app.exception_handler(HTTPException)
 async def http_error(request: Request, exc: HTTPException):
+    detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail), "details": []}
     return JSONResponse(status_code=exc.status_code, headers=exc.headers,
                         content={"code": ERRORS.get(exc.status_code, "INVALID_REQUEST"),
-                                 "message": str(exc.detail), "request_id": request.state.request_id, "details": []})
+                                 "message": detail["message"], "request_id": request.state.request_id, "details": detail.get("details", [])})
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError):
+    details = [{"field": "/" + "/".join(str(part).replace("~", "~0").replace("/", "~1") for part in error["loc"][1:]),
+                "code": "REQUIRED" if error["type"] == "missing" else "INVALID_VALUE"} for error in exc.errors()]
+    return await http_error(request, HTTPException(400, {"message": "Invalid request parameters", "details": details}))
 
 
 @app.get("/health")
@@ -54,7 +64,11 @@ async def enrollment_only(request: Request):
     raise HTTPException(501, "Contract only: enrollment verifier is not implemented")
 
 
+app.include_router(catalog_router)
+implemented = {(method.lower(), route.path) for route in catalog_router.routes for method in route.methods}
 for method, path, _, _, _, roles, _ in OPERATIONS:
+    if (method, "/api/v1" + path) in implemented:
+        continue
     app.add_api_route("/api/v1" + path, contract_only if roles else enrollment_only,
                       methods=[method.upper()], include_in_schema=False)
 
