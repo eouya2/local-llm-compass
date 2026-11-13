@@ -9,7 +9,7 @@
 | 파일 | 필수 체크로 사용할 고유 job 이름 | 예상 구현 위치 | 핵심 검증 |
 | --- | --- | --- | --- |
 | `frontend-test.yml` | `frontend / lint-test-build` | `frontend/` | Node.js 22, `npm ci`, lint, 테스트, build |
-| `backend-test.yml` | `backend / migration-pytest` | `backend/` | PostgreSQL 준비, Alembic migration, pytest |
+| `backend-test.yml` | `backend / migration-pytest` | `backend/` | PostgreSQL 준비, 구현된 DB의 Alembic migration, pytest; 계약 전용 단계의 migration 미실행 명시 |
 | `agent-test.yml` | `agent / pytest (ubuntu-latest / macos-latest / windows-latest)` 각각 1개 | `agent/` | Python 3.13, 플랫폼 fixture·수집/파일 오류·HW-01 계약 pytest, Ruff |
 | `recommendation-test.yml` | `recommendation / pytest` | `recommendation/` | pytest |
 | `integration-test.yml` | `integration / compose-pytest` | 저장소 루트와 `tests/integration/` | Compose 검증/기동, 호스트 pytest, 로그, 정리 |
@@ -39,7 +39,7 @@ on:
     paths: ["frontend/**"]
 ```
 
-backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. integration은 `tests/integration/**`, 루트 `pyproject.toml`, 네 가지 실제 Compose 파일명을 감시합니다. `compose.example.yml`은 제품 실행 대상이 아닙니다. 통합 담당자는 실행 가능한 Compose와 테스트를 함께 준비합니다.
+backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 런타임 프로필 테스트가 인용하는 `docs/evidence/hw04/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. integration은 `tests/integration/**`, 루트 `pyproject.toml`, 네 가지 실제 Compose 파일명을 감시합니다. `compose.example.yml`은 제품 실행 대상이 아닙니다. 통합 담당자는 실행 가능한 Compose와 테스트를 함께 준비합니다.
 
 서버 보호 적용은 선택 후속 작업 INF-07입니다. 경로 필터로 생략되는 Workflow를 모든 PR의 필수 검사로 지정하면 검사가 대기 상태로 남을 수 있으므로, 그 시점에 항상 실행되는 통합 gate 또는 필터 없는 실행 구조를 먼저 검증합니다. [GitHub 경로 필터 문서](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
@@ -58,7 +58,7 @@ backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니
 ### Backend
 
 - 위치: `backend/`
-- 필수 파일/디렉터리: `pyproject.toml`, `alembic.ini`, `tests/`
+- 필수 파일/디렉터리: `pyproject.toml`, `tests/`. DB 모듈·migration·Alembic 설정 중 하나라도 존재하면 `alembic.ini`와 `migrations/versions`도 필수입니다. DB 구현이 전혀 없는 계약 단계에서는 migration을 실행하지 않았음을 Actions summary에 기록하고 실제 backend 테스트는 실행합니다.
 - 테스트 의존성 계약: `python -m pip install -e '.[test]'`
 - CI PostgreSQL URL: `postgresql+psycopg://test_user:test_password@localhost:5432/local_llm_compass_test`
 - migration: 임시 CI DB에서 `upgrade head → downgrade base → upgrade head`를 순서대로 실행합니다. 운영 DB에는 이 전체 초기화 검사를 실행하지 않습니다. 데이터 보존·스키마 검증은 backend 테스트에 포함합니다. [Alembic 문서](https://alembic.sqlalchemy.org/en/latest/tutorial.html)
