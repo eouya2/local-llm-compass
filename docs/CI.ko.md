@@ -39,7 +39,7 @@ on:
     paths: ["web/**", ".github/workflows/frontend-test.yml"]
 ```
 
-backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. frontend는 `web/**`, integration은 `compose.yml`, `web/**`, `backend/**`, `tests/integration/**`와 각자의 Workflow 파일을 감시합니다.
+backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 런타임 프로필 테스트가 인용하는 `docs/evidence/hw04/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. frontend는 `web/**`, integration은 `compose.yml`, `web/**`, `backend/**`, `tests/integration/**`와 각자의 Workflow 파일을 감시합니다.
 
 서버 보호 적용은 선택 후속 작업 INF-07입니다. 경로 필터로 생략되는 Workflow를 모든 PR의 필수 검사로 지정하면 검사가 대기 상태로 남을 수 있으므로, 그 시점에 항상 실행되는 통합 gate 또는 필터 없는 실행 구조를 먼저 검증합니다. [GitHub 경로 필터 문서](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 

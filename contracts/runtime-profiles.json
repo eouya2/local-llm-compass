@@ -1,0 +1,119 @@
+{
+  "schema_version": "runtime-profiles-v1",
+  "profiles": [
+    {
+      "id": "llama-cpp-b12110-cpu-macos-aarch64",
+      "platform": {
+        "os": "macos",
+        "architecture": "aarch64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "cpu",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz",
+        "checksum": "sha256:4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+        "download_bytes": 16650691,
+        "installed_bytes": 42092502,
+        "format": "tar.gz"
+      },
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 CPU 빌드(macOS arm64) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": [
+        {
+          "kind": "developer_cpu_smoke",
+          "evidence": "docs/evidence/hw04/M5_MAX.json",
+          "pointer": "",
+          "request": "agent/examples/cpu-smoke-b12110-macos-arm64.json",
+          "recorded_at": "2026-11-11T12:13:34.717952+00:00",
+          "execution_context": null
+        }
+      ]
+    },
+    {
+      "id": "llama-cpp-b12110-cpu-linux-x86-64",
+      "platform": {
+        "os": "linux",
+        "architecture": "x86_64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "cpu",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-x64.tar.gz",
+        "checksum": "sha256:368227edcc229be5f9bed16a2223d79b5e41d0ac2e19bcf5825e82291c060e55",
+        "download_bytes": 23051958,
+        "installed_bytes": 58199622,
+        "format": "tar.gz"
+      },
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 CPU 빌드(Ubuntu x64) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": [
+        {
+          "kind": "developer_cpu_smoke",
+          "evidence": "docs/evidence/hw04/REMOTE_LINUX.json",
+          "pointer": "/hosts/wsl2_linux_x86_64",
+          "request": "agent/examples/cpu-smoke-b12110-linux-x64.json",
+          "recorded_at": "2026-11-13T03:31:22Z",
+          "execution_context": "wsl"
+        }
+      ]
+    },
+    {
+      "id": "llama-cpp-b12110-cpu-linux-aarch64",
+      "platform": {
+        "os": "linux",
+        "architecture": "aarch64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "cpu",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-arm64.tar.gz",
+        "checksum": "sha256:4758b51335e37b4346251f2687d64841ff1c07ecb27fc46323945bb2ec9c44d2",
+        "download_bytes": 18723578,
+        "installed_bytes": 43522758,
+        "format": "tar.gz"
+      },
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 CPU 빌드(Ubuntu arm64) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": [
+        {
+          "kind": "developer_cpu_smoke",
+          "evidence": "docs/evidence/hw04/REMOTE_LINUX.json",
+          "pointer": "/hosts/dgx_spark_linux_aarch64",
+          "request": "agent/examples/cpu-smoke-b12110-linux-arm64.json",
+          "recorded_at": "2026-11-13T03:31:22Z",
+          "execution_context": "native_host"
+        }
+      ]
+    }
+  ]
+}
