@@ -18,6 +18,12 @@ def main(argv=None):
     run.add_argument("--model", type=Path, required=True, help="Pinned local GGUF file")
     run.add_argument("--workspace", type=Path, required=True, help="Existing parent for private jobs")
     run.add_argument("--approve-development-digest", required=True)
+    fetch = commands.add_parser("fetch-model", help="Download an explicitly approved public model")
+    fetch.add_argument("--request", type=Path, required=True)
+    fetch.add_argument("--cache", type=Path, required=True, help="Private model cache directory")
+    fetch.add_argument("--approve-development-digest", required=True)
+    fetch.add_argument("--timeout", type=float, default=60, help="Total acquisition deadline in seconds")
+    fetch.add_argument("--attempts", type=int, default=3, help="At most three complete download attempts")
     cleanup = commands.add_parser("cleanup", help="Remove a finished job's runtime, retaining evidence")
     cleanup.add_argument("--job", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -31,6 +37,7 @@ def main(argv=None):
         return 2
     handlers = {}
     runner = None
+    download_cancel = None
     interrupted = []
     try:
         if args.command == "cleanup":
@@ -45,20 +52,37 @@ def main(argv=None):
             print(json.dumps({"request": spec, "development_approval_digest": digest,
                               "server_consent_verified": False}, ensure_ascii=False, indent=2))
             return 0
-        from .runner import CpuRunner
+        if args.command == "fetch-model":
+            from threading import Event
 
-        runner = CpuRunner(spec, args.runtime, args.model, args.workspace,
-                           approved_digest=args.approve_development_digest)
+            from .model_cache import acquire_model
+
+            download_cancel = Event()
+        else:
+            from .runner import CpuRunner
+
+            runner = CpuRunner(spec, args.runtime, args.model, args.workspace,
+                               approved_digest=args.approve_development_digest)
 
         def handle_signal(number, _frame):
             interrupted.append(number)
-            if number == signal.SIGINT:
+            if download_cancel is not None:
+                download_cancel.set()
+            elif number == signal.SIGINT:
                 runner.cancel()
             else:
                 runner.stop()
 
         for number in (signal.SIGINT, signal.SIGTERM):
             handlers[number] = signal.signal(number, handle_signal)
+        if args.command == "fetch-model":
+            result = acquire_model(
+                spec, args.cache, approved_digest=args.approve_development_digest,
+                cancel_event=download_cancel, timeout_seconds=args.timeout,
+                max_attempts=args.attempts,
+            )
+            print(json.dumps({**result, "state": "cached", "model_path": str(result["model_path"])}))
+            return 128 + interrupted[0] if interrupted else 0
         runner.start()
         print(json.dumps({"state": "started", "job_dir": str(runner.job_dir),
                           "server_consent_verified": False}), flush=True)
@@ -69,6 +93,10 @@ def main(argv=None):
             return 128 + interrupted[0]
         return 0 if manifest["state"] == "succeeded" else 2
     except PlanError as error:
+        if args.command == "fetch-model" and interrupted and error.code == "model_download_cancelled":
+            state = "cancelled" if interrupted[0] == signal.SIGINT else "stopped"
+            print(json.dumps({"state": state, "reason": error.code}), file=sys.stderr)
+            return 128 + interrupted[0]
         print(json.dumps({"state": "failed", "reason": error.code}), file=sys.stderr)
         return 2
     except (OSError, ValueError):

@@ -261,7 +261,41 @@ agent/.venv/bin/llm-compass-runner run \
 agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
 ```
 
-실행 요청은 [M5 CPU 예제](examples/cpu-smoke-b12110-macos-arm64.json), 검증 규칙은 [runner_contract.py](src/compass_agent/runner_contract.py)의 `request_schema()`를 따릅니다. HW-03 artifact 정의와 검증기를 재사용합니다. 예제의 upstream 모델은 **CI 전용·production 사용 금지**이고 모델 카드에 라이선스가 명시되지 않아 `UNSPECIFIED_UPSTREAM_CI_ONLY`로 기록했습니다. 이 문자열은 승인된 라이선스나 배포 허가가 아닙니다. 바이너리/모델은 저장소·wheel에 포함하지 않으며 자동 다운로드도 하지 않습니다.
+실행 요청은 [M5 CPU 예제](examples/cpu-smoke-b12110-macos-arm64.json), 검증 규칙은 [runner_contract.py](src/compass_agent/runner_contract.py)의 `request_schema()`를 따릅니다. HW-03 artifact 정의와 검증기를 재사용합니다. 예제의 upstream 모델은 **CI 전용·production 사용 금지**이고 모델 카드에 라이선스가 명시되지 않아 `UNSPECIFIED_UPSTREAM_CI_ONLY`로 기록했습니다. 이 문자열은 승인된 라이선스나 배포 허가가 아닙니다. 바이너리/모델은 저장소·wheel에 포함하지 않습니다. `run`은 다운로드하지 않으며, 공개 모델 취득은 다음 명시적 명령으로 분리합니다.
+
+### 승인된 공개 모델 다운로드·캐시
+
+동일한 전체 요청을 먼저 검토하고 승인한 뒤 실행합니다. 기존 CPU 개발 요청의 **공개 단일 GGUF·최대 1 GiB** 범위입니다. gated token·분할 모델·제품 서버 동의를 지원한다고 해석하지 않습니다.
+
+```sh
+agent/.venv/bin/llm-compass-runner fetch-model \
+  --request agent/examples/cpu-smoke-b12110-macos-arm64.json \
+  --cache artifacts/models \
+  --approve-development-digest "$REVIEWED_DIGEST" \
+  --timeout 60 --attempts 3
+```
+
+출력 JSON의 `model_path`를 위 `run --model`의 `MODEL_GGUF`로 지정합니다. runtime archive는 별도로 확보해야 합니다. `fetch-model`은 모델을 실행하지 않습니다. Python에서는 `model_cache.acquire_model(spec, cache_root, approved_digest=..., cancel_event=...)`을 사용합니다.
+
+| 경계 | 동작 |
+| --- | --- |
+| 승인·revision | 전체 요청을 복사한 뒤 schema/digest 검증. 잘못된 승인·변경된 요청은 네트워크/파일 생성 전에 거부 |
+| 캐시 키 | 승인된 model artifact 전체의 SHA-256. ID·revision·source·checksum 등의 변경은 별도 경로 |
+| 다운로드 | HTTPS만 허용, redirect 최대 5회. 환경 proxy·인증·cookie를 상속하지 않으며 signed redirect URL이나 응답 본문을 오류에 노출하지 않음 |
+| 파일 검증 | size/layout checksum의 일관성, 실제 크기·SHA-256 확인. 부분 HTTP 응답·인코딩된 응답·잘못된 bytes는 공개하지 않음 |
+| 재시도 | 연결 단절·408/429/5xx 등 일시 오류만 최대 3회. 매번 새 private staging에서 처음부터 시작하며 Range 이어받기를 하지 않음 |
+| 취소·기한 | Ctrl+C → 130, SIGTERM → 143. 대기 중인 네트워크 소켓도 중단하고 자신의 staging 제거. 전체 취득 기한 기본 60초 |
+| 캐시 재사용 | 파일 존재만으로 신뢰하지 않고 매번 크기·hash 재검증. 정상 hit는 network attempts=0 |
+| 공개·동시성 | 검증·fsync 후 hard link로 완성 파일만 원자적으로 공개하고 기존 파일을 덮어쓰지 않음. 동시에 먼저 공개된 파일도 재검증 |
+| 작업 간 분리 | 실행기는 캐시에서 자기 작업용 사본을 만들어 다시 검증. 실행 cleanup은 공통 캐시를 삭제하지 않음 |
+
+- 캐시 filesystem은 **동일 volume hard link를 지원**해야 합니다. POSIX는 소유자 및 디렉터리 0700/파일 0600 경계를 검사합니다. Windows 캐시는 사용자 home 아래여야 하며 배포 시 별도 사용자 ACL 설정이 필요합니다. `chmod`를 Windows 개인정보 보호 보장으로 설명하지 않습니다.
+- 사용자 소유의 정상 캐시를 전제로 하며 같은 사용자 권한의 악성 프로세스를 격리하는 sandbox가 아닙니다. 손상·symlink·불완전한 기존 entry는 거부하고 자동 삭제/교체하지 않습니다. 운영자가 원인을 확인한 뒤 해당 entry를 별도로 보관하거나 제거하고 다시 시도해야 합니다.
+- SIGKILL·전원 종료는 cleanup을 실행할 수 없어 `.partial-*` 또는 빈 entry가 남을 수 있습니다. 이를 완성 모델로 재사용하거나 다른 작업의 부분 파일을 자동 청소하지 않습니다. 완료 파일의 공개는 원자적이지만 entry 디렉터리는 잠시 비어 있을 수 있어 동시 호출이 실패 후 재시도를 요구할 수 있습니다.
+- blocking OS DNS·filesystem 호출 자체는 강제 중단할 수 없습니다. 취소/기한에 맞춰 활성 네트워크 소켓은 중단하고, 위 OS 호출은 반환 직후 상태를 검사합니다. checksum은 publisher 신뢰·모델 안전성·라이선스 승인을 대신하지 않습니다.
+- 취소 시 POSIX는 `shutdown`으로 읽기를 깨우고 읽기 소유자가 descriptor를 닫습니다. 별도 스레드의 강제 close가 대기 중인 `select`와 경합하지 않게 합니다. Windows는 `shutdown`만으로 대기가 끝나지 않는 경로 때문에 detach 후 native close도 수행합니다. 실제 TCP·buffered read 취소 회귀로 플랫폼별 동작을 검사합니다.
+
+[M5 취득 증적](../docs/evidence/hw04/MODEL_CACHE_M5.json): 테스트 **55 passed**, Ruff 통과, upstream 고정 모델 **1,185,376 bytes** 다운로드·재사용, 실제 TLS의 응답 정지 중 SIGINT/SIGTERM 취소·빈 캐시 확인·재다운로드, 503 이후 재시도, 서버 종료 후 cache hit를 확인했습니다. 설치한 wheel에서 캐시 모델을 CPU 실행기에 전달해 실제 문장을 생성하고 cleanup 후 공통 캐시가 남는 것까지 검증했습니다. 이 결과는 다른 장비의 실제 다운로드/모델 실행이나 제품 서버 동의 통합 완료를 뜻하지 않습니다.
 
 ### 공통 실행 계약과 파일 경계
 
@@ -283,7 +317,7 @@ agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
 - macOS는 zombie-only group에도 EPERM을 반환할 수 있어 bounded `/bin/ps` 상태 조회가 **살아 있는 멤버 없음**을 확인한 경우만 정리 완료로 취급합니다. 실제 권한 오류·불완전 조회는 실패입니다. 정리를 확인하지 못하면 runtime을 보존하고 수동 cleanup도 거부합니다.
 - 실행 종료 후 사본 삭제가 실패하면 최초 `wait()`는 `runner_cleanup_failed` 코드의 예외를 발생시키고, 종료 상태·process 결과와 함께 `cleanup_confirmed=false`, `runtime_retained=true`, 종료 시각을 manifest에 저장합니다. 일부 디렉터리만 삭제됐을 수도 있어 잔여 파일 가능성을 보수적으로 표시합니다. 반복 `wait()`·`close()`는 그 결과를 유지하며 자동 삭제 재시도를 하지 않고, 수동 `cleanup`도 거부합니다. 실패·취소·context 불일치의 삭제 실패 회귀를 포함한 parent 테스트 **28 passed**로 확인했습니다.
 - 종료 manifest 저장 자체가 실패하면(예: 디스크 부족) `wait()`는 `OSError`를 그대로 올리고, 다음 `wait()`·`close()`가 같은 종료 결과의 저장을 다시 시도합니다. 메모리의 종료 시각을 디스크 증적으로 간주하지 않습니다. 저장이 끝내 실패하면 디스크 manifest는 `running`으로 남고 수동 `cleanup`은 계속 거부되며, CLI는 `runner_io_failed`를 한 번만 보고하고 exit 1로 끝납니다. 재시도 성공·지속 실패 회귀 3건을 포함한 runner 관련 3개 파일은 **129 passed**입니다.
-- native Windows는 descendant containment 구현 전 `unsupported_process_platform`으로 실행 전 거부합니다. WSL/Linux는 별도 Linux 경로이며 Windows native 지원과 혼동하지 않습니다. Linux 실제 llama.cpp 실행, Spark/WSL 실장비 신규 runner, MLX/CUDA/AMD 가속은 이번 검증에 포함되지 않았습니다.
+- native Windows는 descendant containment 구현 전 `unsupported_process_platform`으로 실행 전 거부합니다. WSL/Linux는 별도 Linux 경로이며 Windows native 지원과 혼동하지 않습니다. Linux CPU 경로는 아래 Spark·WSL2 실장비에서 실행했고, MLX/CUDA/AMD 가속은 검증에 포함되지 않았습니다.
 
 ### M5 실제 검증과 미완료 범위
 
@@ -296,7 +330,25 @@ agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
 - wheel을 별도 venv에 설치해 동일 입력 재실행·동일 생성문, 새 작업 디렉터리 확인. cleanup 후 runtime/model 제거와 manifest/log 보존 확인.
 - manifest의 `server_consent_verified=false`, `hardware_report_updated=false`는 유지합니다. 프로세스 성공을 HW-01 전체나 다른 모델·설정의 PASSED로 자동 승격하지 않습니다.
 
-REC-06 catalog/license 정책, 제품 plan/동일 hash·명시적 동의 결합, 자동 다운로드·gated secret·학습 dataset, MLX/CUDA/AMD adapter, native Windows, REC-08 선택 및 HW-05 통합은 남아 있습니다. HW-04 전체 완료 체크와 #15 종료는 하지 않습니다. build source revision은 고정했지만 upstream 사전 빌드의 전체 CMake 옵션은 확인하지 못해 `build.options=null`로 보존합니다.
+### Linux 실장비 검증 (DGX Spark aarch64 · WSL2 x86_64)
+
+2026-11-13, 소스 `2baee1d`를 두 장비의 임시 디렉터리에 올려 실행한 결과입니다. [정제된 기록](../docs/evidence/hw04/REMOTE_LINUX.json)과 입력 [arm64 요청](examples/cpu-smoke-b12110-linux-arm64.json)·[x64 요청](examples/cpu-smoke-b12110-linux-x64.json)을 함께 보관합니다.
+
+| 항목 | DGX Spark (Linux aarch64, Python 3.13.16) | WSL2 (Linux x86_64, Python 3.10.12) |
+| --- | --- | --- |
+| `agent/tests tests` | 1,233 passed | 1,233 passed |
+| `fetch-model` | 1회 시도로 1,185,376 bytes, SHA-256 일치. 재호출은 cache hit·network attempts 0 | 동일 |
+| 잘못된 승인 digest | exit 2 `development_approval_mismatch`, 작업 디렉터리 미생성 | 동일 |
+| `run` | exit 0 `succeeded`, context 256, `offloaded 0/6 layers`, CPU backend `armv8.6_2` | exit 0 `succeeded`, context 256, `offloaded 0/6 layers`, CPU backend `zen4` |
+| Ctrl+C / SIGTERM | 130 `cancelled` / 143 `stopped`, runtime·model 사본 제거, 잔여 프로세스 없음 | 동일 |
+| `cleanup` | runtime·model 제거, manifest·로그·공통 캐시 보존 | 동일 |
+
+- runtime archive는 upstream b12110의 `ubuntu-arm64`·`ubuntu-x64` 배포 파일이며 SHA-256 확인 후 올렸습니다. 모델은 각 장비에서 `fetch-model`이 직접 내려받았습니다.
+- 세 장비(M5·Spark·WSL2) 모두 같은 seed에서 같은 16-token 문장을 생성했습니다. CI 전용 260K 모델의 동작 확인이며 품질·성능 benchmark가 아닙니다.
+- 의존성은 임시 venv에만 설치했고 검증 후 임시 디렉터리를 삭제했습니다. 드라이버·시스템 패키지·전역 Python은 변경하지 않았습니다.
+- 이 결과는 CPU 경로만 해당합니다. Spark의 CUDA, WSL의 AMD ROCm/Vulkan, 학습, gated 모델, 서버 동의 연동은 실행하지 않았고 `server_consent_verified=false`를 유지합니다.
+
+REC-06 catalog/license 정책, 제품 plan/동일 hash·명시적 동의 결합, runtime·분할 모델 다운로드·gated secret·학습 dataset, MLX/CUDA/AMD adapter, native Windows 실행, REC-08 선택 및 HW-05 통합은 남아 있습니다. HW-04 전체 완료 체크와 #15 종료는 하지 않습니다. build source revision은 고정했지만 upstream 사전 빌드의 전체 CMake 옵션은 확인하지 못해 `build.options=null`로 보존합니다.
 
 ## 테스트와 실제 검증
 
