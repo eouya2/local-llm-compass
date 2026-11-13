@@ -7522,7 +7522,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "201": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -7698,6 +7698,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -7750,7 +7774,7 @@
         "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
         "responses": {
           "200": {
-            "description": "Proposed success response (stub returns 501)",
+            "description": "Persisted response after trusted identity verification",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -7926,6 +7950,30 @@
                 "example": {
                   "code": "NOT_IMPLEMENTED",
                   "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
                   "request_id": "00000000-0000-4000-8000-000000000001",
                   "details": []
                 }
@@ -8230,6 +8278,273 @@
                   "schema_version": "config-v1",
                   "backend_version": "example-1.0"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/installation-plans/generate": {
+      "post": {
+        "operationId": "post_installation-plans_generate",
+        "summary": "/installation-plans/generate",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner_references",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "201": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                },
+                "example": {
+                  "host_id": "host-1",
+                  "recommendation_id": "rec-1",
+                  "candidate_id": "candidate-1",
+                  "version": 1,
+                  "changes": [
+                    {
+                      "kind": "package",
+                      "name": "example-only",
+                      "version": "1.0",
+                      "download_bytes": null,
+                      "privilege": "user",
+                      "description": "Synthetic contract example; do not install"
+                    }
+                  ],
+                  "plan_id": "plan-1",
+                  "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "expires_at": "2026-11-08T12:00:00Z",
+                  "configuration": {
+                    "backend": "pytorch",
+                    "model_id": "sample-model",
+                    "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "workload": "lora",
+                    "context_length": 512,
+                    "batch_size": 1,
+                    "quantization": null,
+                    "schema_version": "config-v1",
+                    "backend_version": "example-1.0"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerPlanCreate"
+              },
+              "example": {
+                "host_id": "host1",
+                "recommendation_id": "rec1",
+                "candidate_id": "candidate1"
               }
             }
           }
@@ -14651,6 +14966,28 @@
             "pattern": "\\S",
             "title": "Description",
             "type": "string"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaseRuntime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaseModel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -14932,6 +15269,20 @@
               }
             ],
             "default": null
+          },
+          "min_context_tokens": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Context Tokens"
           }
         },
         "required": [
@@ -16168,6 +16519,40 @@
             },
             "enrollment_secret": "EXAMPLE-NOT-A-REAL-SECRET",
             "expires_at": "2026-11-08T12:00:00Z"
+          }
+        ]
+      },
+      "ServerPlanCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "host_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Host Id",
+            "type": "string"
+          },
+          "recommendation_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Recommendation Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Candidate Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host_id",
+          "recommendation_id",
+          "candidate_id"
+        ],
+        "title": "ServerPlanCreate",
+        "type": "object",
+        "examples": [
+          {
+            "host_id": "host1",
+            "recommendation_id": "rec1",
+            "candidate_id": "candidate1"
           }
         ]
       },

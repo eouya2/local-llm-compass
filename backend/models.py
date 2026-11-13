@@ -183,6 +183,7 @@ class RecommendationCreate(Contract):
     workload: Workload
     priority: Literal["quality", "speed", "memory"]
     dataset: Dataset | None = None
+    min_context_tokens: Annotated[int, Field(gt=0, le=2**31 - 1)] | None = None
 
     @model_validator(mode="after")
     def input_source(self):
@@ -240,6 +241,14 @@ class PlanChange(Contract):
     download_bytes: Bytes | None
     privilege: Literal["user", "administrator"]
     description: Text
+    runtime: "LeaseRuntime | None" = None
+    model: "LeaseModel | None" = None
+
+
+class ServerPlanCreate(Contract):
+    host_id: ID
+    recommendation_id: ID
+    candidate_id: ID
 
 
 class PlanCreate(Contract):

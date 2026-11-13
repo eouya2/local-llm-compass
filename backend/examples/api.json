@@ -1045,6 +1045,11 @@
     "privilege": "user",
     "description": "Synthetic contract example; do not install"
   },
+  "ServerPlanCreate": {
+    "host_id": "host1",
+    "recommendation_id": "rec1",
+    "candidate_id": "candidate1"
+  },
   "PlanCreate": {
     "host_id": "host-1",
     "recommendation_id": "rec-1",

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 import catalog as c
-from capabilities import REPORT_FUTURE_SKEW_SECONDS, REPORT_MAX_AGE_SECONDS, cancel_unclaimed, host, utc
+from capabilities import cancel_unclaimed, host, latest_observation, report_is_fresh, utc
 from contract import transition_allowed
 import models as m
 from runner_lifecycle import Policy
@@ -231,7 +231,7 @@ def require_stopped_retry_lineage(connection, job):
 
 
 def require_current_inputs(connection, job, consent_id):
-    """Shared by job creation and retry; returns the host's latest, fresh HW-01 report."""
+    """Validate current job inputs and return the fresh HW-01 report."""
     scope = dict(plan=job["plan_id"], owner=job["owner_id"], host=job["host_id"],
                  rec=job["recommendation_id"], candidate=job["candidate_id"])
     approved = c.execute(connection, """SELECT p.id FROM installation_plans p JOIN consents s ON s.plan_id=p.id
@@ -261,12 +261,7 @@ def require_current_inputs(connection, job, consent_id):
             ORDER BY received_at DESC,id DESC LIMIT 1)""", **scope).mappings().first()
     if report is None:
         raise HTTPException(409, "Job needs the latest capability report")
-    try:
-        observed = datetime.fromisoformat(report["report"]["created_at"].replace("Z", "+00:00"))
-        age = (report["now"] - observed).total_seconds()
-    except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
-        raise HTTPException(409, "Job needs a dated capability observation") from None
-    if not -REPORT_FUTURE_SKEW_SECONDS <= age <= REPORT_MAX_AGE_SECONDS:
+    if not report_is_fresh(report["report"], report["now"]):
         raise HTTPException(409, "Job capability observation is outside the accepted time window")
     return report["report"]
 
@@ -328,16 +323,25 @@ def lease_model(connection, configuration):
                        "/configuration/model_revision") from None
 
 
-def latest_report(connection, host_id):
-    return c.execute(connection, """SELECT report FROM capability_reports WHERE host_id=:host
-        ORDER BY received_at DESC,id DESC LIMIT 1""", host=host_id).scalar()
-
-
 def require_runtime(report):
     runtime = select_runtime(report)
     if runtime is None:
         raise conflict("No fixed runtime profile matches the host's latest capability report",
                        "RUNTIME_PROFILE_UNAVAILABLE", "/host_id")
+    return runtime
+
+
+def runtime_for_job(connection, job, report):
+    runtime = require_runtime(report)
+    changes = c.execute(connection, "SELECT changes FROM installation_plans WHERE id=:id",
+                        id=job["plan_id"]).scalar_one()
+    bindings = [change for change in changes if change.get("runtime") or change.get("model")]
+    if bindings:
+        expected_runtime = [change["runtime"] for change in bindings if change.get("runtime")]
+        expected_model = [change["model"] for change in bindings if change.get("model")]
+        model = lease_model(connection, job["configuration"])
+        if expected_runtime != [runtime] or expected_model != [model]:
+            raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
     return runtime
 
 
@@ -368,9 +372,10 @@ def create_job(request: Request, actor: c.Actor, value: Payload):
                 "plan_id": value["plan_id"], "owner_id": actor.user_id, "host_id": value["host_id"],
                 "recommendation_id": value["recommendation_id"], "candidate_id": value["candidate_id"],
                 "dataset_id": dataset.get("dataset_id"), "dataset_revision": dataset.get("revision"),
+                "configuration": configuration,
             }, value["consent_id"])
             lease_model(connection, configuration)
-            require_runtime(report)
+            runtime_for_job(connection, value, report)
             job_id = "job_" + uuid4().hex
             c.execute(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,
                 consent_id,configuration,dataset_id,dataset_revision,input)
@@ -403,22 +408,29 @@ def claim_job(runner_id: m.ID, request: Request, actor: c.Actor, value: Payload,
         host(connection, actor.host_id, actor)
 
         def claim():
+            observation = latest_observation(connection, actor.host_id)
+            if observation is None or not report_is_fresh(observation["report"], observation["now"]):
+                return EMPTY_LEASE
             # Any lease history disqualifies a job: it may have run and needs a stop confirmation.
             job = c.execute(connection, """SELECT j.id FROM jobs j
                 JOIN model_revisions mr ON mr.model_id=j.configuration->>'model_id'
                   AND mr.revision=j.configuration->>'model_revision'
                 JOIN consents s ON s.id=j.consent_id JOIN installation_plans p ON p.id=j.plan_id
+                JOIN recommendations r ON r.id=j.recommendation_id
                 WHERE j.host_id=:host AND j.owner_id=:owner AND j.status='queued' AND NOT j.cancel_requested
                   AND j.input IS NOT NULL AND j.configuration->>'workload'='inference'
                   AND j.configuration->>'backend'='llama.cpp'
                   AND mr.active AND mr.format='gguf' AND NOT mr.gated
                   AND s.status='active' AND least(s.expires_at,p.expires_at)>clock_timestamp()
+                  AND r.report_id=:report
                   AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.id)
                 ORDER BY j.created_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED""",
-                host=actor.host_id, owner=actor.user_id).scalar()
+                host=actor.host_id, owner=actor.user_id, report=observation["id"]).scalar()
             if job is None:
                 return EMPTY_LEASE
-            runtime = require_runtime(latest_report(connection, actor.host_id))
+            current = owned_job(connection, job, actor.user_id)
+            observation = require_current_inputs(connection, current, current["consent_id"])
+            runtime = runtime_for_job(connection, current, observation)
             lease_id = "lease_" + uuid4().hex
             expires_at = c.execute(connection, """INSERT INTO leases(id,job_id,runner_id,expires_at,runtime)
                 VALUES (:id,:job,:runner,clock_timestamp()+make_interval(secs=>:ttl),CAST(:runtime AS jsonb))

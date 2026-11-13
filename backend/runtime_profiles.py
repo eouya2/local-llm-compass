@@ -37,7 +37,9 @@ def load(table=None):
     return selected
 
 
-PROFILES = load()
+TABLE = json.loads((VENDOR / "runtime-profiles.json").read_text(encoding="utf-8"))
+PROFILES = load(TABLE)
+DESCRIPTIONS = {profile["id"]: profile["description"] for profile in TABLE["profiles"]}
 
 
 def select_runtime(report):

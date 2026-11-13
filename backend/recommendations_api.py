@@ -1,0 +1,194 @@
+"""Persist recommendation inputs and the recommendation team's decisions."""
+import hashlib
+from importlib import import_module
+import json
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import TypeAdapter, ValidationError
+from starlette.exceptions import HTTPException
+
+import catalog as c
+from capabilities import host, latest_observation, report_is_fresh
+import models as m
+from runtime_profiles import select_runtime
+
+router = APIRouter(prefix="/api/v1", include_in_schema=False)
+REVISION = TypeAdapter(m.Revision)
+PRECHECK_REVISION = hashlib.sha256(b"compass-backend-recommendation-precheck-v1").hexdigest()
+
+
+def recommendation_engine():
+    """The REC team supplies the engine package in the integration environment."""
+    try:
+        module = import_module("rec08_engine")
+        return module.recommend, REVISION.validate_python(module.ALGORITHM_REVISION)
+    except (ImportError, AttributeError, ValidationError):
+        raise HTTPException(503, "Recommendation engine is unavailable") from None
+
+
+async def request_body(request: Request, actor: c.Actor):
+    if actor.role != "user":
+        raise HTTPException(403, "Caller role is not allowed")
+    return await c.body(request, m.RecommendationCreate)
+
+
+Payload = Annotated[dict, Depends(request_body)]
+
+
+def owned_report(connection, actor, value):
+    if value["snapshot_id"] is not None:
+        found = c.execute(connection, "SELECT id FROM hardware_snapshots WHERE id=:id AND owner_id=:owner",
+                          id=value["snapshot_id"], owner=actor.user_id).first()
+        if not found:
+            raise HTTPException(404, "Hardware snapshot not found")
+        return None
+    host(connection, value["host_id"], actor)
+    found = c.execute(connection, """SELECT 1 FROM capability_reports
+        WHERE id=:id AND host_id=:host AND owner_id=:owner""",
+        id=value["report_id"], host=value["host_id"], owner=actor.user_id).first()
+    if not found:
+        raise HTTPException(404, "Capability report not found")
+    current = latest_observation(connection, value["host_id"])
+    if current["id"] != value["report_id"] or not report_is_fresh(current["report"], current["now"]):
+        raise HTTPException(409, "Recommendation needs the latest fresh capability report")
+    return current["report"]
+
+
+def check_dataset(connection, value, actor):
+    dataset = value["dataset"]
+    if dataset is None:
+        return
+    c.dataset_access(connection, dataset["dataset_id"], actor)
+    record = c.record(connection, "datasets", dataset["dataset_id"], dataset["revision"])
+    if not record.pop("active") or record != dataset:
+        raise HTTPException(409, "Dataset does not match an active catalog revision")
+
+
+def active_models(connection):
+    rows = c.execute(connection, c.select_records("models") + """
+        WHERE r.active AND r.format='gguf' AND NOT r.gated ORDER BY r.model_id,r.revision
+        FOR SHARE OF r""").mappings()
+    return [c.serialize_record("models", row) for row in rows]
+
+
+def validate_decision(decision, value, report, models, runtime, catalog_revision, algorithm_revision):
+    """Check engine output against the exact report, runtime and catalog sent to it."""
+    try:
+        if not isinstance(decision, dict) or (
+            decision.get("contract_version"), decision.get("report_id"), decision.get("placeholder"),
+            decision.get("catalog_revision"), decision.get("algorithm_revision")
+        ) != ("rec-07-v0.2-draft", value["report_id"], False, catalog_revision, algorithm_revision):
+            raise ValueError
+        status = decision["status"]
+        if status == "needs_information":
+            fields = TypeAdapter(list[m.Text]).validate_python(decision["missing_fields"], strict=True)
+            if not fields:
+                raise ValueError
+            return status, fields, []
+        if status == "no_candidates":
+            return status, [], []
+        if status != "ready" or not isinstance(decision["alternatives"], list):
+            raise ValueError
+        catalog = {(item["model_id"], item["revision"]): item for item in models}
+        candidates = []
+        seen = set()
+        for choice in [decision["selected"], *decision["alternatives"]]:
+            record = catalog[(choice["model_id"], choice["model_revision"])]
+            if (choice["workload"], choice["runner"], choice["backend"], choice["backend_version"],
+                choice["license"], choice["quantization"], choice["training"], choice["execution_validation"],
+                choice["os"], choice["support"]
+            ) != ("inference", "cpu-native", "llama.cpp", runtime["version"], record["license"],
+                  record["quantization"], None, "NOT_TESTED", report["system"]["os"]["value"], "supported"):
+                raise ValueError
+            candidate = m.Candidate.model_validate({
+                "candidate_id": choice["candidate_id"],
+                "configuration": {"schema_version": choice["config_version"], "backend": choice["backend"],
+                    "backend_version": choice["backend_version"], "model_id": record["model_id"],
+                    "model_revision": record["revision"], "workload": choice["workload"],
+                    "context_length": choice["context_tokens"], "batch_size": choice["batch_size"],
+                    "quantization": record["quantization"]},
+                "estimated_memory_bytes": choice["estimated_memory_bytes"], "confidence": choice["confidence"],
+                "reasons": choice["reasons"], "execution_validation": choice["execution_validation"],
+            })
+            if (candidate.candidate_id in seen or candidate.configuration.context_length < value["min_context_tokens"]
+                or not candidate.reasons or candidate.estimated_memory_bytes is None
+                or candidate.estimated_memory_bytes > 2**63 - 1):
+                raise ValueError
+            seen.add(candidate.candidate_id)
+            candidates.append(candidate.model_dump())
+        return status, [], candidates
+    except (KeyError, TypeError, ValueError, ValidationError):
+        raise HTTPException(503, "Recommendation engine returned an invalid decision") from None
+
+
+def store_recommendation(connection, actor, value, report):
+    records = active_models(connection)
+    catalog_revision = hashlib.sha256(c.canonical(records)).hexdigest()
+    algorithm_revision = PRECHECK_REVISION
+    runtime = select_runtime(report)
+    missing = [field for field, absent in (
+        ("report_id", report is None), ("min_context_tokens", value["min_context_tokens"] is None),
+        ("dataset", value["workload"] != "inference" and value["dataset"] is None),
+    ) if absent]
+    decision = None
+    candidates = []
+    if missing:
+        status = "needs_information"
+    elif runtime is None or not records or value["workload"] != "inference":
+        status = "no_candidates"
+    else:
+        run, algorithm_revision = recommendation_engine()
+        # The engine owns candidate construction, memory policy and ranking.
+        decision = run(request=value, report=report, models=records, runtime=runtime,
+                       catalog_revision=catalog_revision, algorithm_revision=algorithm_revision)
+        status, missing, candidates = validate_decision(
+            decision, value, report, records, runtime, catalog_revision, algorithm_revision)
+    identifier = "rec_" + uuid4().hex
+    response = m.Recommendation.model_validate({
+        "recommendation_id": identifier, "input": value, "status": status, "missing_fields": missing,
+        "candidates": candidates, "algorithm_revision": algorithm_revision, "catalog_revision": catalog_revision,
+    }).model_dump()
+    dataset = value["dataset"] or {}
+    snapshot = {"response": response, "engine_decision": decision, "runtime": runtime, "catalog": records,
+                "min_context_source": "user" if value["min_context_tokens"] is not None else None}
+    c.execute(connection, """INSERT INTO recommendations(id,owner_id,host_id,report_id,snapshot_id,
+        dataset_id,dataset_revision,workload,priority,status,algorithm_revision,catalog_revision,decision_snapshot)
+        VALUES (:id,:owner,:host_id,:report_id,:snapshot_id,:dataset_id,:dataset_revision,
+          :workload,:priority,:status,:algorithm,:catalog,CAST(:snapshot AS jsonb))""",
+        **value, id=identifier, owner=actor.user_id, dataset_id=dataset.get("dataset_id"),
+        dataset_revision=dataset.get("revision"), status=status, algorithm=algorithm_revision,
+        catalog=catalog_revision, snapshot=json.dumps(snapshot, allow_nan=False))
+    for candidate in candidates:
+        configuration = candidate["configuration"]
+        c.execute(connection, """INSERT INTO candidates(recommendation_id,id,model_id,model_revision,configuration,
+            estimated_memory_bytes,confidence,reasons,execution_validation)
+            VALUES (:rec,:candidate_id,:model,:rev,CAST(:configuration AS jsonb),
+              :estimated_memory_bytes,:confidence,CAST(:reasons AS jsonb),:execution_validation)""",
+            **(candidate | {"configuration": json.dumps(configuration), "reasons": json.dumps(candidate["reasons"])}),
+            rec=identifier, model=configuration["model_id"], rev=configuration["model_revision"])
+    return response
+
+
+@router.post("/recommendations")
+def create(request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor) as connection:
+        def create_snapshot():
+            report = owned_report(connection, actor, value)
+            check_dataset(connection, value, actor)
+            return store_recommendation(connection, actor, value, report)
+
+        return c.replayable(connection, request, actor, value, 201, create_snapshot)
+
+
+@router.get("/recommendations/{recommendation_id}")
+def get(recommendation_id: m.ID, actor: c.Actor):
+    with c.transaction(actor) as connection:
+        saved = c.execute(connection, """SELECT decision_snapshot FROM recommendations
+            WHERE id=:id AND owner_id=:owner""", id=recommendation_id, owner=actor.user_id).scalar()
+        if saved is None:
+            raise HTTPException(404, "Recommendation not found")
+        if "response" not in saved:
+            raise HTTPException(409, "Recommendation predates stored responses")
+        return m.Recommendation.model_validate(saved["response"]).model_dump()

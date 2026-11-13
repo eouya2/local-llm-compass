@@ -38,6 +38,7 @@ OPERATIONS = [
     ("post", "/recommendations", m.RecommendationCreate, m.Recommendation, 201, ["user"], "owner_references"),
     ("get", "/recommendations/{recommendation_id}", None, m.Recommendation, 200, ["user"], "owner"),
     ("post", "/installation-plans", m.PlanCreate, m.Plan, 201, ["agent"], "host_scope_references"),
+    ("post", "/installation-plans/generate", m.ServerPlanCreate, m.Plan, 201, ["user"], "owner_references"),
     ("get", "/installation-plans/{plan_id}", None, m.Plan, 200, ["user"], "owner"),
     ("post", "/installation-plans/{plan_id}/consents", m.ConsentCreate, m.Consent, 201, ["user"], "owner"),
     ("get", "/consents/{consent_id}", None, m.Consent, 200, ["user"], "owner"),
@@ -76,6 +77,11 @@ def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=Tru
 def plan_digest(plan):
     """Hash the validated proposed consent scope, never a client-supplied digest."""
     payload = m.PlanCreate.model_validate(plan).model_dump()
+    # Legacy plans predate structured artifacts. Preserve their exact digest.
+    for change in payload["changes"]:
+        for field in ("runtime", "model"):
+            if change[field] is None:
+                del change[field]
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
                            separators=(",", ":"), allow_nan=False).encode("utf-8")
     return "sha256:" + hashlib.sha256(canonical).hexdigest()
@@ -171,7 +177,7 @@ def openapi_contract():
                                   "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
                                   "/runners/{runner_id}/revoke"}
         is_job_control = suffix.startswith("/jobs") or suffix == "/runners/{runner_id}/jobs/claim"
-        implemented = is_catalog or is_capability or is_lifecycle or is_job_control
+        implemented = is_catalog or is_capability or is_lifecycle or is_job_control or suffix.startswith("/recommendations")
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
         if is_lifecycle:
