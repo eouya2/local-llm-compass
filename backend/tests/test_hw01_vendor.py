@@ -23,7 +23,10 @@ needs_repository = pytest.mark.skipif(not (REPO / "contracts").is_dir(),
 @needs_repository
 @pytest.mark.parametrize("vendored,source", SOURCES.items())
 def test_vendored_contract_matches_the_repository(vendored, source):
-    assert (Path(ROOT) / "vendor/hw01" / vendored).read_bytes() == (REPO / source).read_bytes()
+    # The vendored copy is checked out byte-exact (-text); the source is ordinary text, so a
+    # Windows checkout with core.autocrlf=true turns its LF into CRLF. Compare Git's LF form.
+    original = (REPO / source).read_bytes().replace(b"\r\n", b"\n")
+    assert (Path(ROOT) / "vendor/hw01" / vendored).read_bytes() == original
 
 
 @needs_repository
