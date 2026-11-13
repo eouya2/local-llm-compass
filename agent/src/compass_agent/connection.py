@@ -14,6 +14,10 @@ from urllib.parse import urlsplit
 
 
 _MAX_RESPONSE_BYTES = 64 * 1024
+# Backend body limit (catalog.body); the upload response echoes the report.
+_MAX_UPLOAD_BYTES = 1024 * 1024
+_PAGE_SIZE = 100
+_MAX_PAGES = 100
 _MAX_JSON_DEPTH = 16
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\Z")
 _TOKEN = re.compile(r"[A-Za-z0-9\-._~+/]+=*\Z")
@@ -32,8 +36,9 @@ _FAILURE_CODES = frozenset({
     "response_too_large", "redirect_refused", "unexpected_status", "timeout",
     "transport_disconnected", "tls_error", "auth_required", "credential_expired",
     "enrollment_already_attempted", "runner_mismatch", "runner_inactive", "runner_revoked",
-    "connection_failed",
+    "connection_failed", "invalid_report", "report_too_large",
 } | {pair[1] for pair in _STATUS_CODES.values()})
+_DIAGNOSTIC_STATES = frozenset({"queued", "running", "succeeded", "failed", "cancelled", "timed_out"})
 
 
 class ConnectionFailure(Exception):
@@ -58,6 +63,10 @@ def _expiry(value):
         raise ValueError
     result = datetime.fromisoformat(value.replace("Z", "+00:00"))
     return result.astimezone(timezone.utc)
+
+
+def _json(payload):
+    return json.dumps(payload, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
 
 
 def _strict_json(raw):
@@ -192,7 +201,7 @@ class AgentClient:
             raise ConnectionFailure("invalid_secret")
         self._enrollment_attempted = True
         self.close()
-        payload = self._post("enrollment", {"enrollment_secret": secret})
+        payload = self._request("POST", self._runner_path("enrollment"), _json({"enrollment_secret": secret}))
         try:
             if not isinstance(payload, dict) or payload.keys() != {"access_token", "token_type", "expires_at"}:
                 raise ValueError
@@ -208,15 +217,12 @@ class AgentClient:
         self._expires_at = expires_at
 
     def heartbeat(self, version="0.1.0"):
-        if self._token is None:
-            raise ConnectionFailure("auth_required")
-        if self._expires_at <= _utcnow():
-            self.close()
-            raise ConnectionFailure("credential_expired")
+        self._require_credential()
         if not _text(version):
             raise ConnectionFailure("invalid_version")
         try:
-            payload = self._post("heartbeat", {"version": version}, authenticated=True)
+            payload = self._request("POST", self._runner_path("heartbeat"), _json({"version": version}),
+                                    authenticated=True)
             if (not isinstance(payload, dict) or
                     payload.keys() != {"runner_id", "host_id", "kind", "state"} or
                     not isinstance(payload["runner_id"], str) or not _ID.fullmatch(payload["runner_id"]) or
@@ -237,14 +243,99 @@ class AgentClient:
             self.close()
             raise
 
-    def _post(self, operation, payload, authenticated=False):
+    def pending_diagnostics(self):
+        """IDs of this host's queued diagnostics, read through bounded ID-ordered pages."""
+        base = "/api/v1/hosts/" + self._host_id + "/diagnostics?limit=" + str(_PAGE_SIZE)
+        pending, seen, after = [], set(), None
+        for _ in range(_MAX_PAGES):
+            page = self._authenticated("GET", base if after is None else base + "&after_id=" + after)
+            if not isinstance(page, list) or len(page) > _PAGE_SIZE:
+                raise ConnectionFailure("invalid_response", 200)
+            for item in page:
+                after = self._diagnostic(item)["diagnostic_id"]
+                if after in seen:
+                    raise ConnectionFailure("invalid_response", 200)
+                seen.add(after)
+                if item["status"] == "queued":
+                    pending.append(after)
+            if len(page) < _PAGE_SIZE:
+                return pending
+        raise ConnectionFailure("response_too_large", 200)
+
+    def diagnostic_event(self, diagnostic_id, status, error_code=None):
+        """Post running, or failed with a fixed upper-case code; never raw exception text."""
+        payload = self._authenticated(
+            "POST", "/api/v1/hosts/" + self._host_id + "/diagnostics/" + diagnostic_id + "/events",
+            _json({"status": status, "error_code": error_code}))
+        if self._diagnostic(payload, diagnostic_id)["status"] != status:
+            raise ConnectionFailure("invalid_response", 200)
+
+    def upload_report(self, diagnostic_id, report):
+        """Upload one HW-01 report; the server stores it and marks the diagnostic succeeded."""
+        try:
+            report_id = report["report_id"]
+            if not isinstance(report_id, str) or not _ID.fullmatch(report_id):
+                raise ValueError
+            body = _json({"diagnostic_id": diagnostic_id, "report": report})
+        except (ValueError, TypeError, KeyError, IndexError, RecursionError):
+            raise ConnectionFailure("invalid_report") from None
+        if len(body) > _MAX_UPLOAD_BYTES:
+            raise ConnectionFailure("report_too_large")
+        payload = self._authenticated("POST", "/api/v1/hosts/" + self._host_id + "/capabilities", body,
+                                      success=201, limit=_MAX_UPLOAD_BYTES + _MAX_RESPONSE_BYTES)
+        try:
+            if (not isinstance(payload, dict) or
+                    payload.keys() != {"diagnostic_id", "report", "host_id", "received_at"} or
+                    payload["diagnostic_id"] != diagnostic_id or payload["host_id"] != self._host_id or
+                    not isinstance(payload["report"], dict) or payload["report"].get("report_id") != report_id):
+                raise ValueError
+            _expiry(payload["received_at"])
+        except (ValueError, TypeError, OverflowError):
+            raise ConnectionFailure("invalid_response", 201) from None
+        return report_id
+
+    def _require_credential(self):
+        if self._token is None:
+            raise ConnectionFailure("auth_required")
+        if self._expires_at <= _utcnow():
+            self.close()
+            raise ConnectionFailure("credential_expired")
+
+    def _authenticated(self, method, path, body=None, *, success=200, limit=_MAX_RESPONSE_BYTES):
+        self._require_credential()
+        try:
+            return self._request(method, path, body, authenticated=True, success=success, limit=limit)
+        except ConnectionFailure as exc:
+            if exc.code == "auth_required":
+                # Revoked or expired server-side: forget it, as a rejected heartbeat does.
+                self.close()
+            raise
+
+    def _diagnostic(self, payload, diagnostic_id=None):
+        if (not isinstance(payload, dict) or
+                payload.keys() != {"diagnostic_id", "host_id", "status", "report_id"} or
+                not isinstance(payload["diagnostic_id"], str) or not _ID.fullmatch(payload["diagnostic_id"]) or
+                payload["host_id"] != self._host_id or
+                not isinstance(payload["status"], str) or payload["status"] not in _DIAGNOSTIC_STATES or
+                not (payload["report_id"] is None or
+                     isinstance(payload["report_id"], str) and _ID.fullmatch(payload["report_id"])) or
+                diagnostic_id not in (None, payload["diagnostic_id"])):
+            raise ConnectionFailure("invalid_response", 200)
+        return payload
+
+    def _runner_path(self, operation):
+        return "/api/v1/runners/" + self._runner_id + "/" + operation
+
+    def _request(self, method, path, body=None, *, authenticated=False, success=200,
+                 limit=_MAX_RESPONSE_BYTES):
         request_id = str(uuid.uuid4())
-        headers = {"Content-Type": "application/json", "Accept": "application/json",
-                   "X-Request-ID": request_id}
+        headers = {"Accept": "application/json", "X-Request-ID": request_id}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         if authenticated:
             headers["Authorization"] = "Bearer " + self._token
-            headers["Idempotency-Key"] = str(uuid.uuid4())
-        body = json.dumps(payload, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+            if method == "POST":
+                headers["Idempotency-Key"] = str(uuid.uuid4())
         connection = None
         response = None
         response_socket = None
@@ -277,8 +368,7 @@ class AgentClient:
             if timed_out.is_set() or time.monotonic() >= deadline:
                 raise ConnectionFailure("timeout")
             connection.sock.settimeout(max(0.000001, deadline - time.monotonic()))
-            connection.request("POST", "/api/v1/runners/" + self._runner_id + "/" + operation,
-                               body=body, headers=headers)
+            connection.request(method, path, body=body, headers=headers)
             response = connection.getresponse()
             status = response.status
             if timed_out.is_set() or time.monotonic() >= deadline:
@@ -294,7 +384,7 @@ class AgentClient:
                     raise ConnectionFailure("invalid_response", status) from None
             if 300 <= status < 400:
                 raise ConnectionFailure("redirect_refused", status)
-            if status != 200 and status not in _STATUS_CODES:
+            if status != success and status not in _STATUS_CODES:
                 raise ConnectionFailure("unexpected_status", status)
             content_types = response.headers.get_all("Content-Type", [])
             if len(content_types) != 1 or not re.fullmatch(
@@ -311,10 +401,10 @@ class AgentClient:
             if lengths:
                 if not re.fullmatch(r"[0-9]+", lengths[0]):
                     raise ConnectionFailure("invalid_response", status)
-                if len(lengths[0].lstrip("0")) > 5:
+                if len(lengths[0].lstrip("0")) > len(str(limit)):
                     raise ConnectionFailure("response_too_large", status)
                 expected = int(lengths[0].lstrip("0") or "0")
-                if expected > _MAX_RESPONSE_BYTES:
+                if expected > limit:
                     raise ConnectionFailure("response_too_large", status)
             if transfers and transfers[0].lower() != "chunked":
                 raise ConnectionFailure("invalid_response", status)
@@ -326,11 +416,11 @@ class AgentClient:
                 if remaining <= 0:
                     raise ConnectionFailure("timeout", status)
                 sock.settimeout(remaining)
-                chunk = response.read1(min(8192, _MAX_RESPONSE_BYTES + 1 - len(data)))
+                chunk = response.read1(min(8192, limit + 1 - len(data)))
                 if not chunk:
                     break
                 data.extend(chunk)
-                if len(data) > _MAX_RESPONSE_BYTES:
+                if len(data) > limit:
                     raise ConnectionFailure("response_too_large", status)
                 if response.isclosed():
                     break
@@ -342,7 +432,7 @@ class AgentClient:
                 result = _strict_json(data)
             except (ValueError, UnicodeError, RecursionError, OverflowError):
                 raise ConnectionFailure("invalid_response", status) from None
-            if status != 200:
+            if status != success:
                 if not _valid_error(result, status):
                     raise ConnectionFailure("invalid_response", status)
                 raise ConnectionFailure(_STATUS_CODES[status][1], status)

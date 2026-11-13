@@ -20,7 +20,7 @@ HW-01 #35와 백엔드 #38·#39·#41·#42는 develop에 병합됐다. 로컬 단
 
 ## 인증·등록의 구현/운영 경계
 
-`catalog.verified_principal`은 서버가 발급한 runner Bearer의 만료·폐기·DB 범위를 검증한다. 로컬 단일 사용자 인증은 설정된 `LOCAL_OWNER_TOKEN`과 일치하는 Bearer를 검증한다. 미설정 시 해당 사용자 인증은 501을 반환한다. 검증된 사용자로 host를 생성하고 runner를 등록·폐기할 수 있다. agent는 일회용 enrollment로 인증 정보를 발급받고 heartbeat를 저장한다. [등록과 설정](RUNNER_LIFECYCLE.md)
+`catalog.verified_principal`은 서버가 발급한 runner Bearer의 만료·폐기·DB 범위를 검증한다. Bearer 누락·형식 오류나 유효하지 않은 runner 토큰은 401이다. 사용자 토큰은 `LOCAL_OWNER_TOKEN`(D1 로컬 단일 사용자)이 설정되었을 때만 일치 여부로 401/200이며, 설정이 없으면 501이다. 검증된 사용자 신원으로 host를 생성하고 runner를 등록·폐기할 수 있다. agent는 일회용 enrollment로 인증 정보를 발급받아 heartbeat를 저장한다. [설정과 상세 동작](RUNNER_LIFECYCLE.md)
 
 | 항목 | 담당 | 남은 작업 |
 | --- | --- | --- |
