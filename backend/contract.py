@@ -118,7 +118,10 @@ def openapi_contract():
                     for key, value in definitions.items()})
     schemas["HardwareReport"] = hw
     for name in ("ReportUpload", "Report"):
-        schemas[name]["properties"]["report"] = {"$ref": "#/components/schemas/HardwareReport"}
+        schemas[name]["properties"]["report"] = {"allOf": [
+            {"$ref": "#/components/schemas/HardwareReport"},
+            {"properties": {"report_id": {"maxLength": 128}}},
+        ]}
     schemas["RecommendationCreate"]["oneOf"] = [
         {"required": ["snapshot_id"], "properties": {"snapshot_id": {"type": "string"}, "host_id": {"type": "null"}, "report_id": {"type": "null"}}},
         {"required": ["host_id", "report_id"], "properties": {"host_id": {"type": "string"}, "report_id": {"type": "string"}, "snapshot_id": {"type": "null"}}},
@@ -157,9 +160,11 @@ def openapi_contract():
     for method, suffix, request, response, status, roles, ownership in OPERATIONS:
         path = "/api/v1" + suffix
         is_catalog = suffix.startswith(("/models", "/datasets"))
+        is_capability = ("/diagnostics" in suffix or "/capabilities" in suffix or
+                         suffix.startswith(("/installation-plans", "/consents")))
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
-        success_description = ("Catalog response after trusted identity verification; default verifier returns 501" if is_catalog
+        success_description = ("Persisted response after trusted identity verification; default verifier returns 501" if is_catalog or is_capability
                                else "Proposed success response (stub returns 501)")
         responses = {str(status): {"description": success_description, "headers": headers,
                                    "content": {"application/json": {"schema": response_schema}}}}
@@ -167,7 +172,7 @@ def openapi_contract():
             [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
             else examples[response.__name__])
         for code, name in ERRORS.items():
-            if code == 503 and not is_catalog:
+            if code == 503 and not (is_catalog or is_capability):
                 continue
             responses[str(code)] = {"description": name, "headers": headers,
                 "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"},

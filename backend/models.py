@@ -110,7 +110,7 @@ class Diagnostic(Contract):
 
 class DiagnosticEvent(Contract):
     status: Literal["running", "failed"]
-    error_code: Text | None
+    error_code: Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")] | None
 
     @model_validator(mode="after")
     def failure_reason(self):
@@ -245,7 +245,7 @@ class PlanCreate(Contract):
     recommendation_id: ID
     candidate_id: ID
     configuration: Configuration
-    version: Annotated[int, Field(gt=0)]
+    version: Annotated[int, Field(gt=0, le=2147483647)]
     changes: Annotated[list[PlanChange], Field(min_length=1)]
 
 
@@ -256,7 +256,7 @@ class Plan(PlanCreate):
 
 
 class ConsentCreate(Contract):
-    plan_version: Annotated[int, Field(gt=0)]
+    plan_version: Annotated[int, Field(gt=0, le=2147483647)]
     plan_digest: Digest
 
 
