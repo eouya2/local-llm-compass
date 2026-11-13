@@ -165,7 +165,11 @@ def openapi_contract():
         is_lifecycle = suffix in {"/me", "/hosts", "/hosts/{host_id}", "/hosts/{host_id}/runners",
                                   "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
                                   "/runners/{runner_id}/revoke"}
-        implemented = is_catalog or is_capability or is_lifecycle
+        is_job_control = (suffix == "/jobs" and method == "get") or suffix in {
+            "/jobs/{job_id}", "/jobs/{job_id}/cancel", "/jobs/{job_id}/retry",
+            "/jobs/{job_id}/events", "/jobs/{job_id}/result",
+        }
+        implemented = is_catalog or is_capability or is_lifecycle or is_job_control
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
         if is_lifecycle:
