@@ -23,6 +23,9 @@ Refs #9. BE-04의 작업 제어 부분입니다. 현재 브랜치는 고정 테�
 
 ## 검증과 후속 연동
 
+- HW-04의 로컬 `timed_out`, `output_limit`, 서버 취소 없이 끝난 `stopped`는 유효한 lease에서 `failed`로 보내는 안을 검토한다. 제안 코드는 각각 `RUNNER_TIMEOUT`, `OUTPUT_LIMIT`, `RUNNER_STOPPED`다. `cancelled`는 서버 취소 요청 후 중지 확인에 사용한다.
+- `execution_validation`은 HW-01과 같은 `PASSED` / `FAILED` / `NOT_TESTED` 값을 사용한다. 요청한 설정과 실제 설정이 다르면 `FAILED`, 검증하지 않은 실행은 `NOT_TESTED`로 보고하는 방향을 HW와 확인한다.
+- 만료·폐기 뒤 실제 중지 확인에는 별도 인증과 해당 실행에 묶인 중지 증거가 필요하다. 현재 결과 API는 유효한 lease만 받으며, 중지 확인 전 재시도는 409다.
 - PostgreSQL 테스트는 `python -m pytest tests/test_job_control_database.py -q`로 실행합니다. 일회용 테스트 DB를 사용합니다.
 - 제품 사용자 인증, 추천 요청·저장 adapter, 최초 작업 생성, 실제 runner 배정·갱신, 만료 이후 중지 확인, 로그 수집은 별도 작업입니다.
 - 설치·실행 결과는 합성 fixture입니다. 실제 모델이나 runner 프로세스가 실행된 사례와 구분해 기록합니다.
