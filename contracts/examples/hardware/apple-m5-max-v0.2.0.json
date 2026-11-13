@@ -1,8 +1,8 @@
 {
   "schema_version": "0.2.0",
-  "report_id": "hw-a4cfb6dd265a4675b851fd640ba16e1c",
+  "report_id": "hw-d49062e4a30e413e8b3d1c509f52de2b",
   "report_kind": "observation",
-  "created_at": "2026-11-13T04:26:41.716527Z",
+  "created_at": "2026-11-13T05:11:56.520727Z",
   "system": {
     "os": {
       "value": "macos",
@@ -103,7 +103,7 @@
       "reason": null
     },
     "environment_available_bytes": {
-      "value": 64251543552,
+      "value": 63031918592,
       "status": "observed",
       "evidence_id": "memory-psutil",
       "confidence": "medium",
@@ -122,7 +122,7 @@
           "reason": null
         },
         "available_bytes": {
-          "value": 64251543552,
+          "value": 63031918592,
           "status": "observed",
           "evidence_id": "memory-psutil",
           "confidence": "medium",
@@ -194,7 +194,6 @@
   },
   "storage": {
     "evidence_ids": [
-      "fastfetch-physicaldisk",
       "storage-probe"
     ],
     "volumes": [
@@ -210,7 +209,7 @@
           "reason": null
         },
         "available_bytes": {
-          "value": 563876765696,
+          "value": 562188689408,
           "status": "observed",
           "evidence_id": "storage-probe",
           "confidence": "medium",
@@ -219,12 +218,11 @@
         "medium": {
           "value": "ssd",
           "status": "observed",
-          "evidence_id": "fastfetch-physicaldisk",
+          "evidence_id": "storage-probe",
           "confidence": "medium",
           "reason": null
         },
         "evidence_ids": [
-          "fastfetch-physicaldisk",
           "storage-probe"
         ]
       }
@@ -584,55 +582,46 @@
     {
       "id": "fastfetch-os",
       "kind": "local_probe",
-      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=OS",
-      "recorded_at": "2026-11-13T04:26:41.559603Z",
-      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=OS",
+      "recorded_at": "2026-11-13T05:11:56.210119Z",
+      "observed_at": "2026-11-13T05:11:56.210119Z",
       "scope": "execution_environment",
       "reference_url": null
     },
     {
       "id": "fastfetch-kernel",
       "kind": "local_probe",
-      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=Kernel",
-      "recorded_at": "2026-11-13T04:26:41.559603Z",
-      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=Kernel",
+      "recorded_at": "2026-11-13T05:11:56.210119Z",
+      "observed_at": "2026-11-13T05:11:56.210119Z",
       "scope": "execution_environment",
       "reference_url": null
     },
     {
       "id": "fastfetch-cpu",
       "kind": "local_probe",
-      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=CPU",
-      "recorded_at": "2026-11-13T04:26:41.559603Z",
-      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=CPU",
+      "recorded_at": "2026-11-13T05:11:56.210119Z",
+      "observed_at": "2026-11-13T05:11:56.210119Z",
       "scope": "execution_environment",
       "reference_url": null
     },
     {
       "id": "fastfetch-memory",
       "kind": "local_probe",
-      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=Memory",
-      "recorded_at": "2026-11-13T04:26:41.559603Z",
-      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=Memory",
+      "recorded_at": "2026-11-13T05:11:56.210119Z",
+      "observed_at": "2026-11-13T05:11:56.210119Z",
       "scope": "execution_environment",
       "reference_url": null
     },
     {
       "id": "fastfetch-gpu",
       "kind": "local_probe",
-      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=GPU",
-      "recorded_at": "2026-11-13T04:26:41.559603Z",
-      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=GPU",
+      "recorded_at": "2026-11-13T05:11:56.210119Z",
+      "observed_at": "2026-11-13T05:11:56.210119Z",
       "scope": "device",
-      "reference_url": null
-    },
-    {
-      "id": "fastfetch-physicaldisk",
-      "kind": "local_probe",
-      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=PhysicalDisk",
-      "recorded_at": "2026-11-13T04:26:41.559603Z",
-      "observed_at": "2026-11-13T04:26:41.559603Z",
-      "scope": "execution_environment",
       "reference_url": null
     },
     {
@@ -640,17 +629,17 @@
       "kind": "local_probe",
       "source": "psutil 7.2.2 virtual_memory total; virtual_memory available OS estimate; not an allocation guarantee",
       "scope": "execution_environment",
-      "observed_at": "2026-11-13T04:26:41.600226Z",
-      "recorded_at": "2026-11-13T04:26:41.600226Z",
+      "observed_at": "2026-11-13T05:11:56.251278Z",
+      "recorded_at": "2026-11-13T05:11:56.251278Z",
       "reference_url": null
     },
     {
       "id": "storage-probe",
       "kind": "local_probe",
-      "source": "Python shutil.disk_usage of the user's home volume in an isolated child; paths and device identifiers discarded; free space is not a reservation",
+      "source": "Python shutil.disk_usage of the user's home volume in an isolated child; medium from the OS flag of the device holding that volume (Linux sysfs rotational through partitions and device-mapper, macOS diskutil SolidState, Windows seek-penalty query); paths and device identifiers discarded; free space is not a reservation",
       "scope": "execution_environment",
-      "observed_at": "2026-11-13T04:26:41.639569Z",
-      "recorded_at": "2026-11-13T04:26:41.639569Z",
+      "observed_at": "2026-11-13T05:11:56.435956Z",
+      "recorded_at": "2026-11-13T05:11:56.435956Z",
       "reference_url": null
     },
     {
@@ -658,8 +647,8 @@
       "kind": "local_probe",
       "source": "Metal MTLCopyAllDevices name/hasUnifiedMemory; shared CPU memory topology only; no allocation limit or free-memory measurement",
       "scope": "device",
-      "observed_at": "2026-11-13T04:26:41.639606Z",
-      "recorded_at": "2026-11-13T04:26:41.639606Z",
+      "observed_at": "2026-11-13T05:11:56.435990Z",
+      "recorded_at": "2026-11-13T05:11:56.435990Z",
       "reference_url": null
     },
     {
@@ -667,8 +656,8 @@
       "kind": "local_probe",
       "source": "Isolated current Python interpreter: importlib.metadata distribution search; excludes PYTHONPATH and user site; not other virtual environments or system-wide inventory; no framework imports.",
       "scope": "execution_environment",
-      "observed_at": "2026-11-13T04:26:41.714174Z",
-      "recorded_at": "2026-11-13T04:26:41.714174Z",
+      "observed_at": "2026-11-13T05:11:56.518144Z",
+      "recorded_at": "2026-11-13T05:11:56.518144Z",
       "reference_url": null
     },
     {
@@ -676,8 +665,8 @@
       "kind": "local_probe",
       "source": "Execution environment PATH command: llama-cli --version; version observation only, not a device binding or inference test.",
       "scope": "execution_environment",
-      "observed_at": "2026-11-13T04:26:41.714204Z",
-      "recorded_at": "2026-11-13T04:26:41.714204Z",
+      "observed_at": "2026-11-13T05:11:56.518171Z",
+      "recorded_at": "2026-11-13T05:11:56.518171Z",
       "reference_url": null
     }
   ],

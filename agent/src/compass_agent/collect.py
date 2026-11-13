@@ -21,7 +21,7 @@ from .storage_probe import enrich_storage
 CONFIG = {
     "modules": ["OS", "Kernel", "CPU", "Memory", {
         "type": "GPU", "hideType": "none", "detectionMethod": "auto", "driverSpecific": True,
-    }, "PhysicalDisk"],
+    }],
 }
 MAX_JSON_BYTES = 1024 * 1024
 MAX_STDERR_BYTES = 64 * 1024
@@ -131,7 +131,7 @@ def collect(executable="fastfetch", timeout=10.0, *, inventory_only=False):
     exception/diagnostic messages are included in a saved report. Optional probes
     only inspect installed components; inventory_only selects Fastfetch alone.
     When Fastfetch cannot run, a standard-library/psutil fallback still reports
-    OS, CPU and RAM so the CPU path stays usable; GPU and disk medium stay unknown.
+    OS, CPU and RAM so the CPU path stays usable; GPUs stay unknown.
     """
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and positive")

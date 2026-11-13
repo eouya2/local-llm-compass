@@ -17,9 +17,7 @@ MODULE_PATHS = {
     "CPU": "/cpu",
     "Memory": "/memory",
     "GPU": "/gpu_inventory",
-    "PhysicalDisk": "/storage",
 }
-LIST_MODULES = {"GPU", "PhysicalDisk"}
 
 
 def now():
@@ -105,7 +103,7 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
                 reasons[name] = error_code(entry["error"])
             elif "result" not in entry or entry["result"] is None:
                 reasons[name] = "missing_field"
-            elif not isinstance(entry["result"], list if name in LIST_MODULES else dict):
+            elif not isinstance(entry["result"], list if name == "GPU" else dict):
                 reasons[name] = "parse_error"
             else:
                 modules[name] = entry["result"]
@@ -116,11 +114,11 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
     for name, path in MODULE_PATHS.items():
         description = (
             f"Fastfetch {version}; config=agent-owned stdin JSON; "
-            f"modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; "
+            f"modules=OS:Kernel:CPU:Memory:GPU; "
             f"GPU hide-type=none; detection-method=auto; driver-specific=true; module={name}"
         ) if source == "fastfetch" else (
             f"Python platform/psutil fallback because Fastfetch did not run; module={name}; "
-            "GPU and disk medium are not collected by this fallback"
+            "GPUs are not collected by this fallback"
         )
         evidence.append(dict(id=key(name), kind="local_probe", source=description,
                              recorded_at=stamp, observed_at=stamp,
@@ -239,27 +237,11 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
         if not devices:
             fail("missing_field", "/gpu_inventory", "No usable GPU entries; absence of a GPU is unverified.")
 
-    # Every fixed disk agreeing is the only cross-platform statement Fastfetch
-    # supports; it does not map a volume to a disk, so mixed kinds stay unknown.
-    medium = unknown(reasons.get("PhysicalDisk", "not_measured"), key("PhysicalDisk"))
-    if "PhysicalDisk" in modules:
-        kinds = set()
-        for disk in modules["PhysicalDisk"]:
-            if not isinstance(disk, dict) or type(disk.get("removable")) is not bool:
-                fail("parse_error", "/storage", "Malformed disk entry; storage medium is unverified.")
-                kinds = {None}
-                break
-            if not disk["removable"]:
-                kinds.add({"SSD": "ssd", "HDD": "hdd"}.get(disk.get("kind")))
-        if context["value"] in {"wsl", "vm", "container"}:
-            # Virtual disks report an arbitrary rotational flag.
-            medium = unknown("virtualization_boundary", key("PhysicalDisk"))
-        elif len(kinds) == 1 and None not in kinds:
-            medium = observed(kinds.pop(), key("PhysicalDisk"), "medium")
-    storage = dict(evidence_ids=[key("PhysicalDisk")], volumes=[dict(
+    # The storage probe fills these from the device that actually holds the volume.
+    storage = dict(evidence_ids=[], volumes=[dict(
         id="user-data", role="user_data", scope="execution_environment",
         total_bytes=unknown("probe_not_implemented"), available_bytes=unknown("probe_not_implemented"),
-        medium=medium, evidence_ids=[key("PhysicalDisk")])])
+        medium=unknown("probe_not_implemented"), evidence_ids=[])])
 
     return dict(
         schema_version="0.2.0", report_id="hw-" + uuid.uuid4().hex,

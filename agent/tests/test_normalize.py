@@ -39,23 +39,12 @@ PLATFORMS = [
      274877906944, None, None),
 ]
 NAMES = [case[0] for case in PLATFORMS]
-# Expected disk medium per synthetic fixture: (value, unknown reason).
-MEDIA = {
-    "apple-m5-max-macos": ("ssd", None), "linux-x86-nvidia": ("ssd", None),
-    "windows-nvidia-dxgi": ("ssd", None), "linux-arm64-gb10-spark": ("ssd", None),
-    "wsl-x86-amd-igpu": (None, "virtualization_boundary"),  # virtual disk under WSL
-    "linux-amd-dgpu": (None, "not_measured"),  # one SSD and one HDD: no volume mapping
-    "linux-intel-gpu": ("ssd", None),  # the removable HDD is ignored
-    "cpu-only-empty-gpu": ("hdd", None),
-}
-LIST_MODULES = ("GPU", "PhysicalDisk")
 MODULE_FACTS = [
     ("OS", ("system", "distribution")),
     ("Kernel", ("system", "architecture")),
     ("CPU", ("cpu", "model")),
     ("Memory", ("memory", "environment_total_bytes")),
     ("GPU", None),
-    ("PhysicalDisk", ("storage", "volumes", 0, "medium")),
 ]
 
 
@@ -151,15 +140,14 @@ def test_cross_platform_inventory_preserves_only_observed_facts(
         assert_unknown(report["system"][field], "virtualization_boundary")
     if os_name in {"macos", "windows"}:
         assert report["system"]["wsl_version"]["status"] == "not_applicable"
-    [volume] = report["storage"]["volumes"]
-    assert (volume["id"], volume["role"], volume["scope"]) == ("user-data", "user_data", "execution_environment")
-    medium, reason = MEDIA[name]
-    if medium:
-        assert (volume["medium"]["value"], volume["medium"]["confidence"]) == (medium, "medium")
-    else:
-        assert_unknown(volume["medium"], reason)
-    for field in ("total_bytes", "available_bytes"):
-        assert_unknown(volume[field], "probe_not_implemented")
+    # Fastfetch does not map a volume to its disk: the storage probe owns every field.
+    assert report["storage"] == {"evidence_ids": [], "volumes": [{
+        "id": "user-data", "role": "user_data", "scope": "execution_environment",
+        "total_bytes": report["storage"]["volumes"][0]["total_bytes"],
+        "available_bytes": report["storage"]["volumes"][0]["available_bytes"],
+        "medium": report["storage"]["volumes"][0]["medium"], "evidence_ids": []}]}
+    for field in ("total_bytes", "available_bytes", "medium"):
+        assert_unknown(report["storage"]["volumes"][0][field], "probe_not_implemented")
 
 
 @pytest.mark.parametrize("kernel_name,expected_os", [
@@ -245,46 +233,6 @@ def test_gpu_kind_is_observed_only_from_wsl_adapter_flags(
         assert_unknown(kind, "probe_not_implemented")
 
 
-def disk(kind="SSD", removable=False):
-    return {"name": "private-sentinel", "devPath": "/dev/private-sentinel", "serial": "private-sentinel",
-            "kind": kind, "removable": removable, "size": 1}
-
-
-@pytest.mark.parametrize("disks,signals,value,reason", [
-    ([disk("SSD"), disk("SSD")], (), "ssd", None),
-    ([disk("HDD")], (), "hdd", None),
-    ([disk("SSD"), disk("HDD")], (), None, "not_measured"),
-    ([disk("SSD"), disk("Unknown")], (), None, "not_measured"),
-    ([disk("HDD", removable=True)], (), None, "not_measured"),
-    ([], (), None, "not_measured"),
-    ([disk("ssd")], (), None, "not_measured"),
-    ([disk(None)], (), None, "not_measured"),
-    ([disk("SSD")], ("vm",), None, "virtualization_boundary"),
-    ([disk("SSD")], ("container",), None, "virtualization_boundary"),
-])
-def test_disk_medium_requires_every_fixed_disk_to_agree(normalize_report, disks, signals, value, reason):
-    data = payload()
-    module(data, "PhysicalDisk")["result"] = disks
-    report = normalize_report(data, context_signals=signals)
-    medium = report["storage"]["volumes"][0]["medium"]
-    if value:
-        assert (medium["value"], medium["status"], medium["confidence"]) == (value, "observed", "medium")
-    else:
-        assert_unknown(medium, reason)
-    assert "private-sentinel" not in json.dumps(report)
-
-
-@pytest.mark.parametrize("entry", [None, "SSD", [], {"kind": "SSD"}, {"kind": "SSD", "removable": "false"},
-                                   {"kind": "SSD", "removable": 0}])
-def test_malformed_disk_entry_makes_the_medium_unverified(normalize_report, entry):
-    data = payload()
-    module(data, "PhysicalDisk")["result"] = [disk("SSD"), entry]
-    report = normalize_report(data)
-    assert_unknown(report["storage"]["volumes"][0]["medium"], "not_measured")
-    assert {"code": "parse_error", "field_paths": ["/storage"]}.items() <= next(
-        error for error in report["errors"] if error["field_paths"] == ["/storage"]).items()
-
-
 def test_fallback_source_keeps_the_inventory_failure_for_what_it_cannot_provide(normalize_report):
     data = [entry for entry in payload() if entry["type"] in ("OS", "Kernel", "CPU", "Memory")]
     report = normalize_report(data, version="unknown", failure="command_unavailable", source="platform")
@@ -292,9 +240,9 @@ def test_fallback_source_keeps_the_inventory_failure_for_what_it_cannot_provide(
     assert report["cpu"]["model"]["evidence_id"] == "platform-cpu"
     assert report["memory"]["environment_total_bytes"]["value"] == 68719476736
     assert report["gpu_inventory"] == {"status": "unknown", "evidence_ids": ["platform-gpu"], "devices": []}
-    assert_unknown(report["storage"]["volumes"][0]["medium"], "command_unavailable")
-    assert sorted((error["code"], error["field_paths"]) for error in report["errors"]) == [
-        ("command_unavailable", ["/gpu_inventory"]), ("command_unavailable", ["/storage"])]
+    assert_unknown(report["storage"]["volumes"][0]["medium"], "probe_not_implemented")
+    assert [(error["code"], error["field_paths"]) for error in report["errors"]] == [
+        ("command_unavailable", ["/gpu_inventory"])]
     assert all(item["id"].startswith("platform-") and "fallback" in item["source"]
                for item in report["evidence"])
     with pytest.raises(ValueError):
@@ -357,7 +305,7 @@ def test_wrong_module_result_type_is_unknown(normalize_report, name, path, bad_r
 @pytest.mark.parametrize("name,path", MODULE_FACTS)
 def test_module_result_list_and_object_are_not_interchangeable(normalize_report, name, path):
     data = payload()
-    module(data, name)["result"] = {} if name in LIST_MODULES else []
+    module(data, name)["result"] = {} if name == "GPU" else []
     report = normalize_report(data)
     if path:
         assert_unknown(at(report, path), "parse_error")
@@ -399,7 +347,7 @@ def test_duplicate_modules_cannot_select_or_merge_an_arbitrary_winner(
     data = payload()
     duplicate = deepcopy(module(data, name))
     if duplicate_kind == "conflicting":
-        duplicate["result"] = [] if name in LIST_MODULES else {}
+        duplicate["result"] = [] if name == "GPU" else {}
     elif duplicate_kind == "error-then-valid":
         module(data, name).update(error="permission denied")
     data.extend([duplicate, deepcopy(duplicate)])

@@ -4,7 +4,7 @@
 
 ## 실행
 
-Python 3.9 이상이 필요하며 `psutil==7.2.2`는 agent와 함께 설치됩니다. PATH의 Fastfetch(실제 검증 버전 **2.61.0**)가 있으면 GPU 목록과 디스크 종류까지 수집하고, 없으면 OS·CPU·RAM·저장 공간만 수집하여 CPU 실행 경로를 유지합니다. 감지기가 도구·드라이버를 자동 설치하거나 관리자 권한을 요청하지 않습니다. 다른 Fastfetch 버전의 출력은 필드 검사를 거쳐 처리하지만 장비별 지원이 검증된 것으로 간주하지 않습니다.
+Python 3.9 이상이 필요하며 `psutil==7.2.2`는 agent와 함께 설치됩니다. PATH의 Fastfetch(실제 검증 버전 **2.61.0**)가 있으면 GPU 목록까지 수집하고, 없으면 OS·CPU·RAM·저장 공간(용량·SSD/HDD)만 수집하여 CPU 실행 경로를 유지합니다. 감지기가 도구·드라이버를 자동 설치하거나 관리자 권한을 요청하지 않습니다. 다른 Fastfetch 버전의 출력은 필드 검사를 거쳐 처리하지만 장비별 지원이 검증된 것으로 간주하지 않습니다.
 
 저장소 루트에서 macOS/Linux:
 
@@ -56,11 +56,11 @@ agent/.venv/bin/llm-compass-agent doctor --output artifacts/hardware/readiness.j
 | `checks[]` | `id`, `required`, `status`, `version`, 정제된 `reason` |
 | check `status` | `version_match`, `version_mismatch`, `missing`, `failed` |
 | `readiness=ready` | Fastfetch 2.61.0·psutil 7.2.2 조회 일치. inventory/서버/GPU 검증은 아님 |
-| `readiness=needs_attention` | 버전 불일치 또는 Fastfetch 부재/실패. OS·CPU·RAM·저장 공간은 수집되지만 GPU 목록과 디스크 종류는 unknown |
+| `readiness=needs_attention` | 버전 불일치 또는 Fastfetch 부재/실패. OS·CPU·RAM·저장 공간(매체 포함)은 수집되지만 GPU 목록은 unknown |
 | `readiness=blocked` | 필수 psutil 부재/조회 실패. 가용 RAM을 알 수 없어 메모리 예산을 계산할 수 없음 |
 | `connection`, `execution_authorized` | 항상 `not_checked`, `false` |
 
-psutil은 가용 RAM 관측에 필요한 필수 항목(`required=true`), Fastfetch는 GPU·디스크 종류 inventory를 더하는 항목(`required=false`)입니다. 모든 vendor 도구를 설치해야 `ready`가 되는 구조가 아닙니다. 원본 경로·stderr·예외 문자열은 출력하지 않습니다. stdout JSON 또는 `--output` 원자적 파일 저장을 사용하며, 기존 파일은 `--force` 없이 보존합니다. exit 0은 ready/needs_attention, 2는 blocked, 1은 파일/점검 입출력 실패입니다. UI는 exit 0만으로 모든 준비가 끝났다고 판단하지 않고 `readiness`와 각 check를 표시해야 합니다.
+psutil은 가용 RAM 관측에 필요한 필수 항목(`required=true`), Fastfetch는 GPU inventory를 더하는 항목(`required=false`)입니다. 모든 vendor 도구를 설치해야 `ready`가 되는 구조가 아닙니다. 원본 경로·stderr·예외 문자열은 출력하지 않습니다. stdout JSON 또는 `--output` 원자적 파일 저장을 사용하며, 기존 파일은 `--force` 없이 보존합니다. exit 0은 ready/needs_attention, 2는 blocked, 1은 파일/점검 입출력 실패입니다. UI는 exit 0만으로 모든 준비가 끝났다고 판단하지 않고 `readiness`와 각 check를 표시해야 합니다.
 
 ## 인증된 foreground 연결
 
@@ -116,8 +116,8 @@ stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting
 | 경로 | 직접 확인하는 값 | 보존하는 한계 |
 | --- | --- | --- |
 | CPU/OS 메모리 | psutil 7.x의 total, macOS/Windows `available`; Linux kernel `MemAvailable` | OS 가용량 추정은 할당 보장이 아님. Linux cgroup v2의 경계·모든 상위 한도를 확인할 수 있을 때만 기록; 유한 한도·v1/hybrid·숨겨진 경계·container는 `virtualization_boundary` |
-| 저장 공간 | 사용자 홈 볼륨의 전체/여유 bytes(`shutil.disk_usage`), 홈과 다른 장치일 때의 시스템 볼륨 | 경로·파일 시스템·장치 번호는 저장하지 않음. 여유 공간은 예약이 아님. 매체는 Fastfetch `PhysicalDisk`의 고정 디스크가 모두 같은 종류일 때만 `ssd`/`hdd`; 혼합·가상 디스크·WSL/VM/container는 unknown |
-| Fastfetch 대체 수집 | Fastfetch를 실행하지 못할 때의 OS·아키텍처·CPU 모델·코어 수·RAM (`platform`/psutil) | GPU와 디스크 매체는 추측하지 않고 Fastfetch 실패 코드로 unknown 유지. `--inventory-only`에서는 실행하지 않음 |
+| 저장 공간 | 사용자 홈 볼륨의 전체/여유 bytes(`shutil.disk_usage`)와 그 볼륨 장치의 매체, 홈과 다른 장치일 때의 시스템 볼륨 | 경로·파일 시스템·장치 번호는 저장하지 않음. 여유 공간은 예약이 아님. 매체는 Linux sysfs `rotational`(파티션·device-mapper·md 추적), macOS `diskutil` `SolidState`, Windows seek-penalty 조회로 홈 볼륨의 장치에서만 읽음. 대응 불가(네트워크·overlay·혼합 볼륨)와 WSL/VM/container는 unknown |
+| Fastfetch 대체 수집 | Fastfetch를 실행하지 못할 때의 OS·아키텍처·CPU 모델·코어 수·RAM (`platform`/psutil) | GPU는 추측하지 않고 Fastfetch 실패 코드로 unknown 유지. `--inventory-only`에서는 실행하지 않음 |
 | NVIDIA/NVML | 일치하는 장치의 total/free bytes·driver | API 메모리 영역을 `kind=unknown`, `scope=device`로 기록. Spark/NUMA/WDDM을 전용 VRAM으로 단정하거나 환경 RAM과 합산하지 않음 |
 | AMD/AMD SMI | `amdsmi_get_gpu_memory_total(VRAM)`의 bytes·driver | VRAM API 영역의 topology는 unknown. 가용량·APU 공유 연결을 추정하지 않으며 `total-used`를 계산하지 않음. WSL 도구/API 미지원은 unknown |
 | Apple/Metal | `hasUnifiedMemory`가 확인된 장치와 기존 `environment-ram`의 공유 연결 | CPU/GPU가 같은 pool ID를 사용해 중복 합산하지 않음. 권장 working set·최대 buffer 크기를 용량/가용량/할당 한도로 복사하지 않음 |

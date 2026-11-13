@@ -77,9 +77,9 @@ runtime 설치 정보는 현재 격리 Python의 distribution metadata/PATH 명�
 | 필드 | 출처 | 규칙 |
 | --- | --- | --- |
 | `total_bytes`, `available_bytes` | 격리된 자식 Python의 `shutil.disk_usage` | 경로·파일 시스템·장치 번호는 저장하지 않음. 여유 공간은 관측 시점 값이며 예약이 아니므로 `confidence=medium`; 다운로드 직전에 설치 계획이 다시 확인 |
-| `medium` | Fastfetch `PhysicalDisk`의 `kind` | 고정(비이동식) 디스크가 **모두 같은 종류**일 때만 `ssd`/`hdd`. 볼륨↔디스크 대응을 확인하지 않으므로 `confidence=medium` |
+| `medium` | 그 볼륨을 담은 장치에 OS가 붙인 플래그 | Linux는 `/sys/dev/block`에서 파티션·device-mapper(LUKS/LVM)·md를 따라 내려가 모든 하위 디스크의 `rotational`이 같을 때만, macOS는 홈 볼륨 장치의 `diskutil` `SolidState`, Windows는 홈 드라이브의 seek-penalty 조회. 장치가 보고한 값이고 USB 브리지 등은 잘못 보고할 수 있어 `confidence=medium` |
 
-매체를 unknown으로 두는 경우: SSD와 HDD가 섞여 있음·종류를 보고하지 않는 디스크가 있음·고정 디스크가 없음(`not_measured`), WSL·VM·컨테이너의 가상 디스크(`virtualization_boundary`), Fastfetch를 실행하지 못함(해당 실패 코드). unknown은 HDD가 아니며, 소비자는 매체를 실행 가능 여부 판정에 쓰지 않고 로딩 시간 안내에만 사용합니다. 디스크 이름·serial·장치 경로는 읽은 뒤 버립니다.
+매체는 **홈 볼륨과 실제로 대응된 장치**에서만 읽습니다. 다른 고정 SSD가 있어도 홈이 이동식 HDD에 있으면 그 HDD의 값이 기록되고, 대응을 확인할 수 없으면 unknown입니다. unknown인 경우: 네트워크 홈(NFS·SMB)·overlay·tmpfs·loop처럼 하나의 물리 장치로 대응되지 않음, SSD와 HDD에 걸친 볼륨, 플래그를 읽지 못함(`not_measured`), WSL·VM·컨테이너의 가상 디스크(`virtualization_boundary`, 실제로 WSL2의 가상 디스크는 HDD로 보고됨), 저장 공간 probe 자체가 실패함(해당 실패 코드). unknown은 HDD가 아니며, 소비자는 매체를 실행 가능 여부 판정에 쓰지 않고 로딩 시간 안내에만 사용합니다. 장치 이름·경로·serial은 자식 프로세스 밖으로 나오지 않습니다. 이 probe는 Fastfetch와 무관하므로 Fastfetch가 없어도 매체를 기록합니다.
 
 ### GPU 유형 (`device_kind`)
 
@@ -87,7 +87,7 @@ runtime 설치 정보는 현재 격리 Python의 distribution metadata/PATH 명�
 
 ### Fastfetch를 실행할 수 없을 때
 
-Fastfetch가 없거나 실패하면 표준 라이브러리와 psutil만 쓰는 대체 수집으로 OS·아키텍처·CPU 모델·코어 수·RAM을 채웁니다(`evidence[].id`가 `platform-*`). CPU 모델명은 OS가 제공하는 이름(`/proc/cpuinfo`, macOS `sysctl`, Windows 레지스트리)에서 상표 기호·클럭·내장 GPU 접미사(`w/ Radeon …`)를 지운 값이고, 모델명이 없는 ARM Linux에서는 `lscpu`가 해석한 코어 클러스터 이름(예: `Cortex-X925 + Cortex-A725`)을 사용합니다. GPU 목록과 디스크 매체는 추측하지 않고 Fastfetch의 실패 코드를 unknown 이유로 남기므로 CPU 실행 경로는 계속 사용할 수 있습니다. `--inventory-only`에서는 대체 수집을 하지 않습니다.
+Fastfetch가 없거나 실패하면 표준 라이브러리와 psutil만 쓰는 대체 수집으로 OS·아키텍처·CPU 모델·코어 수·RAM을 채웁니다(`evidence[].id`가 `platform-*`). CPU 모델명은 OS가 제공하는 이름(`/proc/cpuinfo`, macOS `sysctl`, Windows 레지스트리)에서 상표 기호·클럭·내장 GPU 접미사(`w/ Radeon …`)를 지운 값이고, 모델명이 없는 ARM Linux에서는 `lscpu`가 해석한 코어 클러스터 이름(예: `Cortex-X925 + Cortex-A725`)을 사용합니다. GPU 목록은 추측하지 않고 Fastfetch의 실패 코드를 unknown 이유로 남기므로 CPU 실행 경로는 계속 사용할 수 있습니다. 저장 공간(용량·매체)은 별도 probe라 영향을 받지 않습니다. `--inventory-only`에서는 대체 수집도 저장 공간 probe도 하지 않습니다.
 
 ## 3. 각 값의 상태와 출처
 
