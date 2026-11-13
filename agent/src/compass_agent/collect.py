@@ -13,13 +13,15 @@ from pathlib import Path
 from .normalize import error_code, normalize, now
 from .gpu_probe import enrich_gpu
 from .memory_probe import enrich_memory
+from .platform_probe import fallback_inventory
 from .runtime_probe import enrich_runtimes
+from .storage_probe import enrich_storage
 
 
 CONFIG = {
     "modules": ["OS", "Kernel", "CPU", "Memory", {
         "type": "GPU", "hideType": "none", "detectionMethod": "auto", "driverSpecific": True,
-    }],
+    }, "PhysicalDisk"],
 }
 MAX_JSON_BYTES = 1024 * 1024
 MAX_STDERR_BYTES = 64 * 1024
@@ -128,6 +130,8 @@ def collect(executable="fastfetch", timeout=10.0, *, inventory_only=False):
     Timeout applies independently to each command. Neither raw output nor raw
     exception/diagnostic messages are included in a saved report. Optional probes
     only inspect installed components; inventory_only selects Fastfetch alone.
+    When Fastfetch cannot run, a standard-library/psutil fallback still reports
+    OS, CPU and RAM so the CPU path stays usable; GPU and disk medium stay unknown.
     """
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and positive")
@@ -162,15 +166,21 @@ def collect(executable="fastfetch", timeout=10.0, *, inventory_only=False):
         failure = "parse_error"
     except OSError:
         failure = "not_collected"
+    source = "fastfetch"
+    if failure is not None and not inventory_only:
+        fallback = fallback_inventory(_run, timeout)
+        if fallback is not None:
+            payload, source = fallback, "platform"
     report = normalize(payload, version=version, observed_at=now(),
-                       context_signals=signals, failure=failure)
-    if version == "unknown":
+                       context_signals=signals, failure=failure, source=source)
+    if version == "unknown" and source == "fastfetch":
         report["errors"].append(dict(
             code="version_not_checked", field_paths=["/evidence"],
             message="Fastfetch version could not be checked; parsed fields require review.",
         ))
     if not inventory_only:
         enrich_memory(report, run=_run, timeout=timeout)
+        enrich_storage(report, run=_run, timeout=timeout)
         enrich_gpu(report, run=_run, timeout=timeout)
         enrich_runtimes(report, run=_run, timeout=timeout)
         report["created_at"] = now()

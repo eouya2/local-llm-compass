@@ -9,11 +9,11 @@
       "source": "backend/models.py (Pydantic validation schema export)"
     },
     "hardware.json": {
-      "sha256": "6de6f039691eb3f3e79509e5a5270e35cffa2346773ecba9f020299be258a613",
+      "sha256": "b9ab09ccb2563922a4fff84e5c6a5c767a091b226481033c3090891f077d1387",
       "source": "contracts/hardware-capability.schema.json"
     },
     "hardware_semantics.py": {
-      "sha256": "84e795b31cace49cf791b9e09319abcf32fcceca13fc84f8f0c8364da44066cd",
+      "sha256": "3f1d123a59b4ac045543aa4243c95beeae232efe5bbb438b6181c6308b7f7772",
       "source": "tools/check_hardware_semantics.py"
     },
     "recommendation_request.json": {

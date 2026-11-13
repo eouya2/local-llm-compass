@@ -3,5 +3,6 @@
   {"type":"Kernel","result":{"name":"Linux","release":"6.14.0-nvidia","architecture":"aarch64"}},
   {"type":"CPU","result":{"cpu":"NVIDIA GB10","cores":{"physical":20,"logical":20}}},
   {"type":"Memory","result":{"total":128000000000,"used":16000000000}},
-  {"type":"GPU","result":[{"name":"NVIDIA GB10","vendor":"NVIDIA","type":"Integrated","driver":"580.00.02","memory":{"shared":{"total":96000000000,"used":8000000000}}}]}
+  {"type":"GPU","result":[{"name":"NVIDIA GB10","vendor":"NVIDIA","type":"Integrated","driver":"580.00.02","memory":{"shared":{"total":96000000000,"used":8000000000}}}]},
+  {"type":"PhysicalDisk","result":[{"name":"Example NVMe","interconnect":"NVMe","kind":"SSD","size":4000787030016,"removable":false,"readOnly":false}]}
 ]

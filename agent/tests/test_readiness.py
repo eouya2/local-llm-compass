@@ -52,8 +52,8 @@ def test_pinned_prerequisites_are_ready_without_inventory_or_authorization(monke
     assert report["connection"] == "not_checked"
     assert report["execution_authorized"] is False
     assert report["checks"] == [
-        dict(id="fastfetch", required=True, status="version_match", version="2.61.0", reason="pinned_version_match"),
-        dict(id="psutil", required=False, status="version_match", version="7.2.2", reason="pinned_version_match"),
+        dict(id="fastfetch", required=False, status="version_match", version="2.61.0", reason="pinned_version_match"),
+        dict(id="psutil", required=True, status="version_match", version="7.2.2", reason="pinned_version_match"),
     ]
     assert calls == [("/private/tool", ["--version-raw"], 0.5),
                      (sys.executable, ["-I", "-c", module.PSUTIL_SCRIPT], 0.5)]
@@ -68,11 +68,12 @@ def test_pinned_prerequisites_are_ready_without_inventory_or_authorization(monke
     (OSError("/private/secret"), "failed", "not_collected"),
     (result("secret", "permission denied /private/secret", 1), "failed", "permission_denied"),
 ])
-def test_required_failures_block_and_discard_diagnostics(monkeypatch, failure, status, reason):
+def test_fastfetch_failures_need_attention_and_discard_diagnostics(monkeypatch, failure, status, reason):
+    # The fallback inventory keeps the CPU path usable, so this is not a blocker.
     responses(monkeypatch, fastfetch=failure)
     report = module.readiness()
-    assert report["readiness"] == "blocked"
-    assert report["checks"][0] == dict(id="fastfetch", required=True, status=status, version=None, reason=reason)
+    assert report["readiness"] == "needs_attention"
+    assert report["checks"][0] == dict(id="fastfetch", required=False, status=status, version=None, reason=reason)
     assert "secret" not in json.dumps(report)
 
 
@@ -81,7 +82,7 @@ def test_required_failures_block_and_discard_diagnostics(monkeypatch, failure, s
 def test_bad_fastfetch_version_is_not_presence_evidence(monkeypatch, text):
     responses(monkeypatch, fastfetch=result(text))
     report = module.readiness()
-    assert report["readiness"] == "blocked"
+    assert report["readiness"] == "needs_attention"
     assert report["checks"][0]["reason"] == "parse_error"
     assert report["checks"][0]["version"] is None
     assert "secret" not in json.dumps(report)
@@ -113,14 +114,15 @@ def test_mismatch_retains_only_checked_version_and_needs_attention(monkeypatch, 
     (psutil_result(["secret"]), "parse_error"),
     (result('{"status":[],"version":null,"reason":{}}'), "parse_error"),
 ])
-def test_optional_failures_never_block_inventory_or_leak(monkeypatch, probe, reason):
+def test_psutil_failures_block_recommendations_without_leaking(monkeypatch, probe, reason):
+    # Without psutil available RAM is unknown, so no memory budget can be computed.
     responses(monkeypatch, psutil=probe)
     report = module.readiness()
-    assert report["readiness"] == "needs_attention"
+    assert report["readiness"] == "blocked"
     assert report["checks"][0]["status"] == "version_match"
     assert report["checks"][1]["reason"] == reason
     assert report["checks"][1]["version"] is None
-    assert report["checks"][1]["required"] is False
+    assert report["checks"][1]["required"] is True
     assert report["checks"][1]["status"] == ("missing" if reason == "module_unavailable" else "failed")
     assert "secret" not in json.dumps(report, allow_nan=False)
 

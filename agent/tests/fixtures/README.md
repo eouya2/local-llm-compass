@@ -7,8 +7,10 @@ or successful model execution. Tests simulate the collector boundary; their
 normalized reports must not be presented as real hardware observations.
 
 Each file is a compact Fastfetch-shaped module array (OS, Kernel, CPU, Memory,
-GPU). The CPU model source key is `cpu`. GPU `type`, `platformApi`, and memory
-fields deliberately exercise information that needs a separate verified probe.
+GPU, PhysicalDisk). The CPU model source key is `cpu`. GPU `type`, `platformApi`,
+and memory fields deliberately exercise information that needs a separate
+verified probe. GPU `type` is trusted only in the WSL fixture, whose
+`platformApi` is the `WDDM x.y` form produced by the adapter-flag path.
 
 | Fixture | Parser scenario |
 | --- | --- |
@@ -27,6 +29,11 @@ establish physical RAM, available memory, pool identity, or allocation limits;
 Apple's synthetic `memory.shared.total` intentionally differs from RAM total.
 Empty GPU output does not prove a CPU-only physical host. The filenames describe
 input scenarios, not conclusions that the normalizer is permitted to make.
+
+`PhysicalDisk` entries exercise the medium rule: one SSD, one HDD, an SSD beside
+an HDD (unknown), an SSD beside a removable HDD (the removable one is ignored)
+and a virtual disk under WSL (unknown). Disk names are invented and are never
+copied into a report.
 
 Run from the repository root:
 

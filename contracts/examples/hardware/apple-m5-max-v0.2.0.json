@@ -1,0 +1,694 @@
+{
+  "schema_version": "0.2.0",
+  "report_id": "hw-a4cfb6dd265a4675b851fd640ba16e1c",
+  "report_kind": "observation",
+  "created_at": "2026-11-13T04:26:41.716527Z",
+  "system": {
+    "os": {
+      "value": "macos",
+      "status": "observed",
+      "evidence_id": "fastfetch-kernel",
+      "confidence": "high",
+      "reason": null
+    },
+    "os_version": {
+      "value": "27.2",
+      "status": "observed",
+      "evidence_id": "fastfetch-os",
+      "confidence": "high",
+      "reason": null
+    },
+    "architecture": {
+      "value": "aarch64",
+      "status": "observed",
+      "evidence_id": "fastfetch-kernel",
+      "confidence": "high",
+      "reason": null
+    },
+    "execution_context": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "virtualization_boundary"
+    },
+    "physical_host_os": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "virtualization_boundary"
+    },
+    "physical_host_os_version": {
+      "value": null,
+      "status": "unknown",
+      "evidence_id": null,
+      "confidence": "unknown",
+      "reason": "virtualization_boundary"
+    },
+    "wsl_version": {
+      "value": null,
+      "status": "not_applicable",
+      "evidence_id": null,
+      "confidence": "high",
+      "reason": "not_applicable"
+    },
+    "kernel_version": {
+      "value": "27.2.0",
+      "status": "observed",
+      "evidence_id": "fastfetch-kernel",
+      "confidence": "high",
+      "reason": null
+    },
+    "distribution": {
+      "value": "macOS",
+      "status": "observed",
+      "evidence_id": "fastfetch-os",
+      "confidence": "high",
+      "reason": null
+    }
+  },
+  "cpu": {
+    "model": {
+      "value": "Apple M5 Max",
+      "status": "observed",
+      "evidence_id": "fastfetch-cpu",
+      "confidence": "high",
+      "reason": null
+    },
+    "physical_cores": {
+      "value": 18,
+      "status": "observed",
+      "evidence_id": "fastfetch-cpu",
+      "confidence": "high",
+      "reason": null
+    },
+    "logical_cores": {
+      "value": 18,
+      "status": "observed",
+      "evidence_id": "fastfetch-cpu",
+      "confidence": "high",
+      "reason": null
+    },
+    "memory_pool_ids": [
+      "environment-ram"
+    ]
+  },
+  "memory": {
+    "environment_total_bytes": {
+      "value": 137438953472,
+      "status": "observed",
+      "evidence_id": "memory-psutil",
+      "confidence": "high",
+      "reason": null
+    },
+    "environment_available_bytes": {
+      "value": 64251543552,
+      "status": "observed",
+      "evidence_id": "memory-psutil",
+      "confidence": "medium",
+      "reason": null
+    },
+    "pools": [
+      {
+        "id": "environment-ram",
+        "kind": "shared_system",
+        "scope": "execution_environment",
+        "total_bytes": {
+          "value": 137438953472,
+          "status": "observed",
+          "evidence_id": "memory-psutil",
+          "confidence": "high",
+          "reason": null
+        },
+        "available_bytes": {
+          "value": 64251543552,
+          "status": "observed",
+          "evidence_id": "memory-psutil",
+          "confidence": "medium",
+          "reason": null
+        },
+        "evidence_ids": [
+          "memory-psutil",
+          "gpu-probe-apple"
+        ]
+      }
+    ]
+  },
+  "gpu_inventory": {
+    "status": "partial",
+    "evidence_ids": [
+      "fastfetch-gpu",
+      "gpu-probe-apple"
+    ],
+    "devices": [
+      {
+        "id": "gpu-0",
+        "model": {
+          "value": "Apple M5 Max",
+          "status": "observed",
+          "evidence_id": "fastfetch-gpu",
+          "confidence": "high",
+          "reason": null
+        },
+        "vendor": {
+          "value": "apple",
+          "status": "observed",
+          "evidence_id": "fastfetch-gpu",
+          "confidence": "high",
+          "reason": null
+        },
+        "device_kind": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": "gpu-probe-apple",
+          "confidence": "unknown",
+          "reason": "not_collected"
+        },
+        "architecture": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": "fastfetch-gpu",
+          "confidence": "unknown",
+          "reason": "probe_not_implemented"
+        },
+        "driver_version": {
+          "value": "com.apple.AGXG17X 362.5.1",
+          "status": "observed",
+          "evidence_id": "fastfetch-gpu",
+          "confidence": "high",
+          "reason": null
+        },
+        "memory_pool_ids": [
+          "environment-ram"
+        ],
+        "addressable_memory_limit_bytes": {
+          "value": null,
+          "status": "unknown",
+          "evidence_id": "gpu-probe-apple",
+          "confidence": "unknown",
+          "reason": "not_measured"
+        }
+      }
+    ]
+  },
+  "storage": {
+    "evidence_ids": [
+      "fastfetch-physicaldisk",
+      "storage-probe"
+    ],
+    "volumes": [
+      {
+        "id": "user-data",
+        "role": "user_data",
+        "scope": "execution_environment",
+        "total_bytes": {
+          "value": 1995165736960,
+          "status": "observed",
+          "evidence_id": "storage-probe",
+          "confidence": "high",
+          "reason": null
+        },
+        "available_bytes": {
+          "value": 563876765696,
+          "status": "observed",
+          "evidence_id": "storage-probe",
+          "confidence": "medium",
+          "reason": null
+        },
+        "medium": {
+          "value": "ssd",
+          "status": "observed",
+          "evidence_id": "fastfetch-physicaldisk",
+          "confidence": "medium",
+          "reason": null
+        },
+        "evidence_ids": [
+          "fastfetch-physicaldisk",
+          "storage-probe"
+        ]
+      }
+    ]
+  },
+  "runtimes": [
+    {
+      "id": "runtime-python-llama-cpp-python",
+      "name": "llama-cpp-python (isolated current Python environment)",
+      "backend": "other",
+      "device_ids": [],
+      "installed": {
+        "value": false,
+        "status": "observed",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "high",
+        "reason": null
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "unknown",
+        "reason": "not_collected"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        }
+      }
+    },
+    {
+      "id": "runtime-python-torch",
+      "name": "torch (isolated current Python environment)",
+      "backend": "other",
+      "device_ids": [],
+      "installed": {
+        "value": false,
+        "status": "observed",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "high",
+        "reason": null
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "unknown",
+        "reason": "not_collected"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        }
+      }
+    },
+    {
+      "id": "runtime-python-mlx",
+      "name": "mlx (isolated current Python environment)",
+      "backend": "other",
+      "device_ids": [],
+      "installed": {
+        "value": false,
+        "status": "observed",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "high",
+        "reason": null
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "unknown",
+        "reason": "not_collected"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        }
+      }
+    },
+    {
+      "id": "runtime-python-mlx-lm",
+      "name": "mlx-lm (isolated current Python environment)",
+      "backend": "other",
+      "device_ids": [],
+      "installed": {
+        "value": false,
+        "status": "observed",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "high",
+        "reason": null
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "unknown",
+        "reason": "not_collected"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        }
+      }
+    },
+    {
+      "id": "runtime-python-mlx-metal",
+      "name": "mlx-metal (isolated current Python environment)",
+      "backend": "metal",
+      "device_ids": [],
+      "installed": {
+        "value": false,
+        "status": "observed",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "high",
+        "reason": null
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": "runtime-python-metadata",
+        "confidence": "unknown",
+        "reason": "not_collected"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        }
+      }
+    },
+    {
+      "id": "runtime-command-llama-cli",
+      "name": "llama.cpp CLI (build backend unidentified)",
+      "backend": "other",
+      "device_ids": [],
+      "installed": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": "runtime-command-llama-cli",
+        "confidence": "unknown",
+        "reason": "command_unavailable"
+      },
+      "version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": "runtime-command-llama-cli",
+        "confidence": "unknown",
+        "reason": "command_unavailable"
+      },
+      "execution": {
+        "device_access": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "inference": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "lora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        },
+        "qlora": {
+          "status": "NOT_TESTED",
+          "tested_at": null,
+          "evidence_ref": null,
+          "evidence_id": null,
+          "model_revision": null,
+          "configuration_id": null,
+          "reason": "Installation inventory only; execution was not tested."
+        }
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "id": "fastfetch-os",
+      "kind": "local_probe",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=OS",
+      "recorded_at": "2026-11-13T04:26:41.559603Z",
+      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "scope": "execution_environment",
+      "reference_url": null
+    },
+    {
+      "id": "fastfetch-kernel",
+      "kind": "local_probe",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=Kernel",
+      "recorded_at": "2026-11-13T04:26:41.559603Z",
+      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "scope": "execution_environment",
+      "reference_url": null
+    },
+    {
+      "id": "fastfetch-cpu",
+      "kind": "local_probe",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=CPU",
+      "recorded_at": "2026-11-13T04:26:41.559603Z",
+      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "scope": "execution_environment",
+      "reference_url": null
+    },
+    {
+      "id": "fastfetch-memory",
+      "kind": "local_probe",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=Memory",
+      "recorded_at": "2026-11-13T04:26:41.559603Z",
+      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "scope": "execution_environment",
+      "reference_url": null
+    },
+    {
+      "id": "fastfetch-gpu",
+      "kind": "local_probe",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=GPU",
+      "recorded_at": "2026-11-13T04:26:41.559603Z",
+      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "scope": "device",
+      "reference_url": null
+    },
+    {
+      "id": "fastfetch-physicaldisk",
+      "kind": "local_probe",
+      "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU:PhysicalDisk; GPU hide-type=none; detection-method=auto; driver-specific=true; module=PhysicalDisk",
+      "recorded_at": "2026-11-13T04:26:41.559603Z",
+      "observed_at": "2026-11-13T04:26:41.559603Z",
+      "scope": "execution_environment",
+      "reference_url": null
+    },
+    {
+      "id": "memory-psutil",
+      "kind": "local_probe",
+      "source": "psutil 7.2.2 virtual_memory total; virtual_memory available OS estimate; not an allocation guarantee",
+      "scope": "execution_environment",
+      "observed_at": "2026-11-13T04:26:41.600226Z",
+      "recorded_at": "2026-11-13T04:26:41.600226Z",
+      "reference_url": null
+    },
+    {
+      "id": "storage-probe",
+      "kind": "local_probe",
+      "source": "Python shutil.disk_usage of the user's home volume in an isolated child; paths and device identifiers discarded; free space is not a reservation",
+      "scope": "execution_environment",
+      "observed_at": "2026-11-13T04:26:41.639569Z",
+      "recorded_at": "2026-11-13T04:26:41.639569Z",
+      "reference_url": null
+    },
+    {
+      "id": "gpu-probe-apple",
+      "kind": "local_probe",
+      "source": "Metal MTLCopyAllDevices name/hasUnifiedMemory; shared CPU memory topology only; no allocation limit or free-memory measurement",
+      "scope": "device",
+      "observed_at": "2026-11-13T04:26:41.639606Z",
+      "recorded_at": "2026-11-13T04:26:41.639606Z",
+      "reference_url": null
+    },
+    {
+      "id": "runtime-python-metadata",
+      "kind": "local_probe",
+      "source": "Isolated current Python interpreter: importlib.metadata distribution search; excludes PYTHONPATH and user site; not other virtual environments or system-wide inventory; no framework imports.",
+      "scope": "execution_environment",
+      "observed_at": "2026-11-13T04:26:41.714174Z",
+      "recorded_at": "2026-11-13T04:26:41.714174Z",
+      "reference_url": null
+    },
+    {
+      "id": "runtime-command-llama-cli",
+      "kind": "local_probe",
+      "source": "Execution environment PATH command: llama-cli --version; version observation only, not a device binding or inference test.",
+      "scope": "execution_environment",
+      "observed_at": "2026-11-13T04:26:41.714204Z",
+      "recorded_at": "2026-11-13T04:26:41.714204Z",
+      "reference_url": null
+    }
+  ],
+  "errors": [
+    {
+      "code": "command_unavailable",
+      "field_paths": [
+        "/runtimes/5/installed",
+        "/runtimes/5/version"
+      ],
+      "message": "Scoped runtime inventory probe did not yield a usable observation."
+    }
+  ]
+}

@@ -3,5 +3,6 @@
   {"type":"Kernel","result":{"name":"Darwin","release":"26.2.0","architecture":"arm64"}},
   {"type":"CPU","result":{"cpu":"Apple M5 Max","cores":{"physical":18,"logical":18}}},
   {"type":"Memory","result":{"total":137438953472,"used":34359738368}},
-  {"type":"GPU","result":[{"name":"Apple M5 Max","vendor":"Apple","type":"Integrated","platformApi":"Metal","memory":{"shared":{"total":103079215104,"used":4294967296}}}]}
+  {"type":"GPU","result":[{"name":"Apple M5 Max","vendor":"Apple","type":"Integrated","platformApi":"Metal","memory":{"shared":{"total":103079215104,"used":4294967296}}}]},
+  {"type":"PhysicalDisk","result":[{"name":"APPLE SSD Example","interconnect":"Apple Fabric","kind":"SSD","size":1000204886016,"removable":false,"readOnly":false}]}
 ]

@@ -137,7 +137,7 @@ def test_cli_failure_saves_json_and_returns_two(tmp_path, capsys):
     output = tmp_path / "report.json"
     assert cli.main(["detect", "--inventory-only", "--output", str(output), "--fastfetch", str(tmp_path / "missing")]) == 2
     report = json.loads(output.read_text())
-    assert report["schema_version"] == "0.1.0"
+    assert report["schema_version"] == "0.2.0"
     assert "command_unavailable" in {x["code"] for x in report["errors"]}
     assert str(tmp_path) not in json.dumps(report)
 

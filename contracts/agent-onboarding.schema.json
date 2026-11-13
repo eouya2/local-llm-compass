@@ -20,7 +20,7 @@
       },
       "allOf": [
         {
-          "if": { "properties": { "id": { "const": "fastfetch" } } },
+          "if": { "properties": { "id": { "const": "psutil" } } },
           "then": { "properties": { "required": { "const": true } } },
           "else": { "properties": { "required": { "const": false } } }
         },

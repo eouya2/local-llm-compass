@@ -3,5 +3,6 @@
   {"type":"Kernel","result":{"name":"Linux","release":"6.6.87.2-microsoft-standard-WSL2","architecture":"x86_64"}},
   {"type":"CPU","result":{"cpu":"AMD Ryzen 7 7840U","cores":{"physical":8,"logical":16}}},
   {"type":"Memory","result":{"total":17179869184,"used":4294967296}},
-  {"type":"GPU","result":[{"name":"AMD Radeon 780M","vendor":"Advanced Micro Devices, Inc.","type":"Integrated","platformApi":"DXCore","driver":"31.0.0.1","memory":{"shared":{"total":8589934592,"used":536870912}}}]}
+  {"type":"GPU","result":[{"name":"AMD Radeon 780M","vendor":"Advanced Micro Devices, Inc.","type":"Integrated","platformApi":"WDDM 3.2","driver":"31.0.0.1","memory":{"shared":{"total":8589934592,"used":536870912}}}]},
+  {"type":"PhysicalDisk","result":[{"name":"Virtual Disk","interconnect":"Virtual","kind":"HDD","size":1099511627776,"removable":false,"readOnly":false}]}
 ]
