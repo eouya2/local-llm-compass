@@ -175,7 +175,9 @@ def _connect(args):
             raise KeyboardInterrupt
         previous = signal.signal(signal.SIGTERM, terminate)
         result = run_session(client, _read_enrollment_secret(args.enrollment_secret_stdin),
-                             args.heartbeat_interval, emit=emit, once=args.once, stop=stop)
+                             args.heartbeat_interval,
+                             diagnose=lambda: collect(args.fastfetch, args.detect_timeout),
+                             emit=emit, once=args.once, stop=stop)
         return 128 + terminated[-1] if terminated else result
     except ConnectionFailure as exc:
         emit(connection_event("connection_failed", reason=exc.code, http_status=exc.http_status))
@@ -251,7 +253,8 @@ def main(argv=None):
     doctor.add_argument("--timeout", default=10.0, type=positive_timeout)
     doctor.add_argument("--output", type=Path, help="Save JSON instead of printing it")
     doctor.add_argument("--force", action="store_true")
-    connect = commands.add_parser("connect", help="Enroll and maintain an authenticated foreground connection")
+    connect = commands.add_parser("connect", help="Enroll, maintain a foreground connection and serve "
+                                                  "server-requested hardware diagnostics")
     connect.add_argument("--server-url", required=True, help="Trusted HTTPS API origin")
     connect.add_argument("--host-id", required=True)
     connect.add_argument("--runner-id", required=True)
@@ -264,6 +267,10 @@ def main(argv=None):
                          help="Check one enrollment and heartbeat, then forget the credential and exit")
     connect.add_argument("--allow-insecure-loopback", action="store_true",
                          help="Explicit development-only HTTP on literal loopback addresses")
+    connect.add_argument("--fastfetch", default="fastfetch",
+                         help="Installed Fastfetch executable for requested diagnostics")
+    connect.add_argument("--detect-timeout", default=10.0, type=positive_timeout,
+                         help="Seconds per diagnostic subprocess (default: 10)")
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return _doctor(args)
