@@ -148,8 +148,14 @@ class Rec06Tests(unittest.TestCase):
             inspect_handoff(self.catalog, "absent", self.model())
 
     def test_model_pin_wire_formats(self):
+        hw01 = json.loads((ROOT.parent / "contracts/hardware-capability.schema.json").read_text(encoding="utf-8"))
+        hw03 = json.loads((ROOT.parent / "agent/src/compass_agent/plan_contracts/request.json").read_text(encoding="utf-8"))
+        revision_validator = Draft202012Validator(hw01["$defs"]["execution"]["properties"]["model_revision"])
+        checksum_validator = Draft202012Validator(hw03["$defs"]["artifact"]["properties"]["checksum"])
         for length in (40, 64):
             model = self.model(revision="a" * length)
+            revision_validator.validate(model.revision)
+            checksum_validator.validate(model.checksum)
             result = inspect_handoff(self.catalog, self.cpu().id, model)
             self.assertNotIn("revision", result.missing)
             self.assertNotIn("checksum", result.missing)

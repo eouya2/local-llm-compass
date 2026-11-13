@@ -1,20 +1,22 @@
 # CI 운영 가이드
 
-이 문서는 private 저장소 `eouya2/local-llm-compass`의 5인 학생 프로젝트용 초기 GitHub 설정 기준입니다. 현재 파일들은 제품 구현이나 테스트 스캐폴드를 제공하지 않으며, 실제 코드와 테스트가 준비되기 전까지 CI 성공을 주장하지 않습니다.
+이 문서는 private 저장소 `eouya2/local-llm-compass`의 5인 학생 프로젝트용 CI 기준입니다. HW-02 로컬 감지기와 테스트가 준비됐으며, 나머지 모듈은 아직 초기 틀입니다. 로컬 테스트와 GitHub Actions의 실제 실행 결과는 구분합니다.
 
 ## 현재 상태
 
-`.github/workflows/`에는 아래 테스트 Workflow 5개가 있습니다. 수동 실행과 함께 `main`·`develop` 대상 PR 및 push에 모듈 경로 필터를 적용했습니다. 해당 경로의 첫 구현 PR부터 실행하며, 아직 제품 코드는 없으므로 실행 성공을 주장하지 않습니다.
+`.github/workflows/`에는 아래 테스트 Workflow 5개가 있습니다. 수동 실행과 함께 `main`·`develop` 대상 PR 및 push에 모듈 경로 필터를 적용했습니다. agent Workflow는 실제 감지기·계약 테스트를 실행하며, 5개 파일이 있다는 것만으로 평가 기준의 5종 테스트 검증을 완료한 것은 아닙니다.
 
 | 파일 | 필수 체크로 사용할 고유 job 이름 | 예상 구현 위치 | 핵심 검증 |
 | --- | --- | --- | --- |
 | `frontend-test.yml` | `frontend / lint-test-build` | `frontend/` | Node.js 22, `npm ci`, lint, 테스트, build |
 | `backend-test.yml` | `backend / migration-pytest` | `backend/` | PostgreSQL 준비, Alembic migration, pytest |
-| `agent-test.yml` | `agent / pytest` | `agent/` | pytest |
+| `agent-test.yml` | `agent / pytest (ubuntu-latest / macos-latest / windows-latest)` 각각 1개 | `agent/` | Python 3.13, 플랫폼 fixture·수집/파일 오류·HW-01 계약 pytest, Ruff |
 | `recommendation-test.yml` | `recommendation / pytest` | `recommendation/` | pytest |
 | `integration-test.yml` | `integration / compose-pytest` | 저장소 루트와 `tests/integration/` | Compose 검증/기동, 호스트 pytest, 로그, 정리 |
 
 각 워크플로는 예상 디렉터리, 의존성 선언, 테스트 디렉터리가 없으면 실패합니다. pytest의 빈 테스트 컬렉션(exit code 5)을 성공으로 바꾸는 옵션이나 `|| true`를 테스트 명령에 사용하지 않습니다. 프런트엔드 테스트 역시 테스트 없음 성공 옵션을 추가하지 않습니다.
+
+HW-02 구현 커밋 `2283a4f`의 [실제 Agent tests 실행](https://github.com/eouya2/local-llm-compass/actions/runs/42383788972)은 Ubuntu·macOS·Windows **각각 286 tests + Ruff 성공**, OS별 JUnit artifact 3개를 확인했습니다. 나머지 4종 Workflow의 실제 제품 검증은 아직 후속입니다.
 
 ## M1 계약 → M2 첫 구현 PR → M3 통합 증적
 
@@ -37,7 +39,7 @@ on:
     paths: ["frontend/**"]
 ```
 
-backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. integration은 `tests/integration/**`, 루트 `pyproject.toml`, 네 가지 실제 Compose 파일명을 감시합니다. `compose.example.yml`은 제품 실행 대상이 아닙니다. 통합 담당자는 실행 가능한 Compose와 테스트를 함께 준비합니다.
+backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. integration은 `tests/integration/**`, 루트 `pyproject.toml`, 네 가지 실제 Compose 파일명을 감시합니다. `compose.example.yml`은 제품 실행 대상이 아닙니다. 통합 담당자는 실행 가능한 Compose와 테스트를 함께 준비합니다.
 
 서버 보호 적용은 선택 후속 작업 INF-07입니다. 경로 필터로 생략되는 Workflow를 모든 PR의 필수 검사로 지정하면 검사가 대기 상태로 남을 수 있으므로, 그 시점에 항상 실행되는 통합 gate 또는 필터 없는 실행 구조를 먼저 검증합니다. [GitHub 경로 필터 문서](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
@@ -70,9 +72,9 @@ backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니
 - 테스트 의존성 계약: 각 디렉터리에서 `python -m pip install -e '.[test]'`
 - 테스트: 각 `tests/`를 pytest로 실행하고 JUnit XML을 생성합니다.
 
-HW-02 첫 구현에서는 고정 버전/설정의 Fastfetch JSON과 NVML·AMD SMI·Metal 응답을 정제한 fixture로 parser를 검사합니다. GPU 없는 CPU 환경, 복수 GPU, 전용/공유 메모리, null/필드 누락, 도구 부재, 권한 거부, timeout, 손상된 JSON, WSL/컨테이너 관찰 경계를 포함합니다. 필터 때문에 비어 있는 GPU 목록을 GPU 없음으로 처리하거나 공유 메모리 budget을 실제 가용량으로 복사하는 구현은 실패해야 합니다. 단위 테스트에 GPU 드라이버 설치나 실제 장비를 요구하지 않습니다.
+HW-02 로컬 구현은 Fastfetch 형식의 플랫폼별 합성 fixture로 parser를 검사합니다. GPU 없는 입력, 복수 GPU, 전용/공유 메모리의 잘못된 승격 방지, null/필드 누락, 도구 부재, 권한 거부, timeout, 손상된 JSON, WSL/컨테이너 경계를 포함합니다. GPU 빈 목록을 GPU 없음으로 처리하거나 공유 메모리 budget을 실제 가용량으로 복사하는 구현은 실패해야 합니다. NVML·AMD SMI·Metal 보강 probe와 그 테스트는 아직 후속입니다. 단위 테스트에는 GPU 드라이버 설치나 실제 장비를 요구하지 않습니다.
 
-실제 감지 도구 호출과 장비별 수치 대조는 별도 smoke 증적으로 남깁니다. fixture 통과가 실제 GPU 감지·추론·학습 성공을 뜻하지 않습니다. 현재 문서 수정은 테스트 계획이며 Workflow 파일이나 감지기 구현을 추가한 것은 아닙니다. 기존 HW-01의 로컬 계약 검사와 첫 `agent/` 구현 이후의 제품 CI를 구분합니다.
+agent Workflow는 Linux·macOS·Windows에서 같은 fixture/오류 테스트와 기존 HW-01 계약 테스트를 실행하고 OS별 JUnit artifact를 남깁니다. 실제 감지 도구 호출·수치 대조는 [M5 Max smoke 증적](evidence/hw02/M5_MAX.ko.md)에 기록합니다. fixture 통과가 원격 장비의 실제 감지·추론·학습 성공을 뜻하지 않습니다. DGX Spark·WSL2의 실제 감지는 2026-11-08 [별도 원격 검증](evidence/hw02/REMOTE.ko.md)에서 확인했고, 각 장비에서 292개 테스트도 통과했습니다. 모델 실행은 여전히 미검증입니다.
 
 ### Integration
 
