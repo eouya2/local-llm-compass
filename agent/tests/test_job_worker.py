@@ -660,3 +660,46 @@ def test_cli_rejects_missing_job_workspace_before_enrollment(backend, tmp_path, 
                      "--job-workspace", str(tmp_path / "missing")])
     assert code == 2 and backend.requests == []
     assert json.loads(capsys.readouterr().out)["reason"] == "invalid_input_or_io"
+
+
+class TamperedRunner(FakeRunner):
+    def wait(self):
+        (self.job_dir / "stdout.log").write_bytes(b"")
+        return {"state": "failed", "error": "staged_model_modified", "runtime_retained": False,
+                "process": {"state": "succeeded", "returncode": 0, "stdout_bytes": 0, "stderr_bytes": 0}}
+
+
+class TamperedExecutor(FakeExecutor):
+    def runner(self, spec, runtime_path, model_path, digest):
+        runner = TamperedRunner(self, spec)
+        self.runners.append(runner)
+        return runner
+
+
+def test_model_modified_through_its_link_fails_verification(backend, tmp_path):
+    backend.add(make_job())
+    code, events = session(backend, TamperedExecutor(tmp_path))
+    assert job_events(events)[-1] == ("failed", "ARTIFACT_VERIFICATION_FAILED")
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["artifacts"]) == (
+        "failed", "FAILED", [])
+
+
+@pytest.mark.parametrize("same_device,code", [
+    (False, "insufficient_workspace"),  # the job would have to copy the model
+    (True, "artifact_insufficient_storage"),  # linked: only the cache needs space
+])
+def test_job_copy_space_is_checked_before_download_only_across_filesystems(
+        tmp_path, monkeypatch, same_device, code):
+    from compass_agent import job_worker
+
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
+    spec, digest = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    monkeypatch.setattr(job_worker, "_same_device", lambda first, second: same_device)
+    monkeypatch.setattr(model_cache.shutil, "disk_usage",
+                        lambda path: SimpleNamespace(total=1, used=0, free=1))
+    monkeypatch.setattr(model_cache, "_open_url", lambda *args, **kwargs: pytest.fail("downloaded"))
+    with pytest.raises(PlanError) as caught:
+        LocalExecutor(tmp_path, SETTINGS).acquire_model(spec, digest, None)
+    assert caught.value.code == code

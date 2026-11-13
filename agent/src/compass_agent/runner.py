@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .cli import write_report
 from .planning_validation import PlanError
-from .runner_artifacts import stage_artifacts
+from .runner_artifacts import model_identity, stage_artifacts
 from .runner_contract import ADAPTER, REQUEST_KINDS, check_native_target, validate_request
 from .runner_process import ProcessRunner
 
@@ -29,8 +29,13 @@ class CpuRunner:
     """start/wait/stop/cancel/logs contract shared by future concrete adapters.
 
     Each instance is single-use. A new run gets an independent private runtime
-    and model copy. No HW-03 preview, fixture or digest is accepted as consent;
-    the request kind only records which local check authorized the run.
+    copy; the model is hard-linked from its verified source when the job shares
+    that filesystem, else copied (see runner_artifacts). Either way the staged
+    model was fully re-hashed during staging and its (device, inode, size,
+    mtime_ns) is rechecked just before launch and after exit, so a modification
+    through a shared link fails the run with ``staged_model_modified``. No HW-03
+    preview, fixture or digest is accepted as consent; the request kind only
+    records which local check authorized the run.
     """
 
     def __init__(self, spec, runtime_path, model_path, workspace, *, approved_digest):
@@ -50,6 +55,7 @@ class CpuRunner:
         self._request = None
         self._lock = threading.RLock()
         self._manifest = None
+        self._model = None
         self._saved = True
 
     def _save(self):
@@ -58,14 +64,27 @@ class CpuRunner:
         write_report(self._manifest, self.job_dir / "manifest.json", overwrite=True)
         self._saved = True
 
+    def _model_unchanged(self):
+        path, pinned = self._model
+        try:
+            return model_identity(path) == pinned
+        except OSError:
+            return False
+
+    def _check_model(self):
+        if not self._model_unchanged():
+            raise PlanError("staged_model_modified")
+
     def start(self):
         if self._started:
             raise PlanError("runner_already_started")
         self._started = True
         if not self.workspace.is_dir() or self.workspace.is_symlink():
             raise PlanError("invalid_workspace")
-        required = sum(self.spec[key][field] for key in ("runtime_artifact", "model_artifact")
-                       for field in ("download_bytes", "installed_bytes"))
+        # The model is linked (no new bytes) or, if linking is impossible, copied
+        # only after stage_artifacts checks the job volume again for that copy.
+        runtime = self.spec["runtime_artifact"]
+        required = runtime["download_bytes"] + runtime["installed_bytes"]
         required += self.spec["parameters"]["log_limit_bytes"] + 1024 * 1024
         if shutil.disk_usage(self.workspace).free < required:
             raise PlanError("insufficient_workspace")
@@ -93,6 +112,7 @@ class CpuRunner:
                 return self
             staged = stage_artifacts(self.spec, self.runtime_path, self.model_path, self.job_dir)
             self._manifest["artifacts"] = staged["measurements"]
+            self._model = staged["model"], staged["model_identity"]
             for name in ("home", "tmp"):
                 (self.job_dir / name).mkdir(mode=0o700)
             _private_text(self.job_dir / "prompt.txt", self.spec["parameters"]["prompt"])
@@ -122,6 +142,7 @@ class CpuRunner:
                 process.cancel()
             elif requested == "stopped":
                 process.stop()
+            self._check_model()
             process.start()
             self._process_started = True
             self._manifest["state"] = "running"
@@ -169,7 +190,10 @@ class CpuRunner:
             self._save()
             raise
         state = result["state"]
-        if state == "succeeded":
+        if state == "succeeded" and not self._model_unchanged():
+            state = "failed"
+            self._manifest["error"] = "staged_model_modified"
+        elif state == "succeeded":
             import re
 
             log = self.logs()["stderr"].read_text(encoding="utf-8", errors="replace")
