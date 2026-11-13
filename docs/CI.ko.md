@@ -12,7 +12,7 @@
 | `backend-test.yml` | `backend / migration-pytest` | `backend/` | PostgreSQL 준비, 구현된 DB의 Alembic migration, pytest; 계약 전용 단계의 migration 미실행 명시 |
 | `agent-test.yml` | `agent / pytest (ubuntu-latest / macos-latest / windows-latest)` 각각 1개 | `agent/` | Python 3.13, 플랫폼 fixture·수집/파일 오류·HW-01 계약 pytest, Ruff |
 | `recommendation-test.yml` | `recommendation / pytest` | `recommendation/` | pytest |
-| `integration-test.yml` | `integration / compose-pytest` | `compose.yml`, `web/`, `backend/`, `tests/integration/` | `compose.yml` 검증·build·기동(`--wait`), 호스트 pytest smoke(proxy·Host/Origin 차단·토큰 비노출·내부 포트 비공개), 로그, 정리 |
+| `integration-test.yml` | `integration / compose-pytest` | `compose.yml`, `web/`, `backend/`, `tests/integration/` | `compose.yml` 검증·build·기동(`--wait`), 호스트 pytest smoke(proxy·Host/Origin 차단·토큰 비노출·내부 포트 비공개), 컨테이너 재생성 후 DB 영속성·재준비 확인과 smoke 재실행, 로그, 정리 |
 
 각 워크플로는 예상 디렉터리, 의존성 선언, 테스트 디렉터리가 없으면 실패합니다. pytest의 빈 테스트 컬렉션(exit code 5)을 성공으로 바꾸는 옵션이나 `|| true`를 테스트 명령에 사용하지 않습니다. 프런트엔드 테스트 역시 테스트 없음 성공 옵션을 추가하지 않습니다.
 

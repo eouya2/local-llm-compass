@@ -97,7 +97,7 @@ docker compose up --build --wait
 - **owner 토큰(D1):** `Authorization` 헤더가 없는 `/api/` 요청에만 nginx가 `Bearer $LOCAL_OWNER_TOKEN`을 붙입니다. agent의 runner 자격 증명은 그대로 통과합니다. 토큰은 응답·접근 로그에 남기지 않습니다. 같은 PC의 다른 프로세스도 이 포트에 헤더 없이 요청하면 owner로 전달되는 로컬 단일 사용자 구조입니다. 백엔드의 owner 토큰 검증은 #59에서 추가됩니다.
 - **브라우저 보호:** Host가 `localhost`·`127.0.0.1`·`[::1]`과 `WEB_PORT`(기본 8080)의 조합이 아니면 421(DNS rebinding 차단), `/api/` 요청의 `Origin`이 이 세 출처가 아니거나 `Sec-Fetch-Site`가 `cross-site`·`same-site`이면 403입니다. 다른 localhost 포트의 페이지도 same-site이므로 함께 거부합니다. `WEB_PORT`가 1–65535의 숫자가 아니면 web 컨테이너가 시작을 거부합니다.
 - **선택 설정:** `RUNNER_LIFECYCLE_POLICY`를 생략하면 [runner 등록 문서](backend/RUNNER_LIFECYCLE.md)의 로컬 검증값을 사용합니다. `CATALOG_DATA_KEY`는 key version `local-v1`의 Fernet 키로 쓰입니다.
-- **검증:** 기동 후 `python3 -m pip install -r tests/integration/requirements.txt && python3 -m pytest tests/integration`으로 smoke test를 실행합니다.
+- **검증:** 기동 후 `python3 -m pip install -r tests/integration/requirements.txt && python3 -m pytest tests/integration`으로 smoke test를 실행합니다. `bash tests/integration/check_persistence.sh`는 DB에 표식 행을 넣고 모든 컨테이너를 다시 만든 뒤(`down`, 볼륨 유지) 행이 남아 있는지와 api가 다시 준비되는지 확인합니다.
 
 ### 지금 실행할 수 있는 하드웨어 진단
 
