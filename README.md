@@ -73,12 +73,31 @@ flowchart LR
 
 - **기본 컨테이너 3종:** 웹 화면을 제공하는 `web`, API·작업 관리를 맡는 `api`, 데이터를 저장하는 `db`. 추천 코드는 우선 API에서 사용하는 독립 모듈로 둡니다.
 - **통신:** 브라우저의 `/api` 요청을 web이 내부 api로 전달하고, api가 내부 db에 접근합니다. DB 포트는 호스트에 공개하지 않으며 초기 웹/API 접근 범위는 로컬 PC입니다.
-- **저장:** DB는 `postgres_data`, API가 수집한 로그·결과는 `run_artifacts`에 보존합니다. CPU·MLX의 모델 캐시/실행 파일은 호스트의 환경별 디렉터리, 컨테이너 실행기의 파일은 별도 볼륨에 둡니다. 완료 결과는 공통 API에 등록하며 볼륨을 유지한 컨테이너 재생성 후에도 저장 결과가 남는지 검증합니다.
+- **저장:** DB는 `postgres_data` 볼륨에 보존합니다. 로그·결과 파일용 볼륨은 API가 파일 저장을 구현할 때 추가합니다. CPU·MLX의 모델 캐시/실행 파일은 호스트의 환경별 디렉터리, 컨테이너 실행기의 파일은 별도 볼륨에 둡니다. 완료 결과는 공통 API에 등록하며 볼륨을 유지한 컨테이너 재생성 후에도 저장 결과가 남는지 검증합니다.
 - **작업 전달:** agent 또는 worker가 인증된 API를 통해 자기 실행 대상 작업만 가져옵니다. 작업 ID·실행 주체·상태 전이를 관리하여 중복 실행을 막고, 취소·시간 초과·실패 결과를 기록합니다.
 - **실행 경계:** 하드웨어 agent는 호스트 진단·환경 준비와 CPU/Apple 네이티브 실행을 담당합니다. 일반 NVIDIA dGPU는 GPU worker를 기본으로 하며 Spark ARM64와 AMD는 OS·driver·backend 조합을 확인한 조건부 adapter/worker 경로로 다룹니다. API의 임의 문자열을 shell 명령으로 실행하지 않고 허용된 작업·백엔드·인자를 검증합니다.
 - **실행기 연결:** 호스트 agent가 동의받은 계획에 따라 네이티브 프로세스 또는 worker를 시작·중지합니다. backend는 등록된 장비·실행기에 한정된 인증과 작업 배정을 담당하고 infrastructure는 패키지·Compose·설정 전달을 제공합니다. 등록·인증·취소·연결 끊김 처리는 M1 계약에서 확정합니다.
 
-현재 [compose.example.yml](compose.example.yml)은 **구조 예제**입니다. [HW-01 계약](docs/HARDWARE_CONTRACT.ko.md)은 #35로 develop에 병합됐고, [HW-02 감지기](agent/README.ko.md)는 #37에서 Fastfetch와 선택형 메모리/GPU/runtime 보강을 제공합니다. 가용 RAM은 M5 Max·[DGX Spark·WSL2](docs/evidence/hw02/REMOTE.ko.md), Metal 공유 pool은 M5 Max에서 실측했습니다. Spark NVML은 driver 조회 성공과 메모리 API `NotSupported` 처리를, WSL은 AMD SMI 부재 시 unknown 처리를 확인했습니다. GPU 메모리 조회 성공·모델 실행·등록/인증/lifecycle·전체 Compose 통합 완료를 뜻하지 않습니다.
+[compose.yml](compose.yml)은 web·api·db를 실제로 build·기동합니다(아래 실행 방법). [HW-01 계약](docs/HARDWARE_CONTRACT.ko.md)은 #35로 develop에 병합됐고, [HW-02 감지기](agent/README.ko.md)는 #37에서 Fastfetch와 선택형 메모리/GPU/runtime 보강을 제공합니다. 가용 RAM은 M5 Max·[DGX Spark·WSL2](docs/evidence/hw02/REMOTE.ko.md), Metal 공유 pool은 M5 Max에서 실측했습니다. Spark NVML은 driver 조회 성공과 메모리 API `NotSupported` 처리를, WSL은 AMD SMI 부재 시 unknown 처리를 확인했습니다. GPU 메모리 조회 성공·모델 실행·등록/인증/lifecycle·전체 사용자 흐름 통합 완료를 뜻하지 않습니다.
+
+### Compose로 web·api·db 실행하기
+
+Docker Compose v2와 Python 3가 있는 PC에서 저장소 루트 기준:
+
+```sh
+cp .env.example .env
+# .env의 DB_PASSWORD, LOCAL_OWNER_TOKEN, CATALOG_DATA_KEY를 각 주석의 python3 명령으로 생성한 값으로 바꿉니다.
+docker compose up --build --wait
+```
+
+브라우저에서 <http://localhost:8080> 을 엽니다. 종료는 `docker compose down`, DB까지 지우려면 `docker compose down --volumes`입니다.
+
+- **공개 포트:** `web`만 `127.0.0.1:8080`에 공개합니다. `api`(8000)와 `db`(5432)는 컨테이너 내부 네트워크에만 있습니다. api는 시작할 때 `alembic upgrade head`를 적용합니다.
+- **경로:** web(nginx)이 `/api/`와 `/health`, `/health/ready`를 경로 그대로 api에 전달하고 나머지는 SPA로 응답합니다. agent는 `http://127.0.0.1:8080`을 서버 주소로 사용합니다. 현재 web 화면은 API를 호출하지 않는 mock 데이터 화면이며, API 연결 시 상대 경로 `/api/v1`을 사용합니다.
+- **owner 토큰(D1):** `Authorization` 헤더가 없는 `/api/` 요청에만 nginx가 `Bearer $LOCAL_OWNER_TOKEN`을 붙입니다. agent의 runner 자격 증명은 그대로 통과합니다. 토큰은 응답·접근 로그에 남기지 않습니다. 같은 PC의 다른 프로세스도 8080에 헤더 없이 요청하면 owner로 전달되는 로컬 단일 사용자 구조입니다. 백엔드의 owner 토큰 검증은 아직 구현되지 않아 사용자 API는 현재 501을 반환합니다.
+- **브라우저 보호:** Host가 `localhost:8080`·`127.0.0.1:8080`·`[::1]:8080`이 아니면 421(DNS rebinding 차단), `/api/` 요청의 `Origin`이 이 세 출처가 아니거나 `Sec-Fetch-Site`가 `cross-site`·`same-site`이면 403입니다. 다른 localhost 포트의 페이지도 same-site이므로 함께 거부합니다.
+- **선택 설정:** `RUNNER_LIFECYCLE_POLICY`를 생략하면 [runner 등록 문서](backend/RUNNER_LIFECYCLE.md)의 로컬 검증값을 사용합니다. `CATALOG_DATA_KEY`는 key version `local-v1`의 Fernet 키로 쓰입니다.
+- **검증:** 기동 후 `python3 -m pip install -r tests/integration/requirements.txt && python3 -m pytest tests/integration`으로 smoke test를 실행합니다.
 
 ### 지금 실행할 수 있는 하드웨어 진단
 
