@@ -1,14 +1,18 @@
-"""Collect HW-01 observations or generate offline HW-03 installation plans."""
+"""Local diagnosis, authenticated connection and offline HW-03 installation plans."""
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import math
 import os
+import signal
 import sys
 import tempfile
+import warnings
 from pathlib import Path
+from threading import Event
 
 from .collect import collect
 
@@ -137,8 +141,80 @@ def _plan_command(args):
     return 2
 
 
+def _read_enrollment_secret(from_stdin):
+    if from_stdin:
+        value = sys.stdin.readline(4098)
+        if len(value) > 4097:
+            raise ValueError("invalid_secret")
+        return value.rstrip("\r\n")
+    if not sys.stdin.isatty():
+        raise ValueError("secret_input_required")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        return getpass.getpass("One-time enrollment secret (not saved): ")
+
+
+def _connect(args):
+    from .connection import AgentClient, ConnectionFailure
+    from .session import connection_event, run_session
+
+    def emit(event):
+        print(json.dumps(event, ensure_ascii=False, allow_nan=False), flush=True)
+
+    client = None
+    stop = Event()
+    terminated = []
+    previous = None
+    try:
+        client = AgentClient(args.server_url, args.host_id, args.runner_id,
+                             timeout=args.timeout,
+                             allow_insecure_loopback=args.allow_insecure_loopback)
+        def terminate(signum, frame):
+            terminated.append(signum)
+            stop.set()
+            raise KeyboardInterrupt
+        previous = signal.signal(signal.SIGTERM, terminate)
+        result = run_session(client, _read_enrollment_secret(args.enrollment_secret_stdin),
+                             args.heartbeat_interval, emit=emit, once=args.once, stop=stop)
+        return 128 + terminated[-1] if terminated else result
+    except ConnectionFailure as exc:
+        emit(connection_event("connection_failed", reason=exc.code, http_status=exc.http_status))
+        return 2
+    except BrokenPipeError:
+        return 1
+    except (ValueError, EOFError, OSError, getpass.GetPassWarning):
+        emit(connection_event("connection_failed", reason="invalid_input_or_io"))
+        return 2
+    except KeyboardInterrupt:
+        emit(connection_event("closed", reason="interrupted"))
+        return 130
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)
+        if client is not None:
+            client.close()
+
+
+def _doctor(args):
+    from .readiness import readiness
+
+    try:
+        if args.output and args.output.exists() and not args.force:
+            print("Output already exists; choose a new file or use --force.", file=sys.stderr)
+            return 1
+        report = readiness(args.fastfetch, args.timeout)
+        if args.output:
+            write_report(report, args.output, overwrite=args.force)
+        else:
+            print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
+        return 2 if report["readiness"] == "blocked" else 0
+    except (OSError, ValueError):
+        print("Could not check or save local prerequisites.", file=sys.stderr)
+        return 1
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Collect hardware or prepare offline install plans")
+    parser = argparse.ArgumentParser(description="Diagnose hardware, connect the agent or prepare offline install plans")
     commands = parser.add_subparsers(dest="command", required=True)
     detect = commands.add_parser("detect", help="Read Fastfetch inventory and save a report")
     detect.add_argument("--output", required=True, type=Path)
@@ -170,7 +246,29 @@ def main(argv=None):
                                   help="Total raw and expanded bytes read (default: 1 GiB)")
     preflight_parser.add_argument("--force", action="store_true",
                                   help="Atomically replace output, never an input or artifact")
+    doctor = commands.add_parser("doctor", help="Check installed diagnostic prerequisites; never install")
+    doctor.add_argument("--fastfetch", default="fastfetch")
+    doctor.add_argument("--timeout", default=10.0, type=positive_timeout)
+    doctor.add_argument("--output", type=Path, help="Save JSON instead of printing it")
+    doctor.add_argument("--force", action="store_true")
+    connect = commands.add_parser("connect", help="Enroll and maintain an authenticated foreground connection")
+    connect.add_argument("--server-url", required=True, help="Trusted HTTPS API origin")
+    connect.add_argument("--host-id", required=True)
+    connect.add_argument("--runner-id", required=True)
+    connect.add_argument("--heartbeat-interval", required=True, type=positive_timeout,
+                         help="Seconds from the agreed server lifecycle policy; no implicit default")
+    connect.add_argument("--timeout", default=10.0, type=positive_timeout)
+    connect.add_argument("--enrollment-secret-stdin", action="store_true",
+                         help="Read a one-time secret from stdin, not argv; otherwise prompt securely")
+    connect.add_argument("--once", action="store_true",
+                         help="Check one enrollment and heartbeat, then forget the credential and exit")
+    connect.add_argument("--allow-insecure-loopback", action="store_true",
+                         help="Explicit development-only HTTP on literal loopback addresses")
     args = parser.parse_args(argv)
+    if args.command == "doctor":
+        return _doctor(args)
+    if args.command == "connect":
+        return _connect(args)
     if args.command != "detect":
         return _plan_command(args)
     try:

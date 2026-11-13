@@ -1,6 +1,6 @@
-# 로컬 하드웨어 감지·설치 계획·개발용 CPU 실행기
+# 로컬 하드웨어 감지·agent 연결·설치 계획·개발용 CPU 실행기
 
-`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 별도 `llm-compass-runner`는 명시적 개발용 승인에 한해 로컬 CPU 추론을 실행합니다. 제품 등록·인증·동의 기반 환경 설치/모델 실행과는 연결하지 않았습니다.
+`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `doctor`는 로컬 준비 상태를 점검하고 `connect`는 BE 계약의 enrollment/heartbeat 클라이언트입니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 별도 `llm-compass-runner`는 명시적 개발용 승인에 한해 로컬 CPU 추론을 실행합니다. 진단 자동 배정/보고서 업로드와 제품 동의 기반 환경 설치/모델 실행은 아직 연결하지 않았습니다.
 
 ## 실행
 
@@ -37,6 +37,55 @@ agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.
 소비자는 종료 코드 외에 각 fact의 `status`·`reason`, `errors[]`, `gpu_inventory.status`를 읽어야 합니다. 0은 모든 GPU 기능 검증이나 모델 실행 성공을 뜻하지 않습니다.
 
 출력 파일 존재 여부를 확인하는 사전 검사도 파일 저장과 같은 오류 경계 안에서 처리합니다. 파일명 길이 초과나 디렉터리 접근 거부는 종료 코드 `1`과 일반적인 저장 실패 메시지로 반환하며, 예외의 원본 경로나 traceback은 출력하지 않습니다.
+
+## 초기 준비 점검과 UI 계약
+
+```sh
+agent/.venv/bin/llm-compass-agent doctor
+agent/.venv/bin/llm-compass-agent doctor --output artifacts/hardware/readiness.json
+```
+
+위 명령은 개발자 설치 후 사용하는 CLI입니다. 사용자용 Python/Fastfetch/psutil 포함 설치 패키지는 INF-08의 별도 산출물이며 아직 제공하지 않습니다. 도구를 자동 설치하거나 하드웨어 inventory/서버 연결을 수행하지 않습니다. Fastfetch는 제한된 버전 조회, psutil은 격리 Python에서 import/버전 확인만 합니다. GPU probe의 설치·driver 사용 가능성은 `doctor`에서 추정하지 않고 실제 `detect`의 fact/error로 판단합니다.
+
+[로컬 메시지 스키마](../contracts/agent-onboarding.schema.json)는 HW-01/BE wire 계약과 별개입니다. FE/desktop wrapper는 먼저 이 로컬 상태를 표시하고, 실제 HTTP 전송 필드를 임의로 추가하지 않습니다.
+
+| `doctor` 필드 | 의미 |
+| --- | --- |
+| `schema_version` | `agent-readiness-v1` |
+| `agent_version`, `checked_at` | agent 버전과 이 로컬 점검 시각 |
+| `checks[]` | `id`, `required`, `status`, `version`, 정제된 `reason` |
+| check `status` | `version_match`, `version_mismatch`, `missing`, `failed` |
+| `readiness=ready` | Fastfetch 2.61.0·psutil 7.2.2 조회 일치. inventory/서버/GPU 검증은 아님 |
+| `readiness=needs_attention` | 버전 불일치 또는 선택 psutil 부재/실패. 가능한 기본 inventory는 유지 |
+| `readiness=blocked` | 필수 Fastfetch 부재/조회 실패 |
+| `connection`, `execution_authorized` | 항상 `not_checked`, `false` |
+
+Fastfetch는 기본 inventory의 필수 도구, psutil은 현재 선택형 메모리 보강입니다. 모든 vendor 도구를 설치해야 `ready`가 되는 구조가 아닙니다. 원본 경로·stderr·예외 문자열은 출력하지 않습니다. stdout JSON 또는 `--output` 원자적 파일 저장을 사용하며, 기존 파일은 `--force` 없이 보존합니다. exit 0은 ready/needs_attention, 2는 blocked, 1은 파일/점검 입출력 실패입니다. UI는 exit 0만으로 모든 준비가 끝났다고 판단하지 않고 `readiness`와 각 check를 표시해야 합니다.
+
+## 인증된 foreground 연결
+
+소비 기준은 [BE-05 b2372d4의 인계](https://github.com/eouya2/local-llm-compass/blob/b2372d4b85f9161e87c18a2825d30e2906253d37/backend/INTEGRATION_BASELINE.md)(제품 94f9523)입니다. 먼저 서버의 사용자 소유 host/agent runner 등록과 일회용 secret 발급이 필요합니다. **현재 실제 endpoint는 501이므로 아래 클라이언트만으로 연결이 완성되지 않습니다.** 임의 토큰·test Principal로 이를 우회하지 않습니다.
+
+```sh
+agent/.venv/bin/llm-compass-agent connect \
+  --server-url "$COMPASS_API_ORIGIN" \
+  --host-id "$HOST_ID" --runner-id "$RUNNER_ID" \
+  --heartbeat-interval "$HEARTBEAT_SECONDS"
+```
+
+이름 있는 환경 변수는 배포자가 제공할 값이며 예시 서버를 운영 서버로 사용하지 않습니다. enrollment secret은 터미널에서 숨김 입력하고, GUI가 실행할 때는 `--enrollment-secret-stdin`으로 한 줄을 전달합니다. secret/token을 인자·로그·댓글에 넣지 않습니다. 프로세스 메모리에만 보관하며 종료/실패 시 참조를 제거합니다. 영속 credential 저장·자동 시작·갱신/재등록 UX는 BE/INF 정책 합의가 필요합니다.
+
+- origin-only HTTPS와 기본 인증서 검증을 사용합니다. userinfo/query/fragment/추가 URL 경로, redirect, 환경 proxy/netrc는 사용하지 않습니다. 개발용 `--allow-insecure-loopback`만 명시적 HTTP `127.0.0.1`/`::1`을 허용하며 일반 호스트나 `localhost`는 허용하지 않습니다.
+- POST `/api/v1/runners/{runner_id}/enrollment`에 secret을 한 번 전달하고 Credential의 형식/만료를 검증합니다. 이후 heartbeat에 Bearer·새 Idempotency-Key·X-Request-ID를 보냅니다. host/runner/kind가 정확히 같은 `active` 응답일 때만 로컬 `connected` 이벤트를 보냅니다.
+- heartbeat 간격은 필수 인자입니다. 미확정 서버 TTL·offline 정책을 기본값으로 고정하지 않습니다. 네트워크 실패/폐기/만료 시 종료하고 자동 재시도·secret 재사용을 하지 않습니다. 재연결은 서버 정책에 따른 새 등록 정보로 시작해야 합니다.
+- `--once`는 enrollment와 heartbeat 한 번만 검사한 뒤 credential을 잊고 종료합니다. 일회용 secret을 소비하므로 장기 연결용 정보로 재사용할 수 없습니다.
+- Ctrl+C/SIGTERM으로 로컬 연결을 끝냅니다. 로컬 종료/네트워크 단절을 서버 offline·stop ACK·실제 작업 중지로 기록하지 않습니다.
+- 응답은 64 KiB·JSON 깊이 16으로 제한하고 duplicate key/비유한 수/잘못된 UTF-8/스키마·대상 충돌을 거부합니다. `--timeout`은 소켓 연결·응답 header/body의 deadline에 적용합니다. **OS DNS resolution 자체는 중단할 수 없으며**, 늦게 반환되면 credential을 보내기 전에 timeout으로 거부합니다.
+
+stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting`, `connected`, `connection_failed`, `closed`; `reason`과 `http_status`가 원인을 설명합니다. `501/not_implemented`는 서버 미구현, `401/auth_required`는 인증 필요, `403/forbidden`은 권한 거부, `credential_expired`는 만료, `timeout`/`transport_disconnected`는 통신 실패입니다. 이 값들은 새 BE runner enum이 아닙니다. `server_offline_confirmed=false`, `execution_authorized=false`를 항상 유지합니다. 정상 검사/사용자 stop은 exit 0, 입력·연결 실패 2, Ctrl+C 130, 연결 중 SIGTERM 143입니다.
+
+`connect`는 host 생성, 사용자 로그인, 보고서 자동 업로드/배정, 모델 작업/worker 실행을 하지 않습니다. 준비 점검 → 인증된 연결 → 사용자 동의한 진단/서버 전송은 별도 단계이며, 후속 GUI가 진단·전송 동의를 생략하면 안 됩니다.
+
 
 ## 수집 범위와 변환
 
@@ -287,9 +336,19 @@ HW-03 변경에서 실제 수행한 검증:
 
 보정 후 로컬 `agent/tests tests`는 **585 passed, 69 subtests passed**, Ruff 통과했습니다. 재구성 Windows 입력을 실제 `detect --inventory-only` CLI에 전달해 exit 0·`os=windows`를 확인했고, 실제 M5의 같은 명령도 exit 0·`os=macos`였습니다. 두 결과는 HW-01 의미 검사를 통과했습니다. Windows 실장비 재검증은 제보자에게 요청합니다. 별도의 `llama-cli command_unavailable` 오류는 OS 판정과 독립적이며, runtime 설치나 실행 성공으로 바꾸지 않습니다.
 
+### 로컬 온보딩 검증
+
+- M5 Max에서 실제 Fastfetch 2.61.0/psutil 7.2.2로 `doctor`: ready/exit 0. 없는 Fastfetch 경로는 blocked/exit 2이며 경로를 출력하지 않음. GPU/모델 실행 검증은 아님.
+- 고정 의존성 Python 3.13/pytest 8.4.2의 agent + HW-01 검사 768개 통과 후, interval 경계 6개를 추가한 session 검사 11개 통과. Ruff 0.14.4 통과.
+- 실제 미수정 BE-05 Uvicorn에 CLI로 연결: enrollment 501을 `not_implemented`, exit 2로 보존하며 connected를 출력하지 않음. DB/제품 인증 성공은 아님.
+- 실제 loopback HTTP fixture에서 등록/heartbeat/폐기/만료/redirect/비정상 응답/크기·시간 제한을 검증. CLI `--once`와 SIGTERM 종료도 확인했으며 fixture 신원은 제품 신원이 아님.
+- `doctor`와 실제 서버 거부 출력의 JSON Schema/date-time format 검사 통과. 최신 native Windows/Spark/WSL의 신규 연결 기능 실측, 실제 HTTPS 배포·인증·재연결/등록 폐기 통합은 미검증입니다.
+- 소스 경로 없이 별도 venv에 빌드한 wheel을 설치하여 `doctor` ready와 실제 BE 501 거부를 재확인했습니다. wheel에는 Python/Fastfetch가 포함되지 않으므로 사용자용 통합 설치 파일과는 다릅니다.
+- 2026-11-13: 등록·heartbeat를 구현한 BE #47 `88c1ad2`(로컬 Uvicorn + 일회용 PostgreSQL 16.2)에 이 client를 연결해 등록·heartbeat 성공과 호스트 `online`, 같은 secret 재사용 401, 연결 중 폐기 시 401·`offline`을 확인했습니다. 사용자 신원은 테스트용 주입이었으므로 제품 인증 완료가 아닙니다.
+
 ## 이후 연결
 
-HW-01은 역할 리뷰 후 #35로 develop에 병합됐으며 #12는 완료했습니다. HW-02는 `feature/13-local-hardware-detector` / #37에서 보강합니다. #13에는 BE 계약에 따른 등록·인증·heartbeat·disconnect/lifecycle 연결이 남습니다. HW-03은 로컬 생성기를 제공하지만 전체 manifest/target을 결합한 서버 동의와 REC-06 실데이터 연결은 미완료입니다. HW-04는 위 개발용 CPU 경로만 실측했으며, 제품 설치·모델 실행·전체 HW-05 완료로 대신하지 않습니다.
+HW-01은 #35, HW-02 감지기는 #37, HW-03 로컬 계획은 #44, agent 연결 client는 #46으로 develop에 병합됐습니다. #13 전체 완료에는 제품 사용자 인증 위에서의 등록·heartbeat·disconnect/lifecycle 통합과 진단 배정·보고서 업로드 연결이 남습니다. HW-03은 로컬 생성기를 제공하지만 전체 manifest/target을 결합한 서버 동의와 REC-06 실데이터 연결은 미완료입니다. HW-04는 위 개발용 CPU 경로만 실측했으며, 제품 설치·모델 실행·전체 HW-05 완료로 대신하지 않습니다.
 
 ## 변환 근거
 
