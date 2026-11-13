@@ -92,6 +92,14 @@ agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
 
 Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max](docs/evidence/hw02/M5_MAX.ko.md)와 [Spark·WSL2 기록](docs/evidence/hw02/REMOTE.ko.md)에 있습니다. OS·CPU·RAM·GPU 기본 정보에 psutil 가용 RAM, NVML/AMD 메모리 API, Apple 공유 pool 연결, 제한된 runtime 설치 정보를 보강합니다. 도구 부재·불명확한 경계는 unknown이며 모든 모델 실행 상태는 `NOT_TESTED`입니다. `--inventory-only`로 Fastfetch만 사용할 수 있습니다. CPU-only·Apple·NVIDIA·Spark·AMD·Intel·WSL fixture 검사와 실제 장비 검증은 구분합니다.
 
+### 설치하지 않고 계획 생성하기
+
+HW-03은 [로컬 설치 계획 CLI](agent/README.ko.md#hw-03-로컬-설치-계획)를 제공합니다. HW-01 보고서·REC-07 원 요청/응답·고정 카탈로그와 전체 artifact/layout metadata를 받아 CPU·Apple·NVIDIA의 설치 단계, 파일 checksum, 권한, 디스크 추정, rollback을 계산하고 전체 검토 범위를 hash에 묶습니다. 생성 과정에서 다운로드·설치·모델 실행은 하지 않습니다. 원본 관측/binding이나 필수 metadata가 부족하면 이유를 반환하며 임의 값으로 채우지 않습니다.
+
+`preflight`는 이미 확보한 artifact의 실제 SHA-256·크기, archive/model layout·wheel metadata/의존성·OCI platform을 읽기 전용으로 검사하고 로컬 workspace의 디스크 여유를 확인합니다. 검토한 plan digest와 연결하며, 입력·파일·원본 관측이 부족하면 부분 성공을 전체 준비 완료로 승격하지 않습니다. 다운로드·추출·설치·바이너리 실행은 하지 않습니다. `verified`도 로컬 파일 검사 결과일 뿐 해당 GPU에서의 실행 성공이나 서버 동의가 아닙니다.
+
+**로컬 계획 완성 ≠ 서버 동의·실행 승인.** 현재 BE 계약에는 전체 artifact/target 결합이 없어 API 제출을 차단하며, training 매핑도 합의 전입니다. 기존 BE 형태의 preview와 전체 로컬 계획 hash를 구분합니다. 현재 구현·입력 형식·재검증·한계는 위 CLI 안내를 따릅니다.
+
 ### 팀 간에 주고받을 공통 데이터
 
 | 데이터 | 생성·관리 책임 | 주요 내용과 사용처 |
