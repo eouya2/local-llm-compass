@@ -95,15 +95,38 @@ def macos_medium(path):
     return ("ssd" if solid else "hdd") if isinstance(solid, bool) else None
 
 
+def windows_volume_device(path, kernel32):
+    """\\\\.\\Volume{GUID} of the volume that holds path, or None.
+
+    A folder mount (e.g. an HDD mounted at C:\\Data) is its own volume, so the
+    drive letter of path must not be used; the mount point is resolved instead.
+    """
+    import ctypes
+    mount = ctypes.create_unicode_buffer(32768)
+    if not kernel32.GetVolumePathNameW(os.path.abspath(path), mount, len(mount)):
+        return None
+    volume = ctypes.create_unicode_buffer(64)
+    if not kernel32.GetVolumeNameForVolumeMountPointW(mount.value, volume, len(volume)):
+        return None  # UNC/network or other non-volume mount
+    name = volume.value
+    if not re.fullmatch(r"\\\\\?\\Volume\{[0-9A-Fa-f-]{36}\}\\", name):
+        return None
+    if kernel32.GetDriveTypeW(name) not in (2, 3):  # removable or fixed only
+        return None
+    return "\\\\.\\" + name[4:-1]
+
+
 def windows_medium(path):
     import ctypes
     from ctypes import wintypes
-    drive = os.path.splitdrive(os.path.abspath(path))[0]
-    if not re.fullmatch(r"[A-Za-z]:", drive):
-        return None  # UNC/network home
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetVolumePathNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    kernel32.GetVolumePathNameW.restype = wintypes.BOOL
+    kernel32.GetVolumeNameForVolumeMountPointW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    kernel32.GetVolumeNameForVolumeMountPointW.restype = wintypes.BOOL
     kernel32.GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
-    if kernel32.GetDriveTypeW(drive + "\\") not in (2, 3):  # removable or fixed only
+    device = windows_volume_device(path, kernel32)
+    if device is None:
         return None
     kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
                                      wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
@@ -114,7 +137,7 @@ def windows_medium(path):
     kernel32.DeviceIoControl.restype = wintypes.BOOL
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     # Zero access rights suffice for a property query; no read access to the volume.
-    handle = kernel32.CreateFileW("\\\\.\\" + drive, 0, 3, None, 3, 0, None)
+    handle = kernel32.CreateFileW(device, 0, 3, None, 3, 0, None)
     if handle in (None, ctypes.c_void_p(-1).value):
         return None
     try:

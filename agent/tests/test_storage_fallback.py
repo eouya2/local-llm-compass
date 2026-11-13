@@ -248,6 +248,55 @@ def test_macos_medium_is_the_flag_of_the_home_volume_device(df, plist, expected)
     assert calls[0] == "/bin/df"
 
 
+SYSTEM_GUID = "\\\\?\\Volume{11111111-1111-1111-1111-111111111111}\\"
+DATA_GUID = "\\\\?\\Volume{22222222-2222-2222-2222-222222222222}\\"
+
+
+class FakeKernel32:
+    """Volume layout: C:\\ is the system SSD; an HDD is mounted at the folder C:\\Data\\."""
+
+    def __init__(self, mounts, volumes, drive_types):
+        self.mounts, self.volumes, self.drive_types = mounts, volumes, drive_types
+
+    def GetVolumePathNameW(self, path, buffer, size):
+        windows_path = path.rsplit("/", 1)[-1]  # abspath prefixes the cwd off Windows
+        mount = next((m for prefix, m in self.mounts if prefix in windows_path), None)
+        if mount is None:
+            return 0
+        buffer.value = mount
+        return 1
+
+    def GetVolumeNameForVolumeMountPointW(self, mount, buffer, size):
+        if mount not in self.volumes:
+            return 0
+        buffer.value = self.volumes[mount]
+        return 1
+
+    def GetDriveTypeW(self, root):
+        return self.drive_types.get(root, 0)
+
+
+LAYOUT = dict(
+    mounts=[("Data", "C:\\Data\\"), ("Users", "C:\\"), ("server", "\\\\server\\share\\")],
+    volumes={"C:\\": SYSTEM_GUID, "C:\\Data\\": DATA_GUID},
+    drive_types={SYSTEM_GUID: 3, DATA_GUID: 3},
+)
+
+
+@pytest.mark.parametrize("home,layout_changes,device", [
+    ("C:\\Users\\alice", {}, "\\\\.\\Volume{11111111-1111-1111-1111-111111111111}"),
+    # The home lives on the folder-mounted HDD: its own volume, not drive C:.
+    ("C:\\Data\\alice", {}, "\\\\.\\Volume{22222222-2222-2222-2222-222222222222}"),
+    ("\\\\server\\share\\alice", {}, None),  # network home has no local volume
+    ("C:\\Data\\alice", {"drive_types": {DATA_GUID: 4}}, None),  # remote drive type
+    ("C:\\Data\\alice", {"volumes": {"C:\\": SYSTEM_GUID, "C:\\Data\\": "C:\\Data\\"}}, None),
+    ("Z:\\alice", {}, None),  # volume path cannot be resolved
+])
+def test_windows_medium_queries_the_volume_that_holds_the_home(home, layout_changes, device):
+    resolve = storage_helpers()["windows_volume_device"]
+    assert resolve(home, FakeKernel32(**{**LAYOUT, **layout_changes})) == device
+
+
 def test_real_probes_report_this_machine_without_paths():
     """Runs both isolated children for real on whichever OS executes the suite."""
     modules = fallback_inventory(_run, 30)
