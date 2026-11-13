@@ -1,0 +1,247 @@
+{
+  "schema_version": "hw04-remote-linux-smoke-v1",
+  "recorded_at": "2026-11-13T03:31:22Z",
+  "scope": "Developer CPU runner and public CI model cache on two real Linux hosts. Not GPU acceleration, not server consent, not product installation.",
+  "source_revision": "2baee1d43c546de491877121c4a48639a6f5f2c0",
+  "source_archive_sha256": "6d9990df82497d9d87fcdf7d1455192917ce9ae1ffd369cb99ae1fe8b804c173",
+  "hosts": {
+    "dgx_spark_linux_aarch64": {
+      "environment": {
+        "os": "linux",
+        "architecture": "aarch64",
+        "kernel": "7.0.0-1025-nvidia",
+        "python": "3.13.16",
+        "execution_context": "native_host",
+        "device_note": "NVIDIA DGX Spark class (GB10); CPU path only"
+      },
+      "request_example": "agent/examples/cpu-smoke-b12110-linux-arm64.json",
+      "development_approval_digest": "sha256:bfeb21689ad7c444861074279ce415c8af03291de7e5231732b021c1a1a71beb",
+      "runtime_archive": {
+        "name": "llama-b12110-bin-ubuntu-arm64.tar.gz",
+        "sha256": "sha256:4758b51335e37b4346251f2687d64841ff1c07ecb27fc46323945bb2ec9c44d2",
+        "download_bytes": 18723578,
+        "installed_bytes": 43522758,
+        "upload_sha256_verified_on_host": true
+      },
+      "agent_tests": "1233 passed in 10.46s",
+      "model_fetch": {
+        "exit": 0,
+        "state": "cached",
+        "cache_hit": false,
+        "attempts": 1,
+        "size_bytes": 1185376,
+        "checksum": "sha256:270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+        "error": null,
+        "actual_sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d"
+      },
+      "cache_reuse": {
+        "exit": 0,
+        "cache_hit": true,
+        "attempts": 0
+      },
+      "wrong_digest": {
+        "exit": 2,
+        "error": {
+          "state": "failed",
+          "reason": "development_approval_mismatch"
+        },
+        "jobs_created": 0
+      },
+      "run": {
+        "exit": 0,
+        "state": "succeeded",
+        "target": {
+          "os": "linux",
+          "architecture": "aarch64",
+          "backend": "cpu"
+        },
+        "observed_context_tokens": 256,
+        "runtime_retained": true,
+        "cleanup_confirmed": true,
+        "server_consent_verified": false,
+        "hardware_report_updated": false,
+        "process": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 54,
+          "stderr_bytes": 11148
+        },
+        "stdout": ", there was a little girl named Lily. She loved to e\n\n",
+        "evidence": [
+          "load_backend: loaded RPC backend from <workspace>/jobs/cpu-run-fgd_lwc4/runtime/llama-b12110/libggml-rpc.so",
+          "load_backend: loaded CPU backend from <workspace>/jobs/cpu-run-fgd_lwc4/runtime/llama-b12110/libggml-cpu-armv8.6_2.so",
+          "load_tensors: offloaded 0/6 layers to GPU",
+          "cmn          init: llama threadpool init, n_threads = 2",
+          "system_info: n_threads = 2 (n_threads_batch = 2) / 20 | CPU : NEON = 1 | ARM_FMA = 1 | FP16_VA = 1 | MATMUL_INT8 = 1 | SVE = 1 | DOTPROD = 1 | SVE_CNT = 16 | OPENMP = 1 | REPACK = 1 |",
+          "generate: n_ctx = 256, n_batch = 256, n_predict = 16, n_keep = 1",
+          "common_perf_print: prompt eval time =       0.66 ms /     5 tokens (    0.13 ms per token,  7598.78 tokens per second)",
+          "common_perf_print:        eval time =       1.83 ms /    15 runs   (    0.12 ms per token,  8214.68 tokens per second)"
+        ],
+        "job_mode": "0o700",
+        "leftover_processes": []
+      },
+      "cancel_sigint": {
+        "expected": "cancelled",
+        "attempts": [
+          {
+            "exit": 130,
+            "state": "cancelled",
+            "runtime_exists": false,
+            "model_exists": false,
+            "cleanup_confirmed": true,
+            "leftover_processes": []
+          }
+        ]
+      },
+      "stop_sigterm": {
+        "expected": "stopped",
+        "attempts": [
+          {
+            "exit": 143,
+            "state": "stopped",
+            "runtime_exists": false,
+            "model_exists": false,
+            "cleanup_confirmed": true,
+            "leftover_processes": []
+          }
+        ]
+      },
+      "cleanup": {
+        "exit": 0,
+        "result": {
+          "state": "cleaned",
+          "evidence_retained": true
+        },
+        "runtime_exists": false,
+        "model_exists": false,
+        "manifest_state": "succeeded",
+        "logs_retained": true,
+        "cache_model_preserved": true
+      },
+      "remote_temp_removed": true
+    },
+    "wsl2_linux_x86_64": {
+      "environment": {
+        "os": "linux",
+        "architecture": "x86_64",
+        "kernel": "6.18.33.1-microsoft-standard-WSL2",
+        "python": "3.10.12",
+        "execution_context": "wsl",
+        "device_note": "WSL2 guest on AMD Ryzen 7 8745HS; CPU path only"
+      },
+      "request_example": "agent/examples/cpu-smoke-b12110-linux-x64.json",
+      "development_approval_digest": "sha256:5ab9559ddbe9e57a613e119af44271ea3e75daae313f030e899ae68f4fd6b89e",
+      "runtime_archive": {
+        "name": "llama-b12110-bin-ubuntu-x64.tar.gz",
+        "sha256": "sha256:368227edcc229be5f9bed16a2223d79b5e41d0ac2e19bcf5825e82291c060e55",
+        "download_bytes": 23051958,
+        "installed_bytes": 58199622,
+        "upload_sha256_verified_on_host": true
+      },
+      "agent_tests": "1233 passed in 12.96s",
+      "model_fetch": {
+        "exit": 0,
+        "state": "cached",
+        "cache_hit": false,
+        "attempts": 1,
+        "size_bytes": 1185376,
+        "checksum": "sha256:270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+        "error": null,
+        "actual_sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d"
+      },
+      "cache_reuse": {
+        "exit": 0,
+        "cache_hit": true,
+        "attempts": 0
+      },
+      "wrong_digest": {
+        "exit": 2,
+        "error": {
+          "state": "failed",
+          "reason": "development_approval_mismatch"
+        },
+        "jobs_created": 0
+      },
+      "run": {
+        "exit": 0,
+        "state": "succeeded",
+        "target": {
+          "os": "linux",
+          "architecture": "x86_64",
+          "backend": "cpu"
+        },
+        "observed_context_tokens": 256,
+        "runtime_retained": true,
+        "cleanup_confirmed": true,
+        "server_consent_verified": false,
+        "hardware_report_updated": false,
+        "process": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 54,
+          "stderr_bytes": 11206
+        },
+        "stdout": ", there was a little girl named Lily. She loved to e\n\n",
+        "evidence": [
+          "load_backend: loaded RPC backend from <workspace>/jobs/cpu-run-e9c__2f4/runtime/llama-b12110/libggml-rpc.so",
+          "load_backend: loaded CPU backend from <workspace>/jobs/cpu-run-e9c__2f4/runtime/llama-b12110/libggml-cpu-zen4.so",
+          "load_tensors: offloaded 0/6 layers to GPU",
+          "cmn          init: llama threadpool init, n_threads = 2",
+          "system_info: n_threads = 2 (n_threads_batch = 2) / 16 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | AVX512_BF16 =",
+          "generate: n_ctx = 256, n_batch = 256, n_predict = 16, n_keep = 1",
+          "common_perf_print: prompt eval time =       0.71 ms /     5 tokens (    0.14 ms per token,  7072.14 tokens per second)",
+          "common_perf_print:        eval time =       1.62 ms /    15 runs   (    0.11 ms per token,  9247.84 tokens per second)"
+        ],
+        "job_mode": "0o700",
+        "leftover_processes": []
+      },
+      "cancel_sigint": {
+        "expected": "cancelled",
+        "attempts": [
+          {
+            "exit": 130,
+            "state": "cancelled",
+            "runtime_exists": false,
+            "model_exists": false,
+            "cleanup_confirmed": true,
+            "leftover_processes": []
+          }
+        ]
+      },
+      "stop_sigterm": {
+        "expected": "stopped",
+        "attempts": [
+          {
+            "exit": 143,
+            "state": "stopped",
+            "runtime_exists": false,
+            "model_exists": false,
+            "cleanup_confirmed": true,
+            "leftover_processes": []
+          }
+        ]
+      },
+      "cleanup": {
+        "exit": 0,
+        "result": {
+          "state": "cleaned",
+          "evidence_retained": true
+        },
+        "runtime_exists": false,
+        "model_exists": false,
+        "manifest_state": "succeeded",
+        "logs_retained": true,
+        "cache_model_preserved": true
+      },
+      "remote_temp_removed": true
+    }
+  },
+  "limits": [
+    "CPU-only llama.cpp b12110 with --device none and GPU layers 0; offloaded 0/6 layers on both hosts.",
+    "Upstream CI-only 260K model, 16 tokens: a lifecycle check, not a quality or performance benchmark.",
+    "Runtime archives were uploaded from the reviewer machine after SHA-256 verification; the model was downloaded on each host by fetch-model.",
+    "Dependencies were installed into a temporary venv and removed with the workspace; no driver, system package or global Python change.",
+    "Spark used a uv-managed Python 3.13.16 rather than the system 3.12; WSL used system Python 3.10.12.",
+    "server_consent_verified=false and hardware_report_updated=false remain; NVIDIA CUDA, AMD ROCm/Vulkan, MLX, native Windows, training and gated models are untested."
+  ]
+}

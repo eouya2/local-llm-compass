@@ -9,8 +9,8 @@
 | 3종 Container | web + api + PostgreSQL | Compose 설정, `ps`, healthcheck, 이미지/역할 | 구조 예제, 제품 구현 후 검증 |
 | 통신 | 브라우저→web→api→db | API를 통한 저장·조회와 내부 서비스 연결 | 통합 Issue에 할당 |
 | 볼륨 | DB·실행 산출물 | 생성→down(볼륨 유지)→up→같은 값 조회 | 통합 Issue에 할당 |
-| 수업 외 오픈소스 | Fastfetch 공통 감지와 지원 장치별 NVML 래퍼/AMD SMI 보강; llama.cpp 필수 CPU 추론 | 수집→HW-01 변환→API/화면 연동 또는 모델 실행 증거, 버전·라이선스·수업 미사용 확인 | 도입 계획, 버전 고정·연동·장비 검증 후속 |
-| Actions 5개 이상 | frontend/backend/agent/recommendation/integration | 각각 실제 테스트 실행 URL·검사 내용·성공 및 실패 검출 예시 | 모듈 경로 PR 자동 트리거 구성, 실제 테스트 구현·실행 증적 후속 |
+| 수업 외 오픈소스 | Fastfetch 공통 감지와 지원 장치별 NVML 래퍼/AMD SMI 보강; llama.cpp 필수 CPU 추론 | 수집→HW-01 변환→API/화면 연동 또는 모델 실행 증거, 버전·라이선스·수업 미사용 확인 | Fastfetch 2.61.0 로컬 변환·M5 Max 수집 검증; API/화면·vendor 보강·수업 미사용 확인 후속 |
+| Actions 5개 이상 | frontend/backend/agent/recommendation/integration | 각각 실제 테스트 실행 URL·검사 내용·성공 및 실패 검출 예시 | agent 실제 테스트와 3개 OS matrix 구성; 전체 5종 구현·실행 증적 후속. matrix 3개는 Workflow 3종이 아님 |
 
 CI는 각 모듈의 첫 구현 PR부터 M2에서 운영하고 M3에는 최종 증적을 수집합니다. 배포(CD)는 INF-08의 별도 역할 산출물이며 위 테스트 Workflow 5개를 대체하지 않습니다. 요금제로 제한되는 서버 브랜치 보호는 INF-07 선택 후속 작업으로 분리하여 평가용 기능 구현의 선행조건으로 삼지 않습니다.
 

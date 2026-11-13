@@ -1,0 +1,194 @@
+{
+  "python": "3.10.12",
+  "kernel": "6.18.33.1-microsoft-standard-WSL2",
+  "architecture": "x86_64",
+  "fastfetch": "2.61.0",
+  "packages": {
+    "psutil": "7.2.2",
+    "pytest": "8.4.2",
+    "ruff": "0.14.4",
+    "jsonschema": "4.25.1"
+  },
+  "source_sha256": {
+    "agent/src/compass_agent/collect.py": "51f202991a1353efc6415b0d8d2291df3dda5c39120dfe7814a4b63bb833d446",
+    "agent/src/compass_agent/cli.py": "66b4988bd7494c1ba54c133b2e2171c1f0ad0dad433cd5b7f27c121ccbe1e2c6",
+    "agent/src/compass_agent/normalize.py": "f38e13d1d1311280d50e7c2379d45a63a85bb10ec156bd7e537d80566778a3d9",
+    "agent/src/compass_agent/probe.py": "ff9f48412ec229a5276f25558b6efd77bb11a25280c201fb3a3c0e67cab410b6",
+    "agent/src/compass_agent/memory_probe.py": "51f3c16e74a8a61282d514c69be425ece45155a59e425d9b15fc7547990ab112",
+    "agent/src/compass_agent/gpu_probe.py": "afe93e64f9e3122344fe2a36af2403e486a7696a0a45f1177468c5b0e807889d",
+    "agent/src/compass_agent/runtime_probe.py": "8ec965bffbd31c03c832d816c604b74f38cc1d86a7a8d7d70f632a0459b83875"
+  },
+  "fastfetch_sha256": "172c52c5f62e7c76e5c031a0b39c0f5478b37ebc590f44fe55a9b6249bd6c3ca",
+  "observations": [
+    {
+      "report_id": "hw-b265d671d6ec40b4ac7b7d76442b71d5",
+      "created_at": "2026-11-10T15:07:08.731853Z",
+      "exit_code": 2,
+      "error_codes": [
+        "command_unavailable",
+        "command_unavailable",
+        "command_unavailable",
+        "command_unavailable"
+      ],
+      "available_bytes": 9533902848
+    },
+    {
+      "report_id": "hw-3d15354b54aa47d2b6c0a53774f23618",
+      "created_at": "2026-11-10T15:07:08.858199Z",
+      "exit_code": 2,
+      "error_codes": [
+        "command_unavailable",
+        "command_unavailable",
+        "command_unavailable",
+        "command_unavailable"
+      ],
+      "available_bytes": 9519374336
+    },
+    {
+      "report_id": "hw-e1603d17ef1f4a27aff0dcd499e36348",
+      "created_at": "2026-11-10T15:07:08.981484Z",
+      "exit_code": 2,
+      "error_codes": [
+        "command_unavailable",
+        "command_unavailable",
+        "command_unavailable",
+        "command_unavailable"
+      ],
+      "available_bytes": 9500098560
+    }
+  ],
+  "stable_identity_excluding_dynamic_availability": true,
+  "inventory_only_exit": 0,
+  "fault_smokes": {
+    "missing": {
+      "exit_code": 2,
+      "expected_error": "command_unavailable",
+      "schema_formats_semantics": "PASS"
+    },
+    "permission": {
+      "exit_code": 2,
+      "expected_error": "permission_denied",
+      "schema_formats_semantics": "PASS"
+    },
+    "timeout": {
+      "exit_code": 2,
+      "expected_error": "timeout",
+      "schema_formats_semantics": "PASS"
+    },
+    "malformed": {
+      "exit_code": 2,
+      "expected_error": "parse_error",
+      "schema_formats_semantics": "PASS"
+    }
+  },
+  "unit_tests": {
+    "tests": 583,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "ruff": "PASS",
+  "hw01_examples": "PASS",
+  "issue_dependencies": "PASS",
+  "schema_formats_semantics": "PASS",
+  "runtime_execution": "NOT_TESTED",
+  "proc_meminfo_after_collection": {
+    "MemTotal_bytes": 13490618368,
+    "MemAvailable_bytes": 9484550144
+  },
+  "nvml_direct_crosscheck": null,
+  "amdsmi_in_test_interpreter": false,
+  "device_memory_regions": [
+    {
+      "id": "environment-ram",
+      "kind": "system_ram",
+      "scope": "execution_environment",
+      "total_bytes": {
+        "value": 13490618368,
+        "status": "observed",
+        "evidence_id": "memory-psutil",
+        "confidence": "high",
+        "reason": null
+      },
+      "available_bytes": {
+        "value": 9500098560,
+        "status": "observed",
+        "evidence_id": "memory-psutil",
+        "confidence": "medium",
+        "reason": null
+      },
+      "evidence_ids": [
+        "memory-psutil"
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": "command_unavailable",
+      "field_paths": [
+        "/gpu_inventory/devices/0"
+      ],
+      "message": "GPU probe could not establish an unambiguous usable observation."
+    },
+    {
+      "code": "command_unavailable",
+      "field_paths": [
+        "/runtimes/2/installed",
+        "/runtimes/2/version"
+      ],
+      "message": "Scoped runtime inventory probe did not yield a usable observation."
+    },
+    {
+      "code": "command_unavailable",
+      "field_paths": [
+        "/runtimes/3/installed",
+        "/runtimes/3/version"
+      ],
+      "message": "Scoped runtime inventory probe did not yield a usable observation."
+    },
+    {
+      "code": "command_unavailable",
+      "field_paths": [
+        "/runtimes/4/installed",
+        "/runtimes/4/version"
+      ],
+      "message": "Scoped runtime inventory probe did not yield a usable observation."
+    }
+  ],
+  "tested_revision": "58f28f74db0f00dd13b963fa1925cfad9378b6a1",
+  "fastfetch_release_asset": {
+    "name": "fastfetch-linux-amd64.tar.gz",
+    "browser_download_url": "https://github.com/fastfetch-cli/fastfetch/releases/download/2.61.0/fastfetch-linux-amd64.tar.gz",
+    "digest": "sha256:a1b52452d2901eb63ef3ca0e1d184e50d007117bb4616d80d62ac1b01e6b8dba"
+  },
+  "ssh_authentication": "OpenSSH 10.6p1 internal FIDO provider; publickey user presence confirmed; existing host key verified; configuration unchanged",
+  "test_environment": "Disposable isolated venv; pinned test/memory dependencies; nvidia extra on Spark only; no system packages or drivers changed",
+  "scope_diagnostic": {
+    "container_markers": {
+      "/.dockerenv": false,
+      "/run/.containerenv": false,
+      "/run/systemd/container": true
+    },
+    "container_env_present": false,
+    "kubernetes_env_present": false,
+    "membership_count": 1,
+    "unified_membership_count": 1,
+    "mounts": [
+      {
+        "filesystem": "cgroup2",
+        "root_is_slash": true,
+        "escaped_mountpoint": false,
+        "memory_controller_listed": true,
+        "root_memory_max_exists": false
+      }
+    ],
+    "systemd_virtualization_kind": "wsl"
+  },
+  "regression": {
+    "before_revision": "dbefaea6220226d3c26ca7fb6559c3e6dea01274",
+    "before_result": "virtualization_boundary because systemd marker wsl was treated as a container",
+    "after_result": "observed guest RAM after marker+WSL2-kernel confirmation and unchanged complete cgroup checks",
+    "local_failing_before_passing_after": true
+  },
+  "temporary_environment_removed": true
+}
