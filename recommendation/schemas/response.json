@@ -1,0 +1,507 @@
+{
+  "$defs": {
+    "Choice": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "training": {
+                "type": "object"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "workload": {
+                "const": "inference"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "training": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "model_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "model_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Model Revision",
+          "type": "string"
+        },
+        "license": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "License",
+          "type": "string"
+        },
+        "workload": {
+          "$ref": "#/$defs/Task"
+        },
+        "runner": {
+          "enum": [
+            "cpu-native",
+            "mlx-native",
+            "cuda-worker"
+          ],
+          "title": "Runner",
+          "type": "string"
+        },
+        "os": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Os",
+          "type": "string"
+        },
+        "backend": {
+          "enum": [
+            "llama.cpp",
+            "mlx",
+            "pytorch"
+          ],
+          "title": "Backend",
+          "type": "string"
+        },
+        "backend_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Backend Version",
+          "type": "string"
+        },
+        "config_version": {
+          "const": "config-v1",
+          "title": "Config Version",
+          "type": "string"
+        },
+        "quantization": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quantization"
+        },
+        "context_tokens": {
+          "exclusiveMinimum": 0,
+          "title": "Context Tokens",
+          "type": "integer"
+        },
+        "batch_size": {
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "training": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Training"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "estimated_memory_bytes": {
+          "minimum": 0,
+          "title": "Estimated Memory Bytes",
+          "type": "integer"
+        },
+        "support": {
+          "const": "supported",
+          "title": "Support",
+          "type": "string"
+        },
+        "execution_validation": {
+          "enum": [
+            "PASSED",
+            "NOT_TESTED"
+          ],
+          "title": "Execution Validation",
+          "type": "string"
+        },
+        "confidence": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "model_id",
+        "model_revision",
+        "license",
+        "workload",
+        "runner",
+        "os",
+        "backend",
+        "backend_version",
+        "config_version",
+        "quantization",
+        "context_tokens",
+        "batch_size",
+        "training",
+        "estimated_memory_bytes",
+        "support",
+        "execution_validation",
+        "confidence",
+        "reasons"
+      ],
+      "title": "Choice",
+      "type": "object"
+    },
+    "InvalidRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "rec-07-v0.2-draft",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "catalog_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Catalog Revision",
+          "type": "string"
+        },
+        "algorithm_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Algorithm Revision",
+          "type": "string"
+        },
+        "report_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Report Id",
+          "type": "string"
+        },
+        "placeholder": {
+          "title": "Placeholder",
+          "type": "boolean"
+        },
+        "status": {
+          "const": "invalid_request",
+          "title": "Status",
+          "type": "string"
+        },
+        "field": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Field",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_version",
+        "catalog_revision",
+        "algorithm_revision",
+        "report_id",
+        "placeholder",
+        "status",
+        "field",
+        "message"
+      ],
+      "title": "InvalidRequest",
+      "type": "object"
+    },
+    "NeedsInformation": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "rec-07-v0.2-draft",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "catalog_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Catalog Revision",
+          "type": "string"
+        },
+        "algorithm_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Algorithm Revision",
+          "type": "string"
+        },
+        "report_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Report Id",
+          "type": "string"
+        },
+        "placeholder": {
+          "title": "Placeholder",
+          "type": "boolean"
+        },
+        "status": {
+          "const": "needs_information",
+          "title": "Status",
+          "type": "string"
+        },
+        "missing_fields": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Missing Fields",
+          "type": "array"
+        },
+        "question": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_version",
+        "catalog_revision",
+        "algorithm_revision",
+        "report_id",
+        "placeholder",
+        "status",
+        "missing_fields",
+        "question"
+      ],
+      "title": "NeedsInformation",
+      "type": "object"
+    },
+    "NoCandidates": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "rec-07-v0.2-draft",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "catalog_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Catalog Revision",
+          "type": "string"
+        },
+        "algorithm_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Algorithm Revision",
+          "type": "string"
+        },
+        "report_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Report Id",
+          "type": "string"
+        },
+        "placeholder": {
+          "title": "Placeholder",
+          "type": "boolean"
+        },
+        "status": {
+          "const": "no_candidates",
+          "title": "Status",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "contract_version",
+        "catalog_revision",
+        "algorithm_revision",
+        "report_id",
+        "placeholder",
+        "status",
+        "reasons"
+      ],
+      "title": "NoCandidates",
+      "type": "object"
+    },
+    "Ready": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "placeholder": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "selected": {
+                "properties": {
+                  "execution_validation": {
+                    "const": "NOT_TESTED"
+                  }
+                }
+              },
+              "alternatives": {
+                "items": {
+                  "properties": {
+                    "execution_validation": {
+                      "const": "NOT_TESTED"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "rec-07-v0.2-draft",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "catalog_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Catalog Revision",
+          "type": "string"
+        },
+        "algorithm_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Algorithm Revision",
+          "type": "string"
+        },
+        "report_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Report Id",
+          "type": "string"
+        },
+        "placeholder": {
+          "title": "Placeholder",
+          "type": "boolean"
+        },
+        "status": {
+          "const": "ready",
+          "title": "Status",
+          "type": "string"
+        },
+        "selected": {
+          "$ref": "#/$defs/Choice"
+        },
+        "alternatives": {
+          "items": {
+            "$ref": "#/$defs/Choice"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        }
+      },
+      "required": [
+        "contract_version",
+        "catalog_revision",
+        "algorithm_revision",
+        "report_id",
+        "placeholder",
+        "status",
+        "selected",
+        "alternatives"
+      ],
+      "title": "Ready",
+      "type": "object"
+    },
+    "Task": {
+      "enum": [
+        "inference",
+        "lora",
+        "qlora"
+      ],
+      "title": "Task",
+      "type": "string"
+    },
+    "Training": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Dataset Revision",
+          "type": "string"
+        },
+        "lora_rank": {
+          "exclusiveMinimum": 0,
+          "title": "Lora Rank",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dataset_revision",
+        "lora_rank"
+      ],
+      "title": "Training",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "invalid_request": "#/$defs/InvalidRequest",
+      "needs_information": "#/$defs/NeedsInformation",
+      "no_candidates": "#/$defs/NoCandidates",
+      "ready": "#/$defs/Ready"
+    },
+    "propertyName": "status"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Ready"
+    },
+    {
+      "$ref": "#/$defs/NeedsInformation"
+    },
+    {
+      "$ref": "#/$defs/NoCandidates"
+    },
+    {
+      "$ref": "#/$defs/InvalidRequest"
+    }
+  ]
+}
