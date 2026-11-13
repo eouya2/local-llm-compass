@@ -1,0 +1,45 @@
+{
+  "Fastfetch": "2.61.0",
+  "OS": {
+    "id": "macos",
+    "versionID": "27.2",
+    "name": "macOS"
+  },
+  "Kernel": {
+    "name": "Darwin",
+    "release": "27.2.0",
+    "architecture": "arm64"
+  },
+  "CPU": {
+    "cpu": "Apple M5 Max",
+    "cores": {
+      "physical": 18,
+      "logical": 18,
+      "online": 18
+    }
+  },
+  "Memory": {
+    "total": 137438953472
+  },
+  "GPU": [
+    {
+      "name": "Apple M5 Max",
+      "vendor": "Apple",
+      "driver": "com.apple.AGXG17X 362.5.1",
+      "platformApi": "Metal 4",
+      "type": "Integrated",
+      "memory": {
+        "dedicated": {
+          "total": null,
+          "used": null
+        },
+        "shared": {
+          "total": 115448725504,
+          "used": 2091417600
+        },
+        "type": null
+      }
+    }
+  ],
+  "note": "Selected local observations only; GPU memory values are not HW-01 capacity/available/limit facts. No device IDs or full kernel build strings."
+}

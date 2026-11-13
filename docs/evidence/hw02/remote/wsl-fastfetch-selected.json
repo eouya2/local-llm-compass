@@ -1,0 +1,49 @@
+[
+  {
+    "type": "OS",
+    "result": {
+      "id": "ubuntu",
+      "name": "Ubuntu",
+      "version": "22.04.5 LTS (Jammy Jellyfish)",
+      "versionID": "22.04"
+    }
+  },
+  {
+    "type": "Kernel",
+    "result": {
+      "name": "Linux",
+      "release": "6.18.33.1-microsoft-standard-WSL2",
+      "architecture": "x86_64"
+    }
+  },
+  {
+    "type": "CPU",
+    "result": {
+      "cpu": "AMD Ryzen 7 8745HS",
+      "cores": {
+        "physical": 8,
+        "logical": 16,
+        "online": 16
+      }
+    }
+  },
+  {
+    "type": "Memory",
+    "result": {
+      "total": 13490618368,
+      "used": 3938930688
+    }
+  },
+  {
+    "type": "GPU",
+    "result": [
+      {
+        "name": "AMD Radeon 780M Graphics",
+        "vendor": "AMD",
+        "driver": "32.0.23017.1001",
+        "type": "Integrated",
+        "platformApi": "WDDM 3.2"
+      }
+    ]
+  }
+]

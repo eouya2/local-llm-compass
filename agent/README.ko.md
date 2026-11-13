@@ -1,0 +1,407 @@
+# 로컬 하드웨어 감지·agent 연결·설치 계획·개발용 CPU 실행기
+
+`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `doctor`는 로컬 준비 상태를 점검하고 `connect`는 BE 계약의 enrollment/heartbeat 클라이언트입니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 별도 `llm-compass-runner`는 명시적 개발용 승인에 한해 로컬 CPU 추론을 실행합니다. 진단 자동 배정/보고서 업로드와 제품 동의 기반 환경 설치/모델 실행은 아직 연결하지 않았습니다.
+
+## 실행
+
+Python 3.9 이상과 PATH에 있는 Fastfetch가 필요합니다. 현재 실제 검증 버전은 **Fastfetch 2.61.0**입니다. 감지기가 도구·드라이버를 자동 설치하거나 관리자 권한을 요청하지 않습니다. 다른 Fastfetch 버전의 출력은 필드 검사를 거쳐 처리하지만 장비별 지원이 검증된 것으로 간주하지 않습니다.
+
+저장소 루트에서 macOS/Linux:
+
+```sh
+python3 -m venv agent/.venv
+agent/.venv/bin/python -m pip install -e './agent[memory]'
+mkdir -p artifacts/hardware
+agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
+```
+
+Windows PowerShell:
+
+```powershell
+py -m venv agent/.venv
+agent/.venv/Scripts/python -m pip install -e './agent[memory]'
+New-Item -ItemType Directory -Force artifacts/hardware
+agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.json
+```
+
+`memory` extra는 `psutil==7.2.2`를 설치합니다. NVIDIA 상세 조회가 필요하면 운영자가 `pip install -e './agent[memory,nvidia]'`로 `nvidia-ml-py==13.615.71`도 선택합니다. NVML 드라이버 라이브러리는 별도 전제이며, AMD SMI는 해당 OS/장치에 맞는 설치를 사용합니다. Apple Metal은 OS API입니다. 라이브러리 부재·API 미지원은 unknown으로 남기며 감지기가 설치를 수행하지 않습니다.
+
+`python -m compass_agent detect ...`로도 실행할 수 있습니다. `--inventory-only`는 보강 probe 없이 기존 Fastfetch 수집만 수행합니다. `--fastfetch`로 설치된 실행 파일을 지정하고 `--timeout 10`으로 **각 하위 프로세스**의 제한 시간을 정합니다. 전체 제한 시간이 아니므로 최악 대기 시간은 해당 환경에서 실행하는 probe 수에 비례합니다. 기존 파일은 덮어쓰지 않으며 의도적으로 교체할 때만 `--force`를 사용합니다. 출력 디렉터리는 먼저 만들어야 합니다.
+
+| 종료 코드 | 의미 |
+| --- | --- |
+| `0` | JSON 저장 및 수집/파싱 완료. 일부 필드의 `unknown`은 정상적인 미수집 상태일 수 있음 |
+| `1` | 파일 존재·출력 디렉터리·쓰기 실패. 기존 파일은 유지 |
+| `2` | 명령 부재·timeout·파싱 실패·모듈 누락 등 수집 오류. 쓸 수 있는 경로라면 오류를 담은 JSON도 저장; 잘못된 CLI 인자도 `2` |
+
+소비자는 종료 코드 외에 각 fact의 `status`·`reason`, `errors[]`, `gpu_inventory.status`를 읽어야 합니다. 0은 모든 GPU 기능 검증이나 모델 실행 성공을 뜻하지 않습니다.
+
+출력 파일 존재 여부를 확인하는 사전 검사도 파일 저장과 같은 오류 경계 안에서 처리합니다. 파일명 길이 초과나 디렉터리 접근 거부는 종료 코드 `1`과 일반적인 저장 실패 메시지로 반환하며, 예외의 원본 경로나 traceback은 출력하지 않습니다.
+
+## 초기 준비 점검과 UI 계약
+
+```sh
+agent/.venv/bin/llm-compass-agent doctor
+agent/.venv/bin/llm-compass-agent doctor --output artifacts/hardware/readiness.json
+```
+
+위 명령은 개발자 설치 후 사용하는 CLI입니다. 사용자용 Python/Fastfetch/psutil 포함 설치 패키지는 INF-08의 별도 산출물이며 아직 제공하지 않습니다. 도구를 자동 설치하거나 하드웨어 inventory/서버 연결을 수행하지 않습니다. Fastfetch는 제한된 버전 조회, psutil은 격리 Python에서 import/버전 확인만 합니다. GPU probe의 설치·driver 사용 가능성은 `doctor`에서 추정하지 않고 실제 `detect`의 fact/error로 판단합니다.
+
+[로컬 메시지 스키마](../contracts/agent-onboarding.schema.json)는 HW-01/BE wire 계약과 별개입니다. FE/desktop wrapper는 먼저 이 로컬 상태를 표시하고, 실제 HTTP 전송 필드를 임의로 추가하지 않습니다.
+
+| `doctor` 필드 | 의미 |
+| --- | --- |
+| `schema_version` | `agent-readiness-v1` |
+| `agent_version`, `checked_at` | agent 버전과 이 로컬 점검 시각 |
+| `checks[]` | `id`, `required`, `status`, `version`, 정제된 `reason` |
+| check `status` | `version_match`, `version_mismatch`, `missing`, `failed` |
+| `readiness=ready` | Fastfetch 2.61.0·psutil 7.2.2 조회 일치. inventory/서버/GPU 검증은 아님 |
+| `readiness=needs_attention` | 버전 불일치 또는 선택 psutil 부재/실패. 가능한 기본 inventory는 유지 |
+| `readiness=blocked` | 필수 Fastfetch 부재/조회 실패 |
+| `connection`, `execution_authorized` | 항상 `not_checked`, `false` |
+
+Fastfetch는 기본 inventory의 필수 도구, psutil은 현재 선택형 메모리 보강입니다. 모든 vendor 도구를 설치해야 `ready`가 되는 구조가 아닙니다. 원본 경로·stderr·예외 문자열은 출력하지 않습니다. stdout JSON 또는 `--output` 원자적 파일 저장을 사용하며, 기존 파일은 `--force` 없이 보존합니다. exit 0은 ready/needs_attention, 2는 blocked, 1은 파일/점검 입출력 실패입니다. UI는 exit 0만으로 모든 준비가 끝났다고 판단하지 않고 `readiness`와 각 check를 표시해야 합니다.
+
+## 인증된 foreground 연결
+
+소비 기준은 [BE-05 b2372d4의 인계](https://github.com/eouya2/local-llm-compass/blob/b2372d4b85f9161e87c18a2825d30e2906253d37/backend/INTEGRATION_BASELINE.md)(제품 94f9523)입니다. 먼저 서버의 사용자 소유 host/agent runner 등록과 일회용 secret 발급이 필요합니다. **현재 실제 endpoint는 501이므로 아래 클라이언트만으로 연결이 완성되지 않습니다.** 임의 토큰·test Principal로 이를 우회하지 않습니다.
+
+```sh
+agent/.venv/bin/llm-compass-agent connect \
+  --server-url "$COMPASS_API_ORIGIN" \
+  --host-id "$HOST_ID" --runner-id "$RUNNER_ID" \
+  --heartbeat-interval "$HEARTBEAT_SECONDS"
+```
+
+이름 있는 환경 변수는 배포자가 제공할 값이며 예시 서버를 운영 서버로 사용하지 않습니다. enrollment secret은 터미널에서 숨김 입력하고, GUI가 실행할 때는 `--enrollment-secret-stdin`으로 한 줄을 전달합니다. secret/token을 인자·로그·댓글에 넣지 않습니다. 프로세스 메모리에만 보관하며 종료/실패 시 참조를 제거합니다. 영속 credential 저장·자동 시작·갱신/재등록 UX는 BE/INF 정책 합의가 필요합니다.
+
+- origin-only HTTPS와 기본 인증서 검증을 사용합니다. userinfo/query/fragment/추가 URL 경로, redirect, 환경 proxy/netrc는 사용하지 않습니다. 개발용 `--allow-insecure-loopback`만 명시적 HTTP `127.0.0.1`/`::1`을 허용하며 일반 호스트나 `localhost`는 허용하지 않습니다.
+- POST `/api/v1/runners/{runner_id}/enrollment`에 secret을 한 번 전달하고 Credential의 형식/만료를 검증합니다. 이후 heartbeat에 Bearer·새 Idempotency-Key·X-Request-ID를 보냅니다. host/runner/kind가 정확히 같은 `active` 응답일 때만 로컬 `connected` 이벤트를 보냅니다.
+- heartbeat 간격은 필수 인자입니다. 미확정 서버 TTL·offline 정책을 기본값으로 고정하지 않습니다. 네트워크 실패/폐기/만료 시 종료하고 자동 재시도·secret 재사용을 하지 않습니다. 재연결은 서버 정책에 따른 새 등록 정보로 시작해야 합니다.
+- `--once`는 enrollment와 heartbeat 한 번만 검사한 뒤 credential을 잊고 종료합니다. 일회용 secret을 소비하므로 장기 연결용 정보로 재사용할 수 없습니다.
+- Ctrl+C/SIGTERM으로 로컬 연결을 끝냅니다. 로컬 종료/네트워크 단절을 서버 offline·stop ACK·실제 작업 중지로 기록하지 않습니다.
+- 응답은 64 KiB·JSON 깊이 16으로 제한하고 duplicate key/비유한 수/잘못된 UTF-8/스키마·대상 충돌을 거부합니다. `--timeout`은 소켓 연결·응답 header/body의 deadline에 적용합니다. **OS DNS resolution 자체는 중단할 수 없으며**, 늦게 반환되면 credential을 보내기 전에 timeout으로 거부합니다.
+
+stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting`, `connected`, `connection_failed`, `closed`; `reason`과 `http_status`가 원인을 설명합니다. `501/not_implemented`는 서버 미구현, `401/auth_required`는 인증 필요, `403/forbidden`은 권한 거부, `credential_expired`는 만료, `timeout`/`transport_disconnected`는 통신 실패입니다. 이 값들은 새 BE runner enum이 아닙니다. `server_offline_confirmed=false`, `execution_authorized=false`를 항상 유지합니다. 정상 검사/사용자 stop은 exit 0, 입력·연결 실패 2, Ctrl+C 130, 연결 중 SIGTERM 143입니다.
+
+`connect`는 host 생성, 사용자 로그인, 보고서 자동 업로드/배정, 모델 작업/worker 실행을 하지 않습니다. 준비 점검 → 인증된 연결 → 사용자 동의한 진단/서버 전송은 별도 단계이며, 후속 GUI가 진단·전송 동의를 생략하면 안 됩니다.
+
+
+## 수집 범위와 변환
+
+외부 프로세스는 인자 배열로 호출하며 shell을 사용하지 않습니다. stdout은 1 MiB, stderr는 64 KiB까지 수집하고 초과하면 프로세스를 종료해 `parse_error`로 기록합니다. `fastfetch --version-raw`로 버전을 확인한 뒤 `fastfetch --config - --format json`에 아래 **프로젝트 소유 설정을 stdin으로** 전달합니다. 사용자 설정 파일의 모듈·명령·GPU 숨김 필터를 읽지 않습니다. Fastfetch 2.61.0은 이전의 `--gpu-*` 모듈 옵션 대신 JSON 설정을 사용합니다.
+
+```json
+{
+  "modules": [
+    "OS", "Kernel", "CPU", "Memory",
+    {"type": "GPU", "hideType": "none", "detectionMethod": "auto", "driverSpecific": true}
+  ]
+}
+```
+
+| 원본 | HW-01 결과 | 제한 |
+| --- | --- | --- |
+| OS·Kernel | OS, 버전, 배포판, kernel release, 정규화한 아키텍처 | 물리 host OS로 복사하지 않음; kernel 전체 build 문자열 제외 |
+| CPU `cpu`, `cores.physical/logical` | CPU 모델·코어 수 | 0·음수·boolean·문자열 숫자는 오류/unknown, online과 logical을 혼용하지 않음 |
+| Memory `total` | 현재 실행 환경이 조회한 RAM과 `environment-ram` pool | container 신호가 있으면 cgroup 한도 미확인으로 unknown 처리. WSL 값을 물리 host RAM으로 승격하지 않음 |
+| Memory `used` | 현재 계약에는 저장하지 않음 | `total-used`를 관측된 가용 메모리로 만들지 않음 |
+| GPU `vendor/name/driver` | 장치별 vendor·모델·드라이버 fact | 발견한 장치는 `partial`; 목록이 비어도 GPU 없음으로 확정하지 않음 |
+| GPU `type`, `memory` | 현재 보수적으로 미확인 | heuristic 유형·전용/공유 budget을 물리 VRAM으로 승격하지 않음 |
+| WSL kernel marker | `execution_context=wsl`; 명시적 WSL2 marker일 때만 세대 2 | container 신호가 있으면 현재 경계는 container, WSL kernel 정보는 유지 |
+| `.dockerenv` / `.containerenv`, 알려진 DMI VM 신호 | container/VM 관찰 | 양성 신호만 사용. 부재로 native host를 단정하지 않으며 원본 DMI 문자열은 폐기 |
+
+### 선택형 보강 probe
+
+| 경로 | 직접 확인하는 값 | 보존하는 한계 |
+| --- | --- | --- |
+| CPU/OS 메모리 | psutil 7.x의 total, macOS/Windows `available`; Linux kernel `MemAvailable` | OS 가용량 추정은 할당 보장이 아님. Linux cgroup v2의 경계·모든 상위 한도를 확인할 수 있을 때만 기록; 유한 한도·v1/hybrid·숨겨진 경계·container는 `virtualization_boundary` |
+| NVIDIA/NVML | 일치하는 장치의 total/free bytes·driver | API 메모리 영역을 `kind=unknown`, `scope=device`로 기록. Spark/NUMA/WDDM을 전용 VRAM으로 단정하거나 환경 RAM과 합산하지 않음 |
+| AMD/AMD SMI | `amdsmi_get_gpu_memory_total(VRAM)`의 bytes·driver | VRAM API 영역의 topology는 unknown. 가용량·APU 공유 연결을 추정하지 않으며 `total-used`를 계산하지 않음. WSL 도구/API 미지원은 unknown |
+| Apple/Metal | `hasUnifiedMemory`가 확인된 장치와 기존 `environment-ram`의 공유 연결 | CPU/GPU가 같은 pool ID를 사용해 중복 합산하지 않음. 권장 working set·최대 buffer 크기를 용량/가용량/할당 한도로 복사하지 않음 |
+| runtime 설치 정보 | 격리된 현재 Python의 distribution metadata, 해당 환경 PATH의 버전 명령 | 다른 venv·사용자 site·`PYTHONPATH`까지 조사한 결과가 아님. 프레임워크를 import하지 않고 장치 접근·추론·LoRA·QLoRA는 모두 `NOT_TESTED` |
+
+GPU 연결은 두 목록에서 vendor와 정제된 모델명이 정확히 하나씩 일치할 때만 수행합니다. 동명 장치 여러 개·조회 불가 handle·불일치는 index 순서로 대응하지 않고 unknown을 유지합니다. GPU architecture·장치 유형·addressable allocation limit과 Intel 상세 메모리 probe는 미확인입니다. `memory_pool_ids=[]`는 메모리 없음이 아니라 연결 관계 미확인입니다.
+
+WSL2의 `/run/systemd/container=wsl` 표시는 일반 컨테이너의 증거로 취급하지 않습니다. marker와 WSL2 kernel을 함께 확인한 뒤에도 전체 cgroup v2 경계·상위 `memory.max` 검사를 그대로 적용합니다. 유한 한도·숨겨진 root·실제 container marker는 계속 unknown이며, 관측한 RAM은 Windows host가 아닌 WSL guest 범위입니다.
+
+Python distribution 부재는 **격리된 현재 interpreter 범위에서만** `installed=false`입니다. PATH 명령을 못 찾은 경우는 `installed=unknown`이며 시스템 전체 미설치로 단정하지 않습니다. `nvcc`는 toolkit compiler, `vulkaninfo`는 instance API 관측으로 이름에 구분하며 실제 ML runtime/장치 실행 증거로 승격하지 않습니다. 선택 도구 부재로 종료 `2`여도 다른 관측과 유효한 보고서는 보존됩니다.
+
+오류가 난 모듈만 unknown으로 남기며 다른 성공 값은 보존합니다. 미설치·권한·timeout·잘못된 JSON/자료형·필드 누락을 구분합니다. 그 밖의 명령 실패는 계약에 정의된 `not_collected`를 쓰며 임의 오류 enum을 추가하지 않습니다. 오류 원문, serial, 사용자 경로, 장치 UUID·deviceId, Host/User/Network 모듈은 보고서에 넣지 않습니다. 보고서 ID는 매번 새로 만든 식별자이며 GPU ID는 **그 보고서 안에서만** 유효합니다.
+
+배포판 표시 이름(`OS.result.name`)에서는 `Debian GNU/Linux`처럼 이름 내부의 `/` 구두점을 보존합니다. 이 필드에서도 절대 경로, `~/`·`~user/`·`./`·`../` 경로, 여러 `/`로 이어진 경로 형태, Windows 경로·역슬래시, URI·이메일 형태의 `:`·`@`, 제어 문자는 거부합니다. 다른 텍스트 필드의 `/` 금지는 유지합니다. 단일 내부 슬래시를 가진 `vendor/name` 같은 문자열은 출처 정보 없이는 표시 이름과 상대 경로를 구분할 수 없으므로, 이 제한적인 표시 이름 허용이 모든 상대 경로의 비식별화를 보장하지는 않습니다.
+경로 구성요소에 공백이 있어도 `/`가 두 개 이상이면 거부합니다. 예를 들어 `relative/private dir/device`를 OS 이름으로 보존하지 않습니다.
+
+## HW-03 로컬 설치 계획
+
+`feature/14-install-plan` / #14의 plan-only 기능입니다. `planned`는 검토할 로컬 계획이 생성됐다는 뜻이지, 실행 가능 판정·서버 동의·설치 성공이 아닙니다. 이 명령은 네트워크 요청, 패키지 설치, 모델 다운로드, subprocess 실행을 하지 않습니다. 사용자가 지정한 JSON 출력만 기존 원자적 저장 방식으로 기록합니다.
+
+```sh
+agent/.venv/bin/python -m pip install -e './agent[plan]'
+agent/.venv/bin/llm-compass-agent plan --input request.json --output plan.json
+# PLAN_DIGEST에는 검토 시 따로 보관한 sha256:... 값을 설정합니다.
+agent/.venv/bin/llm-compass-agent check-plan --input plan.json --expected-digest "$PLAN_DIGEST"
+```
+
+Windows에서는 실행 파일 경로를 `agent/.venv/Scripts/llm-compass-agent.exe`로 바꿉니다. `plan` 자체에는 Fastfetch가 필요하지 않습니다. 이미 수집한 보고서와 추천·카탈로그 입력이 필요합니다. `--force` 없는 덮어쓰기는 거부하며 입력 파일을 출력으로 덮어쓰는 것은 `--force`로도 허용하지 않습니다.
+
+### 입력과 공급 책임
+
+정확한 입력 구조는 [request schema](src/compass_agent/plan_contracts/request.json), 소비 계약과 원본 hash는 [manifest](src/compass_agent/plan_contracts/manifest.json)를 따릅니다.
+
+| 입력 | 의미 |
+| --- | --- |
+| `schema_version`, `host_id`, `recommendation_id`, `version` | `hw03-request-v1`, 서버 식별자, 증가시킬 계획 version. 로컬 생성기가 서버 ID를 발급하지 않음 |
+| `hardware` | 원본 HW-01 보고서. observation·출처·scope·시간·메모리 topology를 그대로 검사 |
+| `recommendation_request`, `recommendation_response` | REC-07 원 요청과 응답 전체. 대상 runtime/device/pool·목표·예산·선택 설정을 생략하지 않음 |
+| `catalog.revision`, `catalog.model`, `catalog.dataset` | 추천과 같은 catalog revision, 고정 BE Model metadata, 추론에서는 dataset=null |
+| `catalog.artifacts` | runtime·dependency·model의 source, version, SHA-256, 크기, 플랫폼, license/access와 resolved wheel 의존성. 다운로드 없이 공급 metadata를 검사 |
+| `catalog.model_layout` | GGUF 단일 파일 또는 safetensors 전체 snapshot archive의 파일별 경로·역할·크기·checksum과 shard 연결 |
+| `catalog.runtime_environment` | prebuilt runtime 조건, Python version/ABI·wheel platform·완전한 dependency set 선언, 또는 OCI platform |
+
+artifact와 layout metadata는 카탈로그 공급자가 제공해야 합니다. 생성기가 패키지 이름으로 checksum·다운로드 크기·라이선스·Python ABI·모델 파일 목록을 추측하지 않습니다. `model_layout`/`runtime_environment`가 null이거나 필요한 정보가 없으면 추가 정보를 요구합니다. `plan`은 metadata를 검사하고, 아래 `preflight`는 실제 로컬 바이트를 검사합니다. 출처·라이선스의 진위, 설치 환경과 사용 직전 파일 무결성은 별도 검증 대상입니다.
+
+### 생성 경로와 검증
+
+- **CPU:** 관측 OS/architecture에 맞는 prebuilt llama.cpp archive와 GGUF 모델. 소스 archive를 추출하는 것만으로 빌드가 완료된다고 처리하지 않습니다.
+- **Apple:** macOS/aarch64·Metal 대상과 MLX wheel 집합. Python/ABI/platform과 정규화한 distribution 이름·고정 의존성 집합을 검사하며 safetensors 전체 snapshot을 계획에 넣습니다.
+- **NVIDIA:** Linux x86_64/aarch64의 CUDA 대상과 정확한 OCI digest/platform. Spark에 x86_64 이미지를 적용하지 않습니다. llama.cpp/GGUF 또는 PyTorch/safetensors의 모델 형식도 구분합니다.
+- **AMD:** CPU 대상 선택은 가능합니다. 현재 REC-07에는 AMD 가속 runner 매핑이 없으므로 CUDA로 치환하거나 가속 지원을 만들어내지 않습니다.
+
+선택 후보뿐 아니라 **모든 대안 후보**도 같은 REC 요청의 runtime/device/pool 대상과 대조합니다. CPU 대상에 CUDA/PyTorch 대안을 섞으면 거부합니다. 정상적인 같은 대상 대안에 별도의 artifact 카탈로그를 요구하지 않습니다.
+
+계획은 허용된 데이터 명령만 생성합니다. 파일 다운로드·checksum 확인·격리 환경/volume 준비·검증된 모델 배치의 목적과 rollback을 포함하지만, **HW-04 실행기를 호출하지 않습니다.** rollback은 해당 계획이 만든 자원에 한정하고 기존 파일·공유 cache/image를 삭제하지 않습니다. 시스템 패키지·드라이버 설치와 sudo는 계획에 자동 추가하지 않습니다.
+
+원본 입력 전체·설치 단계·rollback·license/access·모델 및 파일 checksum·생성/만료시각을 로컬 SHA-256에 묶습니다. `check-plan`은 외부에 보관한 digest와 비교하고 원래 입력에서 계획을 재구축하여 단계 삽입·순서 변경·변조·만료를 거부합니다. 로컬 검토 TTL은 M1 잠정 1800초이고 서버 만료시각이 아닙니다. 검사 성공은 **동의 발급이나 실행 권한이 아닙니다.**
+
+`plan`은 다운로드 합계와 staging+설치 파일의 디스크 추정량만 계산합니다. `preflight`에서는 지정한 로컬 workspace의 여유 공간도 측정하지만 실행 대상 장비의 공간을 증명하는 것은 아닙니다. 명시한 Python/system-library/container 전제의 현재 충족 여부는 설치 단계에서 확인해야 합니다. 메모리 예산·지원 판정은 실제 할당/추론 성공을 보장하지 않습니다.
+
+### 출력·종료 코드
+
+| 결과 | 의미 |
+| --- | --- |
+| `planned` / exit 0 | 완전한 로컬 계획 생성. `execution_authorized=false`, 백엔드 제출은 여전히 차단 |
+| `needs_information` / exit 2 | 필수 관측·binding·layout/environment 정보 등이 부족. 실행 단계 없는 결과 저장 |
+| `blocked` / exit 2 | placeholder/예제, 형식·대상 충돌, 초과 예산, 미합의 training 전달 등. 실행 단계 없는 결과 저장 |
+| 입력·변조·만료 오류 / exit 2 | 오류 코드와 필드 위치만 출력. 원본 입력·secret·경로 traceback을 출력하지 않음 |
+| 파일 오류 / exit 1 | 기존 파일·출력 충돌·권한 등. 기존 내용을 보존 |
+
+JSON 입출력은 4 MiB 한도이며 duplicate key·NaN/Infinity·잘못된 UTF-8·타입을 거부합니다. 확장된 결과가 한도를 넘으면 기존 출력을 바꾸지 않고 거부합니다. 예제/합성 fixture는 실측 증거가 아니며 `placeholder=false`만으로 관측 신뢰도를 높이지 않습니다.
+
+태그 확장의 자원 사용량도 제한합니다. Python 환경은 `3.<0..99>.<0..999>`, macOS 배포 태그는 major 11..99/minor 0..99를 받으며, 관측 OS가 불명확하거나 더 오래됐으면 호환 태그를 열거하지 않습니다. wheel 압축 태그는 파일당 Cartesian 조합 256개 이하로 제한합니다. 범위 안에서는 `packaging`의 CPython·abi3·이전 minor 순수 Python 호환 규칙을 사용합니다. 이 범위는 파서 한도이며 해당 버전의 MLX 지원 보증이 아닙니다.
+
+### 다운로드 없이 실제 파일 사전 검사
+
+운영자가 별도로 확보한 파일을 artifact ID별 JSON으로 연결합니다. 상대 경로는 이 JSON 파일의 디렉터리 기준입니다. OCI 입력은 docker save tar가 아니라 **OCI image-layout 디렉터리**입니다.
+
+```json
+{
+  "runtime": "./downloads/runtime.tar.gz",
+  "model": "./downloads/model.gguf"
+}
+```
+
+```sh
+agent/.venv/bin/llm-compass-agent preflight \
+  --input request.json --artifacts local-paths.json \
+  --workspace existing-workspace --output preflight.json \
+  --plan plan.json --expected-digest "$PLAN_DIGEST"
+```
+
+`--plan`과 `--expected-digest`는 함께 지정합니다. 검토한 계획의 입력·digest·만료를 확인하고 현재 보고서의 신선함도 다시 검사합니다. 둘 다 생략하면 파일 부분 검사는 가능하지만 `reviewed_plan_missing`으로 전체 상태는 `needs_information`입니다. 원본 HW 보고서의 관찰 시각은 갱신하지 않습니다.
+
+| 대상 | 실제 검사 | 검사하지 않는 범위 |
+| --- | --- | --- |
+| 모든 파일 | 전체 SHA-256·download bytes, 읽는 동안 변경 여부 | 출처/라이선스 진위·다운로드 |
+| GGUF | 고정 단일 파일과 GGUF 2/3 header | tensor 의미·모델 로드·추론 |
+| 모델 ZIP/tar | 정확한 파일 목록·각 크기/SHA·JSON·weights index 연결 | safetensors tensor 의미·모델 품질 |
+| runtime ZIP/tar | 안전한 목록·일반 파일 bytes 합계·entrypoint ELF/Mach-O/PE의 OS/architecture | 동적 라이브러리 호환성·실행 권한·실제 기동 |
+| wheel | METADATA/WHEEL/RECORD, Python 조건·대상 플랫폼 marker·고정 의존성 집합 | 설치·import·MLX 실행 |
+| OCI layout | pinned index/manifest·선택 platform·config/layer blob 크기와 SHA | layer 추출·실제 설치 크기·CUDA/컨테이너 실행 |
+| workspace | 로컬 free bytes와 카탈로그 staging+installed 추정치 비교 | executor 장비 일치·공간 예약·미래 가용량 |
+
+압축을 풀어 저장하거나 바이너리를 실행하지 않습니다. 경로 이탈·중복/case 충돌·특수 파일을 거부합니다. runtime tar에서만 같은 디렉터리의 일반 파일로 끝나는 심볼릭 링크 체인(최대 32개)을 검사하며, dangling/cycle·디렉터리 링크·hardlink·ZIP/model 링크는 거부합니다. 일반 파일 합계는 실제 디스크 점유량이나 링크 inode 비용의 측정값이 아닙니다.
+
+원본+압축 해제 읽기 합계의 기본 한도는 1 GiB이며 `--max-bytes`로 명시적으로 변경합니다. archive 항목은 4,096개, JSON은 4 MiB로 제한합니다. 검사 한도·파일 부재·미지원 binary는 미확인으로 남기고 checksum·구조·platform 충돌은 차단합니다. `--force`로도 입력·plan·artifact를 덮어쓰거나 OCI 입력 디렉터리 내부에 결과를 기록하지 못합니다.
+
+출력은 `hw03-preflight-v1`이며 request/plan digest, 개별 artifact 결과, workspace 범위, 읽기량과 `inspection_digest`를 포함합니다. `verified`/exit 0은 **표에 적힌 로컬 검사 범위만 통과**했다는 뜻입니다. `needs_information`·`blocked`는 exit 2, 파일 입출력 오류는 exit 1입니다. 항상 `execution_authorized=false`이며 서버 동의·대상 장비 인증이 아닙니다. 파일·디스크·하드웨어는 바뀔 수 있으므로 HW-04가 사용 직전 다시 검사해야 합니다.
+
+
+### 백엔드 연결 경계
+
+BE 제품 기준은 `94f9523`, REC는 `3f572ba`, HW 입력 계약은 `1f99b31`입니다. 서버가 Plan ID/hash/expiry 및 사용자 동의를 생성하는 권한을 로컬에서 대신하지 않습니다.
+
+현재 BE PlanCreate에는 artifact source/checksum·전체 설치 단계/rollback·REC target을 구조적으로 묶을 필드가 없습니다. `backend_preview`는 기존 inference DTO와 digest를 비교하기 위한 **제출 금지 preview**이며 전체 설치 계획 digest와 다릅니다. 설명 문자열이나 version에 숨겨 넣어 해결하지 않습니다. 구조화된 manifest/target 결합과 실제 인증·동의 API가 합의·구현되기 전에는 제출/실행을 차단합니다. LoRA/QLoRA는 rank/dataset/target 매핑이 미합의라 명시적으로 차단하며 필드를 버리지 않습니다.
+
+현재 HW-02 보고서의 runtime/device binding과 GPU allocation limit이 unknown이면 자동으로 채우지 않습니다. M5의 신선한 실제 보고서를 넣어도 연결 근거가 부족하면 계획이 차단되는 것이 맞습니다. 따라서 로컬 생성기 검증만으로 #14 전체나 실제 환경 구성 완료를 선언하지 않습니다.
+
+## HW-04 개발용 CPU 실행기
+
+### 범위와 승인
+
+`feature/15-runtime-runner`는 HW-03 위에 놓인 CPU 경로입니다. 사용자용 서비스 installer·추천 실행 버튼·서버 worker가 아닙니다. 기존 HW-03의 `execution_authorized=false`와 제출 금지 preview는 그대로 유지합니다. 개발자가 검토한 **전체 요청 digest**를 명시적으로 전달해야 실행되며, 다른 요청/다른 digest/HW-03 preview는 거부합니다. 서버 인증/동의가 완성되기 전 제품 요청을 이 경로로 우회하지 않습니다.
+
+```sh
+python3 -m venv agent/.venv
+agent/.venv/bin/python -m pip install -e './agent[plan]'
+mkdir -p artifacts/runner
+
+# source URL·checksum·라이선스/제한·실행 매개변수 전체를 먼저 검토합니다.
+agent/.venv/bin/llm-compass-runner review \
+  --request agent/examples/cpu-smoke-b12110-macos-arm64.json
+
+# 검토한 digest를 REVIEWED_DIGEST에 직접 넣고, 이미 확보한 두 파일 경로를 지정합니다.
+agent/.venv/bin/llm-compass-runner run \
+  --request agent/examples/cpu-smoke-b12110-macos-arm64.json \
+  --runtime "$RUNTIME_ARCHIVE" --model "$MODEL_GGUF" \
+  --workspace artifacts/runner \
+  --approve-development-digest "$REVIEWED_DIGEST"
+
+# 완료 이벤트가 출력한 job_dir를 JOB_DIR로 지정합니다. 로그/manifest는 보존합니다.
+agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
+```
+
+실행 요청은 [M5 CPU 예제](examples/cpu-smoke-b12110-macos-arm64.json), 검증 규칙은 [runner_contract.py](src/compass_agent/runner_contract.py)의 `request_schema()`를 따릅니다. HW-03 artifact 정의와 검증기를 재사용합니다. 예제의 upstream 모델은 **CI 전용·production 사용 금지**이고 모델 카드에 라이선스가 명시되지 않아 `UNSPECIFIED_UPSTREAM_CI_ONLY`로 기록했습니다. 이 문자열은 승인된 라이선스나 배포 허가가 아닙니다. 바이너리/모델은 저장소·wheel에 포함하지 않습니다. `run`은 다운로드하지 않으며, 공개 모델 취득은 다음 명시적 명령으로 분리합니다.
+
+### 승인된 공개 모델 다운로드·캐시
+
+동일한 전체 요청을 먼저 검토하고 승인한 뒤 실행합니다. 기존 CPU 개발 요청의 **공개 단일 GGUF·최대 1 GiB** 범위입니다. gated token·분할 모델·제품 서버 동의를 지원한다고 해석하지 않습니다.
+
+```sh
+agent/.venv/bin/llm-compass-runner fetch-model \
+  --request agent/examples/cpu-smoke-b12110-macos-arm64.json \
+  --cache artifacts/models \
+  --approve-development-digest "$REVIEWED_DIGEST" \
+  --timeout 60 --attempts 3
+```
+
+출력 JSON의 `model_path`를 위 `run --model`의 `MODEL_GGUF`로 지정합니다. runtime archive는 별도로 확보해야 합니다. `fetch-model`은 모델을 실행하지 않습니다. Python에서는 `model_cache.acquire_model(spec, cache_root, approved_digest=..., cancel_event=...)`을 사용합니다.
+
+| 경계 | 동작 |
+| --- | --- |
+| 승인·revision | 전체 요청을 복사한 뒤 schema/digest 검증. 잘못된 승인·변경된 요청은 네트워크/파일 생성 전에 거부 |
+| 캐시 키 | 승인된 model artifact 전체의 SHA-256. ID·revision·source·checksum 등의 변경은 별도 경로 |
+| 다운로드 | HTTPS만 허용, redirect 최대 5회. 환경 proxy·인증·cookie를 상속하지 않으며 signed redirect URL이나 응답 본문을 오류에 노출하지 않음 |
+| 파일 검증 | size/layout checksum의 일관성, 실제 크기·SHA-256 확인. 부분 HTTP 응답·인코딩된 응답·잘못된 bytes는 공개하지 않음 |
+| 재시도 | 연결 단절·408/429/5xx 등 일시 오류만 최대 3회. 매번 새 private staging에서 처음부터 시작하며 Range 이어받기를 하지 않음 |
+| 취소·기한 | Ctrl+C → 130, SIGTERM → 143. 대기 중인 네트워크 소켓도 중단하고 자신의 staging 제거. 전체 취득 기한 기본 60초 |
+| 캐시 재사용 | 파일 존재만으로 신뢰하지 않고 매번 크기·hash 재검증. 정상 hit는 network attempts=0 |
+| 공개·동시성 | 검증·fsync 후 hard link로 완성 파일만 원자적으로 공개하고 기존 파일을 덮어쓰지 않음. 동시에 먼저 공개된 파일도 재검증 |
+| 작업 간 분리 | 실행기는 캐시에서 자기 작업용 사본을 만들어 다시 검증. 실행 cleanup은 공통 캐시를 삭제하지 않음 |
+
+- 캐시 filesystem은 **동일 volume hard link를 지원**해야 합니다. POSIX는 소유자 및 디렉터리 0700/파일 0600 경계를 검사합니다. Windows 캐시는 사용자 home 아래여야 하며 배포 시 별도 사용자 ACL 설정이 필요합니다. `chmod`를 Windows 개인정보 보호 보장으로 설명하지 않습니다.
+- 사용자 소유의 정상 캐시를 전제로 하며 같은 사용자 권한의 악성 프로세스를 격리하는 sandbox가 아닙니다. 손상·symlink·불완전한 기존 entry는 거부하고 자동 삭제/교체하지 않습니다. 운영자가 원인을 확인한 뒤 해당 entry를 별도로 보관하거나 제거하고 다시 시도해야 합니다.
+- SIGKILL·전원 종료는 cleanup을 실행할 수 없어 `.partial-*` 또는 빈 entry가 남을 수 있습니다. 이를 완성 모델로 재사용하거나 다른 작업의 부분 파일을 자동 청소하지 않습니다. 완료 파일의 공개는 원자적이지만 entry 디렉터리는 잠시 비어 있을 수 있어 동시 호출이 실패 후 재시도를 요구할 수 있습니다.
+- blocking OS DNS·filesystem 호출 자체는 강제 중단할 수 없습니다. 취소/기한에 맞춰 활성 네트워크 소켓은 중단하고, 위 OS 호출은 반환 직후 상태를 검사합니다. checksum은 publisher 신뢰·모델 안전성·라이선스 승인을 대신하지 않습니다.
+- 취소 시 POSIX는 `shutdown`으로 읽기를 깨우고 읽기 소유자가 descriptor를 닫습니다. 별도 스레드의 강제 close가 대기 중인 `select`와 경합하지 않게 합니다. Windows는 `shutdown`만으로 대기가 끝나지 않는 경로 때문에 detach 후 native close도 수행합니다. 실제 TCP·buffered read 취소 회귀로 플랫폼별 동작을 검사합니다.
+
+[M5 취득 증적](../docs/evidence/hw04/MODEL_CACHE_M5.json): 테스트 **55 passed**, Ruff 통과, upstream 고정 모델 **1,185,376 bytes** 다운로드·재사용, 실제 TLS의 응답 정지 중 SIGINT/SIGTERM 취소·빈 캐시 확인·재다운로드, 503 이후 재시도, 서버 종료 후 cache hit를 확인했습니다. 설치한 wheel에서 캐시 모델을 CPU 실행기에 전달해 실제 문장을 생성하고 cleanup 후 공통 캐시가 남는 것까지 검증했습니다. 이 결과는 다른 장비의 실제 다운로드/모델 실행이나 제품 서버 동의 통합 완료를 뜻하지 않습니다.
+
+### 공통 실행 계약과 파일 경계
+
+| API/상태 | 의미 |
+| --- | --- |
+| `CpuRunner.start()` | 한 번만 시작. 승인·host/architecture·디스크 확인 후 private snapshot 검증·추출, 고정 argv로 실행 |
+| `wait()` | `succeeded/failed/timed_out/stopped/cancelled/output_limit` 결과와 manifest 반환. 종료·자식 정리까지 기다림 |
+| `stop()` / `cancel()` | 정지/취소 요청. 실행 전 호출하면 프로세스를 시작하지 않음. 완료 후 호출해도 결과를 바꾸지 않음 |
+| `logs()` | private stdout/stderr 파일 경로. 사용자 프롬프트·모델 출력·로컬 경로가 있을 수 있어 원문 외부 공유 금지 |
+| `close()` | 남은 실행 취소·회수. CLI Ctrl+C는 cancel/130, SIGTERM은 stop/143 |
+| `cleanup` | 종료와 정리가 확인된 작업만 runtime/model/home/tmp 제거. 로그·manifest·사용자 추가 파일 보존 |
+
+- 새 `cpu-run-*` 디렉터리와 모델 사본을 작업마다 분리합니다. 입력 파일과 전역 Python/driver를 변경하지 않습니다. 성공 시 runtime을 보존하고, 실패·취소 시 사본을 정리합니다. 재실행은 새 디렉터리를 사용합니다.
+- source 일반 파일을 private snapshot으로 복사한 후 SHA-256·크기·압축 내용·바이너리 platform을 검사하고 **그 snapshot**만 추출합니다. `extractall`, shell, 임의 명령/추가 argv를 사용하지 않습니다. 내부 라이브러리 alias 외 경로 이탈·특수 파일·링크는 거부합니다.
+- 지원 profile은 고정 llama.cpp **b12110 / `llama-completion`**입니다. `--device none`, GPU layers 0, op-offload 해제, fit 해제, offline 모드를 강제합니다. HOME/TMP/cache를 작업 안에 두고 토큰·proxy·loader injection·사용자 LLAMA 옵션 환경 변수를 전달하지 않습니다.
+- context는 이 profile에서 256 이상·256 배수로 제한합니다. 요청한 context와 실제 `generate: n_ctx` 로그가 다르거나 확인되지 않으면 성공으로 기록하지 않습니다. batch/ubatch도 context와 512 중 작은 값으로 고정합니다.
+- 토큰·thread·context·실행 timeout·합산 로그 크기는 요청에 묶이고 상한이 있습니다. timeout은 모델 subprocess 실행 구간이며 snapshot/추출은 별도 byte budget으로 제한합니다. OS 전체 메모리·CPU quota를 제공하는 sandbox는 아닙니다.
+- Linux/macOS의 소유 process group에 TERM 후 KILL을 보내고 leader를 마지막에 회수합니다. 일부러 `setsid/setpgid`로 탈출하는 프로그램, 외부 SIGCHLD reaper, 악성 바이너리는 지원하지 않습니다. 실행 전 checksum 일치는 신뢰할 수 있는 배포 출처·라이선스 확인을 대신하지 않습니다.
+- macOS는 zombie-only group에도 EPERM을 반환할 수 있어 bounded `/bin/ps` 상태 조회가 **살아 있는 멤버 없음**을 확인한 경우만 정리 완료로 취급합니다. 실제 권한 오류·불완전 조회는 실패입니다. 정리를 확인하지 못하면 runtime을 보존하고 수동 cleanup도 거부합니다.
+- 실행 종료 후 사본 삭제가 실패하면 최초 `wait()`는 `runner_cleanup_failed` 코드의 예외를 발생시키고, 종료 상태·process 결과와 함께 `cleanup_confirmed=false`, `runtime_retained=true`, 종료 시각을 manifest에 저장합니다. 일부 디렉터리만 삭제됐을 수도 있어 잔여 파일 가능성을 보수적으로 표시합니다. 반복 `wait()`·`close()`는 그 결과를 유지하며 자동 삭제 재시도를 하지 않고, 수동 `cleanup`도 거부합니다. 실패·취소·context 불일치의 삭제 실패 회귀를 포함한 parent 테스트 **28 passed**로 확인했습니다.
+- 종료 manifest 저장 자체가 실패하면(예: 디스크 부족) `wait()`는 `OSError`를 그대로 올리고, 다음 `wait()`·`close()`가 같은 종료 결과의 저장을 다시 시도합니다. 메모리의 종료 시각을 디스크 증적으로 간주하지 않습니다. 저장이 끝내 실패하면 디스크 manifest는 `running`으로 남고 수동 `cleanup`은 계속 거부되며, CLI는 `runner_io_failed`를 한 번만 보고하고 exit 1로 끝납니다. 재시도 성공·지속 실패 회귀 3건을 포함한 runner 관련 3개 파일은 **129 passed**입니다.
+- native Windows는 descendant containment 구현 전 `unsupported_process_platform`으로 실행 전 거부합니다. WSL/Linux는 별도 Linux 경로이며 Windows native 지원과 혼동하지 않습니다. Linux CPU 경로는 아래 Spark·WSL2 실장비에서 실행했고, MLX/CUDA/AMD 가속은 검증에 포함되지 않았습니다.
+
+### M5 실제 검증과 미완료 범위
+
+[정제된 실행 기록](../docs/evidence/hw04/M5_MAX.json)에 입력·소스 hash, 실제 생성 문장, CPU buffer/offload 로그, 종료 결과를 기록했습니다.
+
+- runner 관련 3개 파일 **122 passed** 후 정리 실패 경계 회귀를 추가하고, 영향받은 parent 테스트 **25 passed**를 확인했습니다. 최종 고정 Ruff 0.14.4도 통과했습니다.
+- 실제 M5 Max에서 CPU 추론 성공, `offloaded 0/6`, CPU model/KV/compute buffer 확인. 16-token 설정이며 이는 모델 품질/성능 benchmark가 아닙니다.
+- 초기 smoke에서 context 128이 실제 256으로 보정되는 현상을 발견해 입력 경계와 실제 context 대조를 추가했습니다. 최종 실행은 요청/관측 모두 256입니다.
+- 실제 실행 중 Ctrl+C → cancelled/130, SIGTERM → stopped/143; runtime/model 사본 제거 확인.
+- wheel을 별도 venv에 설치해 동일 입력 재실행·동일 생성문, 새 작업 디렉터리 확인. cleanup 후 runtime/model 제거와 manifest/log 보존 확인.
+- manifest의 `server_consent_verified=false`, `hardware_report_updated=false`는 유지합니다. 프로세스 성공을 HW-01 전체나 다른 모델·설정의 PASSED로 자동 승격하지 않습니다.
+
+### Linux 실장비 검증 (DGX Spark aarch64 · WSL2 x86_64)
+
+2026-11-13, 소스 `2baee1d`를 두 장비의 임시 디렉터리에 올려 실행한 결과입니다. [정제된 기록](../docs/evidence/hw04/REMOTE_LINUX.json)과 입력 [arm64 요청](examples/cpu-smoke-b12110-linux-arm64.json)·[x64 요청](examples/cpu-smoke-b12110-linux-x64.json)을 함께 보관합니다.
+
+| 항목 | DGX Spark (Linux aarch64, Python 3.13.16) | WSL2 (Linux x86_64, Python 3.10.12) |
+| --- | --- | --- |
+| `agent/tests tests` | 1,233 passed | 1,233 passed |
+| `fetch-model` | 1회 시도로 1,185,376 bytes, SHA-256 일치. 재호출은 cache hit·network attempts 0 | 동일 |
+| 잘못된 승인 digest | exit 2 `development_approval_mismatch`, 작업 디렉터리 미생성 | 동일 |
+| `run` | exit 0 `succeeded`, context 256, `offloaded 0/6 layers`, CPU backend `armv8.6_2` | exit 0 `succeeded`, context 256, `offloaded 0/6 layers`, CPU backend `zen4` |
+| Ctrl+C / SIGTERM | 130 `cancelled` / 143 `stopped`, runtime·model 사본 제거, 잔여 프로세스 없음 | 동일 |
+| `cleanup` | runtime·model 제거, manifest·로그·공통 캐시 보존 | 동일 |
+
+- runtime archive는 upstream b12110의 `ubuntu-arm64`·`ubuntu-x64` 배포 파일이며 SHA-256 확인 후 올렸습니다. 모델은 각 장비에서 `fetch-model`이 직접 내려받았습니다.
+- 세 장비(M5·Spark·WSL2) 모두 같은 seed에서 같은 16-token 문장을 생성했습니다. CI 전용 260K 모델의 동작 확인이며 품질·성능 benchmark가 아닙니다.
+- 의존성은 임시 venv에만 설치했고 검증 후 임시 디렉터리를 삭제했습니다. 드라이버·시스템 패키지·전역 Python은 변경하지 않았습니다.
+- 이 결과는 CPU 경로만 해당합니다. Spark의 CUDA, WSL의 AMD ROCm/Vulkan, 학습, gated 모델, 서버 동의 연동은 실행하지 않았고 `server_consent_verified=false`를 유지합니다.
+
+REC-06 catalog/license 정책, 제품 plan/동일 hash·명시적 동의 결합, runtime·분할 모델 다운로드·gated secret·학습 dataset, MLX/CUDA/AMD adapter, native Windows 실행, REC-08 선택 및 HW-05 통합은 남아 있습니다. HW-04 전체 완료 체크와 #15 종료는 하지 않습니다. build source revision은 고정했지만 upstream 사전 빌드의 전체 CMake 옵션은 확인하지 못해 `build.options=null`로 보존합니다.
+
+## 테스트와 실제 검증
+
+```sh
+agent/.venv/bin/python -m pip install -r agent/requirements-test.txt -e './agent[test]'
+agent/.venv/bin/python -m pytest agent/tests tests -q
+agent/.venv/bin/python -m ruff check agent/src agent/tests
+agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/report.json
+```
+
+테스트는 플랫폼별 Fastfetch/API fixture와 실제 child extractor 코드의 격리 실행으로 Draft 2020-12 스키마(날짜·URI format 포함), 의미 검사, cgroup 경계, 동명 GPU 매칭 거부, 메모리 타입/단위, runtime 부재와 실패의 구분, 원자적 저장과 개인정보 제외를 검사합니다. 기본 감지 설치는 표준 라이브러리만 사용하며 memory/nvidia/plan extra는 별도 선택입니다. pytest·jsonschema·packaging·Ruff는 테스트 의존성으로 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
+
+플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 실제 GPU/드라이버 검증이 아닙니다.** [M5 Max 기록](../docs/evidence/hw02/M5_MAX.ko.md)과 [Spark·WSL2 기록](../docs/evidence/hw02/REMOTE.ko.md)에 revision별 결과를 분리했습니다. 2026-11-11 KST에는 두 원격 장비에서 가용 RAM, 실제 CLI 3회, 네 종류 오류 smoke 및 각각 583개 테스트를 확인했습니다. Spark의 NVML 메모리 API는 NotSupported, WSL의 AMD SMI는 미설치였으므로 GPU 메모리 조회 성공으로 기록하지 않습니다.
+
+`agent-test.yml`은 Linux·macOS·Windows의 Python 3.13에서 감지기·HW-01 테스트와 lint를 실행하도록 구성합니다. 실제 GPU나 Fastfetch 설치가 없는 runner에서도 fixture/오류 테스트가 돌아갑니다. 실제 GPU 감지 smoke와 모델 추론/학습 smoke는 별도 증거입니다.
+
+HW-03 변경에서 실제 수행한 검증:
+
+- `agent/tests tests recommendation/tests`: **1,055 passed, 89 subtests passed**. `agent/src agent/tests` Ruff 통과. 대안 대상 충돌, 파일 변조·누락·IO 한도, wheel metadata/marker/RECORD, OCI graph/platform, archive/link 경계 회귀 포함.
+- wheel을 빌드해 별도 환경에 설치한 뒤 CPU/MLX/CUDA 합성 입력으로 `plan`→`check-plan` 실행. 변조·만료·placeholder·개행 ID·부정 registry·과대 태그 거부, 4 MiB 초과 출력의 기존 파일 보존, Python 3.12 symlink-loop 오류 비노출 확인.
+- 세 preview를 고정 BE 코드의 `PlanCreate` 검증과 `plan_digest`로 비교해 일치 확인. HTTP 등록·서버 동의·실제 설치 검증은 아님.
+- 신선한 **실제 M5 보고서 + 합성 추천/카탈로그**에서는 runtime/device binding과 GPU 할당 상한 누락을 `needs_information`으로 반환. 설치 단계는 생성되지 않았고, unknown을 임의의 용량·지원 판정으로 바꾸지 않음.
+- 갱신 wheel을 별도 환경에 설치해 합성 파일의 `plan`→검토 digest 결합 `preflight`를 실제 CLI로 실행. 정상 exit 0, 1-byte 검사 한도·변조 exit 2, `--force` artifact 덮어쓰기 거부와 원본 보존 확인.
+- **실제 공개 파일:** llama.cpp [b12110](https://github.com/ggml-org/llama.cpp/releases/tag/b12110)의 macOS ARM64·Ubuntu x64·Windows CPU x64 archive를 GitHub asset SHA-256과 대조한 뒤 설치된 검사기로 inventory·payload 크기·binary platform을 확인. macOS/Linux의 정상 라이브러리 alias도 검사. Windows/Linux 파일을 M5에서 검사한 것이지 해당 OS에서 실행한 결과가 아님.
+- `ggml-org/models` revision `96f460f9c1e2ca43d0adc1c682b832525a2c0ea3`의 `tinyllamas/stories260K.gguf` 실제 1,185,376 bytes와 SHA-256 `270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d`, header 확인. upstream이 **CI용·production 사용 금지**로 명시한 검사 샘플이며 추천/배포 승인 아님.
+- 새 실제 M5 보고서 + 합성 카탈로그의 `preflight`에서도 memory budget/runtime-device binding/allocation limit 누락을 유지하고 `needs_information` 반환. 이번 Spark·WSL SSH는 각각 20초 시간 초과하여 HW-03 원격 실행 검증에 포함하지 않음.
+- Windows CI가 드러낸 `stat`/`fstat`의 `ctime` 의미 차이를 수정했습니다([CPython upstream 이슈](https://github.com/python/cpython/issues/157671)). 경로와 descriptor의 inode/size/mtime은 서로 비교하고, ctime은 각각 같은 API의 검사 전후 값으로 비교하여 변경 감지를 유지합니다. 검사 전에 수정된 정상 파일과 검사 중 변조를 구분하는 회귀 검사 포함.
+- ZIP 경로 검사는 정규화된 이름뿐 아니라 원본 member 이름에도 적용합니다. Windows ZIP writer가 역슬래시를 자동 변환해 악성 경로 fixture를 정상화하던 문제도 수정하여 동일한 wire 입력을 모든 OS에서 검사합니다.
+
+공개 MLX wheel/실제 전체 model snapshot·CUDA OCI image의 실물 검사는 아직 수행하지 않았으며 해당 파서는 합성 fixture 검증입니다. 위 결과는 설치·GPU 접근·추론·학습·서버 동의 API 통합 성공이 아닙니다. 독립 코드/아키텍처 리뷰 도구가 결과를 반환하지 못했으므로 이를 리뷰 승인으로 기록하지 않으며 PR은 Draft로 유지합니다.
+
+### Windows `WIN32_NT` OS 판정 보정
+
+[#37의 Windows 실장비 제보](https://github.com/eouya2/local-llm-compass/pull/37#issuecomment-6785243898)에 따라 `Kernel.name="WIN32_NT"`를 Windows로 인식합니다. `OS.id="Windows 11"`·`idLike="Windows"`·`name="Windows"` 조합에서도 OS fact의 근거는 `fastfetch-kernel`입니다. 문자열 접두사나 CPU/GPU 제조사로 OS를 추정하지 않으며 알 수 없는 kernel 이름은 계속 unknown으로 남깁니다.
+
+제보된 Ryzen 7 7800X3D + AMD Radeon Graphics + RTX 4080 SUPER는 **한 보고서 안의 CPU와 두 GPU**로 보존합니다. 제보 필드를 재구성한 합성 회귀 입력으로 OS/출처·두 GPU vendor·미확인 allocation limit 보존을 검사했습니다. 이는 해당 Windows 장비의 수정 후 실측이 아니며, VRAM·추론 성공 증거로 사용하지 않습니다.
+
+보정 후 로컬 `agent/tests tests`는 **585 passed, 69 subtests passed**, Ruff 통과했습니다. 재구성 Windows 입력을 실제 `detect --inventory-only` CLI에 전달해 exit 0·`os=windows`를 확인했고, 실제 M5의 같은 명령도 exit 0·`os=macos`였습니다. 두 결과는 HW-01 의미 검사를 통과했습니다. Windows 실장비 재검증은 제보자에게 요청합니다. 별도의 `llama-cli command_unavailable` 오류는 OS 판정과 독립적이며, runtime 설치나 실행 성공으로 바꾸지 않습니다.
+
+### 로컬 온보딩 검증
+
+- M5 Max에서 실제 Fastfetch 2.61.0/psutil 7.2.2로 `doctor`: ready/exit 0. 없는 Fastfetch 경로는 blocked/exit 2이며 경로를 출력하지 않음. GPU/모델 실행 검증은 아님.
+- 고정 의존성 Python 3.13/pytest 8.4.2의 agent + HW-01 검사 768개 통과 후, interval 경계 6개를 추가한 session 검사 11개 통과. Ruff 0.14.4 통과.
+- 실제 미수정 BE-05 Uvicorn에 CLI로 연결: enrollment 501을 `not_implemented`, exit 2로 보존하며 connected를 출력하지 않음. DB/제품 인증 성공은 아님.
+- 실제 loopback HTTP fixture에서 등록/heartbeat/폐기/만료/redirect/비정상 응답/크기·시간 제한을 검증. CLI `--once`와 SIGTERM 종료도 확인했으며 fixture 신원은 제품 신원이 아님.
+- `doctor`와 실제 서버 거부 출력의 JSON Schema/date-time format 검사 통과. 최신 native Windows/Spark/WSL의 신규 연결 기능 실측, 실제 HTTPS 배포·인증·재연결/등록 폐기 통합은 미검증입니다.
+- 소스 경로 없이 별도 venv에 빌드한 wheel을 설치하여 `doctor` ready와 실제 BE 501 거부를 재확인했습니다. wheel에는 Python/Fastfetch가 포함되지 않으므로 사용자용 통합 설치 파일과는 다릅니다.
+- 2026-11-13: 등록·heartbeat를 구현한 BE #47 `88c1ad2`(로컬 Uvicorn + 일회용 PostgreSQL 16.2)에 이 client를 연결해 등록·heartbeat 성공과 호스트 `online`, 같은 secret 재사용 401, 연결 중 폐기 시 401·`offline`을 확인했습니다. 사용자 신원은 테스트용 주입이었으므로 제품 인증 완료가 아닙니다.
+
+## 이후 연결
+
+HW-01은 #35, HW-02 감지기는 #37, HW-03 로컬 계획은 #44, agent 연결 client는 #46으로 develop에 병합됐습니다. #13 전체 완료에는 제품 사용자 인증 위에서의 등록·heartbeat·disconnect/lifecycle 통합과 진단 배정·보고서 업로드 연결이 남습니다. HW-03은 로컬 생성기를 제공하지만 전체 manifest/target을 결합한 서버 동의와 REC-06 실데이터 연결은 미완료입니다. HW-04는 위 개발용 CPU 경로만 실측했으며, 제품 설치·모델 실행·전체 HW-05 완료로 대신하지 않습니다.
+
+## 변환 근거
+
+Fastfetch **2.61.0 tag**의 [고정 stdin 설정 처리](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/src/fastfetch.c), [CPU JSON](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/src/modules/cpu/cpu.c), [메모리 JSON](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/src/modules/memory/memory.c), [GPU 설정](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/src/modules/gpu/gpu.c)을 기준으로 구현했습니다. [Apple Metal 수집](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/src/detection/gpu/gpu_apple.m), [Linux GPU 수집](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/src/detection/gpu/gpu_linux.c), [WSL GPU 수집](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/src/detection/gpu/gpu_wsl.c)의 값 의미와 부분 실패 때문에 GPU 메모리·완전한 장치 열거를 확정하지 않습니다. [Linux 메모리 수집](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/src/detection/memory/memory_linux.c)은 cgroup 자원 한도의 별도 측정을 대신하지 않습니다.

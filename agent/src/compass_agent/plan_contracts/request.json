@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HW-03 offline installation planning request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "host_id", "recommendation_id", "version", "hardware", "recommendation_request", "recommendation_response", "catalog"],
+  "properties": {
+    "schema_version": {"const": "hw03-request-v1"},
+    "host_id": {"$ref": "#/$defs/id"},
+    "recommendation_id": {"$ref": "#/$defs/id"},
+    "version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "hardware": {"type": "object"},
+    "recommendation_request": {"type": "object"},
+    "recommendation_response": {"type": "object"},
+    "catalog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "model", "artifacts", "dataset", "model_layout", "runtime_environment"],
+      "properties": {
+        "revision": {"type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"},
+        "model": {"type": "object"},
+        "dataset": {"type": ["object", "null"]},
+        "model_layout": {"anyOf": [{"$ref": "#/$defs/model_layout"}, {"type": "null"}]},
+        "runtime_environment": {"anyOf": [{"$ref": "#/$defs/prebuilt_archive"}, {"$ref": "#/$defs/python_wheels"}, {"$ref": "#/$defs/oci_image"}, {"type": "null"}]},
+        "artifacts": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/artifact"}}
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S"},
+    "token": {"type": "string", "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9._+\\-]*$"},
+    "path": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "model_layout": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "complete", "files", "weight_map"],
+      "properties": {
+        "kind": {"enum": ["single_file", "snapshot_archive"]},
+        "complete": {"type": "boolean"},
+        "files": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["path", "role", "checksum", "size_bytes"],
+          "properties": {
+            "path": {"$ref": "#/$defs/path"},
+            "role": {"enum": ["weights", "configuration", "tokenizer", "tokenizer_configuration", "weights_index", "auxiliary"]},
+            "checksum": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+            "size_bytes": {"type": "integer", "minimum": 1}
+          }
+        }},
+        "weight_map": {"type": ["object", "null"], "propertyNames": {"$ref": "#/$defs/text"}, "additionalProperties": {"$ref": "#/$defs/path"}}
+      }
+    },
+    "prebuilt_archive": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "prebuilt", "entrypoint", "system_requirements"],
+      "properties": {
+        "kind": {"const": "prebuilt_archive"}, "prebuilt": {"type": "boolean"},
+        "entrypoint": {"$ref": "#/$defs/path"},
+        "system_requirements": {"type": "array", "items": {"$ref": "#/$defs/text"}}
+      }
+    },
+    "python_wheels": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "python_version", "abi", "platform_tag", "dependencies_complete"],
+      "properties": {
+        "kind": {"const": "python_wheels"},
+        "python_version": {"type": "string", "pattern": "^3\\.(0|[1-9][0-9]?)\\.(0|[1-9][0-9]{0,2})$"},
+        "abi": {"type": "string", "pattern": "^cp[0-9]{2,3}$"},
+        "platform_tag": {"type": "string", "pattern": "^macosx_(1[1-9]|[2-9][0-9])_(0|[1-9][0-9]?)_arm64$"},
+        "dependencies_complete": {"type": "boolean"}
+      }
+    },
+    "oci_image": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "platform"],
+      "properties": {
+        "kind": {"const": "oci_image"}, "platform": {"enum": ["linux/amd64", "linux/arm64"]}
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "role", "name", "version", "source", "checksum", "download_bytes", "installed_bytes", "license", "gated", "access_conditions", "os", "architecture", "format", "requires"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$"},
+        "kind": {"enum": ["package", "image", "model"]},
+        "role": {"enum": ["runtime", "dependency", "model"]},
+        "name": {"$ref": "#/$defs/token"},
+        "version": {"$ref": "#/$defs/token"},
+        "source": {"$ref": "#/$defs/text"},
+        "checksum": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "download_bytes": {"type": "integer", "minimum": 1},
+        "installed_bytes": {"type": "integer", "minimum": 0},
+        "license": {"$ref": "#/$defs/text"},
+        "gated": {"type": "boolean"},
+        "access_conditions": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+        "os": {"enum": ["macos", "linux", "windows"]},
+        "architecture": {"enum": ["aarch64", "x86_64"]},
+        "format": {"enum": ["archive", "wheel", "file", "oci"]},
+        "requires": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["name", "version"],
+          "properties": {"name": {"$ref": "#/$defs/token"}, "version": {"$ref": "#/$defs/token"}}
+        }}
+      }
+    }
+  }
+}
