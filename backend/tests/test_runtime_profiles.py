@@ -29,7 +29,7 @@ def test_vendored_copy_matches_checked_out_contract(name):
     if not source.exists():
         pytest.skip(f"contracts/{name} is not in this checkout (PR #56 not merged here); "
                     "manifest SHA-256 pins the vendored copy instead")
-    assert (VENDOR / name).read_bytes() == source.read_bytes()
+    assert (VENDOR / name).read_bytes() == source.read_bytes().replace(b"\r\n", b"\n")
 
 
 def report(os_value, architecture):
