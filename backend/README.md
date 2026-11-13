@@ -19,9 +19,9 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8000
 http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 명세 원본은 models.py + contract.py, 생성물은 openapi.json이다. 변경 후 생성 및 테스트한다.
 /health는 프로세스 생존만 확인한다. /health/ready는 실제 DB 연결과 migration head가 일치할 때만 200이며 설정 누락·연결 실패·head 불일치에는 503이다.
-업무 API는 토큰 누락 401, 토큰 제공 시 501이다. enrollment도 501이다.
+업무 API는 토큰 누락 401이다. `LOCAL_OWNER_TOKEN`을 설정하면 로컬 단일 사용자 모드(D1)로 그 토큰만 사용자 `local-owner`로 인정하고(처음 사용 시 생성, 비활성화되면 401), 틀린 토큰은 401, 형식이 잘못된 설정은 503이다. 설정하지 않으면 사용자 토큰은 기존대로 501이다.
 성공 schema는 후속 구현용 계약이며 Try it out으로 데이터 저장·설치·작업 실행이 일어나지 않는다.
-BE-03의 8개 카탈로그 동작은 DB 구현과 HTTP/실DB 테스트가 있다. 기본 인증 검증기는 계속 401/501로 거부하며 실제 로그인 성공 경로는 없다.
+BE-03의 8개 카탈로그 동작은 DB 구현과 HTTP/실DB 테스트가 있다. 사용자 인증은 D1 로컬 소유자 토큰만 있으며 다중 사용자 로그인은 없다.
 BE-05의 진단·capability·설치 계획·동의 12개 동작도 DB 구현이 있다. CAPABILITIES.md에서 서명·인증·HW-03 연결의 남은 경계를 확인한다.
 신뢰된 서버 principal 연결, 암호화 key 환경·공용 예제 등록과 남은 합의는 CATALOG.md를 참조한다.
 

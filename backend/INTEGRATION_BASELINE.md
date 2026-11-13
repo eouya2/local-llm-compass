@@ -24,7 +24,7 @@ HW-01 #35는 develop에 병합됐고 #12는 닫혔다. backend #38/#39/#41/#42�
 
 ## 인증·등록의 구현/운영 경계
 
-`catalog.verified_principal`은 Bearer 누락/형식 오류401, 제공된 미검증 토큰에도501이다.
+`catalog.verified_principal`은 Bearer 누락/형식 오류 401이다. 사용자 토큰은 `LOCAL_OWNER_TOKEN`(D1 로컬 단일 사용자)이 설정되었을 때만 일치 여부로 401/200이며, 설정이 없으면 501이다.
 `app.py`의 계약 전용 경로와 enrollment도 성공 구현이 없다. 임의 token/header/env로 신원을 만드는 우회는 없다.
 실제 사용자 인증/토큰 검증, host 생성, runner 등록·enrollment·credential 발급/폐기와 heartbeat는 **백엔드 후속 구현**이다.
 users/hosts/runners/credentials 및 DB 폐기 trigger의 존재를 제품 등록 API 완료로 해석하지 않는다.
