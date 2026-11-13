@@ -39,7 +39,7 @@ on:
     paths: ["frontend/**"]
 ```
 
-backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. integration은 `tests/integration/**`, 루트 `pyproject.toml`, 네 가지 실제 Compose 파일명을 감시합니다. `compose.example.yml`은 제품 실행 대상이 아닙니다. 통합 담당자는 실행 가능한 Compose와 테스트를 함께 준비합니다.
+backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 런타임 프로필 테스트가 인용하는 `docs/evidence/hw04/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. integration은 `tests/integration/**`, 루트 `pyproject.toml`, 네 가지 실제 Compose 파일명을 감시합니다. `compose.example.yml`은 제품 실행 대상이 아닙니다. 통합 담당자는 실행 가능한 Compose와 테스트를 함께 준비합니다.
 
 서버 보호 적용은 선택 후속 작업 INF-07입니다. 경로 필터로 생략되는 Workflow를 모든 PR의 필수 검사로 지정하면 검사가 대기 상태로 남을 수 있으므로, 그 시점에 항상 실행되는 통합 gate 또는 필터 없는 실행 구조를 먼저 검증합니다. [GitHub 경로 필터 문서](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
