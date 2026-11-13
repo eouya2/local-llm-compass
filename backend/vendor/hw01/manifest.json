@@ -1,0 +1,12 @@
+{
+  "repository": "eouya2/local-llm-compass",
+  "revision": "256860419fdde08b8d91bd951477691c087bef5d",
+  "pull_request": 53,
+  "files": {
+    "examples/apple-m5-max.json": "1c6825071b58f8b8299710ad88af276edb22823caff1e632d012188863ac95ec",
+    "examples/dgx-spark.json": "91a132d19484d44db660d55c09649b9d997b695f7deb39da90ef4362a539eeaf",
+    "examples/wsl-x86-64-amd-igpu.json": "73055e8a339d749857c9b8d7570ede1e53e329343ebd544a9d67bd86d512f1e9",
+    "schema.json": "b9ab09ccb2563922a4fff84e5c6a5c767a091b226481033c3090891f077d1387",
+    "semantics.py": "3f1d123a59b4ac045543aa4243c95beeae232efe5bbb438b6181c6308b7f7772"
+  }
+}
