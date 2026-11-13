@@ -137,11 +137,16 @@ def openapi_contract():
     training_rule = {"if": {"properties": {"configuration": {"properties": {"workload": {"enum": ["lora", "qlora"]}}}}},
                      "then": {"required": ["dataset"], "properties": {"dataset": {"$ref": "#/components/schemas/Dataset"}}},
                      "else": {"properties": {"dataset": {"type": "null"}}}}
+    input_rule = {"if": {"properties": {"configuration": {"properties": {"workload": {"const": "inference"}}}}},
+                  "then": {"required": ["input"], "properties": {"input": {"$ref": "#/components/schemas/JobInput"}}},
+                  "else": {"properties": {"input": {"type": "null"}}}}
     for name in ("JobCreate", "Job"):
-        schemas[name]["allOf"] = [training_rule]
+        schemas[name]["allOf"] = [training_rule, input_rule]
+    lease_fields = {"job": "Job", "lease_id": None, "expires_at": None, "runtime": "LeaseRuntime", "model": "LeaseModel"}
     schemas["Lease"]["oneOf"] = [
-        {"properties": {key: {"type": "null"} for key in ("job", "lease_id", "expires_at")}},
-        {"properties": {"job": {"$ref": "#/components/schemas/Job"}, "lease_id": {"type": "string"}, "expires_at": {"type": "string"}}},
+        {"properties": {key: {"type": "null"} for key in lease_fields}},
+        {"properties": {key: {"$ref": "#/components/schemas/" + ref} if ref else {"type": "string"}
+                        for key, ref in lease_fields.items()}},
     ]
     schemas["DiagnosticEvent"]["oneOf"] = [
         {"properties": {"status": {"const": "failed"}, "error_code": {"type": "string"}}},
@@ -165,10 +170,7 @@ def openapi_contract():
         is_lifecycle = suffix in {"/me", "/hosts", "/hosts/{host_id}", "/hosts/{host_id}/runners",
                                   "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
                                   "/runners/{runner_id}/revoke"}
-        is_job_control = (suffix == "/jobs" and method == "get") or suffix in {
-            "/jobs/{job_id}", "/jobs/{job_id}/cancel", "/jobs/{job_id}/retry",
-            "/jobs/{job_id}/events", "/jobs/{job_id}/result",
-        }
+        is_job_control = suffix.startswith("/jobs") or suffix == "/runners/{runner_id}/jobs/claim"
         implemented = is_catalog or is_capability or is_lifecycle or is_job_control
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})

@@ -1177,7 +1177,37 @@
   "Lease": {
     "job": null,
     "lease_id": null,
-    "expires_at": null
+    "expires_at": null,
+    "runtime": null,
+    "model": null
+  },
+  "JobInput": {
+    "prompt": "Synthetic example prompt",
+    "max_tokens": 64
+  },
+  "LeaseRuntime": {
+    "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+    "name": "llama.cpp",
+    "version": "b12110",
+    "backend": "cpu",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz",
+    "checksum": "sha256:4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+    "download_bytes": 16650691,
+    "installed_bytes": 42092502,
+    "format": "tar.gz",
+    "entrypoint": "llama-b12110/llama-completion",
+    "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+    "license": "MIT"
+  },
+  "LeaseModel": {
+    "model_id": "sample-model",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source": "https://example.com/synthetic-contract-fixture",
+    "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+    "size_bytes": 1,
+    "format": "gguf",
+    "license": "MIT",
+    "gated": false
   },
   "JobRenewal": {
     "lease_id": "lease-1"
