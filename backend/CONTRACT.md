@@ -8,7 +8,8 @@ Refs #6. 구현 언어 Python, 미리보기 FastAPI, 교환 명세 OpenAPI 3.1 /
 
 ## 인증 경계
 
-- `/health`, `/docs`, `/openapi.json`은 로컬 문서 확인용 공개 경로다. 서버는 기본적으로 127.0.0.1에 바인딩한다.
+- `/health`, `/health/ready`, `/docs`, `/openapi.json`은 공개 경로다. 서버는 기본적으로 127.0.0.1에 바인딩한다.
+- `/health`는 프로세스 생존만 뜻한다. `/health/ready`는 DB 연결과 Alembic head 일치를 읽기 전용으로 검사해 200/503을 반환하며 연결 문자열·예외 원문을 노출하지 않는다. 업무 API나 전체 제품 흐름의 구현 완료를 뜻하지 않는다.
 - 업무 API는 Bearer 필요. 유효성·발급자·대상·만료·폐기 검증 후 서버가 user/agent/worker principal을 만든다.
 - 사용자 최초 로그인/토큰 발급은 인프라·프론트 협의 대상이다. 브라우저 영구 localStorage 저장을 요구하지 않는다. 외부 IdP 강제 없음.
 - runner 등록은 host 소유 사용자만 가능하다. 서버는 host에 묶인 일회용 enrollment secret(최소 256bit 무작위, 해시 저장, 10분 만료 제안)을 반환한다.

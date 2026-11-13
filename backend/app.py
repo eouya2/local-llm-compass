@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+import database
+
 from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
 from models import Dataset, TrainingRow  # compatibility with initial contract tests
 
@@ -32,6 +34,13 @@ async def http_error(request: Request, exc: HTTPException):
 @app.get("/health")
 def health():
     return {"status": "ok", "mode": "contract-draft"}
+
+
+@app.get("/health/ready")
+def ready():
+    available = database.is_ready()
+    return JSONResponse(status_code=200 if available else 503,
+                        content={"status": "ready" if available else "not_ready"})
 
 
 async def contract_only(request: Request):
