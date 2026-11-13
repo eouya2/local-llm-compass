@@ -1,0 +1,76 @@
+{
+  "schema_version": "development-cpu-run-v1",
+  "scope": "local_development_only",
+  "adapter": "llama-completion-cpu-b12110",
+  "runtime_artifact": {
+    "id": "llama-runtime",
+    "kind": "package",
+    "role": "runtime",
+    "name": "llama.cpp",
+    "version": "b12110",
+    "format": "archive",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-x64.tar.gz",
+    "checksum": "sha256:368227edcc229be5f9bed16a2223d79b5e41d0ac2e19bcf5825e82291c060e55",
+    "download_bytes": 23051958,
+    "installed_bytes": 58199622,
+    "license": "MIT",
+    "gated": false,
+    "access_conditions": null,
+    "os": "linux",
+    "architecture": "x86_64",
+    "requires": []
+  },
+  "model_artifact": {
+    "id": "ci-model",
+    "kind": "model",
+    "role": "model",
+    "name": "stories260K-ci-only",
+    "version": "96f460f9c1e2ca43d0adc1c682b832525a2c0ea3",
+    "format": "file",
+    "source": "https://huggingface.co/ggml-org/models/resolve/96f460f9c1e2ca43d0adc1c682b832525a2c0ea3/tinyllamas/stories260K.gguf",
+    "checksum": "sha256:270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+    "download_bytes": 1185376,
+    "installed_bytes": 1185376,
+    "license": "UNSPECIFIED_UPSTREAM_CI_ONLY",
+    "gated": false,
+    "access_conditions": null,
+    "os": "linux",
+    "architecture": "x86_64",
+    "requires": []
+  },
+  "runtime_environment": {
+    "kind": "prebuilt_archive",
+    "prebuilt": true,
+    "entrypoint": "llama-b12110/llama-completion",
+    "system_requirements": [
+      "Ubuntu x86_64 glibc; actual system-library compatibility is checked by execution"
+    ]
+  },
+  "model_layout": {
+    "kind": "single_file",
+    "complete": true,
+    "files": [
+      {
+        "path": "model.gguf",
+        "role": "weights",
+        "checksum": "sha256:270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+        "size_bytes": 1185376
+      }
+    ],
+    "weight_map": null
+  },
+  "build": {
+    "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+    "options": null,
+    "provenance_url": "https://github.com/ggml-org/llama.cpp/releases/tag/b12110"
+  },
+  "parameters": {
+    "prompt": "Once upon a time",
+    "max_tokens": 16,
+    "context_tokens": 256,
+    "threads": 2,
+    "seed": 1,
+    "timeout_seconds": 30,
+    "log_limit_bytes": 1048576
+  }
+}
