@@ -15,6 +15,9 @@ conditional 행이 남아 있는 상태의 역방향 변경은 검증 실패로 
 `0004_runner_lease_gate`는 lease 신규 배정과 runner 폐기를 같은 runner 행 lock으로 직렬화한다.
 폐기가 먼저면 배정은 대기 후 거부되고, 배정이 먼저 commit되면 폐기가 해당 lease 해제와 job 중지 요청을 함께 반영한다.
 역방향 변경은 두 trigger 함수의 기존 동작만 복원하며 저장된 이력을 변경하지 않는다. 이전 runner 경쟁 방어도 함께 제거된다.
+`0005_job_dispatch`는 `jobs.input`(추론 prompt/max_tokens, 형식 CHECK, 신규 추론 작업에 필수인 insert trigger), `leases.runtime`(claim 때 전달한 런타임 프로필 snapshot), `job_logs.lease_id`(lease FK)와 로그 4096자 CHECK를 추가한다.
+`guard_lease`는 갱신(UPDATE)에 한해 취소 요청된 작업의 lease 연장을 허용해 runner가 취소를 알고 중지를 보고할 수 있게 한다. 신규 배정 조건과 잠금 순서는 0004와 같다.
+역방향 변경은 0004의 `guard_lease`를 복원하고 추가 열을 삭제하므로 저장된 추론 입력·런타임 snapshot·로그 lease 연결이 사라진다. 일회용 DB에서만 수행한다.
 공유된 migration은 수정하지 않고 새 revision으로 변경한다. 자동 생성은 사용하지 않는다.
 `database.py`는 연결만 만들며 import 시 접속하거나 테이블을 생성하지 않는다.
 

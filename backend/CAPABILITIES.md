@@ -75,7 +75,7 @@ agent의 host/owner에 속한 ready 추천과 후보의 Configuration 전체가 
 철회·supersede 시 기존 DB trigger가 queued/running 작업에 cancel_requested를 전파한다.
 lease 이력이 전혀 없는 queued 작업만 cancelled+stopped_at+NOT_TESTED 결과를 원자 저장한다.
 lease가 한 번이라도 발급됐거나 running이면 실제 중지를 확인하기 전 terminal/정리 완료를 주장하지 않는다. runner 폐기가 기록한 released_at은 중지 ACK가 아니므로, 해제된 lease 이력도 이 보호 조건에 포함한다.
-BE-04의 실제 작업 생성/claim·runner 응답과 실행 요청 감사 이벤트는 아직 계약 preview다.
+BE-04의 작업 생성·claim·lease 갱신·로그와 생성/배정 감사 이벤트(`job.created`, `job.claimed`)는 JOB_CONTROL.md에 구현·검증 범위가 있다.
 
 ## 중복·오류·검증
 

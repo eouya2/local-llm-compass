@@ -36,9 +36,27 @@ _FAILURE_CODES = frozenset({
     "response_too_large", "redirect_refused", "unexpected_status", "timeout",
     "transport_disconnected", "tls_error", "auth_required", "credential_expired",
     "enrollment_already_attempted", "runner_mismatch", "runner_inactive", "runner_revoked",
-    "connection_failed", "invalid_report", "report_too_large",
+    "connection_failed", "invalid_report", "report_too_large", "invalid_job_upload",
+    "job_upload_too_large",
 } | {pair[1] for pair in _STATUS_CODES.values()})
 _DIAGNOSTIC_STATES = frozenset({"queued", "running", "succeeded", "failed", "cancelled", "timed_out"})
+_JOB_STATES = _DIAGNOSTIC_STATES
+_JOB_KEYS = frozenset({"job_id", "owner_id", "host_id", "recommendation_id", "candidate_id", "plan_id",
+                       "consent_id", "configuration", "dataset", "input", "status", "cancel_requested",
+                       "retry_of_job_id"})
+_LEASE_KEYS = frozenset({"job", "lease_id", "expires_at"})
+_LEASE_GRANT_KEYS = _LEASE_KEYS | {"runtime", "model"}
+_LOG_KEYS = frozenset({"log_id", "sequence", "recorded_at", "level", "message"})
+_JOB_FAILURE = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
+_MAX_SEQUENCE = 2 ** 63 - 1
+# Job POST bodies stay far below the backend body limit; logs are previews, not transcripts.
+_MAX_JOB_UPLOAD_BYTES = 64 * 1024
+_MAX_LOG_ENTRIES = 100
+_MAX_MESSAGE_CHARS = 4096
+# Transient outcomes of a job POST are retried with the SAME Idempotency-Key and body,
+# so the server replays its stored response instead of applying the change twice.
+_RETRYABLE = frozenset({"timeout", "transport_disconnected", "unavailable"})
+JOB_ATTEMPTS = 3
 
 
 class ConnectionFailure(Exception):
@@ -133,7 +151,12 @@ def _valid_error(payload, status):
 
 
 class AgentClient:
-    """One foreground enrollment session, with no redirects, retries, or persistence."""
+    """One foreground enrollment session: no redirects or persistence, and no retries except
+    bounded same-Idempotency-Key replays of job POSTs after transient transport failures.
+
+    Job requests may run on a worker thread beside heartbeats; a 401 on either
+    drops the shared credential, which then ends the whole session.
+    """
 
     def __init__(self, base_url, host_id, runner_id, *, timeout=10.0,
                  allow_insecure_loopback=False):
@@ -235,7 +258,11 @@ class AgentClient:
                 raise ConnectionFailure("runner_mismatch", 200)
             if payload["state"] != "active":
                 raise ConnectionFailure("runner_revoked" if payload["state"] == "revoked" else "runner_inactive", 200)
-            if self._expires_at <= _utcnow():
+            expires_at = self._expires_at
+            if expires_at is None:
+                # A concurrent job request was rejected with 401 during this heartbeat.
+                raise ConnectionFailure("auth_required")
+            if expires_at <= _utcnow():
                 raise ConnectionFailure("credential_expired", 200)
             return payload
         except ConnectionFailure:
@@ -294,17 +321,155 @@ class AgentClient:
             raise ConnectionFailure("invalid_response", 201) from None
         return report_id
 
+    def claim_job(self, attempts=JOB_ATTEMPTS):
+        """Claim at most one job; None when the server has nothing for this runner.
+
+        A granted lease is returned as {job, lease_id, expires_at (aware UTC),
+        runtime, model}. Only the envelope is checked here; the job worker
+        decides whether the job content may be executed.
+        """
+        return self._lease(self._replayable(self._runner_path("jobs/claim"), {}, attempts))
+
+    def renew_lease(self, job_id, lease_id, attempts=JOB_ATTEMPTS):
+        """Extend the lease; the reply must be the same job and lease."""
+        self._job_ids(job_id, lease_id)
+        lease = self._lease(self._replayable("/api/v1/jobs/" + job_id + "/lease",
+                                             {"lease_id": lease_id}, attempts))
+        if lease is None or lease["job"]["job_id"] != job_id or lease["lease_id"] != lease_id:
+            raise ConnectionFailure("invalid_response", 200)
+        return lease
+
+    def job_event(self, job_id, lease_id, sequence, progress, message, attempts=JOB_ATTEMPTS):
+        """Post a `running` progress event (fixed agent text, never local paths); returns the Job."""
+        self._job_ids(job_id, lease_id)
+        if (type(sequence) is not int or not 0 < sequence <= _MAX_SEQUENCE or type(progress) is not int
+                or not 0 <= progress <= 100 or not (message is None or _text(message))):
+            raise ConnectionFailure("invalid_job_upload")
+        payload = self._replayable("/api/v1/jobs/" + job_id + "/events", {
+            "lease_id": lease_id, "sequence": sequence, "status": "running",
+            "progress": progress, "message": message}, attempts)
+        return self._job(payload, job_id)
+
+    def upload_logs(self, job_id, lease_id, entries, attempts=JOB_ATTEMPTS):
+        """Upload 1..100 bounded, already-redacted log entries; the server acknowledges them."""
+        self._job_ids(job_id, lease_id)
+        try:
+            if not isinstance(entries, list) or not 1 <= len(entries) <= _MAX_LOG_ENTRIES:
+                raise ValueError
+            for entry in entries:
+                if (not isinstance(entry, dict) or entry.keys() != _LOG_KEYS
+                        or not isinstance(entry["log_id"], str) or not _ID.fullmatch(entry["log_id"])
+                        or type(entry["sequence"]) is not int
+                        or not 0 < entry["sequence"] <= _MAX_SEQUENCE
+                        or entry["level"] not in ("info", "warning", "error")
+                        or not _text(entry["message"])):
+                    raise ValueError
+                _expiry(entry["recorded_at"])
+        except (ValueError, TypeError, OverflowError):
+            raise ConnectionFailure("invalid_job_upload") from None
+        payload = self._replayable("/api/v1/jobs/" + job_id + "/logs",
+                                   {"lease_id": lease_id, "entries": entries}, attempts, success=202)
+        if not isinstance(payload, dict) or payload.keys() != {"accepted"} or payload["accepted"] is not True:
+            raise ConnectionFailure("invalid_response", 202)
+
+    def submit_result(self, job_id, lease_id, sequence, status, execution_validation, failure_code,
+                      artifacts, attempts=JOB_ATTEMPTS):
+        """Submit the terminal result; the server releases the lease and stores it atomically."""
+        self._job_ids(job_id, lease_id)
+        if (type(sequence) is not int or not 0 < sequence <= _MAX_SEQUENCE
+                or status not in ("succeeded", "failed", "cancelled")
+                or execution_validation not in ("PASSED", "FAILED", "NOT_TESTED")
+                or (execution_validation == "PASSED") != (status == "succeeded")
+                or not (failure_code is None or isinstance(failure_code, str)
+                        and _JOB_FAILURE.fullmatch(failure_code))
+                or not isinstance(artifacts, list)):
+            raise ConnectionFailure("invalid_job_upload")
+        payload = self._replayable("/api/v1/jobs/" + job_id + "/result", {
+            "job_id": job_id, "status": status, "execution_validation": execution_validation,
+            "failure_code": failure_code, "artifacts": artifacts, "lease_id": lease_id,
+            "sequence": sequence}, attempts)
+        if (not isinstance(payload, dict)
+                or payload.keys() != {"job_id", "status", "execution_validation", "failure_code", "artifacts"}
+                or payload["job_id"] != job_id or payload["status"] != status
+                or payload["execution_validation"] != execution_validation
+                or not isinstance(payload["artifacts"], list)):
+            raise ConnectionFailure("invalid_response", 200)
+        return payload
+
+    def _replayable(self, path, value, attempts, *, success=200):
+        if type(attempts) is not int or not 1 <= attempts <= JOB_ATTEMPTS:
+            raise ConnectionFailure("invalid_configuration")
+        try:
+            body = _json(value)
+        except (ValueError, TypeError, RecursionError):
+            raise ConnectionFailure("invalid_job_upload") from None
+        if len(body) > _MAX_JOB_UPLOAD_BYTES:
+            raise ConnectionFailure("job_upload_too_large")
+        key = str(uuid.uuid4())
+        for attempt in range(1, attempts + 1):
+            try:
+                return self._authenticated("POST", path, body, success=success, idempotency_key=key)
+            except ConnectionFailure as exc:
+                if exc.code not in _RETRYABLE or attempt == attempts:
+                    raise
+            time.sleep(0.2 * attempt)
+
+    def _job_ids(self, job_id, lease_id):
+        if (not isinstance(job_id, str) or not _ID.fullmatch(job_id)
+                or not isinstance(lease_id, str) or not _ID.fullmatch(lease_id)):
+            raise ConnectionFailure("invalid_job_upload")
+
+    def _job(self, payload, job_id=None):
+        if (not isinstance(payload, dict) or payload.keys() != _JOB_KEYS
+                or any(not isinstance(payload[key], str) or not _ID.fullmatch(payload[key])
+                       for key in ("job_id", "owner_id", "host_id", "recommendation_id",
+                                   "candidate_id", "plan_id", "consent_id"))
+                or payload["host_id"] != self._host_id
+                or job_id not in (None, payload["job_id"])
+                or not isinstance(payload["status"], str) or payload["status"] not in _JOB_STATES
+                or not isinstance(payload["cancel_requested"], bool)
+                or not (payload["retry_of_job_id"] is None or isinstance(payload["retry_of_job_id"], str)
+                        and _ID.fullmatch(payload["retry_of_job_id"]))
+                or not isinstance(payload["configuration"], dict)
+                or not (payload["dataset"] is None or isinstance(payload["dataset"], dict))
+                or not (payload["input"] is None or isinstance(payload["input"], dict))):
+            raise ConnectionFailure("invalid_response", 200)
+        return payload
+
+    def _lease(self, payload):
+        try:
+            if not isinstance(payload, dict):
+                raise ValueError
+            if payload.get("job") is None:
+                # D5: runtime/model accompany a job only; an empty lease is all null.
+                if (payload.keys() not in (_LEASE_KEYS, _LEASE_GRANT_KEYS)
+                        or any(value is not None for value in payload.values())):
+                    raise ValueError
+                return None
+            if (payload.keys() != _LEASE_GRANT_KEYS or not isinstance(payload["lease_id"], str)
+                    or not _ID.fullmatch(payload["lease_id"])
+                    or not isinstance(payload["runtime"], dict) or not isinstance(payload["model"], dict)):
+                raise ValueError
+            expires_at = _expiry(payload["expires_at"])
+        except (ValueError, TypeError, OverflowError):
+            raise ConnectionFailure("invalid_response", 200) from None
+        return {"job": self._job(payload["job"]), "lease_id": payload["lease_id"],
+                "expires_at": expires_at, "runtime": payload["runtime"], "model": payload["model"]}
+
     def _require_credential(self):
-        if self._token is None:
+        expires_at = self._expires_at
+        if self._token is None or expires_at is None:
             raise ConnectionFailure("auth_required")
-        if self._expires_at <= _utcnow():
+        if expires_at <= _utcnow():
             self.close()
             raise ConnectionFailure("credential_expired")
 
-    def _authenticated(self, method, path, body=None, *, success=200, limit=_MAX_RESPONSE_BYTES):
+    def _authenticated(self, method, path, body=None, *, success=200, limit=_MAX_RESPONSE_BYTES,
+                       idempotency_key=None):
         self._require_credential()
         try:
-            return self._request(method, path, body, authenticated=True, success=success, limit=limit)
+            return self._request(method, path, body, authenticated=True, success=success, limit=limit,
+                                 idempotency_key=idempotency_key)
         except ConnectionFailure as exc:
             if exc.code == "auth_required":
                 # Revoked or expired server-side: forget it, as a rejected heartbeat does.
@@ -327,15 +492,19 @@ class AgentClient:
         return "/api/v1/runners/" + self._runner_id + "/" + operation
 
     def _request(self, method, path, body=None, *, authenticated=False, success=200,
-                 limit=_MAX_RESPONSE_BYTES):
+                 limit=_MAX_RESPONSE_BYTES, idempotency_key=None):
         request_id = str(uuid.uuid4())
         headers = {"Accept": "application/json", "X-Request-ID": request_id}
         if body is not None:
             headers["Content-Type"] = "application/json"
         if authenticated:
-            headers["Authorization"] = "Bearer " + self._token
+            # Another session thread may have dropped a rejected credential.
+            token = self._token
+            if token is None:
+                raise ConnectionFailure("auth_required")
+            headers["Authorization"] = "Bearer " + token
             if method == "POST":
-                headers["Idempotency-Key"] = str(uuid.uuid4())
+                headers["Idempotency-Key"] = idempotency_key or str(uuid.uuid4())
         connection = None
         response = None
         response_socket = None

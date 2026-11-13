@@ -1,0 +1,654 @@
+"""Agent-side execution of server-leased CPU inference jobs, one at a time.
+
+A server lease is necessary but not sufficient. Before anything is downloaded
+or executed the agent checks the job against its OWN packaged runtime profile
+for this machine and the CPU runner's limits; otherwise it reports a `failed`
+result with a fixed failure code and never executes. The job runs on a worker
+thread so the session's heartbeats and this module's lease renewals keep their
+own cadence. Uploaded progress, logs and results never contain local paths,
+the prompt, tokens or raw exception text.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from .connection import JOB_ATTEMPTS, ConnectionFailure
+from .planning_validation import CONTRACTS, PlanError, load_json
+from .runner_contract import (
+    ADAPTER, JOB_REQUEST, MAX_ARTIFACT_BYTES, REQUEST_KINDS, check_native_target, native_platform,
+    validate_request,
+)
+
+PROFILES = CONTRACTS / "runtime-profiles.json"
+SESSION_ENDING = frozenset({"auth_required", "credential_expired"})
+# Renewal/progress replies meaning this runner no longer holds a usable lease.
+_LEASE_LOST = frozenset({"conflict", "forbidden", "not_found", "invalid_response"})
+_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\Z")
+_REVISION = re.compile(r"[a-f0-9]{40}([a-f0-9]{24})?\Z")
+_CHECKSUM = re.compile(r"sha256:[a-f0-9]{64}\Z")
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_MODEL_KEYS = frozenset({"model_id", "revision", "source", "checksum", "size_bytes", "format",
+                         "license", "gated"})
+MAX_PREVIEW_CHARS = 2000
+_PREVIEW_READ_BYTES = 16 * 1024
+_MIN_CONTEXT, _MAX_CONTEXT, _CONTEXT_STEP = 256, 32768, 256
+
+# Runner/acquisition error code -> fixed server failure code. Unlisted codes are
+# reported as RUNNER_START_FAILED, never as raw internal text.
+_ERROR_CODES = {
+    "model_download_timeout": "ARTIFACT_DOWNLOAD_TIMEOUT",
+    "model_download_failed": "ARTIFACT_DOWNLOAD_FAILED",
+    "artifact_checksum_mismatch": "ARTIFACT_VERIFICATION_FAILED",
+    "artifact_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
+    "artifact_download_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
+    "artifact_installed_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
+    "model_cache_io_failed": "ARTIFACT_CACHE_FAILED",
+    "insufficient_workspace": "INSUFFICIENT_WORKSPACE",
+    "runner_cleanup_failed": "RUNNER_CLEANUP_FAILED",
+    "process_cleanup_failed": "RUNNER_CLEANUP_FAILED",
+    "runner_staging_cleanup_failed": "RUNNER_CLEANUP_FAILED",
+    "unsupported_process_platform": "RUNTIME_PLATFORM_UNSUPPORTED",
+    "runner_io_failed": "RUNNER_IO_FAILED",
+}
+# Runner end state -> (failure code, execution_validation) when the process ran.
+_RUNNER_STATES = {
+    "timed_out": ("RUNNER_TIMEOUT", "FAILED"),
+    "output_limit": ("OUTPUT_LIMIT", "FAILED"),
+    "failed": ("RUNNER_EXIT_FAILED", "FAILED"),
+    "stopped": ("RUNNER_STOPPED", "NOT_TESTED"),
+    "cancelled": ("RUNNER_STOPPED", "NOT_TESTED"),
+}
+
+
+class JobRefused(Exception):
+    """The agent's own checks rejected the lease; ``code`` is the fixed failure code."""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class JobSettings:
+    """Local execution policy; the server cannot raise these limits."""
+
+    run_timeout_seconds: int = 600
+    download_timeout_seconds: float = 600.0
+    threads: int = field(default_factory=lambda: max(1, min(os.cpu_count() or 1, 256)))
+    seed: int = 1
+    log_limit_bytes: int = 1024 * 1024
+
+    def __post_init__(self):
+        if (type(self.run_timeout_seconds) is not int or not 1 <= self.run_timeout_seconds <= 3600
+                or type(self.download_timeout_seconds) not in (int, float)
+                or not math.isfinite(self.download_timeout_seconds) or self.download_timeout_seconds <= 0
+                or type(self.threads) is not int or not 1 <= self.threads <= 256
+                or type(self.seed) is not int or not 0 <= self.seed <= 2 ** 32 - 2
+                or type(self.log_limit_bytes) is not int
+                or not 1024 <= self.log_limit_bytes <= 64 * 1024 ** 2):
+            raise ValueError("invalid_job_settings")
+
+
+def _stamp():
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _canonical(value):
+    # Unlike ==, canonical JSON keeps true and 1 (or 1 and 1.0) distinct.
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def job_event(job_id, state, *, reason=None, http_status=None, progress=None):
+    """Local UI event for one leased job; the server's job status is authoritative."""
+    return {
+        "schema_version": "agent-job-v1",
+        "observed_at": _stamp(),
+        "job_id": job_id,
+        "state": state,
+        "reason": reason,
+        "http_status": http_status,
+        "progress": progress,
+    }
+
+
+def load_profiles(path=PROFILES):
+    """The packaged copy of contracts/runtime-profiles.json (byte-identical, tested)."""
+    table = load_json(path)
+    if (not isinstance(table, dict) or table.get("schema_version") != "runtime-profiles-v1"
+            or not isinstance(table.get("profiles"), list)):
+        raise PlanError("invalid_runtime_profiles")
+    return table["profiles"]
+
+
+def select_profile(profiles, platform):
+    """Exact HW-01 os/architecture match; no default, nearest or fallback profile."""
+    if platform is None:
+        return None
+    key = {"os": platform[0], "architecture": platform[1]}
+    matches = [profile for profile in profiles if profile.get("platform") == key]
+    return matches[0] if len(matches) == 1 else None
+
+
+def lease_runtime(profile):
+    """The D5 `lease.runtime` object the server must copy from this profile."""
+    runtime, artifact = profile["runtime"], profile["artifact"]
+    return {"profile_id": profile["id"], "name": runtime["name"], "version": runtime["version"],
+            "backend": runtime["backend"], "source": artifact["source"], "checksum": artifact["checksum"],
+            "download_bytes": artifact["download_bytes"], "installed_bytes": artifact["installed_bytes"],
+            "format": artifact["format"], "entrypoint": profile["entrypoint"],
+            "source_revision": runtime["source_revision"], "license": profile["license"]["spdx_id"]}
+
+
+def _text(value, limit=4096):
+    return isinstance(value, str) and 1 <= len(value) <= limit and bool(value.strip())
+
+
+def _int(value):
+    return type(value) is int
+
+
+def _https(value):
+    if not _text(value) or any(ord(char) < 33 or ord(char) == 127 for char in value) or "#" in value:
+        return False
+    try:
+        url = urlsplit(value)
+        url.port
+    except ValueError:
+        return False
+    return (url.scheme == "https" and bool(url.hostname) and url.username is None
+            and url.password is None and not url.query)
+
+
+def authorize(lease, profile, platform, settings):
+    """Return (runner request, digest) or raise JobRefused; nothing is fetched or run here."""
+    job = lease["job"]
+    configuration = job["configuration"]
+    if configuration.get("workload") != "inference":
+        raise JobRefused("JOB_WORKLOAD_UNSUPPORTED")
+    if configuration.get("backend") != "llama.cpp":
+        raise JobRefused("JOB_BACKEND_UNSUPPORTED")
+    if profile is None:
+        raise JobRefused("RUNTIME_PLATFORM_UNSUPPORTED")
+    if _canonical(lease["runtime"]) != _canonical(lease_runtime(profile)):
+        raise JobRefused("RUNTIME_PROFILE_MISMATCH")
+    model = lease["model"]
+    if (model.keys() != _MODEL_KEYS or model["format"] != "gguf" or model["gated"] is not False
+            or not isinstance(model["model_id"], str) or not _ID.fullmatch(model["model_id"])
+            or not isinstance(model["revision"], str) or not _REVISION.fullmatch(model["revision"])
+            or not isinstance(model["checksum"], str) or not _CHECKSUM.fullmatch(model["checksum"])
+            or not _https(model["source"]) or not _text(model["license"])
+            or not _int(model["size_bytes"]) or model["size_bytes"] <= 0
+            or configuration.get("model_id") != model["model_id"]
+            or configuration.get("model_revision") != model["revision"]):
+        raise JobRefused("MODEL_NOT_ALLOWED")
+    if model["size_bytes"] > MAX_ARTIFACT_BYTES:
+        raise JobRefused("MODEL_TOO_LARGE")
+    supplied = job["input"]
+    if (job["dataset"] is not None or not isinstance(supplied, dict)
+            or supplied.keys() != {"prompt", "max_tokens"}
+            or not isinstance(supplied["prompt"], str) or not 1 <= len(supplied["prompt"]) <= 4096
+            or "\x00" in supplied["prompt"]
+            or not _int(supplied["max_tokens"]) or not 1 <= supplied["max_tokens"] <= 1024):
+        raise JobRefused("JOB_INPUT_INVALID")
+    context = configuration.get("context_length")
+    if (not _int(context) or not _MIN_CONTEXT <= context <= _MAX_CONTEXT
+            or context % _CONTEXT_STEP or supplied["max_tokens"] >= context):
+        raise JobRefused("JOB_CONTEXT_UNSUPPORTED")
+    spec = build_request(lease["runtime"], model, supplied, context, platform, settings)
+    try:
+        digest = validate_request(spec)
+    except PlanError:
+        raise JobRefused("JOB_REQUEST_INVALID") from None
+    try:
+        check_native_target(spec)
+    except PlanError:
+        raise JobRefused("RUNTIME_PLATFORM_UNSUPPORTED") from None
+    return spec, digest
+
+
+def build_request(runtime, model, supplied, context, platform, settings):
+    """Map a checked lease onto the runner's `agent-job-cpu-run-v1` request."""
+    common = {"gated": False, "access_conditions": None, "os": platform[0],
+              "architecture": platform[1], "requires": []}
+    size = model["size_bytes"]
+    return {
+        "schema_version": JOB_REQUEST, "scope": REQUEST_KINDS[JOB_REQUEST][0], "adapter": ADAPTER,
+        "runtime_artifact": {
+            "id": "runtime", "kind": "package", "role": "runtime", "name": runtime["name"],
+            "version": runtime["version"], "format": "archive", "source": runtime["source"],
+            "checksum": runtime["checksum"], "download_bytes": runtime["download_bytes"],
+            "installed_bytes": runtime["installed_bytes"], "license": runtime["license"], **common},
+        "model_artifact": {
+            "id": "model", "kind": "model", "role": "model", "name": model["model_id"],
+            "version": model["revision"], "format": "file", "source": model["source"],
+            "checksum": model["checksum"], "download_bytes": size, "installed_bytes": size,
+            "license": model["license"], **common},
+        "runtime_environment": {"kind": "prebuilt_archive", "prebuilt": True,
+                                "entrypoint": runtime["entrypoint"], "system_requirements": []},
+        "model_layout": {"kind": "single_file", "complete": True, "weight_map": None,
+                         "files": [{"path": "model.gguf", "role": "weights",
+                                    "checksum": model["checksum"], "size_bytes": size}]},
+        "build": {"source_revision": runtime["source_revision"], "options": None,
+                  "provenance_url": runtime["source"]},
+        "parameters": {"prompt": supplied["prompt"], "max_tokens": supplied["max_tokens"],
+                       "context_tokens": context, "threads": settings.threads, "seed": settings.seed,
+                       "timeout_seconds": settings.run_timeout_seconds,
+                       "log_limit_bytes": settings.log_limit_bytes},
+    }
+
+
+class LocalExecutor:
+    """Pinned HTTPS + SHA-256 cache acquisition and the CPU runner under one private workspace.
+
+    ``<workspace>/cache`` holds verified runtime archives and models across jobs;
+    ``<workspace>/jobs`` holds one private ``cpu-run-*`` directory per job.
+    """
+
+    def __init__(self, workspace, settings):
+        self.workspace = Path(workspace)
+        self.cache = self.workspace / "cache"
+        self.jobs = self.workspace / "jobs"
+        self.settings = settings
+
+    def acquire_runtime(self, spec, digest, cancel_event):
+        from .model_cache import acquire_runtime
+
+        return acquire_runtime(spec, self.cache, approved_digest=digest, cancel_event=cancel_event,
+                               timeout_seconds=self.settings.download_timeout_seconds)["runtime_path"]
+
+    def acquire_model(self, spec, digest, cancel_event):
+        from .model_cache import acquire_model
+
+        return acquire_model(spec, self.cache, approved_digest=digest, cancel_event=cancel_event,
+                             timeout_seconds=self.settings.download_timeout_seconds)["model_path"]
+
+    def runner(self, spec, runtime_path, model_path, digest):
+        from .runner import CpuRunner
+
+        self.jobs.mkdir(mode=0o700, exist_ok=True)
+        return CpuRunner(spec, runtime_path, model_path, self.jobs, approved_digest=digest)
+
+    def cleanup(self, runner):
+        from .runner import cleanup_run
+
+        cleanup_run(runner.job_dir)
+
+    def private_paths(self):
+        paths = {str(self.workspace), os.path.abspath(self.workspace), os.path.expanduser("~")}
+        try:
+            paths.add(str(self.workspace.resolve()))
+        except OSError:
+            pass
+        return paths
+
+
+def _output(path, secrets):
+    """(sha256 checksum, size, preview text or None, truncated) of a bounded stdout log."""
+    digest, size, head = hashlib.sha256(), 0, bytearray()
+    with open(path, "rb") as stream:
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+            size += len(chunk)
+            if len(head) < _PREVIEW_READ_BYTES:
+                head.extend(chunk[:_PREVIEW_READ_BYTES - len(head)])
+    text = head.decode("utf-8", errors="replace")
+    # Redact before truncating so a cut can never leave part of a local path.
+    for secret in sorted((item for item in secrets if item and item != os.sep), key=len, reverse=True):
+        text = text.replace(secret, "[local path]")
+    text = _CONTROL.sub("", text).strip()
+    truncated = size > len(head) or len(text) > MAX_PREVIEW_CHARS
+    text = text[:MAX_PREVIEW_CHARS]
+    return "sha256:" + digest.hexdigest(), size, (text if text.strip() else None), truncated
+
+
+class _Run:
+    """State of one leased job, shared by the job thread and its renewal thread."""
+
+    def __init__(self, lease):
+        self.lease = lease
+        self.job_id = lease["job"]["job_id"]
+        self.lease_id = lease["lease_id"]
+        self.expires_at = lease["expires_at"]
+        self.grant = _canonical({"runtime": lease["runtime"], "model": lease["model"]})
+        self.sequence = 0
+        self.log_sequence = 0
+        self.lock = threading.Lock()
+        self.renew_lock = threading.Lock()
+        self.abort = threading.Event()
+        self.done = threading.Event()
+        self.wake = threading.Event()
+        self.reasons = set()
+        self.runner = None
+        self.duration = None
+
+    def next_sequence(self):
+        self.sequence += 1
+        return self.sequence
+
+    def lost(self):
+        with self.lock:
+            return bool(self.reasons & {"session", "lease_lost"})
+
+
+class JobWorker:
+    """Supervise at most one leased job on a background thread.
+
+    ``failure`` holds a session-ending ConnectionFailure (401/expired credential)
+    seen by the job; the worker then sets the session ``stop`` event. A lost
+    lease or session stops the runner and reports nothing; a local shutdown
+    stops it and reports `failed`/RUNNER_STOPPED at most once, never success.
+    """
+
+    def __init__(self, client, executor, settings, *, emit, stop, renew_interval,
+                 profiles=None, platform=None):
+        if (isinstance(renew_interval, bool) or not isinstance(renew_interval, (int, float))
+                or not math.isfinite(renew_interval) or renew_interval <= 0):
+            raise ValueError("invalid_renew_interval")
+        self._client = client
+        self._executor = executor
+        self._settings = settings
+        self._emit = emit
+        self._stop = stop
+        self._renew_interval = float(renew_interval)
+        if platform is None:
+            try:
+                platform = native_platform()
+            except PlanError:
+                platform = None
+        self._platform = platform
+        self._profile = select_profile(load_profiles() if profiles is None else profiles, platform)
+        self._lock = threading.Lock()
+        self._thread = None
+        self._run = None
+        self._closing = False
+        self.failure = None
+
+    @property
+    def busy(self):
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self, lease):
+        with self._lock:
+            if self.busy or self._closing:
+                raise RuntimeError("job_worker_busy")
+            self._run = _Run(lease)
+            self._thread = threading.Thread(target=self._execute, args=(self._run,),
+                                            name="compass-job", daemon=True)
+            self._thread.start()
+
+    def shutdown(self):
+        """Stop any running job process group and wait until it is reaped and reported."""
+        with self._lock:
+            self._closing = True
+            run, thread = self._run, self._thread
+        if run is not None and thread is not None and thread.is_alive():
+            self._abort(run, "local")
+        if thread is not None:
+            thread.join()
+
+    def _attempts(self):
+        # While the session is closing, do not hold shutdown for transport retries.
+        return 1 if self._closing else JOB_ATTEMPTS
+
+    def _abort(self, run, reason):
+        with run.lock:
+            run.reasons.add(reason)
+            run.abort.set()
+            runner = run.runner
+        run.wake.set()
+        if runner is not None:
+            if reason == "cancelled":
+                runner.cancel()
+            else:
+                runner.stop()
+
+    def _session_lost(self, run, failure):
+        with self._lock:
+            if self.failure is None:
+                self.failure = failure
+        self._abort(run, "session")
+        self._stop.set()
+
+    def _renew(self, run):
+        with run.renew_lock:
+            if run.lost():
+                return
+            if _now() >= run.expires_at:
+                self._abort(run, "lease_lost")
+                return
+            try:
+                lease = self._client.renew_lease(run.job_id, run.lease_id, attempts=1)
+            except ConnectionFailure as exc:
+                if exc.code in SESSION_ENDING:
+                    self._session_lost(run, exc)
+                elif exc.code in _LEASE_LOST or _now() >= run.expires_at:
+                    self._abort(run, "lease_lost")
+                # Other transport failures are retried until the lease expires.
+                return
+            if (_canonical({"runtime": lease["runtime"], "model": lease["model"]}) != run.grant
+                    or lease["job"]["status"] not in ("queued", "running")):
+                self._abort(run, "lease_lost")
+                return
+            run.expires_at = lease["expires_at"]
+            if lease["job"]["cancel_requested"]:
+                self._abort(run, "cancelled")
+
+    def _keep(self, run):
+        """Renew well before expiry, at most every renew_interval, until the job is reported."""
+        while not run.done.is_set():
+            remaining = (run.expires_at - _now()).total_seconds()
+            run.wake.wait(max(0.05, min(self._renew_interval, remaining / 2)))
+            run.wake.clear()
+            if run.done.is_set():
+                return
+            self._renew(run)
+            if run.lost():
+                return
+
+    def _progress(self, run, progress, message):
+        if run.lost():
+            return False
+        try:
+            job = self._client.job_event(run.job_id, run.lease_id, run.next_sequence(), progress,
+                                         message, attempts=self._attempts())
+        except ConnectionFailure as exc:
+            if exc.code in SESSION_ENDING:
+                self._session_lost(run, exc)
+            elif exc.code == "conflict":
+                # A cancelled job or a lost lease both refuse progress: ask the lease which.
+                self._renew(run)
+            return False
+        if job["cancel_requested"]:
+            self._abort(run, "cancelled")
+        self._emit(job_event(run.job_id, "running", progress=progress))
+        return True
+
+    def _entry(self, run, level, message):
+        run.log_sequence += 1
+        return {"log_id": "log_" + uuid.uuid4().hex, "sequence": run.log_sequence,
+                "recorded_at": _stamp(), "level": level, "message": message[:4096]}
+
+    def _finish(self, run, status, validation, code, entries, artifacts=()):
+        if run.lost():
+            self._emit(job_event(run.job_id, "session_lost" if "session" in run.reasons else "lease_lost"))
+            return
+        if status == "succeeded" and "local" in run.reasons:
+            status, validation, code, artifacts = "failed", "NOT_TESTED", "RUNNER_STOPPED", ()
+        attempts = self._attempts()
+        if entries:
+            try:
+                self._client.upload_logs(run.job_id, run.lease_id, entries, attempts=attempts)
+            except ConnectionFailure as exc:
+                if exc.code in SESSION_ENDING:
+                    self._session_lost(run, exc)
+                    self._emit(job_event(run.job_id, "session_lost", reason=exc.code))
+                    return
+                self._emit(job_event(run.job_id, "logs_unreported", reason=exc.code,
+                                     http_status=exc.http_status))
+        try:
+            self._client.submit_result(run.job_id, run.lease_id, run.next_sequence(), status, validation,
+                                       code, list(artifacts), attempts=attempts)
+        except ConnectionFailure as exc:
+            if exc.code in SESSION_ENDING:
+                self._session_lost(run, exc)
+            self._emit(job_event(run.job_id, "result_unreported", reason=exc.code,
+                                 http_status=exc.http_status))
+            return
+        self._emit(job_event(run.job_id, status, reason=code))
+
+    def _execute(self, run):
+        keeper = threading.Thread(target=self._keep, args=(run,), name="compass-lease", daemon=True)
+        self._emit(job_event(run.job_id, "claimed"))
+        try:
+            try:
+                spec, digest = authorize(run.lease, self._profile, self._platform, self._settings)
+                refusal = None
+            except JobRefused as error:
+                spec = digest = None
+                refusal = error.code
+            keeper.start()
+            accepted = self._progress(run, 0, "Agent checks passed; preparing pinned runtime and model"
+                                      if refusal is None else "Agent checks refused the job")
+            if not accepted:
+                with run.lock:
+                    reasons = set(run.reasons)
+                if reasons == {"cancelled"}:
+                    # queued -> cancelled is allowed without a running transition.
+                    self._finish(run, "cancelled", "NOT_TESTED", None, [])
+                else:
+                    self._emit(job_event(run.job_id, "session_lost" if "session" in reasons else
+                                         "lease_lost" if "lease_lost" in reasons else "start_unconfirmed"))
+                return
+            if refusal is not None:
+                self._emit(job_event(run.job_id, "refused", reason=refusal))
+                self._finish(run, "failed", "NOT_TESTED", refusal, [self._entry(
+                    run, "error", "Agent refused the job before any download or execution: " + refusal)])
+                return
+            manifest, error, runner = self._inference(run, spec, digest)
+            self._conclude(run, spec, manifest, error, runner)
+        except Exception:
+            # Never leave a child behind or leak traceback text; the lease then expires server-side.
+            self._abort(run, "local")
+            self._emit(job_event(run.job_id, "agent_error"))
+        finally:
+            run.done.set()
+            run.wake.set()
+            if keeper.is_alive():
+                keeper.join()
+
+    def _inference(self, run, spec, digest):
+        runner = None
+        try:
+            if run.abort.is_set():
+                return None, None, None
+            runtime_path = self._executor.acquire_runtime(spec, digest, run.abort)
+            self._progress(run, 20, "Pinned runtime archive verified")
+            model_path = self._executor.acquire_model(spec, digest, run.abort)
+            self._progress(run, 40, "Pinned model file verified")
+            runner = self._executor.runner(spec, runtime_path, model_path, digest)
+            with run.lock:
+                run.runner = runner
+                pending = set(run.reasons)
+            if pending:
+                # Recorded before start(): the runner then never launches a process.
+                if "cancelled" in pending:
+                    runner.cancel()
+                else:
+                    runner.stop()
+            started = time.monotonic()
+            runner.start()
+            if not run.abort.is_set():
+                self._progress(run, 50, "CPU inference started")
+            manifest = runner.wait()
+            run.duration = time.monotonic() - started
+            return manifest, None, runner
+        except PlanError as error:
+            return None, error.code, runner
+        except OSError:
+            return None, "runner_io_failed", runner
+        finally:
+            if runner is not None:
+                try:
+                    runner.close()
+                except (PlanError, OSError):
+                    pass
+
+    def _conclude(self, run, spec, manifest, error, runner):
+        with run.lock:
+            reasons = set(run.reasons)
+        state = manifest["state"] if manifest is not None else None
+        artifacts = []
+        if reasons & {"session", "lease_lost"}:
+            status = None
+        elif "local" in reasons:
+            status, validation, code = "failed", "NOT_TESTED", "RUNNER_STOPPED"
+        elif state == "succeeded":
+            status, validation, code = "succeeded", "PASSED", None
+        elif "cancelled" in reasons:
+            status, validation, code = "cancelled", "NOT_TESTED", None
+        elif error is not None:
+            status, validation, code = "failed", "NOT_TESTED", _ERROR_CODES.get(error, "RUNNER_START_FAILED")
+        elif state == "failed" and manifest.get("error") == "runtime_configuration_mismatch":
+            status, validation, code = "failed", "FAILED", "RUNTIME_CONFIGURATION_MISMATCH"
+        else:
+            code, validation = _RUNNER_STATES.get(state, ("RUNNER_FAILED", "NOT_TESTED"))
+            status = "failed"
+        entries = []
+        if status is not None:
+            if manifest is not None:
+                entries.extend(self._run_entries(run, spec, manifest, runner, artifacts))
+            if code is not None:
+                entries.append(self._entry(run, "error", "Job " + status + ": " + code))
+            self._finish(run, status, validation, code, entries, artifacts if status == "succeeded" else ())
+        else:
+            self._emit(job_event(run.job_id, "session_lost" if "session" in reasons else "lease_lost"))
+        if runner is not None and manifest is not None and manifest.get("runtime_retained"):
+            try:
+                self._executor.cleanup(runner)
+            except (PlanError, OSError):
+                self._emit(job_event(run.job_id, "cleanup_failed"))
+
+    def _run_entries(self, run, spec, manifest, runner, artifacts):
+        process = manifest.get("process") or {}
+        parameters = spec["parameters"]
+        model = run.lease["model"]
+        summary = ("CPU inference {state}: runtime {profile}, model {model}@{revision}, context {context} "
+                   "tokens, max_tokens {tokens}, threads {threads}, exit code {code}, duration {duration}, "
+                   "output {output} bytes").format(
+            state=manifest["state"], profile=run.lease["runtime"]["profile_id"], model=model["model_id"],
+            revision=model["revision"], context=parameters["context_tokens"],
+            tokens=parameters["max_tokens"], threads=parameters["threads"],
+            code=process.get("returncode", "unknown"),
+            duration="unknown" if run.duration is None else "%.1f s" % run.duration,
+            output=process.get("stdout_bytes", "unknown"))
+        entries = [self._entry(run, "info" if manifest["state"] == "succeeded" else "error", summary)]
+        try:
+            checksum, size, preview, truncated = _output(
+                runner.logs()["stdout"], set(self._executor.private_paths()) | {str(runner.job_dir)})
+        except (OSError, PlanError):
+            entries.append(self._entry(run, "warning", "Output log could not be read"))
+            return entries
+        if preview is not None:
+            entries.append(self._entry(run, "info", "Output preview ({}{} characters of {} bytes):\n{}".format(
+                "first " if truncated else "", len(preview), size, preview)))
+        artifacts.append({"artifact_id": "output_" + uuid.uuid4().hex, "kind": "output",
+                          "checksum": checksum, "size_bytes": size, "media_type": "text/plain"})
+        return entries

@@ -1,9 +1,9 @@
-"""Foreground, memory-only connection; no installs, job execution or local server."""
+"""Foreground, memory-only connection; serves diagnostics and, when enabled, leased CPU jobs."""
 from __future__ import annotations
 
 import math
 from datetime import datetime, timezone
-from threading import Event, TIMEOUT_MAX
+from threading import Event, Lock, TIMEOUT_MAX
 
 from .connection import ConnectionFailure
 
@@ -92,17 +92,35 @@ def serve_diagnostics(client, diagnose, emit, attempted, stop):
         _run_diagnostic(client, diagnostic_id, diagnose, emit)
 
 
-def run_session(client, secret, heartbeat_interval, *, diagnose, emit, once=False, stop=None):
-    """Enroll once; maintain heartbeats and serve diagnostics until stopped, expired or rejected.
+def _serialized(emit):
+    """Job and session threads share one line-oriented event stream."""
+    lock = Lock()
+
+    def write(event):
+        with lock:
+            emit(event)
+
+    return write
+
+
+def run_session(client, secret, heartbeat_interval, *, diagnose, emit, once=False, stop=None, jobs=None):
+    """Enroll once; maintain heartbeats, serve diagnostics and leased jobs until stopped or rejected.
 
     The interval must be supplied from an agreed deployment policy. After each
     accepted heartbeat, queued diagnostics for this host are run with
-    ``diagnose`` (returns one HW-01 report) and uploaded. A network
-    failure ends this session; it never silently consumes the enrollment secret
-    a second time or fabricates a server-side disconnect acknowledgement.
+    ``diagnose`` (returns one HW-01 report) and uploaded. When ``jobs`` is given
+    (``jobs(client, emit, stop, renew_interval)`` returns a job_worker.JobWorker),
+    at most one job is claimed per cycle while none is running; the job runs on
+    a worker thread so heartbeats keep this cadence, and diagnostics wait until
+    it ends. A network failure ends this session; it never silently consumes the
+    enrollment secret a second time or fabricates a server-side disconnect
+    acknowledgement. Ending the session stops a running job's process group
+    before the credential is forgotten; success is never reported for it.
     """
     stop = Event() if stop is None else stop
+    emit = _serialized(emit)
     attempted = set()
+    worker = None
     try:
         if (isinstance(heartbeat_interval, bool)
                 or not isinstance(heartbeat_interval, (int, float))
@@ -115,18 +133,30 @@ def run_session(client, secret, heartbeat_interval, *, diagnose, emit, once=Fals
             return 0
         client.enroll(secret)
         secret = None
+        if jobs is not None and not once:
+            worker = jobs(client, emit, stop, heartbeat_interval)
         while not stop.is_set():
             client.heartbeat()
             emit(connection_event("connected"))
             if once:
                 emit(connection_event("closed", reason="check_complete"))
                 return 0
-            if not stop.is_set():
+            if not stop.is_set() and not (worker is not None and worker.busy):
                 serve_diagnostics(client, diagnose, emit, attempted, stop)
-            remaining = (client.expires_at - datetime.now(timezone.utc)).total_seconds()
+            if worker is not None and not stop.is_set() and not worker.busy:
+                lease = client.claim_job()
+                if lease is not None:
+                    worker.start(lease)
+            expires_at = client.expires_at
+            if expires_at is None:
+                # A job request was rejected with 401 and dropped the credential.
+                raise ConnectionFailure("auth_required")
+            remaining = (expires_at - datetime.now(timezone.utc)).total_seconds()
             if remaining <= 0:
                 raise ConnectionFailure("credential_expired")
             stop.wait(min(heartbeat_interval, remaining))
+        if worker is not None and worker.failure is not None:
+            raise worker.failure
         emit(connection_event("closed", reason="user_stop"))
         return 0
     except ConnectionFailure as exc:
@@ -137,4 +167,7 @@ def run_session(client, secret, heartbeat_interval, *, diagnose, emit, once=Fals
         return 130
     finally:
         secret = None
+        if worker is not None:
+            # Stop and reap the job process group while the credential can still report it.
+            worker.shutdown()
         client.close()

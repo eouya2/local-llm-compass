@@ -1,0 +1,71 @@
+{
+  "schema": "job-e2e-evidence-v1",
+  "recorded_at": "2026-11-13",
+  "purpose": "Demo path end to end: compose stack -> owner auth -> host/runner -> agent connect -> diagnostics -> plan/consent -> POST /jobs -> agent claim -> CPU inference -> result/logs.",
+  "privacy": "Summaries only; no tokens, secrets, host names, user names or paths. Agent logs contained 0 runner/enrollment token strings on every machine.",
+  "stack": {
+    "server": "Apple M5 Max, Docker compose (web nginx + api + postgres:17-alpine), all API calls through nginx on 127.0.0.1",
+    "branches": {
+      "infra #58": "6b9ff81",
+      "backend D1 #59 + job API #60": "24451a2 (job API commit ae5242b)",
+      "agent #61": "c31d095 (on #57 43ae1df)"
+    },
+    "remote_agents": "DGX Spark and WSL2 reached the Mac's nginx through an SSH reverse tunnel bound to 127.0.0.1:18080 on both ends (WEB_PORT=18080; port 8080 was already in use on the Spark)"
+  },
+  "stand_ins": [
+    "recommendation + candidate rows inserted with SQL (no REC engine / POST /recommendations yet)",
+    "installation plan posted by a helper runner of the same host (server-side D4 not implemented yet)"
+  ],
+  "model": {
+    "id": "stories260k-ci",
+    "revision": "96f460f9c1e2ca43d0adc1c682b832525a2c0ea3",
+    "note": "upstream CI-only 260K GGUF; proves the path, not model quality"
+  },
+  "runs": [
+    {
+      "agent_machine": "Apple M5 Max (macOS, aarch64), local",
+      "report_platform": [
+        "macos",
+        "aarch64"
+      ],
+      "runtime_profile": "llama-cpp-b12110-cpu-macos-aarch64",
+      "job": "succeeded",
+      "result": "succeeded/PASSED",
+      "summary_log": "exit code 0, duration 4.6 s, context 256, max_tokens 32, threads 2, output 85 bytes"
+    },
+    {
+      "agent_machine": "NVIDIA DGX Spark (native Ubuntu, aarch64)",
+      "report_platform": [
+        "linux",
+        "aarch64"
+      ],
+      "runtime_profile": "llama-cpp-b12110-cpu-linux-aarch64",
+      "job": "succeeded (10 s from POST /jobs)",
+      "result": "succeeded/PASSED",
+      "summary_log": "exit code 0, duration 0.6 s, context 256, max_tokens 32, threads 4, output 85 bytes",
+      "agent_tests_on_host": "1455 passed, 1 skipped (agent/tests, Python 3.13.16)"
+    },
+    {
+      "agent_machine": "WSL2 Ubuntu (AMD Ryzen 7 8745HS, x86_64)",
+      "report_platform": [
+        "linux",
+        "x86_64"
+      ],
+      "report_context": "wsl",
+      "runtime_profile": "llama-cpp-b12110-cpu-linux-x86-64",
+      "job": "succeeded (8 s from POST /jobs)",
+      "result": "succeeded/PASSED",
+      "summary_log": "exit code 0, duration 0.7 s, context 256, max_tokens 32, threads 4, output 85 bytes",
+      "agent_tests_on_host": "1455 passed, 1 skipped (agent/tests, Python 3.13.11)"
+    }
+  ],
+  "observed_http_sequence": "POST /models 201, POST /hosts 201, POST /hosts/{id}/runners 201 (x2), agent enrollment+heartbeat -> host online, POST diagnostics 202 -> succeeded, report stored, POST /installation-plans 201, POST consents 201, POST /jobs 202, claim 200 with runtime+model, events, lease renewal, POST logs 202, POST result 200, owner GET job/result/logs 200",
+  "output_preview": ", there was a little girl named Lily. She loved to eat paper with her favorite coat",
+  "cleanup": "Remote temporary directories (venv, uv cache, Fastfetch, job workspace, logs) deleted; local compose stack removed with --volumes.",
+  "not_verified": [
+    "server cancel, lost lease and SIGTERM against a running llama process (fake runner unit tests only)",
+    "real recommendation engine and server-side plan generation (stand-ins above)",
+    "web UI flow in a browser",
+    "native Windows agent (out of demo scope)"
+  ]
+}

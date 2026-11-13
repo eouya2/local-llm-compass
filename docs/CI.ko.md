@@ -8,11 +8,11 @@
 
 | 파일 | 필수 체크로 사용할 고유 job 이름 | 예상 구현 위치 | 핵심 검증 |
 | --- | --- | --- | --- |
-| `frontend-test.yml` | `frontend / lint-test-build` | `frontend/` | Node.js 22, `npm ci`, lint, 테스트, build |
+| `frontend-test.yml` | `frontend / lint-test-build` | `web/` | Node.js 22, `npm ci`, oxlint, Vitest(JUnit), `tsc -b`·Vite build |
 | `backend-test.yml` | `backend / migration-pytest` | `backend/` | PostgreSQL 준비, 구현된 DB의 Alembic migration, pytest; 계약 전용 단계의 migration 미실행 명시 |
 | `agent-test.yml` | `agent / pytest (ubuntu-latest / macos-latest / windows-latest)` 각각 1개 | `agent/` | Python 3.13, 플랫폼 fixture·수집/파일 오류·HW-01 계약 pytest, Ruff |
 | `recommendation-test.yml` | `recommendation / pytest` | `recommendation/` | pytest |
-| `integration-test.yml` | `integration / compose-pytest` | 저장소 루트와 `tests/integration/` | Compose 검증/기동, 호스트 pytest, 로그, 정리 |
+| `integration-test.yml` | `integration / compose-pytest` | `compose.yml`, `web/`, `backend/`, `tests/integration/` | `compose.yml` 검증·build·기동(`--wait`), 호스트 pytest smoke(proxy·Host/Origin 차단·토큰 비노출·내부 포트 비공개), 컨테이너 재생성 후 DB 영속성·재준비 확인과 smoke 재실행, 로그, 정리 |
 
 각 워크플로는 예상 디렉터리, 의존성 선언, 테스트 디렉터리가 없으면 실패합니다. pytest의 빈 테스트 컬렉션(exit code 5)을 성공으로 바꾸는 옵션이나 `|| true`를 테스트 명령에 사용하지 않습니다. 프런트엔드 테스트 역시 테스트 없음 성공 옵션을 추가하지 않습니다.
 
@@ -33,13 +33,13 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main, develop]
-    paths: ["frontend/**"]
+    paths: ["web/**", ".github/workflows/frontend-test.yml"]
   push:
     branches: [main, develop]
-    paths: ["frontend/**"]
+    paths: ["web/**", ".github/workflows/frontend-test.yml"]
 ```
 
-backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 런타임 프로필 테스트가 인용하는 `docs/evidence/hw04/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. integration은 `tests/integration/**`, 루트 `pyproject.toml`, 네 가지 실제 Compose 파일명을 감시합니다. `compose.example.yml`은 제품 실행 대상이 아닙니다. 통합 담당자는 실행 가능한 Compose와 테스트를 함께 준비합니다.
+backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 런타임 프로필 테스트가 인용하는 `docs/evidence/hw04/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. frontend는 `web/**`, integration은 `compose.yml`, `web/**`, `backend/**`, `tests/integration/**`와 각자의 Workflow 파일을 감시합니다.
 
 서버 보호 적용은 선택 후속 작업 INF-07입니다. 경로 필터로 생략되는 Workflow를 모든 PR의 필수 검사로 지정하면 검사가 대기 상태로 남을 수 있으므로, 그 시점에 항상 실행되는 통합 gate 또는 필터 없는 실행 구조를 먼저 검증합니다. [GitHub 경로 필터 문서](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
@@ -49,9 +49,10 @@ backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니
 
 ### Frontend
 
-- 위치: `frontend/`
+- 위치: `web/`
 - 필수 파일: `package.json`, `package-lock.json`
-- 명령: `npm ci`, `npm run lint`, `npm test -- --run`, `npm run build`
+- 명령: `npm ci`, `npm run lint`, `npm test -- --reporter=default --reporter=junit --outputFile.junit=test-results/frontend.xml`, `npm run build`
+- artifact: `web/test-results/*.xml`
 - 런타임: Node.js 22
 - 테스트 러너는 테스트가 0개이면 실패하도록 프로젝트 설정을 유지합니다.
 
@@ -78,10 +79,10 @@ agent Workflow는 Linux·macOS·Windows에서 같은 fixture/오류 테스트와
 
 ### Integration
 
-- 루트 `pyproject.toml`의 `[test]` extra와 `tests/integration/`을 사용합니다.
-- Compose 설정의 필수 `DB_PASSWORD`에는 job 범위의 공개 CI 전용 값 `ci-only-test-password`를 제공합니다. 실제 자격 증명이 아니며 배포 환경에 재사용하지 않습니다.
-- 지원 Compose 파일명: `compose.yml`, `compose.yaml`, `docker-compose.yml`, `docker-compose.yaml`
-- `docker compose config --quiet` 후 `up --build --wait --wait-timeout 180`으로 서비스를 준비합니다.
+- 의존성: 루트 pyproject 없이 `tests/integration/requirements.txt`의 고정 버전을 설치합니다.
+- Compose 필수 값: `DB_PASSWORD`에는 job 범위의 공개 CI 전용 값 `ci-only-test-password`를 제공합니다. 실제 자격 증명이 아니며 배포 환경에 재사용하지 않습니다. `LOCAL_OWNER_TOKEN`과 `CATALOG_DATA_KEY`는 job마다 Python `secrets`로 새로 생성하고 `::add-mask::`로 로그에서 가립니다.
+- Compose 파일: `compose.yml`
+- `docker compose config --quiet` 후 `up --build --wait --wait-timeout 180`으로 서비스를 준비하고, smoke test는 `http://127.0.0.1:8080`만 사용합니다.
 - 통합 테스트는 GitHub-hosted 러너 호스트에서 실행합니다.
 - 서비스 로그는 성공/실패와 무관하게 Actions 로그에 출력하되, 애플리케이션이 토큰·연결 문자열·개인정보를 로그에 남기지 않도록 구현합니다. 전체 서비스 로그는 artifact로 업로드하지 않습니다.
 - `docker compose down --volumes --remove-orphans`는 `runner.environment == 'github-hosted'`인 임시 CI 러너에서만 실행합니다. 이 워크플로 정의를 로컬 정리 스크립트로 재사용하지 않으며 개발자 로컬 볼륨을 자동 삭제하지 않습니다.

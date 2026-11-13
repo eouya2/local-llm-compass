@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local LLM Compass fixed runtime profiles",
+  "description": "HW-owned table of pinned prebuilt runtimes. A server selects a profile only by exact HW-01 system.os/system.architecture values; there is no wildcard or fallback profile.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profiles"],
+  "properties": {
+    "schema_version": {"const": "runtime-profiles-v1"},
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/profile"}
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S"},
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "platform", "runtime", "artifact", "entrypoint", "privilege",
+                   "description", "license", "verified"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,127}$"},
+        "platform": {
+          "description": "Exact HW-01 system.os.value and system.architecture.value; null/other/unlisted values match no profile.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["os", "architecture"],
+          "properties": {
+            "os": {"enum": ["macos", "linux"]},
+            "architecture": {"enum": ["aarch64", "x86_64"]}
+          }
+        },
+        "runtime": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "version", "backend", "source_revision"],
+          "properties": {
+            "kind": {"const": "package"},
+            "name": {"const": "llama.cpp"},
+            "version": {"type": "string", "pattern": "^b[0-9]{1,8}$"},
+            "backend": {"const": "cpu"},
+            "source_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"}
+          }
+        },
+        "artifact": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source", "checksum", "download_bytes", "installed_bytes", "format"],
+          "properties": {
+            "source": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 4096,
+              "pattern": "^https://github\\.com/ggml-org/llama\\.cpp/releases/download/b[0-9]{1,8}/[A-Za-z0-9._-]+\\.tar\\.gz$"
+            },
+            "checksum": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+            "download_bytes": {"type": "integer", "minimum": 1},
+            "installed_bytes": {"description": "Total extracted payload bytes.", "type": "integer", "minimum": 1},
+            "format": {"const": "tar.gz"}
+          }
+        },
+        "entrypoint": {
+          "description": "Relative POSIX path of the CPU completion binary inside the extracted archive.",
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^(?!.*(^|/)\\.{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+        },
+        "privilege": {"const": "user"},
+        "description": {"$ref": "#/$defs/text"},
+        "license": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["spdx_id", "url"],
+          "properties": {
+            "spdx_id": {"const": "MIT"},
+            "url": {"type": "string", "format": "uri", "maxLength": 4096, "pattern": "^https://[^\\s]+$"}
+          }
+        },
+        "verified": {
+          "description": "Repository evidence only. Empty means unverified; a developer CPU smoke is not server consent, quality or performance evidence.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/verification"}
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "evidence", "pointer", "request", "recorded_at", "execution_context"],
+      "properties": {
+        "kind": {"const": "developer_cpu_smoke"},
+        "evidence": {"type": "string", "pattern": "^docs/evidence/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\\.json$"},
+        "pointer": {"type": "string", "format": "json-pointer", "maxLength": 1024},
+        "request": {"type": "string", "pattern": "^agent/examples/[A-Za-z0-9._-]+\\.json$"},
+        "recorded_at": {"type": "string", "format": "date-time"},
+        "execution_context": {
+          "description": "HW-01 execution_context value recorded by the evidence; null when the evidence does not record it.",
+          "enum": ["native_host", "wsl", "vm", "container", null]
+        }
+      }
+    }
+  }
+}

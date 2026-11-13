@@ -31,17 +31,17 @@ flowchart LR
 
 | 경로 | 구현 책임 | 후속 결과물 |
 | --- | --- | --- |
-| `frontend/` | frontend | 웹 UI, package-lock, 컴포넌트 테스트, Dockerfile |
+| `web/` | frontend | 웹 UI, package-lock, 컴포넌트 테스트, Dockerfile·nginx 설정 |
 | `backend/` | backend | API, pyproject, Alembic, DB/API 테스트, Dockerfile |
 | `agent/` | hardware | 호스트 CLI/agent, pyproject, 모의 하드웨어 테스트 |
 | `recommendation/` | recommendation | 모델·설정 조합 선택 패키지, pyproject, 제약·점수·경계값 테스트 |
 | `tests/integration/` | infrastructure | 통신·영속성·사용자 흐름 pytest |
-| `pyproject.toml` | infrastructure | 통합 테스트용 `[test]` extra |
+| `tests/integration/requirements.txt` | infrastructure | 통합 테스트용 고정 의존성 |
 | `compose.yml` | infrastructure | 실제 build·healthcheck·볼륨 설정 |
 | `docs/guides/` | frontend | 한국어 가이드 원본·환경별 콘텐츠와 검수 기록 |
 | `release/` | infrastructure | 버전별 배포 manifest·설치·업데이트·롤백 절차 |
 
-현재 폴더 계약은 설계입니다. [HW-01 하드웨어 계약](HARDWARE_CONTRACT.ko.md), JSON Schema·예제·정적 검사와 관련 단위 테스트는 존재하지만 제품 코드와 runtime은 아직 생성하지 않았고 실제 Actions run도 검증하지 않았습니다. `compose.example.yml`은 구조 검토용 예제이며 build 대상 Dockerfile과 API health endpoint가 구현되기 전에는 실행할 수 없습니다. 실제 구현 시 `compose.yml`로 완성하고 컨테이너 기동·통신·볼륨 영속성을 검증합니다.
+현재 폴더 계약은 설계입니다. [HW-01 하드웨어 계약](HARDWARE_CONTRACT.ko.md), JSON Schema·예제·정적 검사와 관련 단위 테스트는 존재하지만 제품 코드와 runtime은 아직 생성하지 않았고 실제 Actions run도 검증하지 않았습니다. `compose.yml`은 web·api·db의 build·healthcheck·DB 볼륨을 갖춘 실행 파일이며 `tests/integration/`의 smoke test가 기동·proxy·포트 비공개를 검증합니다. 볼륨 영속성과 사용자 흐름 통합 검증은 후속입니다.
 
 ## 하드웨어와 추천 데이터 계약
 
