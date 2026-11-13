@@ -22,6 +22,7 @@
 
 | 단계 | 사용자가 하는 일 | 서비스가 제공할 결과 |
 | --- | --- | --- |
+| 내 PC 연결·준비 | 검증된 agent 설치·실행 안내를 따라 준비 상태와 연결 확인 | 필수 진단 도구·선택 probe의 구분, 버전·오류·재연결 안내. 미연결을 미설치로 단정하지 않음 |
 | 환경 진단 | 로컬 agent 연결 후 진단 실행 | OS·CPU·RAM·GPU·VRAM·드라이버·런타임 정보, 감지 실패 이유 |
 | 목적 선택 | 추론 / LoRA / QLoRA와 속도·메모리·문맥 길이 우선순위 선택 | 작업별 지원 여부와 필요한 조건 |
 | 모델·설정 선택 | 추천과 대안을 비교 | 모델 revision, 백엔드, 양자화, context, batch, 학습 설정, 메모리 추정과 선택 근거 |
@@ -91,6 +92,14 @@ agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
 ```
 
 Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max](docs/evidence/hw02/M5_MAX.ko.md)와 [Spark·WSL2 기록](docs/evidence/hw02/REMOTE.ko.md)에 있습니다. OS·CPU·RAM·GPU 기본 정보에 psutil 가용 RAM, NVML/AMD 메모리 API, Apple 공유 pool 연결, 제한된 runtime 설치 정보를 보강합니다. 도구 부재·불명확한 경계는 unknown이며 모든 모델 실행 상태는 `NOT_TESTED`입니다. `--inventory-only`로 Fastfetch만 사용할 수 있습니다. CPU-only·Apple·NVIDIA·Spark·AMD·Intel·WSL fixture 검사와 실제 장비 검증은 구분합니다.
+
+### 진단 전 준비와 agent 연결
+
+우선 **웹 UI + 네이티브 로컬 agent**를 제공합니다. 진단 도구 준비와 추천 이후 모델 실행 환경 설치는 별개입니다. Fastfetch·psutil·필요한 Python 실행 환경을 사용자용 패키지에 포함하는 방향은 INF-08에서 검토하며, 현재 검증된 범용 설치 파일이 배포되었다는 뜻은 아닙니다. 모든 제조사 probe나 CUDA·ROCm·PyTorch를 진단 선행 설치로 요구하지 않습니다. macOS 진단은 Docker 없이 실행하고, Compose의 web/api/db 구조는 유지합니다. 설치형 데스크톱 앱은 공통 UI/agent를 재사용하는 후속 선택지입니다.
+
+이 브랜치의 `llm-compass-agent doctor`는 설치된 Fastfetch·psutil의 준비 상태를 로컬 JSON으로 반환합니다. `connect`는 고정 BE 계약의 일회용 enrollment와 인증 heartbeat를 수행하는 foreground 클라이언트입니다. 상태는 [로컬 온보딩 스키마](contracts/agent-onboarding.schema.json)로 분리하며 HW-01 보고서나 서버의 host 상태로 덮어쓰지 않습니다.
+
+**제품 서버 연결은 아직 미완료입니다.** 등록·heartbeat는 BE #47에서 구현 중이며, 이 client를 해당 revision의 로컬 서버에 연결해 등록·heartbeat·secret 재사용 거부·폐기 후 `offline`을 확인했습니다. 다만 사용자 신원은 테스트용 주입이었고 제품 사용자 인증·HTTPS는 정해지지 않았습니다. 등록 API가 없는 서버의 501은 `not_implemented`로 표시하고 종료합니다. 로컬 준비 완료/heartbeat 성공은 GPU 접근·모델 실행·설치 동의가 아니고, 이 클라이언트는 진단 자동 배정·보고서 업로드나 모델 실행을 하지 않습니다. FE 설치 화면, INF 배포 패키지, 실제 인증·lifecycle/보고서 연결 완료 전에는 #13을 닫지 않습니다. 실행법과 검증 경계는 [agent 안내](agent/README.ko.md)를 따릅니다.
 
 ### 설치하지 않고 계획 생성하기
 
