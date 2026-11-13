@@ -1,0 +1,41 @@
+{
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "model": {
+    "model_id": "test-model",
+    "revision": "cccccccccccccccccccccccccccccccccccccccc",
+    "format": "gguf",
+    "quantization": "Q4",
+    "size_bytes": 1048576,
+    "license": "Apache-2.0",
+    "gated": false,
+    "source": "https://artifacts.example.org/models/model-cccccccc.gguf",
+    "checksum": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "access_conditions": null,
+    "support_evidence": [{
+      "source": "https://artifacts.example.org/test-only/support",
+      "checked_at": "2026-11-07T00:00:00Z",
+      "workload": "inference",
+      "verdict": "supported",
+      "explanation": "Synthetic test metadata; not evidence of physical model compatibility."
+    }]
+  },
+  "model_layout": {
+    "kind": "single_file",
+    "complete": true,
+    "files": [{
+      "path": "model.gguf",
+      "role": "weights",
+      "checksum": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "size_bytes": 1048576
+    }],
+    "weight_map": null
+  },
+  "runtime_environment": {
+    "kind": "prebuilt_archive",
+    "prebuilt": true,
+    "entrypoint": "bin/llama-cli",
+    "system_requirements": []
+  },
+  "dataset": null,
+  "artifacts": []
+}

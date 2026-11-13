@@ -1,0 +1,44 @@
+{
+  "schema_version": "0.1-draft",
+  "placeholder": true,
+  "cells": [
+    {
+      "task": "inference",
+      "runner": "cpu-native",
+      "os": "Linux",
+      "accelerator": "CPU",
+      "backend": "llama.cpp",
+      "backend_version": "1.0",
+      "precision": "Q4",
+      "model": "fixture/model",
+      "revision": "fixture-r1",
+      "license": "fixture-license"
+    },
+    {
+      "task": "lora",
+      "runner": "mlx-native",
+      "os": "macOS",
+      "accelerator": "Apple Silicon",
+      "backend": "mlx",
+      "backend_version": "1.0",
+      "precision": "FP16",
+      "model": "fixture/model",
+      "revision": "fixture-r1",
+      "license": "fixture-license"
+    },
+    {
+      "task": "qlora",
+      "runner": "cuda-worker",
+      "os": "WSL2",
+      "accelerator": "NVIDIA",
+      "backend": "pytorch",
+      "backend_version": "1.0",
+      "precision": "4bit",
+      "model": "fixture/model",
+      "revision": "fixture-r1",
+      "license": "fixture-license"
+    }
+  ],
+  "estimates": [],
+  "verification": "NOT_TESTED"
+}
