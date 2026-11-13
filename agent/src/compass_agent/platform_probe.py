@@ -14,11 +14,40 @@ from .probe import parse_json, run_probe
 # same allowlists, WSL detection and privacy rules to both sources.
 PLATFORM_SCRIPT = r'''
 import json
+import os
 import platform
+import re
+import subprocess
 
 
 def text(value):
     return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def brand(value):
+    """Drop trademark marks, the clock and an integrated-GPU suffix, as Fastfetch does."""
+    value = text(value)
+    if value is None:
+        return None
+    value = re.sub(r"\((?:R|r|TM|tm)\)", "", value)
+    value = re.split(r"\s+(?:w/|with)\s+|\s*@", value)[0]
+    value = re.sub(r"\s+(?:\d+-Core\s+)?Processor$|\s+CPU$", "", " ".join(value.split()))
+    return value if re.search(r"[A-Za-z0-9]", value) else None
+
+
+def lscpu_models():
+    # ARM kernels list part numbers instead of a model name; lscpu decodes them per cluster.
+    done = subprocess.run(["lscpu"], capture_output=True, text=True, timeout=5,
+                          stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C"))
+    if done.returncode:
+        return None
+    names = []
+    for line in done.stdout.splitlines():
+        label, _, value = line.partition(":")
+        name = brand(value) if label.strip() == "Model name" else None
+        if name and name not in names:
+            names.append(name)
+    return " + ".join(names) or None
 
 
 def os_release():
@@ -42,17 +71,16 @@ def cpu_model(system):
         with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as stream:
             for line in stream.read(1048576).splitlines():
                 if line.lower().startswith("model name"):
-                    return text(line.partition(":")[2])
-        return None
+                    return brand(line.partition(":")[2])
+        return lscpu_models()
     if system == "Darwin":
-        import subprocess
         done = subprocess.run(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"],
-                              capture_output=True, text=True, timeout=5)
-        return text(done.stdout) if done.returncode == 0 else None
+                              capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL)
+        return brand(done.stdout) if done.returncode == 0 else None
     import winreg
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
                         r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
-        return text(winreg.QueryValueEx(key, "ProcessorNameString")[0])
+        return brand(winreg.QueryValueEx(key, "ProcessorNameString")[0])
 
 
 def collect():
@@ -85,11 +113,12 @@ def collect():
     ]}
 
 
-try:
-    result = collect()
-except Exception:
-    result = {"reason": "not_collected"}
-print(json.dumps(result, allow_nan=False))
+if __name__ == "__main__":
+    try:
+        result = collect()
+    except Exception:
+        result = {"reason": "not_collected"}
+    print(json.dumps(result, allow_nan=False))
 '''
 
 

@@ -248,3 +248,53 @@ def test_previous_contract_version_stays_valid_and_storage_shape_is_closed():
     assert rejected(lambda storage: storage["volumes"].append(dict(storage["volumes"][1], id="extra")))
     assert rejected(lambda storage: storage["volumes"][0]["total_bytes"].update(value=-1))
     assert rejected(lambda storage: storage.update(filesystem="apfs"))
+
+
+def fallback_helpers():
+    namespace = {"__name__": "fallback_helpers"}
+    exec(PLATFORM_SCRIPT, namespace)  # defines helpers only; the probe runs under __main__
+    return namespace
+
+
+@pytest.mark.parametrize("raw,expected", [
+    # Labels as /proc/cpuinfo, sysctl and the Windows registry print them.
+    ("AMD Ryzen 7 8745HS w/ Radeon 780M Graphics", "AMD Ryzen 7 8745HS"),
+    ("AMD Ryzen 5 5600G with Radeon Graphics", "AMD Ryzen 5 5600G"),
+    ("AMD Ryzen 9 7950X 16-Core Processor", "AMD Ryzen 9 7950X"),
+    ("AMD EPYC 9354P 32-Core Processor               ", "AMD EPYC 9354P"),
+    ("Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz", "Intel Core i7-8700"),
+    ("Intel(R) Core(TM) Ultra 7 155H", "Intel Core Ultra 7 155H"),
+    ("Apple M5 Max\n", "Apple M5 Max"),
+    ("   ", None), ("-", None), (None, None),
+])
+def test_fallback_cpu_label_matches_the_inventory_style(raw, expected):
+    assert fallback_helpers()["brand"](raw) == expected
+
+
+@pytest.mark.parametrize("returncode,stdout,expected", [
+    (0, "Architecture: aarch64\nVendor ID: ARM\nModel name: Cortex-X925\nModel: 1\n"
+        "Vendor ID: ARM\nModel name: Cortex-A725\nModel name: Cortex-X925\n", "Cortex-X925 + Cortex-A725"),
+    (0, "Architecture: aarch64\nModel name: -\n", None),
+    (0, "Architecture: aarch64\n", None),
+    (1, "Model name: Cortex-X925\n", None),
+])
+def test_arm_model_comes_from_lscpu_clusters(returncode, stdout, expected):
+    helpers = fallback_helpers()
+    calls = []
+
+    def run(arguments, **kwargs):
+        calls.append((arguments, kwargs["env"]["LC_ALL"]))
+        return subprocess.CompletedProcess(arguments, returncode, stdout, "")
+
+    helpers["subprocess"] = type("Fake", (), {"run": staticmethod(run), "DEVNULL": subprocess.DEVNULL})
+    assert helpers["lscpu_models"]() == expected
+    assert calls == [(["lscpu"], "C")]
+
+
+def test_cleaned_fallback_labels_pass_the_report_text_rules():
+    helpers = fallback_helpers()
+    for raw in ("AMD Ryzen 7 8745HS w/ Radeon 780M Graphics", "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz",
+                "Cortex-X925 + Cortex-A725"):
+        modules = [{"type": "CPU", "result": {"cpu": helpers["brand"](raw), "cores": {"physical": 8, "logical": 16}}}]
+        model = normalize(modules, version="unknown", failure="command_unavailable", source="platform")["cpu"]["model"]
+        assert model["status"] == "observed", raw
