@@ -1,7 +1,7 @@
 """BE-05 draft persistence; trusted user/agent identity is still supplied externally."""
 from datetime import datetime, timezone
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -16,6 +16,7 @@ router = APIRouter(prefix="/api/v1", include_in_schema=False)
 # Existing CONTRACT.md proposals, pending HW/frontend/infrastructure agreement.
 REPORT_MAX_AGE_SECONDS = 600
 REPORT_FUTURE_SKEW_SECONDS = 60
+DIAGNOSTIC_MAX_AGE_SECONDS = 600
 PLAN_TTL_SECONDS = 1800
 
 
@@ -54,6 +55,13 @@ def diagnostic(connection, host_id, diagnostic_id):
     if row is None:
         raise HTTPException(404, "Diagnostic not found")
     return dict(row)
+
+
+def expire_diagnostics(connection, host_id):
+    c.execute(connection, """UPDATE diagnostics SET status='timed_out'
+        WHERE host_id=:host AND status IN ('queued','running')
+          AND created_at <= clock_timestamp()-make_interval(secs=>:ttl)""",
+        host=host_id, ttl=DIAGNOSTIC_MAX_AGE_SECONDS)
 
 
 def plan(connection, plan_id, owner):
@@ -134,14 +142,23 @@ def create_diagnostic(host_id: m.ID, request: Request, actor: c.Actor, value: Pa
 def get_diagnostic(host_id: m.ID, diagnostic_id: m.ID, actor: c.Actor):
     with c.transaction(actor, roles=("user", "agent")) as connection:
         host(connection, host_id, actor)
-        return diagnostic(connection, host_id, diagnostic_id)
+        expire_diagnostics(connection, host_id)
+        value = diagnostic(connection, host_id, diagnostic_id)
+        if actor.role == "user" and value["status"] == "failed":
+            value["error_code"] = c.execute(connection, "SELECT error_code FROM diagnostics WHERE id=:id",
+                                            id=diagnostic_id).scalar_one()
+        return value
 
 
 @router.get("/hosts/{host_id}/diagnostics")
-def list_diagnostics(host_id: m.ID, actor: c.Actor, limit: int = Query(50, ge=1, le=100), after_id: m.ID | None = None):
+def list_diagnostics(host_id: m.ID, actor: c.Actor, limit: int = Query(50, ge=1, le=100),
+                     after_id: m.ID | None = None, status: Literal["queued"] | None = None):
     with c.transaction(actor, roles=("agent",)) as connection:
         host(connection, host_id, actor)
-        ids = c.execute(connection, "SELECT id FROM diagnostics WHERE host_id=:host AND id>:after ORDER BY id LIMIT :limit",
+        expire_diagnostics(connection, host_id)
+        queued = " AND status='queued'" if status == "queued" else ""
+        ids = c.execute(connection, "SELECT id FROM diagnostics WHERE host_id=:host AND id>:after"
+                        + queued + " ORDER BY id LIMIT :limit",
                         host=host_id, after=after_id or "", limit=limit).scalars().all()
         return [diagnostic(connection, host_id, identifier) for identifier in ids]
 
@@ -154,7 +171,13 @@ def diagnostic_event(host_id: m.ID, diagnostic_id: m.ID, request: Request, actor
         def update():
             if current["status"] not in ("queued", "running"):
                 raise HTTPException(409, "Diagnostic is terminal")
-            c.execute(connection, "UPDATE diagnostics SET status=:status,error_code=:error_code WHERE id=:id", id=diagnostic_id, **value)
+            if current["status"] == "running" and value["status"] == "running":
+                raise HTTPException(409, "Diagnostic has already started")
+            updated = c.execute(connection, """UPDATE diagnostics SET status=:status,error_code=:error_code
+                WHERE id=:id AND created_at > clock_timestamp()-make_interval(secs=>:ttl) RETURNING id""",
+                id=diagnostic_id, ttl=DIAGNOSTIC_MAX_AGE_SECONDS, **value).first()
+            if updated is None:
+                raise HTTPException(409, "Diagnostic has expired")
             return diagnostic(connection, host_id, diagnostic_id)
         return c.replayable(connection, request, actor, value, 200, update)
 
@@ -165,13 +188,15 @@ def cancel_diagnostic(host_id: m.ID, diagnostic_id: m.ID, request: Request, acto
         host(connection, host_id, actor)
         diagnostic(connection, host_id, diagnostic_id)
         def cancel():
+            expire_diagnostics(connection, host_id)
             c.execute(connection, "UPDATE diagnostics SET status='cancelled' WHERE id=:id AND status IN ('queued','running')", id=diagnostic_id)
             return diagnostic(connection, host_id, diagnostic_id)
         return c.replayable(connection, request, actor, value, 200, cancel)
 
 
 @router.post("/hosts/{host_id}/capabilities")
-def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payload,
+                  response: Literal["receipt"] | None = None):
     with c.transaction(actor, roles=("agent",)) as connection:
         host(connection, host_id, actor)
         current = diagnostic(connection, host_id, value["diagnostic_id"])
@@ -184,16 +209,26 @@ def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payloa
             now = c.execute(connection, "SELECT clock_timestamp()").scalar_one()
             age = (now - observed).total_seconds()
             if not -REPORT_FUTURE_SKEW_SECONDS <= age <= REPORT_MAX_AGE_SECONDS:
-                raise HTTPException(409, "Report is outside the accepted time window")
+                code = "REPORT_CLOCK_AHEAD" if age < 0 else "REPORT_TOO_OLD"
+                raise HTTPException(409, {"message": "Report is outside the accepted time window",
+                                          "details": [{"field": "/report/created_at", "code": code}]})
             if current["status"] not in ("queued", "running"):
                 raise HTTPException(409, "Diagnostic is terminal")
+            updated = c.execute(connection, """UPDATE diagnostics SET status='succeeded'
+                WHERE id=:id AND created_at > clock_timestamp()-make_interval(secs=>:ttl) RETURNING id""",
+                id=value["diagnostic_id"], ttl=DIAGNOSTIC_MAX_AGE_SECONDS).first()
+            if updated is None:
+                raise HTTPException(409, "Diagnostic has expired")
             received = c.execute(connection, """INSERT INTO capability_reports(id,host_id,owner_id,diagnostic_id,runner_id,schema_version,report)
               VALUES (:id,:host,:owner,:diagnostic,:runner,:version,CAST(:report AS jsonb)) RETURNING received_at""",
               id=report["report_id"], host=host_id, owner=actor.user_id, diagnostic=value["diagnostic_id"], runner=actor.runner_id,
               version=report["schema_version"], report=json.dumps(report, ensure_ascii=False)).scalar_one()
-            c.execute(connection, "UPDATE diagnostics SET status='succeeded' WHERE id=:id", id=value["diagnostic_id"])
-            return value | {"host_id": host_id, "received_at": utc(received)}
-        return c.replayable(connection, request, actor, value, 201, upload)
+            envelope = {"host_id": host_id, "received_at": utc(received)}
+            if response == "receipt":
+                return envelope | {"diagnostic_id": value["diagnostic_id"], "report_id": report["report_id"]}
+            return value | envelope
+        fingerprint = value | {"response": response} if response is not None else value
+        return c.replayable(connection, request, actor, fingerprint, 201, upload)
 
 
 @router.get("/hosts/{host_id}/capabilities/{report_id}")

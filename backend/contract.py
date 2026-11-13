@@ -204,6 +204,11 @@ def openapi_contract():
                      "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
                      "responses": responses, "parameters": []}
         operation["x-required-permissions"] = ["catalog:write"] if ownership == "catalog_write" else []
+        if method == "post" and suffix.endswith("/capabilities"):
+            operation["parameters"].append({"name": "response", "in": "query",
+                                            "schema": {"type": "string", "const": "receipt"}})
+            operation["responses"][str(status)]["content"]["application/json"]["schema"] = {"oneOf": [
+                response_schema, {"$ref": "#/components/schemas/ReportReceipt"}]}
         for segment in suffix.split("/"):
             if segment.startswith("{"):
                 operation["parameters"].append({"name": segment[1:-1], "in": "path", "required": True,
@@ -215,6 +220,8 @@ def openapi_contract():
                 {"name": "after_id", "in": "query", "schema": {"type": "string"}}]
             if suffix.endswith("/logs"):
                 operation["parameters"][-1] = {"name": "after_sequence", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}}
+            elif suffix.endswith("/diagnostics"):
+                operation["parameters"].append({"name": "status", "in": "query", "schema": {"type": "string", "const": "queued"}})
             elif suffix in ("/models", "/datasets"):
                 operation["parameters"][-1] = {"name": "cursor", "in": "query", "description": "Opaque cursor scoped to caller and catalog query", "schema": {"type": "string"}}
                 operation["responses"][str(status)]["headers"] = {**headers, "X-Next-Cursor": {"description": "Omitted on last page", "schema": {"type": "string"}}}

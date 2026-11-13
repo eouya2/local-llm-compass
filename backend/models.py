@@ -108,6 +108,7 @@ class Diagnostic(Contract):
     host_id: ID
     status: Literal["queued", "running", "succeeded", "failed", "cancelled", "timed_out"]
     report_id: ID | None
+    error_code: Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")] | None = None
 
 
 class DiagnosticEvent(Contract):
@@ -124,6 +125,13 @@ class DiagnosticEvent(Contract):
 class ReportUpload(Contract):
     diagnostic_id: ID
     report: dict = Field(description="HW-01 report; validated with hardware.validate_hardware")
+
+
+class ReportReceipt(Contract):
+    diagnostic_id: ID
+    host_id: ID
+    report_id: ID
+    received_at: str
 
 
 class Report(ReportUpload):

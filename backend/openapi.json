@@ -2456,6 +2456,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "const": "queued"
+            }
           }
         ],
         "x-required-permissions": []
@@ -3244,7 +3252,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Report"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Report"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReportReceipt"
+                    }
+                  ]
                 },
                 "example": {
                   "diagnostic_id": "diagnostic-1",
@@ -3862,6 +3877,14 @@
           }
         },
         "parameters": [
+          {
+            "name": "response",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "const": "receipt"
+            }
+          },
           {
             "name": "host_id",
             "in": "path",
@@ -13241,6 +13264,19 @@
               }
             ],
             "title": "Report Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error Code"
           }
         },
         "required": [
@@ -15832,6 +15868,38 @@
             "received_at": "2026-11-08T11:00:00Z"
           }
         ]
+      },
+      "ReportReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "diagnostic_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Diagnostic Id",
+            "type": "string"
+          },
+          "host_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Host Id",
+            "type": "string"
+          },
+          "report_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Report Id",
+            "type": "string"
+          },
+          "received_at": {
+            "title": "Received At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "diagnostic_id",
+          "host_id",
+          "report_id",
+          "received_at"
+        ],
+        "title": "ReportReceipt",
+        "type": "object"
       },
       "ReportUpload": {
         "additionalProperties": false,
