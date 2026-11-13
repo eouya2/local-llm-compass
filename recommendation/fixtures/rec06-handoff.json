@@ -1,0 +1,31 @@
+{
+  "purpose": "Synthetic HW-04 metadata handoff; no executable artifact or model license supplied.",
+  "row_id": "cpu-linux-inference",
+  "model": {
+    "model_id": "synthetic-review-only",
+    "revision": null,
+    "license": null,
+    "license_reference": null,
+    "format": "gguf",
+    "checksum": null,
+    "placeholder": true
+  },
+  "expected": {
+    "row_id": "cpu-linux-inference",
+    "support": "conditional",
+    "execution_validation": "NOT_TESTED",
+    "execution_authorized": false,
+    "model_support_evaluated": false,
+    "missing": [
+      "revision",
+      "license",
+      "license_reference",
+      "checksum",
+      "exact_model_support_evidence",
+      "dependency_license_audit"
+    ],
+    "blocked": [
+      "placeholder_model"
+    ]
+  }
+}

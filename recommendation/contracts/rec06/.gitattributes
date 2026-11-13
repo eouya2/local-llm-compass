@@ -1,0 +1,2 @@
+# Preserve upstream LICENSE bytes for SHA-256 checks on every OS.
+licenses/* -text
