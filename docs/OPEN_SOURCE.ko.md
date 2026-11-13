@@ -2,15 +2,16 @@
 
 언어 자체나 PostgreSQL 사용만으로 이 평가 항목을 충족했다고 기록하지 않습니다. 팀원이 수업에서 배우지 않은 도구인지 공통 설계 Issue에서 확인하고 실제 연동 증적을 남깁니다.
 
-**현재 상태: 도입 계획.** Fastfetch를 공통 하드웨어 수집의 우선 후보로 두고 NVIDIA/AMD별 도구로 필요한 정보를 보강합니다. 특정 버전 고정·제품 의존성 추가·감지기 연동·실제 장비 검증은 아직 하지 않았습니다. 아래 기능은 구현할 역할이며 평가 항목을 이미 충족했다는 뜻이 아닙니다.
+**현재 상태: Fastfetch 연동과 선택형 RAM/GPU/runtime 보강 구현.** Fastfetch와 psutil RAM 조회는 M5 Max·DGX Spark·WSL2에서, Metal 공유 연결은 M5 Max에서 실측했습니다. Spark NVML은 driver 조회와 메모리 API NotSupported 처리를 확인했고 WSL은 AMD SMI 부재를 unknown으로 보존했습니다. NVIDIA/AMD의 GPU 메모리 조회 성공·모델 실행과는 구분합니다. [코드·실행법](../agent/README.ko.md) / [M5 Max](evidence/hw02/M5_MAX.ko.md) / [Spark·WSL2](evidence/hw02/REMOTE.ko.md). API·화면 통합과 수업 미사용 확인이 남아 있으므로 평가 항목 전체 완료는 아닙니다.
 
 ## 공통 하드웨어 감지와 장치별 보강
 
 | 도구 | 도입 방향과 실제 연결할 기능 | 라이선스·공식 근거 | 담당 작업 |
 | --- | --- | --- | --- |
-| [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 공통 감지 우선 후보. GPU·시스템 정보 JSON을 수집해 HW-01 규격으로 변환 | [MIT](https://github.com/fastfetch-cli/fastfetch/blob/dev/LICENSE), [GPU 필드·플랫폼별 출처](https://github.com/fastfetch-cli/fastfetch/wiki/Modules-GPU) | HW-02 수집·정규화, HW-05 실제 값 대조 |
-| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) | 지원되는 NVIDIA 장치의 메모리 전체/사용/여유량과 드라이버 정보 보강. 설치 패키지는 `nvidia-ml-py`, Python import는 `pynvml` | 공식 패키지의 BSD 3-clause 조건. NVML을 호출하는 Python 래퍼 | HW-02 NVIDIA probe, HW-05 장비 검증 |
-| [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | 지원되는 AMD 장치에서 VRAM·드라이버 등 누락된 정보를 보강 | MIT. 현재 소스는 [ROCm/rocm-systems](https://github.com/ROCm/rocm-systems/tree/develop/projects/amdsmi); 선택 버전의 라이선스 확인 | HW-02 AMD probe, HW-05 장비 검증 |
+| [Fastfetch](https://github.com/fastfetch-cli/fastfetch) | 로컬 수집·HW-01 변환 구현, 검증 기준 2.61.0. 설치된 외부 실행 파일을 호출 | [MIT (2.61.0)](https://github.com/fastfetch-cli/fastfetch/blob/2.61.0/LICENSE), [GPU 필드·플랫폼별 출처](https://github.com/fastfetch-cli/fastfetch/wiki/Modules-GPU) | HW-02 로컬 부분 구현; HW-05 실행 중 실제 값 대조 후속 |
+| [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) | optional `nvidia` extra에 **13.615.71** 고정. NVML의 직접 total/free bytes와 driver 조회 구현; import는 `pynvml` | BSD 3-clause Python 래퍼. 드라이버/NVML 자체는 별도 | Spark GB10/driver615.71.09에서 driver 조회 성공, 메모리 API NotSupported 실측. 메모리 조회 성공은 미검증 |
+| [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | 설치된 모듈의 `amdsmi_get_gpu_memory_total(VRAM)` bytes·driver 조회 구현. 가용량은 계산하지 않음 | MIT. [ROCm/rocm-systems](https://github.com/ROCm/rocm-systems/tree/develop/projects/amdsmi); 장비별 build·라이선스 기록 필요 | API fixture 검사와 WSL의 모듈 부재 unknown 처리 실측; 실제 AMD SMI 조회 성공은 미검증 |
+| [psutil](https://pypi.org/project/psutil/7.2.2/) | optional `memory` extra에 **7.2.2** 고정. OS RAM total/available; Linux kernel MemAvailable 및 별도 cgroup 경계 검사 | [BSD 3-clause](https://github.com/giampaolo/psutil/blob/master/LICENSE) | M5 Max/Spark/WSL2 실제 RAM 조회 및 WSL2 marker 경계 회귀 검증 |
 
 Fastfetch를 감지 시작점으로 사용하고 필요한 필드에만 보강 도구를 연결합니다. 모든 제조사의 도구를 필수 설치하지 않습니다. NVIDIA의 NVML 라이브러리·드라이버 자체를 오픈소스라고 표현하지 않으며, Apple Metal은 운영체제 API이므로 별도의 오픈소스 도입 건수로 세지 않습니다.
 
@@ -36,10 +37,10 @@ CPU의 llama.cpp 경로는 최소 필수 실행 목표로 유지합니다. GPU �
 
 | 후보 | 활용 검토 범위 | 연결 작업 |
 | --- | --- | --- |
-| [psutil](https://psutil.io/) | CPU·RAM·디스크·프로세스 정보 보조 수집. GPU 상세 감지나 WSL/컨테이너 한도 판정을 대신하지 않음 | HW-02·03·05 |
+| psutil의 추가 API | RAM 조회 외 CPU·디스크·프로세스 수집은 별도 요구가 있을 때 검토. GPU 상세 감지나 cgroup 예산 계산을 대신하지 않음 | HW-03·05 |
 | [huggingface_hub](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api) | 모델 메타데이터 수집과 revision 고정 다운로드·캐시. 카드의 라이선스 누락은 unknown으로 보존하고 모델별 사용 조건은 별도 확인 | BE-03, REC-06, HW-04 |
 
-두 라이브러리는 추가 검토 후보이며 아직 의존성에 넣지 않았습니다. [psutil 라이선스](https://github.com/giampaolo/psutil/blob/master/LICENSE)는 BSD 3-clause, [huggingface_hub 라이선스](https://github.com/huggingface/huggingface_hub/blob/main/LICENSE)는 Apache-2.0입니다. 최초 온라인 조회·다운로드와 우리 DB/파일 캐시를 이용한 오프라인 동작은 구분하여 설계합니다.
+`psutil`의 RAM 조회는 위 선택 의존성으로 연동했으며 나머지 용도는 후보입니다. `huggingface_hub`는 아직 미도입 후보이고 [라이선스](https://github.com/huggingface/huggingface_hub/blob/main/LICENSE)는 Apache-2.0입니다. 최초 온라인 조회·다운로드와 DB/파일 캐시를 통한 오프라인 동작은 구분합니다.
 
 ## 역할별 완료 증적
 
@@ -55,7 +56,7 @@ CPU의 llama.cpp 경로는 최소 필수 실행 목표로 유지합니다. GPU �
 
 ## 버전·라이선스 기록
 
-아직 도구의 특정 버전과 사용 모델은 고정하지 않았습니다. 도입 Issue에서 버전, 공식 출처, 라이선스 파일, 설치 경로, 사용하는 기능, 수업 미사용 확인 근거를 남기고 선택합니다. 모델 가중치와 데이터셋의 라이선스는 실행 도구의 라이선스와 별도로 확인합니다. gated 모델의 동의·토큰은 사용자가 관리하며 저장소와 로그에 기록하지 않습니다.
+Fastfetch **2.61.0**은 기본 수집 검증 기준이며 실제 버전을 보고서에 기록합니다. psutil **7.2.2**, nvidia-ml-py **13.615.71**은 선택 dependency로 고정했습니다. AMD SMI는 설치된 OS/장치별 API를 사용하므로 검증 build 고정은 아직 남아 있습니다. Apple Metal은 OS API입니다. 바이너리·드라이버를 저장소에 포함하거나 감지 중 자동 설치하지 않습니다. 배포 도구의 설치 계획은 HW-03에서 다룹니다. 도입 Issue에는 공식 출처·라이선스·수업 미사용 근거를 남기며, 모델·데이터셋 라이선스와 gated 동의는 도구와 별도로 확인합니다.
 
 MLX-LM의 [공식 LoRA 문서](https://github.com/ml-explore/mlx-lm/blob/56230fa02b8ff8330daf26dc95c28480423ed5fe/mlx_lm/LORA.md)는 비양자화 원본의 LoRA와 양자화 원본의 QLoRA를 구분합니다. 이 표현을 사용하되 CUDA PEFT/bitsandbytes의 지원 조건을 MLX에 그대로 적용하지 않습니다.
 

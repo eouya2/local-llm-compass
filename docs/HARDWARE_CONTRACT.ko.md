@@ -1,6 +1,6 @@
 # HW-01 — 하드웨어 정보 계약 v0.1.0
 
-상태: **구현 초안·규격 검증 완료 후 backend/recommendation 역할 리뷰 필요**. 실제 감지기·설치기 구현은 HW-02 이후 작업입니다. 이 문서는 사용 가능한 장비 목록을 제품 지원 범위로 제한하지 않습니다.
+상태: **backend/recommendation 리뷰 반영 후 #35로 develop 병합, HW-01 #12 완료**. 이 규격을 출력하는 [HW-02 로컬 감지기](../agent/README.ko.md)는 별도 #37에서 보강합니다. 설치·모델 실행·agent lifecycle 연결은 후속 작업입니다. 사용 가능한 장비 목록으로 제품 지원 범위를 제한하지 않습니다.
 
 - 기계가 읽는 규격: [JSON Schema](../contracts/hardware-capability.schema.json), Draft 2020-12
 - 예제: [M5 Max](../contracts/examples/hardware/apple-m5-max.json), [x86_64 WSL + AMD iGPU](../contracts/examples/hardware/wsl-x86-64-amd-igpu.json), [DGX Spark](../contracts/examples/hardware/dgx-spark.json)
@@ -41,9 +41,9 @@
 
 수치 단위는 bytes·정수 개수로 통일합니다. `arm64`는 `aarch64`, `AMD64`는 `x86_64`로 정규화하되 probe 설명에 원문을 남길 수 있습니다. CPU 아키텍처로 GPU vendor를 추측하지 않습니다. GPU 목록과 runtime 목록은 배열이므로 복수 GPU·서로 다른 backend를 동시에 표현할 수 있습니다.
 
-### HW-02 감지 도구 연결 계획
+### HW-02 감지 도구 연결
 
-공통 장치 수집은 Fastfetch를 우선 검토하고, NVIDIA는 `nvidia-ml-py`/NVML, AMD는 AMD SMI, Apple은 Metal·OS probe로 필요한 값을 보강합니다. 다음은 도구가 이미 설치된 개발 환경에서 출력을 확인할 명령 예시입니다. 이번 HW-01 작업에서 실행한 명령이나 제품에 구현된 CLI는 아닙니다.
+공통 수집은 Fastfetch 2.61.0을 기준으로 구현했습니다. HW-02에는 psutil 7.2.2 가용 RAM, NVIDIA `nvidia-ml-py`/NVML, AMD SMI, Apple Metal 및 제한된 runtime 설치 정보 probe가 있습니다. RAM은 M5 Max·Spark·WSL2에서, Metal 공유 연결은 M5 Max에서 확인했습니다. Spark는 NVML driver 조회와 메모리 API NotSupported 처리를, WSL은 AMD SMI 부재 처리를 실측했으며 GPU 메모리 조회 성공은 미검증입니다. 아래는 직접 출력을 살펴보는 예시이며 제품 CLI는 [감지기 안내](../agent/README.ko.md)의 고정 stdin 설정을 사용합니다.
 
 ```sh
 fastfetch --format json --structure GPU:Memory
@@ -63,7 +63,11 @@ Fastfetch macOS의 `shared.total`은 Metal의 `recommendedMaxWorkingSetSize`에�
 
 AMD SMI의 WSL 경로는 실험적·선택형 backend이므로 native Linux와 같은 필드가 있다고 가정하지 않습니다. 실제 도구 build·드라이버·장치에서 확인되지 않은 값은 unknown입니다. Fastfetch와 vendor probe가 같은 하위 API를 사용했다면 별도 독립 관측으로 신뢰도를 높이지 않습니다. [AMD SMI WSL 조건](https://rocm.docs.amd.com/projects/amdsmi/en/develop/how-to/amdsmi-wsl-mode.html)
 
-HW-02 완료 시에는 고정 출력 fixture의 parser·오류 테스트와 가용 장비의 실제 수집 증거를 남깁니다. HW-05에서 모델 실행 결과와 자원 관측을 대조합니다. 아래 예제 3개는 기존 출처를 유지하며 Fastfetch/NVML/AMD SMI로 측정한 결과로 바꾸지 않습니다. 세부 도입 상태와 역할별 증적은 [오픈소스 기록](OPEN_SOURCE.ko.md)에 있습니다.
+HW-02는 같은 scope의 RAM total/available과 pool을 함께 갱신하며, Linux에서 cgroup 경계·상위 한도를 확정할 수 없으면 둘 다 unknown으로 둡니다. NVML total/free와 AMD VRAM total은 `kind=unknown`, `scope=device`인 API 영역으로 기록합니다. 환경 RAM과의 독립성이 확인되지 않았으므로 합산 예산으로 쓰지 않습니다. Apple의 `hasUnifiedMemory`는 기존 RAM pool을 공유 참조하며 별도 VRAM pool을 만들지 않습니다. GPU inventory는 장치가 있어도 `partial`, 비어도 `unknown`; 유형·architecture·할당 한도와 미조회 필드는 그대로 unknown입니다.
+
+WSL2의 systemd virtualization marker `wsl`은 guest 식별자입니다. 일치하는 WSL2 kernel을 확인해도 cgroup 검사를 건너뛰지 않으며, 모든 경계·상위 한도가 확인된 경우에만 guest MemAvailable을 관측합니다. 실제 container marker·유한 한도·숨겨진 cgroup root는 여전히 unknown입니다. 이 값으로 Windows host RAM이나 AMD GPU 메모리를 채우지 않습니다.
+
+runtime 설치 정보는 현재 격리 Python의 distribution metadata/PATH 명령 범위만 관측합니다. 설치 여부가 실행 증거가 아니므로 `device_access/inference/lora/qlora`는 모두 `NOT_TESTED`입니다. [M5 Max 실측](evidence/hw02/M5_MAX.ko.md)과 합성 API/플랫폼 fixture 검사를 구분하며, 기존 예제 3개의 출처도 그대로 유지합니다. 세부 도입·미검증 상태는 [오픈소스 기록](OPEN_SOURCE.ko.md)을 참조하세요.
 
 ## 3. 각 값의 상태와 출처
 
@@ -130,6 +134,8 @@ HW-01은 자동 설치·관리자 권한 변경·원격 접속·모델 다운로
 | WSL + AMD iGPU | 사용자 제공: 원격 x86_64 WSL, AMD 내장 GPU | 정확한 GPU/gfx 모델, WSL 세대, guest/host OS 버전, RAM·공유 메모리 관계, driver·ROCm·Vulkan 및 실행 |
 | DGX Spark | 사용자 제공 장비명 + 공식 ARM64/20-core/Blackwell 공유 메모리 사양 | 해당 원격 장비의 OS·실측 bytes·가용 메모리·driver/runtime·추론/학습 |
 
+2026-11-08에는 [DGX Spark·WSL2 실측 보고서](evidence/hw02/REMOTE.ko.md)를 별도로 추가하고 같은 v0.1.0 스키마·의미 검사로 검증했습니다. 위 예제는 작성 당시 관측/제공/참고 출처를 유지합니다.
+
 DGX Spark의 공식 128GB 표기를 측정한 bytes나 확정 GPU 가용량으로 바꾸지 않았습니다. 모든 예제의 모델 실행 상태는 NOT_TESTED입니다. 세 예제 외에도 테스트에서 CPU-only·일반 NVIDIA dGPU·AMD iGPU/dGPU·복수 vendor 구성을 생성합니다.
 
 ## 8. 검증과 인계
@@ -144,7 +150,7 @@ python3 tools/render_issue_dependencies.py --check
 
 `check_hardware_semantics.py`는 참조·출처·메모리·실행 증거의 **교차 필드 규칙**을 검사합니다. JSON Schema 전체를 구현한 validator가 아닙니다. 소비자 구현에서는 Draft 2020-12 validator로 구조를 먼저 검사하고 date-time/URI format assertion을 활성화한 뒤 이 규칙을 적용합니다. `FormatChecker` 객체 생성만으로 충분하지 않으며 실제 등록된 format과 잘못된 입력의 거부를 확인해야 합니다.
 
-이번 작업은 기존 `jsonschema`로 스키마 구조와 예제의 필수 필드·타입·조건을 검사하고, 교차 필드 검사에서 날짜 파싱·시간대·시각 순서를 검사합니다. 현재 개발 환경의 validator에는 선택형 date-time/URI format checker가 없어 완전한 format assertion 검증을 했다고 주장하지 않습니다. 새 제품 의존성은 추가하지 않습니다.
+초기 HW-01 검증에서는 구조·교차 필드 검사를 수행했습니다. 이후 HW-02 테스트와 M5 Max 실측은 `jsonschema`의 date-time/URI format checker를 활성화하고 잘못된 입력의 거부도 검사합니다. 아래 명령은 **구조 검사만** 수행하며 전체 검증은 `agent/README.ko.md`의 테스트·의미 검사 절차를 따릅니다. 제품 보고서 규격은 v0.1.0을 유지합니다.
 
 `jsonschema`가 설치된 개발 환경의 구조 검증 명령:
 
@@ -162,7 +168,7 @@ for path in sorted(Path('contracts/examples/hardware').glob('*.json')):
 PY
 ```
 
-backend는 저장/API 계약과 nullable 표현을, recommendation은 메모리 pool·관찰 시각·unknown 처리와 작업별 판정을 검토합니다. frontend는 값의 상태와 실패 이유를 보여주고 infrastructure는 fixture와 실제 장비 증적을 구분합니다. 리뷰 의견이 반영되고 두 역할의 검토가 확인되기 전에는 HW-01을 닫지 않습니다.
+backend는 저장/API와 nullable 표현을, recommendation은 memory pool·관찰 시각·unknown과 작업별 판정을 검토합니다. 두 역할의 HW-01 리뷰가 반영되어 #35/#12는 완료했습니다. 이후 HW-02 보강에 대한 backend/infrastructure 리뷰와 실제 장비 증적은 별도이며, frontend는 값의 출처·상태·실패 이유를 보존합니다.
 
 ## 공식 근거
 

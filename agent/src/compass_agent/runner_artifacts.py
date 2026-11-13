@@ -1,0 +1,226 @@
+"""Private, bounded staging of pinned local developer runtime/model bytes.
+
+Archive and binary inspection is not dependency compatibility or a sandbox.
+Nothing in this module downloads, installs, or executes an artifact.
+"""
+
+from contextlib import ExitStack
+import bz2
+import gzip
+import lzma
+import os
+from pathlib import Path
+import platform
+import shutil
+import stat
+import tarfile
+import zipfile
+import zlib
+
+from .artifact_files import (
+    _ChargedReader, _Inventory, _TarInfo, _safe_name, inspect_file_artifact,
+)
+from .artifact_io import CHUNK_BYTES, ReadBudget, open_regular
+from .planning_validation import PlanError
+
+_MAX_READ_BYTES = 128 * 1024 ** 3
+
+
+def _native_platform(spec):
+    system = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(platform.system())
+    architecture = {"arm64": "aarch64", "aarch64": "aarch64", "x86_64": "x86_64",
+                    "amd64": "x86_64"}.get(platform.machine().lower())
+    if system is None or architecture is None:
+        raise PlanError("runner_platform_unsupported")
+    for artifact in (spec["runtime_artifact"], spec["model_artifact"]):
+        if (artifact["os"], artifact["architecture"]) != (system, architecture):
+            raise PlanError("artifact_platform_mismatch")
+    if system != "windows" and spec["runtime_environment"]["entrypoint"].lower().endswith(".exe"):
+        raise PlanError("runtime_entrypoint_platform_mismatch")
+
+
+def _budget(spec):
+    runtime, model = spec["runtime_artifact"], spec["model_artifact"]
+    sizes = [item[key] for item in (runtime, model) for key in ("download_bytes", "installed_bytes")]
+    if any(type(size) is not int or size < 0 for size in sizes):
+        raise PlanError("invalid_artifact_size")
+    # Snapshot + hash + two archive passes, including decoded tar metadata.
+    # Padding/metadata is bounded too, rather than trusting an expansion ratio.
+    limit = (6 * runtime["download_bytes"] + 4 * runtime["installed_bytes"]
+             + 2 * model["download_bytes"] + 16 * CHUNK_BYTES)
+    if limit > _MAX_READ_BYTES:
+        raise PlanError("inspection_budget_exceeded")
+    return ReadBudget(limit)
+
+
+def _copy(stream, destination, expected_size, budget=None):
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    total = 0
+    with os.fdopen(os.open(destination, flags, 0o600), "wb") as output:
+        while True:
+            block = stream.read(CHUNK_BYTES)
+            if not block:
+                break
+            if budget is not None:
+                budget.charge(len(block))
+            total += len(block)
+            if total > expected_size:
+                raise PlanError("artifact_size_mismatch")
+            output.write(block)
+    if total != expected_size:
+        raise PlanError("artifact_size_mismatch")
+
+
+def _snapshot(source, destination, artifact, budget):
+    with open_regular(source, budget) as stream:
+        if stream.size != artifact["download_bytes"]:
+            raise PlanError("artifact_download_size_mismatch")
+        _copy(stream, destination, stream.size)
+    destination.chmod(0o400)
+
+
+def _directories(root, name):
+    current = root
+    for part in name.split("/"):
+        current = current / part
+        if not current.exists():
+            current.mkdir(mode=0o700)
+        elif not current.is_dir() or current.is_symlink():
+            raise PlanError("archive_path_collision")
+
+
+def _extract(snapshot, root, artifact, budget):
+    # inspect_file_artifact already validated this private immutable snapshot.
+    # Reuse its inventory rules as a second boundary on destination creation.
+    inventory = _Inventory()
+
+    def member(name, directory, size, handle=None):
+        name = inventory.add(name, directory, size)
+        if inventory.total > artifact["installed_bytes"]:
+            raise PlanError("artifact_installed_size_mismatch")
+        if directory:
+            _directories(root, name)
+        else:
+            parent = name.rpartition("/")[0]
+            if parent:
+                _directories(root, parent)
+            destination = root / name
+            _copy(handle, destination, size, budget)
+            destination.chmod(0o500)
+            inventory.files[name] = True
+
+    with open_regular(snapshot, budget) as stream:
+        magic = stream.read(6)
+        stream.seek(0)
+        if magic[:2] == b"PK":
+            with zipfile.ZipFile(stream) as archive:
+                for entry in archive.infolist():
+                    directory = entry.is_dir()
+                    mode = stat.S_IFMT(entry.external_attr >> 16)
+                    if (entry.flag_bits & 1 or mode not in (0, stat.S_IFDIR if directory else stat.S_IFREG)
+                            or entry.orig_filename != entry.filename or (directory and entry.file_size)
+                            or (entry.external_attr & 0x10 and not directory)):
+                        raise PlanError("unsupported_archive_entry")
+                    if directory:
+                        member(entry.filename, True, 0)
+                    else:
+                        with archive.open(entry) as handle:
+                            member(entry.filename, False, entry.file_size, handle)
+        else:
+            with ExitStack() as stack:
+                if magic[:2] == b"\x1f\x8b":
+                    decoded = stack.enter_context(gzip.GzipFile(fileobj=stream))
+                elif magic[:3] == b"BZh":
+                    decoded = stack.enter_context(bz2.BZ2File(stream))
+                elif magic == b"\xfd7zXZ\x00":
+                    decoded = stack.enter_context(lzma.LZMAFile(stream))
+                else:
+                    decoded = stream
+                reader = _ChargedReader(decoded, budget) if decoded is not stream else stream
+                archive = stack.enter_context(tarfile.open(fileobj=reader, mode="r|", tarinfo=_TarInfo))
+                for entry in archive:
+                    if entry.issym():
+                        if entry.size or "/" in entry.linkname:
+                            raise PlanError("unsupported_archive_entry")
+                        target = _safe_name(entry.linkname, False)
+                        name = inventory.add(entry.name, False, 0)
+                        parent = name.rpartition("/")[0]
+                        inventory.links[name] = (parent + "/" if parent else "") + target
+                    elif (not (entry.isfile() or entry.isdir()) or entry.sparse is not None
+                          or any(key.startswith("GNU.sparse") for key in entry.pax_headers)
+                          or (entry.isdir() and entry.size)):
+                        raise PlanError("unsupported_archive_entry")
+                    elif entry.isdir():
+                        member(entry.name, True, 0)
+                    else:
+                        with archive.extractfile(entry) as handle:
+                            member(entry.name, False, entry.size, handle)
+                while reader.read(CHUNK_BYTES):
+                    pass
+    inventory.verify_links()
+    if inventory.total != artifact["installed_bytes"]:
+        raise PlanError("artifact_installed_size_mismatch")
+    # No links exist while directories/files are being written. The shared
+    # inventory rejects aliases as parents, cycles, and non-file destinations.
+    for name, target in inventory.links.items():
+        (root / name).symlink_to(target.rsplit("/", 1)[-1])
+
+
+def stage_artifacts(spec, runtime_path, model_path, job_dir):
+    """Stage checked snapshot bytes into a new caller-owned private directory.
+
+    On failure only this call's newly created subdirectories are removed.
+    Measurement facts contain no caller paths; returned Path refs are private
+    execution inputs, not proof of dependency compatibility or containment.
+    """
+    created = []
+    try:
+        _native_platform(spec)
+        budget = _budget(spec)
+        job = Path(job_dir)
+        info = job.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) & 0o077
+                or (hasattr(os, "getuid") and info.st_uid != os.getuid())
+                or any(job.iterdir())):
+            raise PlanError("runner_job_directory_not_private_empty")
+        for name in ("runtime", "model", "staging"):
+            directory = job / name
+            directory.mkdir(mode=0o700)
+            created.append(directory)
+        runtime, model, staging = created
+        artifacts = [spec["runtime_artifact"], spec["model_artifact"]]
+        runtime_snapshot, model_snapshot = staging / "runtime.archive", staging / "model.gguf"
+        _snapshot(runtime_path, runtime_snapshot, artifacts[0], budget)
+        _snapshot(model_path, model_snapshot, artifacts[1], budget)
+        measurements = {}
+        for name, artifact, snapshot in zip(("runtime", "model"), artifacts,
+                                            (runtime_snapshot, model_snapshot)):
+            measurements[name] = inspect_file_artifact(
+                artifact, snapshot, model_layout=spec["model_layout"],
+                runtime_environment=spec["runtime_environment"], artifacts=artifacts, budget=budget,
+            )
+        _extract(runtime_snapshot, runtime, artifacts[0], budget)
+        executable = runtime / spec["runtime_environment"]["entrypoint"]
+        staged_model = model / "model.gguf"
+        model_snapshot.rename(staged_model)
+        shutil.rmtree(staging)
+        measurements.update(read_bytes=budget.consumed, read_limit_bytes=budget.limit)
+        return {"executable": executable, "model": staged_model, "measurements": measurements}
+    except BaseException as error:
+        cleanup_failed = False
+        for directory in reversed(created):
+            try:
+                shutil.rmtree(directory)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                cleanup_failed = True
+        if cleanup_failed:
+            raise PlanError("runner_staging_cleanup_failed") from None
+        if isinstance(error, PlanError):
+            raise
+        if isinstance(error, (OSError, tarfile.TarError, zipfile.BadZipFile, EOFError,
+                              lzma.LZMAError, zlib.error, UnicodeError, ValueError, NotImplementedError)):
+            raise PlanError("runner_artifact_staging_failed") from None
+        raise

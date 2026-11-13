@@ -1,0 +1,57 @@
+{
+  "request": {
+    "contract_version": "rec-07-v0.2-draft",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "report_id": "fixture-cuda",
+    "placeholder": true,
+    "workload": "lora",
+    "priority": "memory",
+    "candidate_ids": [
+      "small-q4"
+    ],
+    "memory_pool_id": "ram",
+    "available_bytes": 4096,
+    "reserved_bytes": 1024,
+    "min_context_tokens": 256,
+    "dataset_revision": "dddddddddddddddddddddddddddddddddddddddd",
+    "device_id": "gpu0",
+    "runtime_id": "cuda-demo",
+    "addressable_memory_limit_bytes": 3072
+  },
+  "response": {
+    "contract_version": "rec-07-v0.2-draft",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "algorithm_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "report_id": "fixture-cuda",
+    "placeholder": true,
+    "status": "ready",
+    "selected": {
+      "candidate_id": "small-q4",
+      "model_id": "fixture-small",
+      "model_revision": "cccccccccccccccccccccccccccccccccccccccc",
+      "license": "fixture-license",
+      "workload": "lora",
+      "runner": "cuda-worker",
+      "os": "linux",
+      "backend": "pytorch",
+      "backend_version": "demo",
+      "config_version": "config-v1",
+      "quantization": null,
+      "context_tokens": 256,
+      "batch_size": 1,
+      "training": {
+        "dataset_revision": "dddddddddddddddddddddddddddddddddddddddd",
+        "lora_rank": 8
+      },
+      "estimated_memory_bytes": 3072,
+      "support": "supported",
+      "execution_validation": "NOT_TESTED",
+      "confidence": "low",
+      "reasons": [
+        "합성 예제에서 요청한 문맥 길이와 메모리 예산을 충족합니다."
+      ]
+    },
+    "alternatives": []
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "target_alias": "wsl",
+  "checked_at": "2026-11-07T16:03:51.635673Z",
+  "independent_observations": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "kernel_release": "6.18.33.1-microsoft-standard-WSL2",
+    "python": "3.10.12",
+    "logical_cpus": 16,
+    "memtotal_bytes": 13490618368
+  },
+  "runs": [
+    {
+      "exit_code": 0,
+      "semantic_errors": [],
+      "collection_errors": []
+    },
+    {
+      "exit_code": 0,
+      "semantic_errors": [],
+      "collection_errors": []
+    },
+    {
+      "exit_code": 0,
+      "semantic_errors": [],
+      "collection_errors": []
+    }
+  ],
+  "stable_across_three_runs": true,
+  "missing_command_handling": "PASS",
+  "schema_validation": "PASS (Draft 2020-12; date-time and URI formats active)",
+  "source_sha256": {
+    "agent/src/compass_agent/__init__.py": "14b4730d357e287de86a37d69b209486f9ec568ed5948cd83dffdce378092125",
+    "agent/src/compass_agent/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+    "agent/src/compass_agent/cli.py": "175761432b46fe774ad1dc805a52e8ac64bbeffc58fd718289a609d57c3bfb11",
+    "agent/src/compass_agent/collect.py": "51771af242501dc85b8407af45c7c780e5c5afa6ccb0721ebaa242ecec090eab",
+    "agent/src/compass_agent/normalize.py": "b940cbf8627ec1ebb8fba0f72f97f0ddc3ff1ea419e33eda7ce48b34c014203c"
+  },
+  "hw01_schema_sha256": "92fc54d25daede971b19c03439e2c053d56e983ad0fc119ef8b4a9e567eb1d0e",
+  "runtime_or_model_execution": "NOT_TESTED",
+  "local_collected_reports_validated": 7,
+  "remote_contract_examples_and_initial_reports_validated": 7,
+  "remote_additional_error_reports_validated": 3,
+  "unit_tests": {
+    "tests": 292,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "ruff": "PASS",
+  "issue_dependency_check": "PASS",
+  "independent_comparison": {
+    "lscpu_physical_core_socket_pairs": 8,
+    "lscpu_logical_rows": 16,
+    "windows_video_controllers": {
+      "Name": "AMD Radeon 780M Graphics",
+      "DriverVersion": "32.0.23017.1001"
+    }
+  },
+  "four_error_smokes": {
+    "missing_command": {
+      "exit_code": 2,
+      "expected_error": "command_unavailable",
+      "schema_and_semantics": "PASS"
+    },
+    "denied": {
+      "exit_code": 2,
+      "expected_error": "permission_denied",
+      "schema_and_semantics": "PASS"
+    },
+    "timeout": {
+      "exit_code": 2,
+      "expected_error": "timeout",
+      "schema_and_semantics": "PASS"
+    },
+    "invalid-json": {
+      "exit_code": 2,
+      "expected_error": "parse_error",
+      "schema_and_semantics": "PASS"
+    }
+  },
+  "fastfetch_binary": {
+    "version": "2.61.0",
+    "asset": "fastfetch-linux-amd64.tar.gz",
+    "asset_url": "https://github.com/fastfetch-cli/fastfetch/releases/download/2.61.0/fastfetch-linux-amd64.tar.gz",
+    "archive_sha256": "a1b52452d2901eb63ef3ca0e1d184e50d007117bb4616d80d62ac1b01e6b8dba",
+    "binary_sha256": "172c52c5f62e7c76e5c031a0b39c0f5478b37ebc590f44fe55a9b6249bd6c3ca"
+  },
+  "hw01_commit": "43b2fb96ef5affa0a590fc1d2dd11c9421510ebc",
+  "hw02_checkout_commit": "ece2608",
+  "source_changes_required": false,
+  "report_ids": [
+    "hw-a58c8026573f40579f43cfbbfbe8d378",
+    "hw-e3ee44a72e834a46aafeeeed58ab556f",
+    "hw-e0b3161dfa0648208e1b306c20c7d52a"
+  ],
+  "cleanup": {
+    "remote_binary_digest": "PASS",
+    "temporary_directory_removed": true
+  }
+}

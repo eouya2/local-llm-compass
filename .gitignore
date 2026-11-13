@@ -5,6 +5,10 @@
 __pycache__/
 .pytest_cache/
 *.pyc
+*.egg-info/
+build/
+.ruff_cache/
+test-results/
 node_modules/
 dist/
 coverage/

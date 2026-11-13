@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local agent onboarding messages",
+  "description": "Local CLI/UI messages, not HW-01 capability reports or backend host/runner state. Never grant installation or execution permission.",
+  "oneOf": [
+    { "$ref": "#/$defs/readiness" },
+    { "$ref": "#/$defs/connection" }
+  ],
+  "$defs": {
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "required", "status", "version", "reason"],
+      "properties": {
+        "id": { "enum": ["fastfetch", "psutil"] },
+        "required": { "type": "boolean" },
+        "status": { "enum": ["version_match", "version_mismatch", "missing", "failed"] },
+        "version": { "type": ["string", "null"], "pattern": "^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$" },
+        "reason": { "type": "string", "pattern": "^[a-z_]+$" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "id": { "const": "fastfetch" } } },
+          "then": { "properties": { "required": { "const": true } } },
+          "else": { "properties": { "required": { "const": false } } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["missing", "failed"] } } },
+          "then": { "properties": { "version": { "type": "null" } } },
+          "else": { "properties": { "version": { "type": "string" } } }
+        }
+      ]
+    },
+    "readiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "agent_version", "checked_at", "readiness", "checks", "connection", "execution_authorized"],
+      "properties": {
+        "schema_version": { "const": "agent-readiness-v1" },
+        "agent_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "checked_at": { "type": "string", "format": "date-time" },
+        "readiness": { "enum": ["ready", "needs_attention", "blocked"] },
+        "checks": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/check" },
+          "allOf": [
+            { "contains": { "properties": { "id": { "const": "fastfetch" } } }, "minContains": 1, "maxContains": 1 },
+            { "contains": { "properties": { "id": { "const": "psutil" } } }, "minContains": 1, "maxContains": 1 }
+          ]
+        },
+        "connection": { "const": "not_checked" },
+        "execution_authorized": { "const": false }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "observed_at", "state", "reason", "http_status", "server_offline_confirmed", "execution_authorized"],
+      "properties": {
+        "schema_version": { "const": "agent-connection-v1" },
+        "observed_at": { "type": "string", "format": "date-time" },
+        "state": { "enum": ["connecting", "connected", "connection_failed", "closed"] },
+        "reason": { "type": ["string", "null"], "pattern": "^[a-z_]+$" },
+        "http_status": { "type": ["integer", "null"], "minimum": 100, "maximum": 599 },
+        "server_offline_confirmed": { "const": false },
+        "execution_authorized": { "const": false }
+      }
+    }
+  }
+}
