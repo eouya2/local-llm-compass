@@ -23,8 +23,8 @@ BE-05는 고정 M1 fixture/계약으로 병렬 개발할 수 있지만 HW-03 연
 
 ## 인증·저장 경계
 
-기본 `catalog.verified_principal`은 Bearer 누락/형식 오류 401, 임의 토큰 제공 501이다.
-실제 인증 발급/검증은 아직 연결하지 않았다. body/header에서 user/runner/host/role을 신뢰하는 우회 경로는 없다.
+기본 `catalog.verified_principal`은 Bearer 누락/형식 오류 401이다. runner 토큰은 DB credential로 검증한다. `LOCAL_OWNER_TOKEN`이 설정된 로컬 단일 사용자 모드(D1)에서는 그 토큰과 상수 시간 비교로 일치할 때만 사용자 `local-owner`(`catalog:write`)를 만들고, 그 외 사용자 토큰은 401이다. 설정이 없으면 501이다.
+다중 사용자 인증 발급/검증은 아직 연결하지 않았다. body/header에서 user/runner/host/role을 신뢰하는 우회 경로는 없다.
 향후 서버 verifier가 만든 Principal의 user/runner/host/role을 DB의 활성 사용자·활성 runner kind/host/owner와 다시 대조한다.
 agent scope 불일치는 403, user의 타인/미존재 리소스는 동일한 404다.
 테스트만 FastAPI dependency override로 신뢰된 합성 Principal을 주입한다.
