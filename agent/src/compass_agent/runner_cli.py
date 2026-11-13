@@ -77,7 +77,12 @@ def main(argv=None):
     finally:
         # Handles caller stdout disappearing while the child is still alive.
         if runner is not None:
-            runner.close()
+            try:
+                runner.close()
+            except OSError:
+                # Reached only after a failure already reported above; a manifest that
+                # could not be finalized stays unfinished, so cleanup keeps refusing it.
+                pass
         for number, handler in handlers.items():
             signal.signal(number, handler)
 
