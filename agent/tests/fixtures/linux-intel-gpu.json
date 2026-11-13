@@ -1,0 +1,7 @@
+[
+  {"type":"OS","result":{"name":"Debian GNU/Linux","id":"debian","versionID":"13"}},
+  {"type":"Kernel","result":{"name":"Linux","release":"6.12.0-amd64","architecture":"x86_64"}},
+  {"type":"CPU","result":{"cpu":"Intel Core Ultra 7 155H","cores":{"physical":16,"logical":22}}},
+  {"type":"Memory","result":{"total":34359738368,"used":8589934592}},
+  {"type":"GPU","result":[{"name":"Intel Arc Graphics","vendor":"Intel Corporation","type":"Integrated","driver":"i915","memory":{"shared":{"total":17179869184,"used":1073741824}}}]}
+]

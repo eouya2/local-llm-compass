@@ -1,0 +1,29 @@
+{
+  "schema_version": "hw03-contract-pins-v1",
+  "backend_product_revision": "94f9523334e7d3911d9bf4177807f8cf882c6829",
+  "recommendation_revision": "3f572ba8ae898672ff3170ed3eff82a86effa883",
+  "hardware_revision": "1f99b3140979c8366a1d49ef9c9ad976bfd35919",
+  "files": {
+    "backend.json": {
+      "sha256": "80223fd72e2f84f44395e872946bedf1b1fb99f56dc053fec84035f77761e46d",
+      "source": "backend/models.py (Pydantic validation schema export)"
+    },
+    "hardware.json": {
+      "sha256": "6de6f039691eb3f3e79509e5a5270e35cffa2346773ecba9f020299be258a613",
+      "source": "contracts/hardware-capability.schema.json"
+    },
+    "hardware_semantics.py": {
+      "sha256": "84e795b31cace49cf791b9e09319abcf32fcceca13fc84f8f0c8364da44066cd",
+      "source": "tools/check_hardware_semantics.py"
+    },
+    "recommendation_request.json": {
+      "sha256": "9d750ec5b27d5c560f32e2d35b4d3118fa0a9e21de70aafdb8da1e035de32e57",
+      "source": "recommendation/schemas/request.json"
+    },
+    "recommendation_response.json": {
+      "sha256": "cc21b441b2063d99c03665f76c12a5c5e63747196b3447156b0dfe00b9abddde",
+      "source": "recommendation/schemas/response.json"
+    }
+  },
+  "boundary": "Offline consumer snapshot. Backend manifest/target/training binding and real authenticated consent are not implemented by these schemas."
+}

@@ -1,0 +1,7 @@
+[
+  {"type":"OS","result":{"name":"Windows 11","id":"windows","versionID":"24H2","version":"10.0.26100"}},
+  {"type":"Kernel","result":{"name":"Windows_NT","release":"10.0.26100","architecture":"AMD64"}},
+  {"type":"CPU","result":{"cpu":"Intel Core i7-14700K","cores":{"physical":20,"logical":28}}},
+  {"type":"Memory","result":{"total":34359738368,"used":8589934592}},
+  {"type":"GPU","result":[{"name":"NVIDIA GeForce RTX 4080","vendor":"NVIDIA","type":"Discrete","platformApi":"DXGI","driver":"32.0.15.8001","memory":{"dedicated":{"total":17179869184,"used":1073741824},"shared":{"total":17179869184,"used":0}}}]}
+]

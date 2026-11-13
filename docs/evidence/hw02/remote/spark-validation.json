@@ -1,0 +1,104 @@
+{
+  "target_alias": "spark",
+  "checked_at": "2026-11-07T16:04:07.973639Z",
+  "independent_observations": {
+    "os": "Linux",
+    "architecture": "aarch64",
+    "kernel_release": "7.0.0-1019-nvidia",
+    "python": "3.12.15",
+    "logical_cpus": 20,
+    "memtotal_bytes": 130594070528
+  },
+  "runs": [
+    {
+      "exit_code": 0,
+      "semantic_errors": [],
+      "collection_errors": []
+    },
+    {
+      "exit_code": 0,
+      "semantic_errors": [],
+      "collection_errors": []
+    },
+    {
+      "exit_code": 0,
+      "semantic_errors": [],
+      "collection_errors": []
+    }
+  ],
+  "stable_across_three_runs": true,
+  "missing_command_handling": "PASS",
+  "schema_validation": "PASS (Draft 2020-12; date-time and URI formats active)",
+  "source_sha256": {
+    "agent/src/compass_agent/__init__.py": "14b4730d357e287de86a37d69b209486f9ec568ed5948cd83dffdce378092125",
+    "agent/src/compass_agent/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+    "agent/src/compass_agent/cli.py": "175761432b46fe774ad1dc805a52e8ac64bbeffc58fd718289a609d57c3bfb11",
+    "agent/src/compass_agent/collect.py": "51771af242501dc85b8407af45c7c780e5c5afa6ccb0721ebaa242ecec090eab",
+    "agent/src/compass_agent/normalize.py": "b940cbf8627ec1ebb8fba0f72f97f0ddc3ff1ea419e33eda7ce48b34c014203c"
+  },
+  "hw01_schema_sha256": "92fc54d25daede971b19c03439e2c053d56e983ad0fc119ef8b4a9e567eb1d0e",
+  "runtime_or_model_execution": "NOT_TESTED",
+  "local_collected_reports_validated": 7,
+  "remote_contract_examples_and_initial_reports_validated": 7,
+  "remote_additional_error_reports_validated": 3,
+  "unit_tests": {
+    "tests": 292,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "ruff": "PASS",
+  "issue_dependency_check": "PASS",
+  "independent_comparison": {
+    "lscpu_physical_core_socket_pairs": 10,
+    "lscpu_logical_rows": 20,
+    "sysfs_unique_package_core_pairs": 20,
+    "sysfs_unique_single_thread_groups": 20,
+    "nvidia_smi": {
+      "name": "NVIDIA GB10",
+      "driver_version": "615.71.09"
+    },
+    "note": "lscpu CORE,SOCKET projection had 10 pairs across two CPU types; sysfs topology independently identifies 20 physical cores."
+  },
+  "four_error_smokes": {
+    "missing_command": {
+      "exit_code": 2,
+      "expected_error": "command_unavailable",
+      "schema_and_semantics": "PASS"
+    },
+    "denied": {
+      "exit_code": 2,
+      "expected_error": "permission_denied",
+      "schema_and_semantics": "PASS"
+    },
+    "timeout": {
+      "exit_code": 2,
+      "expected_error": "timeout",
+      "schema_and_semantics": "PASS"
+    },
+    "invalid-json": {
+      "exit_code": 2,
+      "expected_error": "parse_error",
+      "schema_and_semantics": "PASS"
+    }
+  },
+  "fastfetch_binary": {
+    "version": "2.61.0",
+    "asset": "fastfetch-linux-aarch64.tar.gz",
+    "asset_url": "https://github.com/fastfetch-cli/fastfetch/releases/download/2.61.0/fastfetch-linux-aarch64.tar.gz",
+    "archive_sha256": "cab9065674d4a6524ce5f6bc229fff12d12cc1c8fc7d5af4728812c4262afd6f",
+    "binary_sha256": "678bfb90e8f72cf55e0780b371fccd660b2c7b7ef7ca2df14022a666b2ab6508"
+  },
+  "hw01_commit": "43b2fb96ef5affa0a590fc1d2dd11c9421510ebc",
+  "hw02_checkout_commit": "ece2608",
+  "source_changes_required": false,
+  "report_ids": [
+    "hw-89a29fd3c09b4189aa1d4d48628d8681",
+    "hw-378d64cc3a0c4b21a1ddfde42d4613f6",
+    "hw-60154b0cdc414eb28623da05cf0f7d31"
+  ],
+  "cleanup": {
+    "remote_binary_digest": "PASS",
+    "temporary_directory_removed": true
+  }
+}

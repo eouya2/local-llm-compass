@@ -1,0 +1,59 @@
+{
+  "verified_at": "2026-11-10T14:29:19.465720+00:00",
+  "base_commit": "dce252f90f9a1fc0a108e887acb655def6bc8212",
+  "source_sha256": {
+    "agent/src/compass_agent/collect.py": "51f202991a1353efc6415b0d8d2291df3dda5c39120dfe7814a4b63bb833d446",
+    "agent/src/compass_agent/cli.py": "66b4988bd7494c1ba54c133b2e2171c1f0ad0dad433cd5b7f27c121ccbe1e2c6",
+    "agent/src/compass_agent/normalize.py": "f38e13d1d1311280d50e7c2379d45a63a85bb10ec156bd7e537d80566778a3d9",
+    "agent/src/compass_agent/probe.py": "ff9f48412ec229a5276f25558b6efd77bb11a25280c201fb3a3c0e67cab410b6",
+    "agent/src/compass_agent/memory_probe.py": "ef232e39c9f1f5ea759ff680774967589c0926a9f63a9758e47555483bf6e9ad",
+    "agent/src/compass_agent/gpu_probe.py": "afe93e64f9e3122344fe2a36af2403e486a7696a0a45f1177468c5b0e807889d",
+    "agent/src/compass_agent/runtime_probe.py": "8ec965bffbd31c03c832d816c604b74f38cc1d86a7a8d7d70f632a0459b83875"
+  },
+  "report_sha256": "87f9bf36a28a7ffae17a7e34c3a2bb165ba84bf5fd74f701e40e74cbc48ca87c",
+  "hardware": "Apple M5 Max",
+  "python_cli": "3.12.13",
+  "fastfetch": "2.61.0",
+  "psutil": "7.2.2",
+  "cli_exit_code": 2,
+  "cli_stdout": "HW-01 report saved; 1 collection error(s). Unknown fields are not zero or unsupported.",
+  "schema_draft": "2020-12",
+  "format_assertions": [
+    "date-time",
+    "uri"
+  ],
+  "schema_and_semantics": "PASS",
+  "runtime_execution": "NOT_TESTED",
+  "test_python": "3.13.13",
+  "integrated_tests": {
+    "passed": 583,
+    "subtests_passed": 89,
+    "scope": [
+      "agent/tests",
+      "tests",
+      "recommendation/tests"
+    ]
+  },
+  "ruff": "0.14.4 PASS",
+  "regressions": {
+    "malformed_metadata": "fixed; unknown instead of AttributeError",
+    "namespaced_cgroup_root": "observed failed-before/passed-after regression",
+    "stderr_version": "observed failed-before/passed-after regression; real subprocess synthetic-output smoke",
+    "hip_stdout_with_warning": "observed failed-before/passed-after regression; stderr opt-in limited to llama-cli"
+  },
+  "remote_new_revision": {
+    "spark": "NOT_TESTED: SSH ED25519-SK invalid format",
+    "wsl": "NOT_TESTED: SSH YubiKey device not found"
+  },
+  "vendor_hardware_limits": [
+    "NVIDIA/AMD new native API paths not tested on actual devices",
+    "Intel detailed memory adapter not implemented",
+    "No model inference, LoRA, QLoRA or lifecycle verification"
+  ],
+  "inventory_only_smoke": {
+    "cli_exit_code": 0,
+    "schema_and_semantics": "PASS",
+    "base_ram_cpu_gpu_match_enriched": true,
+    "optional_observations_absent": true
+  }
+}
