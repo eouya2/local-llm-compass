@@ -11,7 +11,7 @@ import pytest
 
 from app import app
 import catalog
-from catalog_seed import load_example, provision_example
+from catalog_seed import load_demo_models, load_example, provision_demo_models, provision_example
 from contract import ROOT
 from test_database import db, sql  # Reuse the disposable-schema fixture, never a developer schema.
 from validation import validate_payload
@@ -61,6 +61,21 @@ def test_model_registration_revisions_evidence_and_immutable_conflict(http):
     assert post(client, "/models", payload | {"license": "changed-license"}).status_code == 409
     with db.connect() as connection:
         assert sql(connection, "SELECT count(*) FROM model_revisions WHERE model_id=:id", id=payload["model_id"]).scalar_one() == 2
+
+
+def test_demo_models_use_the_catalog_contract(http):
+    client, _, db = http
+    models = load_demo_models()
+    assert len({model["model_id"] for model in models}) == 6
+    with db.begin() as connection:
+        assert provision_demo_models(connection) == [model | {"active": True} for model in models]
+    for model in models:
+        path = revision_path("models", model)
+        assert post(client, "/models", model).json() == model | {"active": True}
+        assert client.get("/api/v1" + path).json() == model | {"active": True}
+    assert post(client, revision_path("models", models[0]) + "/deactivate", {}).status_code == 200
+    with db.begin() as connection:
+        assert provision_demo_models(connection)[0]["active"] is False
 
 
 def test_deactivation_excludes_active_catalog_and_preserves_history(http):
