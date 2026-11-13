@@ -2456,6 +2456,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "const": "queued"
+            }
           }
         ],
         "x-required-permissions": []
@@ -12802,6 +12810,19 @@
               }
             ],
             "title": "Report Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error Code"
           }
         },
         "required": [

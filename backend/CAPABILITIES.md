@@ -43,7 +43,9 @@ agent scope 불일치는 403, user의 타인/미존재 리소스는 동일한 40
 queued/running 진단에만 running/failed 이벤트나 observation 보고서를 받는다.
 failed는 1~64자 대문자·숫자·underscore error_code를 요구하고 원문 예외는 받지 않는다.
 취소/실패/성공 뒤의 새 보고서는 409다. 동일 host 잠금 안에서 보고서 저장과 succeeded 전환이 함께 commit/rollback된다.
-terminal 상태의 취소는 현재 결과를 반환한다. timed_out 상태도 terminal로 거부하지만 timeout 스케줄러는 아직 구현하지 않았다.
+소유자 조회는 실패 시 `error_code`를 포함한다. Agent의 기존 응답 형태는 그대로 사용할 수 있고 대기열은 `?status=queued`로 필터링할 수 있다.
+서버는 진단 생성 10분 후 새 진행·업로드를 거부한다. 다음 조회·목록·취소 시 만료 상태를 `timed_out`으로 기록한다.
+시간 초과나 실패 후 다시 시도하려면 새 진단을 만든다. 시작 이벤트는 같은 idempotency key로 재전송할 수 있다.
 
 HW-01 e5af805의 고정 schema·format·의미 검사를 재사용한다. example은 live 입력에서 400으로 거부한다.
 report_id는 API/DB의 128자 identifier 한계도 적용한다. 이전 schema·같은 ID 중복·다른 진단 연결은 거부한다.

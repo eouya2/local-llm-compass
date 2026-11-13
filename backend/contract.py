@@ -207,6 +207,8 @@ def openapi_contract():
                 {"name": "after_id", "in": "query", "schema": {"type": "string"}}]
             if suffix.endswith("/logs"):
                 operation["parameters"][-1] = {"name": "after_sequence", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}}
+            elif suffix.endswith("/diagnostics"):
+                operation["parameters"].append({"name": "status", "in": "query", "schema": {"type": "string", "const": "queued"}})
             elif suffix in ("/models", "/datasets"):
                 operation["parameters"][-1] = {"name": "cursor", "in": "query", "description": "Opaque cursor scoped to caller and catalog query", "schema": {"type": "string"}}
                 operation["responses"][str(status)]["headers"] = {**headers, "X-Next-Cursor": {"description": "Omitted on last page", "schema": {"type": "string"}}}

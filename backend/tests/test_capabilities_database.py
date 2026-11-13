@@ -123,10 +123,33 @@ def test_cancel_and_failure_are_terminal_and_do_not_store_late_reports(http):
         else:
             identity[0] = AGENT
             assert post(client, path + "/events", dict(status="failed", error_code="PROBE_FAILED")).json()["status"] == terminal
+            assert "error_code" not in client.get("/api/v1" + path).json()
+            identity[0] = catalog.Principal("alice")
+            assert client.get("/api/v1" + path).json()["error_code"] == "PROBE_FAILED"
         identity[0] = AGENT
         assert post(client, "/hosts/host1/capabilities", report(identifier)).status_code == 409
         with db.connect() as connection:
             assert sql(connection, "SELECT count(*) FROM capability_reports WHERE diagnostic_id=:id", id=identifier).scalar_one() == 0
+
+
+def test_diagnostic_queue_filters_and_expires_without_changing_agent_envelope(http):
+    client, identity, db = http
+    queued, old = diagnostic(client, identity), diagnostic(client, identity)
+    path = "/hosts/host1/diagnostics/" + old
+    identity[0] = AGENT
+    key = uuid4().hex
+    value = {"status": "running", "error_code": None}
+    started = post(client, path + "/events", value, key)
+    assert started.status_code == 200
+    assert post(client, path + "/events", value, key).json() == started.json()
+    assert post(client, path + "/events", value).status_code == 409
+    with db.begin() as connection:
+        sql(connection, "UPDATE diagnostics SET created_at=clock_timestamp()-interval '11 minutes' WHERE id=:id", id=old)
+    assert post(client, "/hosts/host1/capabilities", report(old)).status_code == 409
+    rows = client.get("/api/v1/hosts/host1/diagnostics?status=queued").json()
+    assert queued in {row["diagnostic_id"] for row in rows} and old not in {row["diagnostic_id"] for row in rows}
+    assert client.get("/api/v1" + path).json() == {
+        "diagnostic_id": old, "host_id": "host1", "status": "timed_out", "report_id": None}
 
 
 @pytest.mark.parametrize("age", [601, -61])
