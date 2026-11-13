@@ -217,3 +217,84 @@ def test_terminal_cleanup_failure_is_persisted_and_not_retried(
     assert removed == ["runtime", "model"]
     with pytest.raises(PlanError, match="job_not_finished"):
         cleanup_run(runner.job_dir)
+
+
+def _fail_terminal_saves(monkeypatch, runner_module, failures):
+    write = runner_module.write_report
+    attempts = []
+
+    def flaky(manifest, path, **options):
+        if manifest["finished_at"] is not None:
+            attempts.append(manifest["state"])
+            if failures is None or len(attempts) <= failures:
+                raise OSError(28, "injected manifest write failure")
+        write(manifest, path, **options)
+
+    monkeypatch.setattr(runner_module, "write_report", flaky)
+    return attempts
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+@pytest.mark.parametrize("process_state,expected_state", [("succeeded", "succeeded"), ("failed", "failed")])
+def test_failed_terminal_manifest_write_is_retried(tmp_path, monkeypatch, process_state, expected_state):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    process_result = {"state": process_state, "returncode": 0 if process_state == "succeeded" else 1,
+                      "stdout_bytes": 0, "stderr_bytes": 0}
+    monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: self)
+    monkeypatch.setattr(runner_module.ProcessRunner, "wait", lambda self: process_result)
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner.start()
+    runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
+    attempts = _fail_terminal_saves(monkeypatch, runner_module, failures=2)
+    manifest_path = runner.job_dir / "manifest.json"
+    with pytest.raises(OSError):
+        runner.wait()
+    assert json.loads(manifest_path.read_text())["state"] == "running"
+    with pytest.raises(PlanError, match="job_not_finished"):
+        cleanup_run(runner.job_dir)
+    with pytest.raises(OSError):
+        runner.wait()
+    assert json.loads(manifest_path.read_text())["state"] == "running"
+    runner.close()
+    saved = json.loads(manifest_path.read_text())
+    assert saved == runner.wait()
+    assert saved["state"] == expected_state and saved["process"] == process_result
+    assert saved["finished_at"] is not None
+    assert saved["runtime_retained"] is (expected_state == "succeeded")
+    assert attempts == [expected_state] * 3
+    cleanup_run(runner.job_dir)
+    assert not (runner.job_dir / "runtime").exists()
+    assert json.loads(manifest_path.read_text())["state"] == expected_state
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_cli_reports_persistent_manifest_write_failure_once(tmp_path, monkeypatch, capsys):
+    from compass_agent import runner as runner_module
+    from compass_agent import runner_cli
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: self)
+    monkeypatch.setattr(runner_module.ProcessRunner, "wait", lambda self: {
+        "state": "failed", "returncode": 1, "stdout_bytes": 0, "stderr_bytes": 0})
+    attempts = _fail_terminal_saves(monkeypatch, runner_module, failures=None)
+    source = tmp_path / "request.json"
+    source.write_text(json.dumps(spec), encoding="utf-8")
+    workspace = tmp_path / "jobs"
+    workspace.mkdir()
+    code = runner_cli.main(["run", "--request", str(source), "--runtime", str(runtime),
+                            "--model", str(model), "--workspace", str(workspace),
+                            "--approve-development-digest", validate_request(spec)])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.err.count("runner_io_failed") == 1 and "Traceback" not in captured.err
+    assert attempts == ["failed", "failed"]
+    job = next(workspace.iterdir())
+    assert json.loads((job / "manifest.json").read_text())["state"] == "running"
+    with pytest.raises(PlanError, match="job_not_finished"):
+        cleanup_run(job)

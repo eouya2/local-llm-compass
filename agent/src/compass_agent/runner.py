@@ -49,9 +49,13 @@ class CpuRunner:
         self._request = None
         self._lock = threading.RLock()
         self._manifest = None
+        self._saved = True
 
     def _save(self):
+        # In-memory state is not evidence: a failed write is retried by wait()/close().
+        self._saved = False
         write_report(self._manifest, self.job_dir / "manifest.json", overwrite=True)
+        self._saved = True
 
     def start(self):
         if self._started:
@@ -152,6 +156,8 @@ class CpuRunner:
         if not self._started or self.job_dir is None:
             raise PlanError("runner_not_started")
         if self._manifest["finished_at"] is not None:
+            if not self._saved:
+                self._save()
             return self._manifest
         try:
             result = self._process.wait()
@@ -210,6 +216,7 @@ class CpuRunner:
     def close(self):
         if self._process_started:
             self.cancel()
+        if self._process_started or not self._saved:
             self.wait()
 
 
