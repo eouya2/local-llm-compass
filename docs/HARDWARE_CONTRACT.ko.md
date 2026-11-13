@@ -20,6 +20,8 @@
 | WSL·VM·컨테이너 | 현재 환경과 물리 호스트, 관찰 위치·접근 가능한 장치를 구분 | WSL 세대·kernel·guest 배포판·host OS/driver, GPU 전달 여부 |
 | Intel·기타 GPU/새 백엔드 | vendor `intel`/`other`, backend `other`로 정보 보존 | 별도 adapter와 호환성 근거가 생길 때까지 unknown/NOT_TESTED |
 
+실행 환경 `native_host`는 OS가 가상화되지 않았다고 직접 답한 경우에만 관측값으로 기록합니다(macOS `kern.hv_vmm_present=0`, Linux `systemd-detect-virt` → `none`). 이 응답이 없거나 실패하면 VM 신호가 없다는 사실만으로 native로 단정하지 않고 unknown으로 둡니다. container·VM 표식이 하나라도 있으면 그쪽이 우선합니다. Windows의 native 판정은 아직 구현하지 않았습니다.
+
 3개 예제는 현재 사용 가능한 장비를 이해하기 위한 사례입니다. CPU 전용, 일반 NVIDIA dGPU, AMD iGPU/dGPU, 복수 vendor GPU는 별도의 합성 테스트로도 검사합니다. **장비를 스키마로 표현할 수 있다는 사실은 해당 장비의 LLM 추론·학습 지원 보장이 아닙니다.**
 
 ## 2. 보고서 구조

@@ -66,7 +66,8 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
               source="fastfetch"):
     """Return an HW-01 report even when modules are absent or malformed.
 
-    context_signals contains only positive local container/VM observations. The
+    context_signals contains only positive local observations: container/VM markers,
+    plus "native_host" when the OS itself states it is not virtualized. The
     collector, not Fastfetch's user config, selects modules and enumeration flags.
     Fixtures passed by tests are not real-world evidence of device support.
 
@@ -172,17 +173,23 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
         # WSL1 shares the Microsoft marker: do not guess a generation without WSL2.
         if "wsl2" in release["value"].lower():
             wsl_version = observed(2, key("Kernel"), "medium")
-    signals = set(context_signals) & {"container", "vm"}
+    signals = set(context_signals) & {"container", "vm", "native_host"}
     if signals:
         evidence.append(dict(id="context-probe", kind="local_probe",
-                             source="Positive container marker or known virtual DMI product; names discarded",
+                             source=("Positive container marker, known virtual DMI product, or the OS "
+                                     "virtualization statement (macOS kern.hv_vmm_present, "
+                                     "systemd-detect-virt); raw output discarded"),
                              recorded_at=stamp, observed_at=stamp,
                              scope="execution_environment", reference_url=None))
         # A container may use a WSL kernel; report the immediate execution boundary.
         if "container" in signals:
             context = observed("container", "context-probe", "medium")
+        elif "vm" in signals:
+            if not wsl_kernel:
+                context = observed("vm", "context-probe", "medium")
         elif not wsl_kernel:
-            context = observed("vm", "context-probe", "medium")
+            # Any positive VM or container marker above outranks this statement.
+            context = observed("native_host", "context-probe", "medium")
 
     total = fact("Memory", memory.get("total"), "/memory/environment_total_bytes",
                  numeric=True, required=True)

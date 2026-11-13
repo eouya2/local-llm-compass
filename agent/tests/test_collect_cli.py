@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from compass_agent import cli
-from compass_agent.collect import OutputLimitExceeded, _run, context_signals
+from compass_agent.collect import OutputLimitExceeded, _run, context_signals, host_signal
 from compass_agent.normalize import normalize
 
 collector = importlib.import_module("compass_agent.collect")
@@ -94,6 +94,37 @@ def test_positive_context_markers_only(tmp_path):
     product.parent.mkdir(parents=True)
     product.write_text("KVM", encoding="utf-8")
     assert context_signals(tmp_path) == ("container", "vm")
+
+
+@pytest.mark.parametrize("platform,probe,expected", [
+    ("darwin", result("0\n"), "native_host"),
+    ("darwin", result("1\n"), "vm"),
+    ("darwin", result("", "unknown oid", 1), None),
+    ("darwin", result("2\n"), None),
+    ("linux", result("none\n", returncode=1), "native_host"),
+    ("linux", result("none\n", returncode=0), None),  # contradicts systemd's exit status
+    ("linux", result("kvm\n"), "vm"),
+    ("linux", result("microsoft\n"), "vm"),
+    ("linux", result("docker\n"), "container"),
+    ("linux", result("wsl\n"), None),  # left to the WSL kernel check
+    ("linux", result("private-sentinel\n"), None),
+    ("linux", FileNotFoundError("/private-sentinel"), None),
+    ("linux", subprocess.TimeoutExpired("systemd-detect-virt", 1), None),
+    ("linux", OutputLimitExceeded("private-sentinel"), None),
+    ("win32", result("0\n"), None),
+])
+def test_host_signal_requires_an_explicit_os_answer(platform, probe, expected):
+    calls = []
+
+    def run(executable, arguments, timeout):
+        calls.append((executable, arguments))
+        if isinstance(probe, BaseException):
+            raise probe
+        return probe
+
+    assert host_signal(run, 1, platform=platform) == expected
+    assert calls == ({"darwin": [("/usr/sbin/sysctl", ["-n", "kern.hv_vmm_present"])],
+                      "linux": [("systemd-detect-virt", [])]}.get(platform, []))
 
 
 def test_atomic_output_does_not_clobber_existing_file(tmp_path):

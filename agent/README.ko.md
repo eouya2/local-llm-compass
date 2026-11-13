@@ -110,6 +110,7 @@ stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting
 | GPU `type`, `memory` | 현재 보수적으로 미확인 | heuristic 유형·전용/공유 budget을 물리 VRAM으로 승격하지 않음 |
 | WSL kernel marker | `execution_context=wsl`; 명시적 WSL2 marker일 때만 세대 2 | container 신호가 있으면 현재 경계는 container, WSL kernel 정보는 유지 |
 | `.dockerenv` / `.containerenv`, 알려진 DMI VM 신호 | container/VM 관찰 | 양성 신호만 사용. 부재로 native host를 단정하지 않으며 원본 DMI 문자열은 폐기 |
+| OS의 가상화 응답: macOS `sysctl kern.hv_vmm_present`, Linux `systemd-detect-virt` | `0`/`none`이면 `execution_context=native_host`, 가상화 응답이면 vm/container | OS가 명시적으로 답한 경우만 사용. 도구 없음·실패·모르는 값은 unknown 유지, VM/container 표식이 하나라도 있으면 그쪽이 우선. Windows는 미구현(unknown). `--inventory-only`에서는 실행하지 않음 |
 
 ### 보강 probe
 

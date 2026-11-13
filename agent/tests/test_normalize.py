@@ -648,13 +648,27 @@ def test_vm_observations_stay_within_guest_scope(normalize_report):
     assert_unknown(report["system"]["physical_host_os_version"], "virtualization_boundary")
 
 
-@pytest.mark.parametrize("signals", [(), ("native_host",), ("private-sentinel",)])
+@pytest.mark.parametrize("signals", [(), ("private-sentinel",)])
 def test_absence_of_positive_virtualization_signal_does_not_prove_native_host(
     normalize_report, signals
 ):
     report = normalize_report(payload(), context_signals=signals)
     assert_unknown(report["system"]["execution_context"], "virtualization_boundary")
     assert "private-sentinel" not in json.dumps(report)
+
+
+@pytest.mark.parametrize("name,signals,expected", [
+    ("linux-x86-nvidia", ("native_host",), "native_host"),
+    ("apple-m5-max-macos", ("native_host",), "native_host"),
+    # Positive VM/container markers outrank an OS statement that may be wrong.
+    ("linux-x86-nvidia", ("vm", "native_host"), "vm"),
+    ("linux-x86-nvidia", ("container", "native_host"), "container"),
+    # The WSL kernel already identifies the boundary.
+    ("wsl-x86-amd-igpu", ("native_host",), "wsl"),
+])
+def test_native_host_only_from_the_os_statement(normalize_report, name, signals, expected):
+    context = normalize_report(payload(name), context_signals=signals)["system"]["execution_context"]
+    assert (context["value"], context["status"], context["confidence"]) == (expected, "observed", "medium")
 
 
 @pytest.mark.parametrize("name", NAMES)
