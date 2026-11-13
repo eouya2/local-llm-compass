@@ -78,5 +78,7 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 ## 검증과 남은 경계
 
 - PostgreSQL 테스트: `python -m pytest tests/test_job_control_database.py tests/test_job_dispatch_database.py -q` (일회용 `_test` DB의 `DATABASE_URL` 필요). 프로필 고정·선택 단위 테스트는 `tests/test_runtime_profiles.py`입니다.
-- 추천 생성 API(`POST /recommendations`)는 아직 501이므로 추천·후보는 테스트 fixture SQL로 준비합니다.
-- 실제 모델·런타임 실행은 agent 담당이며 서버는 다운로드·실행을 하지 않습니다. 테스트의 결과는 합성 fixture입니다.
+- 추천 생성 API는 [추천·설치 계획 인계](RECOMMENDATIONS.md)의 조건을 따른다. 모델과 런타임은 agent가 취득하고 실행한다.
+- HW-04의 로컬 `timed_out`, `output_limit`, 서버 취소 없이 끝난 `stopped`는 유효한 lease에서 `failed`로 보내는 안을 검토한다. 제안 코드는 각각 `RUNNER_TIMEOUT`, `OUTPUT_LIMIT`, `RUNNER_STOPPED`다. `cancelled`는 서버 취소 요청 후 중지 확인에 사용한다.
+- `execution_validation`은 HW-01과 같은 `PASSED` / `FAILED` / `NOT_TESTED` 값을 사용한다. 요청한 설정과 실제 설정이 다르면 `FAILED`, 검증하지 않은 실행은 `NOT_TESTED`로 보고하는 방향을 HW와 확인한다.
+- 만료·폐기 뒤 실제 중지 확인에는 별도 인증과 해당 실행에 묶인 중지 증거가 필요하다. 현재 결과 API는 유효한 lease만 받으며, 중지 확인 전 재시도는 409다.
