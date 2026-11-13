@@ -32,6 +32,7 @@
 | POST | /api/v1/recommendations | user | owner_references | - |
 | GET | /api/v1/recommendations/{recommendation_id} | user | owner | - |
 | POST | /api/v1/installation-plans | agent | host_scope_references | - |
+| POST | /api/v1/installation-plans/generate | user | owner_references | - |
 | GET | /api/v1/installation-plans/{plan_id} | user | owner | - |
 | POST | /api/v1/installation-plans/{plan_id}/consents | user | owner | - |
 | GET | /api/v1/consents/{consent_id} | user | owner | - |

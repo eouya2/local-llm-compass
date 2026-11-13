@@ -38,7 +38,7 @@ def backend(db, monkeypatch):
     return SimpleNamespace(client=TestClient(app), engine=db, identities=identities)
 
 
-def fixture(backend, *, lease=False, training=False, age=0, short_lease=False):
+def fixture(backend, *, lease=False, training=False, age=0, short_lease=False, platform=None, model_format="gguf"):
     suffix = uuid4().hex[:12]
     item = SimpleNamespace(**{name: name + "_" + suffix for name in
                             ("job", "host", "runner", "other", "plan", "consent", "recommendation", "model", "lease")})
@@ -46,6 +46,8 @@ def fixture(backend, *, lease=False, training=False, age=0, short_lease=False):
     item.config = CONFIG | {"model_id": item.model, "workload": "lora" if training else "inference"}
     diagnostic = "diag_" + suffix
     observed = report(diagnostic, age=age)["report"]
+    if platform is not None:
+        observed["system"]["os"]["value"], observed["system"]["architecture"]["value"] = platform
     with backend.engine.begin() as connection:
         sql(connection, "INSERT INTO hosts(id,owner_id,name) VALUES (:host,'alice','fixture')", host=item.host)
         sql(connection, """INSERT INTO runners(id,host_id,kind,name,state) VALUES
@@ -59,8 +61,8 @@ def fixture(backend, *, lease=False, training=False, age=0, short_lease=False):
             version=observed["schema_version"], report=json.dumps(observed))
         sql(connection, "INSERT INTO models(id) VALUES (:id)", id=item.model)
         sql(connection, """INSERT INTO model_revisions(model_id,revision,license_id,source,checksum,format,size_bytes,gated)
-          VALUES (:id,:rev,'mit','https://example.com/model',:digest,'gguf',1,false)""",
-            id=item.model, rev=REV, digest=DIGEST)
+          VALUES (:id,:rev,'mit','https://example.com/model',:digest,:format,1,false)""",
+            id=item.model, rev=REV, digest=DIGEST, format=model_format)
         if item.dataset:
             sql(connection, "INSERT INTO datasets(id,owner_id,visibility) VALUES (:id,'alice','private')", id=item.dataset)
             sql(connection, """INSERT INTO dataset_revisions(dataset_id,revision,format,checksum,license_id,source,split)
