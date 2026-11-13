@@ -1,4 +1,4 @@
-"""Explicit operator-only provisioning of the small synthetic dataset, never automatic."""
+"""Explicit operator-only provisioning of the synthetic dataset or demo model catalog."""
 import argparse
 import hashlib
 import json
@@ -41,19 +41,32 @@ def provision_example(connection, *, deactivate=False):
     return value
 
 
+def load_demo_models():
+    models = json.loads((ROOT / "examples/demo-models.json").read_text(encoding="utf-8"))
+    if not models or any(validate_payload("Model", model) for model in models):
+        raise ValueError("Invalid demo model metadata")
+    return models
+
+
+def provision_demo_models(connection):
+    return [register(connection, "models", model) for model in load_demo_models()]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--deactivate", action="store_true", help="Preserve the public example revision but exclude it from active lists")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--deactivate", action="store_true", help="Preserve the public example revision but exclude it from active lists")
+    mode.add_argument("--demo-models", action="store_true", help="Register the six pinned GGUF model records")
     args = parser.parse_args()
     engine = None
     try:
         engine = database.engine()
         with engine.begin() as connection:
-            value = provision_example(connection, deactivate=args.deactivate)
+            value = provision_demo_models(connection) if args.demo_models else provision_example(connection, deactivate=args.deactivate)
         print(json.dumps(value, ensure_ascii=False))
     except Exception:
         # Do not expose connection strings, SQL parameters or source data in CLI failures.
-        raise SystemExit("Example provisioning failed; verify the manifest, database and migration head") from None
+        raise SystemExit("Catalog provisioning failed; verify the manifest, database and migration head") from None
     finally:
         if engine is not None:
             engine.dispose()
