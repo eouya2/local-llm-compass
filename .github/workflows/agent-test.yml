@@ -8,6 +8,7 @@ on:
       - "agent/**"
       - "contracts/**"
       - "tools/check_hardware_semantics.py"
+      - "tools/measure_models.py"
       - "tests/test_hardware_contract.py"
       - ".github/workflows/agent-test.yml"
   push:
@@ -16,6 +17,7 @@ on:
       - "agent/**"
       - "contracts/**"
       - "tools/check_hardware_semantics.py"
+      - "tools/measure_models.py"
       - "tests/test_hardware_contract.py"
       - ".github/workflows/agent-test.yml"
 
@@ -67,7 +69,7 @@ jobs:
 
       - name: Lint agent
         working-directory: agent
-        run: python -m ruff check src tests
+        run: python -m ruff check --config pyproject.toml src tests ../tools/measure_models.py
 
       - name: Upload agent test report
         if: always()
