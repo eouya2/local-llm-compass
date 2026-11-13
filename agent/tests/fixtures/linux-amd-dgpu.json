@@ -1,0 +1,7 @@
+[
+  {"type":"OS","result":{"name":"Fedora Linux","id":"fedora","versionID":"42"}},
+  {"type":"Kernel","result":{"name":"Linux","release":"6.14.0","architecture":"x86_64"}},
+  {"type":"CPU","result":{"cpu":"AMD Ryzen 9 7900X","cores":{"physical":12,"logical":24}}},
+  {"type":"Memory","result":{"total":68719476736,"used":8589934592}},
+  {"type":"GPU","result":[{"name":"AMD Radeon RX 7900 XTX","vendor":"AMD","type":"Discrete","driver":"amdgpu","memory":{"dedicated":{"total":25769803776,"used":1073741824}}}]}
+]
