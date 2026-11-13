@@ -15,7 +15,7 @@ from .planning_validation import PlanError, canonical_digest, validate, validate
 CONTRACT_REVISIONS = {
     "backend": "94f9523334e7d3911d9bf4177807f8cf882c6829",
     "recommendation": "3f572ba8ae898672ff3170ed3eff82a86effa883",
-    "hardware": "1f99b3140979c8366a1d49ef9c9ad976bfd35919",
+    "hardware": "437b2d7c272b10865e40012084aea7b3d1addcb2",
 }
 _FLOATING = {"latest", "main", "master", "stable", "nightly", "demo", "placeholder"}
 _DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
