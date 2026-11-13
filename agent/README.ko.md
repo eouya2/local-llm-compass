@@ -1,6 +1,6 @@
 # 로컬 하드웨어 감지·agent 연결·설치 계획·개발용 CPU 실행기
 
-`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `doctor`는 로컬 준비 상태를 점검하고 `connect`는 BE 계약의 enrollment/heartbeat 클라이언트이며 연결 중 서버가 요청한 진단을 실행해 보고서를 업로드합니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 별도 `llm-compass-runner`는 명시적 개발용 승인에 한해 로컬 CPU 추론을 실행합니다. 제품 동의 기반 환경 설치/모델 실행은 아직 연결하지 않았습니다.
+`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `doctor`는 로컬 준비 상태를 점검하고 `connect`는 BE 계약의 enrollment/heartbeat 클라이언트이며 연결 중 서버가 요청한 진단을 실행해 보고서를 업로드합니다. `--job-workspace`를 지정하면 서버가 배정한 CPU 추론 작업(lease)을 agent 자체 검사 후 실행하고 결과를 보고합니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 별도 `llm-compass-runner`는 명시적 개발용 승인에 한해 로컬 CPU 추론을 실행합니다.
 
 ## 실행
 
@@ -84,7 +84,7 @@ agent/.venv/bin/llm-compass-agent connect \
 
 stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting`, `connected`, `connection_failed`, `closed`; `reason`과 `http_status`가 원인을 설명합니다. `501/not_implemented`는 서버 미구현, `401/auth_required`는 인증 필요, `403/forbidden`은 권한 거부, `credential_expired`는 만료, `timeout`/`transport_disconnected`는 통신 실패입니다. 이 값들은 새 BE runner enum이 아닙니다. `server_offline_confirmed=false`, `execution_authorized=false`를 항상 유지합니다. 정상 검사/사용자 stop은 exit 0, 입력·연결 실패 2, Ctrl+C 130, 연결 중 SIGTERM 143입니다.
 
-`connect`는 host 생성, 사용자 로그인, 진단 생성, 모델 작업/worker 실행을 하지 않습니다. 보고서는 사용자가 서버에 만든 진단 요청에 대해서만 전송합니다. 진단·전송 동의 UX는 진단을 만드는 web 쪽 책임이며 후속 GUI가 이를 생략하면 안 됩니다.
+`connect`는 host 생성, 사용자 로그인, 진단·작업 생성을 하지 않습니다. 보고서는 사용자가 서버에 만든 진단 요청에 대해서만 전송합니다. 진단·전송 동의 UX는 진단을 만드는 web 쪽 책임이며 후속 GUI가 이를 생략하면 안 됩니다. 작업 실행은 `--job-workspace`를 지정한 경우에만 하며 아래 D5 절을 따릅니다.
 
 ### 서버 요청 진단 (D3)
 
@@ -111,7 +111,69 @@ stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting
 
 예외 원문·로컬 경로·서버 message는 서버 이벤트와 stdout 어디에도 넣지 않습니다. 한 세션에서 같은 진단은 한 번만 시도합니다. stdout에는 진단마다 `agent-diagnostic-v1` 줄이 추가되며 `state`는 `running`, `uploaded`, `failed`(실패 이벤트 수락), `failure_unreported`(실패 이벤트도 거부), `skipped`입니다. 서버의 진단 상태가 권위 값입니다.
 
-한계: 이전 세션이 `running`으로 남긴 진단은 다시 집지 않습니다(BE timeout 스케줄러 미구현). 목록 API에 상태 필터가 없어 매 주기 해당 host의 진단 이력 전체를 읽습니다.
+한계: 이전 세션이 `running`으로 남긴 진단은 다시 집지 않습니다(BE timeout 스케줄러 미구현). 목록 API에 상태 필터가 없어 매 주기 해당 host의 진단 이력 전체를 읽습니다. 작업이 실행 중인 주기에는 진단을 건너뛰고 작업이 끝난 뒤 처리합니다.
+
+### 서버 배정 CPU 추론 작업 (D5)
+
+```sh
+agent/.venv/bin/python -m pip install -e './agent[plan]'
+mkdir -m 700 "$JOB_WORKSPACE"
+agent/.venv/bin/llm-compass-agent connect \
+  --server-url "$COMPASS_API_ORIGIN" --host-id "$HOST_ID" --runner-id "$RUNNER_ID" \
+  --heartbeat-interval "$HEARTBEAT_SECONDS" \
+  --job-workspace "$JOB_WORKSPACE" [--job-timeout 600] [--job-download-timeout 600] [--job-threads N]
+```
+
+`--job-workspace`는 이미 존재하는 사용자 소유 디렉터리여야 하며 지정하지 않으면 작업을 claim하지 않습니다(기존 진단 전용 동작). `cache/`에 검증된 runtime archive·GGUF를 작업 간 재사용하고 `jobs/cpu-run-*`에 작업별 private 실행 디렉터리를 만듭니다. `agent[plan]` 의존성이 없으면 `job_dependencies_missing`으로 enrollment 전에 종료합니다. `--once`에서는 작업을 claim하지 않습니다.
+
+**주기와 스레드.** heartbeat가 `active`이고 실행 중인 작업이 없을 때만 주기마다 최대 한 번 `POST /api/v1/runners/{runner_id}/jobs/claim` `{}`을 보냅니다. 작업은 별도 worker 스레드에서 실행되어 heartbeat는 원래 주기를 유지하고, lease 갱신 스레드는 `min(heartbeat 주기, 남은 lease/2)`마다 `POST /api/v1/jobs/{job_id}/lease` `{"lease_id"}`를 보내 `expires_at` 전에 갱신합니다. claim 응답이 비정상이거나 실패하면 진단 목록 실패처럼 세션을 끝냅니다.
+
+**실행 전 agent 검사(서버 권한만으로 실행하지 않음).** 다음 중 하나라도 어긋나면 다운로드·실행 없이 `running`(progress 0) 이벤트 뒤 고정 code의 `failed` 결과를 보냅니다(queued→failed 전이가 없기 때문).
+
+| 검사 | failure_code |
+| --- | --- |
+| `job.configuration.workload == "inference"` | `JOB_WORKLOAD_UNSUPPORTED` |
+| `job.configuration.backend == "llama.cpp"` | `JOB_BACKEND_UNSUPPORTED` |
+| 이 장비의 HW-01 os/architecture에 정확히 맞는 패키지 내 runtime profile 존재 | `RUNTIME_PLATFORM_UNSUPPORTED` |
+| `lease.runtime`이 그 profile에서 만든 값과 **정확히** 같음(`license`=profile `license.spdx_id`, true≠1 구분) | `RUNTIME_PROFILE_MISMATCH` |
+| `lease.model`: 정확한 8개 필드, `format=gguf`, `gated=false`, sha256 checksum, 40/64-hex revision, https source(query·userinfo·fragment 없음), configuration의 model_id/revision 일치 | `MODEL_NOT_ALLOWED` |
+| `model.size_bytes` ≤ 실행기 최대 artifact 크기(1 GiB) | `MODEL_TOO_LARGE` |
+| `job.input`: prompt 1..4096자(NUL 없음), max_tokens 1..1024, dataset=null | `JOB_INPUT_INVALID` |
+| `configuration.context_length`: 256..32768, 256 배수, max_tokens보다 큼 | `JOB_CONTEXT_UNSUPPORTED` |
+| 위 값으로 만든 실행 요청이 실행기 schema 검사를 통과 | `JOB_REQUEST_INVALID` |
+
+runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사본을 패키지(`plan_contracts/runtime-profiles.json`)에 넣어 사용하며 테스트가 동일성을 확인합니다. `backend_version`·`batch_size`·`quantization`은 실행 매개변수로 쓰지 않습니다(batch는 실행기가 context와 512 중 작은 값으로 고정).
+
+**실행.** 검사한 lease를 실행기의 `agent-job-cpu-run-v1` 요청(scope `server_job_lease`)으로 변환해 기존 경로를 그대로 사용합니다. `development-cpu-run-v1`의 `local_development_only`·개발 digest 승인 의미를 서버 작업에 붙이지 않기 위한 형제 요청 종류이며, schema·artifact 검사·실행 argv·timeout·출력 한도·정리 규칙은 동일합니다. manifest에는 `agent-job-cpu-execution-v1`, `authorization=agent_checked_server_lease`, `server_consent_verified=false`가 기록됩니다. `llm-compass-runner`(개발 CLI)는 이 요청 종류를 `development_request_required`로 거부합니다.
+
+1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 `llama-completion` 실행 → 50%.
+2. 실행 기본값: threads=논리 CPU 수(최대 256), seed=1, 실행 timeout 600초(`--job-timeout`, 최대 3600), 출력 로그 합계 1 MiB, 다운로드 기한 600초.
+3. 종료 후 log 업로드: 요약 1건(profile, model@revision, context, max_tokens, threads, exit code, 소요 시간, 출력 bytes)과 stdout 앞부분 최대 2,000자 미리보기. 미리보기는 workspace·home·작업 경로를 `[local path]`로 바꾼 뒤 제어 문자를 제거하고 자릅니다. prompt·stderr·로컬 경로·토큰은 올리지 않습니다. 실패 시 `Job failed: CODE` error 항목이 추가됩니다.
+4. `ResultUpload` 전송. 성공이면 출력의 sha256/size를 `kind=output`, `text/plain` artifact 메타데이터로 붙입니다. 이후 작업 디렉터리의 runtime/model 사본을 지우고 manifest·로그는 남깁니다(prompt.txt 포함, 사용자 PC의 private 디렉터리).
+
+| 결과 | status / execution_validation / failure_code |
+| --- | --- |
+| 실행기 `succeeded`(실제 context 일치 포함) | `succeeded` / `PASSED` / null |
+| 실행 timeout | `failed` / `FAILED` / `RUNNER_TIMEOUT` |
+| 출력 한도 초과 | `failed` / `FAILED` / `OUTPUT_LIMIT` |
+| 비정상 종료 코드 | `failed` / `FAILED` / `RUNNER_EXIT_FAILED` |
+| 요청/관측 context 불일치 | `failed` / `FAILED` / `RUNTIME_CONFIGURATION_MISMATCH` |
+| 다운로드 기한 초과 / 실패 | `failed` / `NOT_TESTED` / `ARTIFACT_DOWNLOAD_TIMEOUT` / `ARTIFACT_DOWNLOAD_FAILED` |
+| 크기·SHA-256 불일치 | `failed` / `NOT_TESTED` / `ARTIFACT_VERIFICATION_FAILED` |
+| cache 권한·입출력 오류 | `failed` / `NOT_TESTED` / `ARTIFACT_CACHE_FAILED` |
+| 디스크 부족 / 정리 실패 / 입출력 / 그 밖의 시작 실패 | `failed` / `NOT_TESTED` / `INSUFFICIENT_WORKSPACE` / `RUNNER_CLEANUP_FAILED` / `RUNNER_IO_FAILED` / `RUNNER_START_FAILED` |
+| 서버 취소(`job.cancel_requested=true`를 lease 갱신·이벤트 응답에서 확인) | process group 취소 후 `cancelled` / `NOT_TESTED` / null |
+| 로컬 종료(Ctrl+C·SIGTERM) | process group 정지 후 `failed` / `NOT_TESTED` / `RUNNER_STOPPED`를 재시도 없이 1회 보고. 성공은 보고하지 않음 |
+| lease 갱신 409/403/404·비정상 응답·만료, 다른 runtime/model | process group 정지, **아무 결과도 보고하지 않음**(서버 lease 만료가 처리) |
+| 작업 중 401·credential 만료 | process group 정지, 보고 없음, 세션 종료(exit 2, `auth_required`) |
+
+진행 이벤트가 409이면 취소인지 lease 상실인지 즉시 lease 갱신으로 확인합니다. 첫 `running` 이벤트가 취소로 거부되면 실행하지 않고 `cancelled`(queued→cancelled)를 보냅니다.
+
+**전송 안전성.** 기존 호출과 같이 timeout·redirect 거부·응답 64 KiB·엄격한 JSON 검사를 적용하고, 작업 POST 본문은 64 KiB, log는 1..100건·항목당 4,096자로 보내기 전에 제한합니다. POST마다 새 Idempotency-Key를 만들고, timeout·연결 끊김·503에 한해 **같은 key와 같은 본문**으로 최대 3회 보내 서버가 저장한 응답을 재생하게 합니다(중복 적용 없음). event/result sequence는 하나의 증가 카운터, LogEntry.sequence는 작업별 1부터의 별도 카운터입니다. 401은 공유 credential을 지워 세션 전체를 끝냅니다.
+
+stdout에는 `agent-job-v1` 줄이 추가됩니다: `claimed`, `running`(progress), `refused`, `succeeded`, `failed`, `cancelled`, `lease_lost`, `session_lost`, `start_unconfirmed`(첫 이벤트 미확인), `logs_unreported`, `result_unreported`, `cleanup_failed`, `agent_error`. 서버의 작업 상태가 권위 값입니다.
+
+**검증(2026-11-13, M5 Max macOS arm64).** 단위 테스트는 loopback 서버와 가짜 실행기 seam으로 정상 실행, 작업 없음, runtime 불일치·모델/입력/context 거부 20종, 실행 timeout, 실행 중 서버 취소(그 사이 heartbeat 계속), lease 갱신 409, 실행 중 401, 로컬 종료, 출력·log 크기 한도, 응답 유실 시 같은 key 재전송·1회 적용, 짧은 lease의 만료 전 갱신을 검사합니다(실제 다운로드 없음). 실제 검증은 임시 디렉터리의 stdlib fake backend(claim/lease/events/logs/result·idempotency 재생·sequence·lease 만료 구현)에 위 `connect --job-workspace`를 연결해, upstream에서 받은 b12110 macOS archive(SHA-256 `4f5b8de1…`, 기존 M5 보관본과 동일)와 CI 모델 `stories260K`(`270cba1b…`)로 CPU 추론을 실행했습니다: claim → event 0/20/40/50 → heartbeat·lease 갱신 → logs 2건 → result `succeeded`/`PASSED`(seq 5), 실제 context 256·`offloaded 0/6 layers`, 실행 후 runtime/model 사본 제거·cache 유지. 실제 llama 프로세스에 대한 서버 취소·lease 상실·SIGTERM 중단과 Linux 장비 실행은 이번 검증에 포함되지 않았고, 실제 BE claim/lease/logs 구현과의 연동도 아직 확인하지 않았습니다.
 
 
 ## 수집 범위와 변환
@@ -302,7 +364,7 @@ agent/.venv/bin/llm-compass-runner fetch-model \
   --timeout 60 --attempts 3
 ```
 
-출력 JSON의 `model_path`를 위 `run --model`의 `MODEL_GGUF`로 지정합니다. runtime archive는 별도로 확보해야 합니다. `fetch-model`은 모델을 실행하지 않습니다. Python에서는 `model_cache.acquire_model(spec, cache_root, approved_digest=..., cancel_event=...)`을 사용합니다.
+출력 JSON의 `model_path`를 위 `run --model`의 `MODEL_GGUF`로 지정합니다. 개발 CLI에서는 runtime archive를 별도로 확보해야 합니다(`connect --job-workspace`는 `model_cache.acquire_runtime`으로 같은 검증 규칙을 적용해 직접 받습니다). `fetch-model`은 모델을 실행하지 않습니다. Python에서는 `model_cache.acquire_model(spec, cache_root, approved_digest=..., cancel_event=...)`을 사용합니다.
 
 | 경계 | 동작 |
 | --- | --- |

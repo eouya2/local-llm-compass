@@ -493,3 +493,40 @@ def test_cancel_interrupts_a_socket_waiting_for_headers(tmp_path, monkeypatch):
         peer.close()
         worker.join(timeout=5)
         receiving.close()
+
+
+def test_runtime_archive_uses_the_same_verified_cache(tmp_path, monkeypatch):
+    spec, runtime, _ = request(tmp_path)
+    data = runtime.read_bytes()
+    root = tmp_path / "cache"
+    calls = []
+
+    def open_url(url, timeout, *, cancel_event=None):
+        calls.append(url)
+        assert url == spec["runtime_artifact"]["source"]
+        return Response(data)
+
+    monkeypatch.setattr(model_cache, "_open_url", open_url)
+    approval = validate_request(spec)
+    first = model_cache.acquire_runtime(spec, root, approved_digest=approval)
+    key = canonical_digest(spec["runtime_artifact"]).removeprefix("sha256:")
+    assert first["runtime_path"] == root / key / "runtime.archive"
+    assert first["runtime_path"].read_bytes() == data and first["size_bytes"] == len(data)
+    assert stat.S_IMODE(first["runtime_path"].stat().st_mode) == 0o600
+    assert (first["cache_hit"], first["attempts"]) == (False, 1)
+    second = model_cache.acquire_runtime(spec, root, approved_digest=approval)
+    assert (second["cache_hit"], second["attempts"], len(calls)) == (True, 0, 1)
+    with pytest.raises(PlanError) as error:
+        model_cache.acquire_runtime(spec, root, approved_digest="sha256:" + "0" * 64)
+    assert error.value.code == "development_approval_mismatch"
+
+
+def test_corrupt_runtime_download_is_never_published(tmp_path, monkeypatch):
+    spec, runtime, _ = request(tmp_path)
+    data = bytearray(runtime.read_bytes())
+    data[-1] ^= 1
+    monkeypatch.setattr(model_cache, "_open_url", lambda url, timeout, *, cancel_event=None: Response(bytes(data)))
+    with pytest.raises(PlanError) as error:
+        model_cache.acquire_runtime(spec, tmp_path / "cache", approved_digest=validate_request(spec))
+    assert error.value.code == "artifact_checksum_mismatch"
+    assert list((tmp_path / "cache").iterdir()) == []
