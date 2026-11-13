@@ -20,6 +20,7 @@ DIGEST = "sha256:" + "b" * 64
 CONFIG = dict(schema_version="config-v1", backend="llama.cpp", backend_version="b1",
               model_id="model1", model_revision=REV, workload="inference",
               context_length=2048, batch_size=1, quantization="Q4_K_M")
+INPUT = {"prompt": "Synthetic test prompt", "max_tokens": 8}
 
 
 def sql(connection, statement, **values):
@@ -63,8 +64,11 @@ def add_job(connection, name, **overrides):
     values = dict(id=name, owner_id="alice", host_id="host1", recommendation_id="rec1", candidate_id="candidate1",
                   plan_id="plan1", consent_id="consent1", configuration=json.dumps(CONFIG))
     values.update(overrides)
+    if "input" not in values and json.loads(values["configuration"]).get("workload") == "inference":
+        values["input"] = json.dumps(INPUT)
     columns = ",".join(values)
-    parameters = ",".join("CAST(:configuration AS jsonb)" if key == "configuration" else ":" + key for key in values)
+    parameters = ",".join(f"CAST(:{key} AS jsonb)" if key in ("configuration", "input") else ":" + key
+                          for key in values)
     sql(connection, f"INSERT INTO jobs({columns}) VALUES ({parameters})", **values)
 
 
@@ -454,9 +458,9 @@ def test_training_recommendation_dataset_visibility(connection, dataset):
 
 def test_representative_query_plans(connection):
     # Synthetic rows, actual planner, default settings; these are not product benchmarks.
-    sql(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,consent_id,configuration)
-      SELECT 'history_'||n,'alice','host1','rec1','candidate1','plan1','consent1',CAST(:config AS jsonb)
-      FROM generate_series(1,5000) n""", config=json.dumps(CONFIG))
+    sql(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,consent_id,configuration,input)
+      SELECT 'history_'||n,'alice','host1','rec1','candidate1','plan1','consent1',CAST(:config AS jsonb),CAST(:input AS jsonb)
+      FROM generate_series(1,5000) n""", config=json.dumps(CONFIG), input=json.dumps(INPUT))
     sql(connection, """INSERT INTO diagnostics(id,host_id,owner_id)
       SELECT 'diag_'||n,'host1','alice' FROM generate_series(1,5000) n""")
     sql(connection, """INSERT INTO capability_reports(id,host_id,owner_id,diagnostic_id,runner_id,schema_version,report)

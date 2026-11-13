@@ -1,34 +1,48 @@
-"""Job control over stored recommendation, consent and lease snapshots."""
+"""Job admission, dispatch, control and logs over stored recommendation, consent and lease snapshots."""
 import argparse
 from datetime import datetime
+import json
 import re
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 import catalog as c
-from capabilities import REPORT_FUTURE_SKEW_SECONDS, REPORT_MAX_AGE_SECONDS, cancel_unclaimed, host
+from capabilities import cancel_unclaimed, host, latest_observation, report_is_fresh, utc
 from contract import transition_allowed
 import models as m
+from runner_lifecycle import Policy
+from runtime_profiles import select_runtime
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 RUNNER_ROLES = ("agent", "worker")
 RETRYABLE = ("failed", "cancelled", "timed_out")
 FAILURE_CODE = re.compile(m.JOB_FAILURE_PATTERN)
+# Runner credentials are never stored in job logs, even if a runner echoes one.
+CREDENTIAL = re.compile(r"lc_(?:runner|enroll)_[A-Za-z0-9_-]+")
+SCHEMAS = {"jobs": m.JobCreate, "cancel": m.Empty, "retry": m.RetryCreate, "events": m.JobEvent,
+           "result": m.ResultUpload, "claim": m.Empty, "lease": m.JobRenewal, "logs": m.LogUpload}
+USER_ACTIONS = ("jobs", "cancel", "retry")
+EMPTY_LEASE = {"job": None, "lease_id": None, "expires_at": None, "runtime": None, "model": None}
 
 
 async def payload(request: Request, actor: c.Actor):
     action = request.url.path.rsplit("/", 1)[-1]
-    schema = {"cancel": m.Empty, "retry": m.RetryCreate, "events": m.JobEvent, "result": m.ResultUpload}[action]
-    roles = RUNNER_ROLES if action in ("events", "result") else ("user",)
+    roles = ("user",) if action in USER_ACTIONS else RUNNER_ROLES
     if actor.role not in roles:
         raise HTTPException(403, "Caller role is not allowed")
-    return await c.body(request, schema)
+    return await c.body(request, SCHEMAS[action])
 
 
 Payload = Annotated[dict, Depends(payload)]
+
+
+def conflict(message, code, field=""):
+    """409 with a stable machine-readable reason in the safe error details."""
+    return HTTPException(409, {"message": message, "details": [{"field": field, "code": code}]})
 
 
 def owned_job(connection, job_id, owner_id, *, lock=False):
@@ -41,7 +55,7 @@ def owned_job(connection, job_id, owner_id, *, lock=False):
 
 def job_views(connection, owner_id, *, job_id=None, after_id="", limit=50):
     rows = c.execute(connection, """SELECT j.id AS job_id,j.owner_id,j.host_id,j.recommendation_id,
-        j.candidate_id,j.plan_id,j.consent_id,j.configuration,j.status,j.cancel_requested,j.retry_of_job_id,
+        j.candidate_id,j.plan_id,j.consent_id,j.configuration,j.input,j.status,j.cancel_requested,j.retry_of_job_id,
         (SELECT jsonb_build_object('dataset_id',d.dataset_id,'revision',d.revision,'format',d.format,
           'checksum',d.checksum,'license',d.license_id,'source',d.source,'split',d.split)
           FROM dataset_revisions d WHERE d.dataset_id=j.dataset_id AND d.revision=j.dataset_revision) AS dataset
@@ -126,10 +140,14 @@ def assigned_job(connection, actor, job_id, lease_id):
     return owned_job(connection, job_id, actor.user_id, lock=True), lease
 
 
-def require_live_event(connection, job, lease, sequence):
+def require_live_lease(connection, lease):
     now = c.execute(connection, "SELECT clock_timestamp()").scalar_one()
     if lease["released_at"] is not None or lease["expires_at"] <= now:
         raise HTTPException(409, "Lease is released or expired")
+
+
+def require_live_event(connection, job, lease, sequence):
+    require_live_lease(connection, lease)
     if sequence <= job["last_sequence"]:
         raise HTTPException(409, "Event sequence must increase")
 
@@ -212,7 +230,8 @@ def require_stopped_retry_lineage(connection, job):
         raise HTTPException(409, "A job in the retry history has not stopped")
 
 
-def require_retry_inputs(connection, job, consent_id):
+def require_current_inputs(connection, job, consent_id):
+    """Validate current job inputs and return the fresh HW-01 report."""
     scope = dict(plan=job["plan_id"], owner=job["owner_id"], host=job["host_id"],
                  rec=job["recommendation_id"], candidate=job["candidate_id"])
     approved = c.execute(connection, """SELECT p.id FROM installation_plans p JOIN consents s ON s.plan_id=p.id
@@ -227,28 +246,24 @@ def require_retry_inputs(connection, job, consent_id):
         ON m.model_id=c.model_id AND m.revision=c.model_revision
         WHERE c.recommendation_id=:rec AND c.id=:candidate AND m.active FOR SHARE OF m""", **scope).first()
     if approved is None or model is None:
-        raise HTTPException(409, "Retry needs current consent and active catalog inputs")
+        raise HTTPException(409, "Job needs current consent and active catalog inputs")
     if job["dataset_id"] is not None:
         active = c.execute(connection, """SELECT d.id FROM datasets d JOIN dataset_revisions r ON r.dataset_id=d.id
             WHERE d.id=:id AND r.revision=:rev AND r.active
               AND (d.owner_id=:owner OR d.visibility='public_example') FOR SHARE OF r""",
             id=job["dataset_id"], rev=job["dataset_revision"], owner=job["owner_id"]).first()
         if active is None:
-            raise HTTPException(409, "Retry dataset revision is no longer available")
+            raise HTTPException(409, "Job dataset revision is no longer available")
     report = c.execute(connection, """SELECT h.report,clock_timestamp() AS now FROM recommendations r
         JOIN capability_reports h ON h.id=r.report_id AND h.host_id=r.host_id AND h.owner_id=r.owner_id
         WHERE r.id=:rec AND r.host_id=:host AND r.owner_id=:owner AND h.id=(
             SELECT id FROM capability_reports WHERE host_id=:host
             ORDER BY received_at DESC,id DESC LIMIT 1)""", **scope).mappings().first()
     if report is None:
-        raise HTTPException(409, "Retry needs the latest capability report")
-    try:
-        observed = datetime.fromisoformat(report["report"]["created_at"].replace("Z", "+00:00"))
-        age = (report["now"] - observed).total_seconds()
-    except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
-        raise HTTPException(409, "Retry needs a dated capability observation") from None
-    if not -REPORT_FUTURE_SKEW_SECONDS <= age <= REPORT_MAX_AGE_SECONDS:
-        raise HTTPException(409, "Retry capability observation is outside the accepted time window")
+        raise HTTPException(409, "Job needs the latest capability report")
+    if not report_is_fresh(report["report"], report["now"]):
+        raise HTTPException(409, "Job capability observation is outside the accepted time window")
+    return report["report"]
 
 
 @router.post("/jobs/{job_id}/retry")
@@ -261,17 +276,238 @@ def retry_job(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
 
         def retry():
             require_stopped_retry_lineage(connection, original)
-            require_retry_inputs(connection, original, value["consent_id"])
+            if original["configuration"].get("workload") == "inference" and original["input"] is None:
+                raise HTTPException(409, "Retry needs the stored inference input")
+            require_current_inputs(connection, original, value["consent_id"])
             retry_id = "job_" + uuid4().hex
             c.execute(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,
-                consent_id,configuration,dataset_id,dataset_revision,retry_of_job_id)
+                consent_id,configuration,dataset_id,dataset_revision,input,retry_of_job_id)
                 SELECT :retry,owner_id,host_id,recommendation_id,candidate_id,plan_id,
-                  :consent,configuration,dataset_id,dataset_revision,id FROM jobs WHERE id=:job""",
+                  :consent,configuration,dataset_id,dataset_revision,input,id FROM jobs WHERE id=:job""",
                 retry=retry_id, consent=value["consent_id"], job=job_id)
             audit(connection, actor.user_id, "job.retry_created", retry_id, request.state.request_id)
             return job_view(connection, retry_id, actor.user_id)
 
         return c.replayable(connection, request, actor, value, 202, retry)
+
+
+def require_job_snapshot(connection, value):
+    """The request must restate exactly the consented plan, its candidate and its dataset snapshot."""
+    row = c.execute(connection, """SELECT p.host_id,p.recommendation_id,p.candidate_id,p.configuration,
+          s.plan_id AS consent_plan_id,r.host_id AS recommendation_host_id,r.status,
+          (SELECT jsonb_build_object('dataset_id',d.dataset_id,'revision',d.revision,'format',d.format,
+            'checksum',d.checksum,'license',d.license_id,'source',d.source,'split',d.split)
+            FROM dataset_revisions d WHERE d.dataset_id=r.dataset_id AND d.revision=r.dataset_revision) AS dataset
+        FROM installation_plans p, consents s, recommendations r
+        WHERE p.id=:plan AND s.id=:consent AND r.id=:rec""", plan=value["plan_id"], consent=value["consent_id"],
+        rec=value["recommendation_id"]).mappings().one()
+    if (row["host_id"], row["recommendation_id"], row["candidate_id"], row["consent_plan_id"],
+            row["recommendation_host_id"], row["configuration"]) != (
+            value["host_id"], value["recommendation_id"], value["candidate_id"], value["plan_id"],
+            value["host_id"], value["configuration"]):
+        raise conflict("Job references do not match the consented installation plan", "JOB_REFERENCE_MISMATCH")
+    if row["status"] != "ready":
+        raise conflict("Recommendation is not ready", "JOB_REFERENCE_MISMATCH", "/recommendation_id")
+    if row["dataset"] != value["dataset"]:
+        raise conflict("Job dataset does not match the recommendation snapshot", "JOB_DATASET_MISMATCH", "/dataset")
+
+
+def lease_model(connection, configuration):
+    row = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
+        license_id AS license,gated FROM model_revisions WHERE model_id=:id AND revision=:rev""",
+        id=configuration["model_id"], rev=configuration["model_revision"]).mappings().first()
+    try:
+        return m.LeaseModel.model_validate(dict(row or {})).model_dump()
+    except ValidationError:
+        raise conflict("Model revision is not an ungated GGUF file", "MODEL_NOT_DISPATCHABLE",
+                       "/configuration/model_revision") from None
+
+
+def require_runtime(report):
+    runtime = select_runtime(report)
+    if runtime is None:
+        raise conflict("No fixed runtime profile matches the host's latest capability report",
+                       "RUNTIME_PROFILE_UNAVAILABLE", "/host_id")
+    return runtime
+
+
+def runtime_for_job(connection, job, report):
+    runtime = require_runtime(report)
+    changes = c.execute(connection, "SELECT changes FROM installation_plans WHERE id=:id",
+                        id=job["plan_id"]).scalar_one()
+    bindings = [change for change in changes if change.get("runtime") or change.get("model")]
+    if bindings:
+        expected_runtime = [change["runtime"] for change in bindings if change.get("runtime")]
+        expected_model = [change["model"] for change in bindings if change.get("model")]
+        model = lease_model(connection, job["configuration"])
+        if expected_runtime != [runtime] or expected_model != [model]:
+            raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
+    return runtime
+
+
+@router.post("/jobs")
+def create_job(request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor) as connection:
+        # Owner checks (404) precede replay so a guessed foreign id is never disclosed.
+        # host() also takes BE-05's host lock, serializing with reports, plans, consents and claims.
+        host(connection, value["host_id"], actor)
+        found = c.execute(connection, """SELECT
+            EXISTS (SELECT 1 FROM recommendations r JOIN candidates k ON k.recommendation_id=r.id
+              WHERE r.id=:rec AND k.id=:candidate AND r.owner_id=:owner)
+            AND EXISTS (SELECT 1 FROM installation_plans WHERE id=:plan AND owner_id=:owner)
+            AND EXISTS (SELECT 1 FROM consents WHERE id=:consent AND owner_id=:owner)""",
+            rec=value["recommendation_id"], candidate=value["candidate_id"], plan=value["plan_id"],
+            consent=value["consent_id"], owner=actor.user_id).scalar_one()
+        if not found:
+            raise HTTPException(404, "Job reference not found")
+
+        def create():
+            require_job_snapshot(connection, value)
+            configuration = value["configuration"]
+            if configuration["workload"] != "inference" or configuration["backend"] != "llama.cpp":
+                raise conflict("Only llama.cpp inference jobs can be dispatched to a runner",
+                               "JOB_WORKLOAD_NOT_DISPATCHABLE", "/configuration")
+            dataset = value["dataset"] or {}
+            report = require_current_inputs(connection, {
+                "plan_id": value["plan_id"], "owner_id": actor.user_id, "host_id": value["host_id"],
+                "recommendation_id": value["recommendation_id"], "candidate_id": value["candidate_id"],
+                "dataset_id": dataset.get("dataset_id"), "dataset_revision": dataset.get("revision"),
+                "configuration": configuration,
+            }, value["consent_id"])
+            lease_model(connection, configuration)
+            runtime_for_job(connection, value, report)
+            job_id = "job_" + uuid4().hex
+            c.execute(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,
+                consent_id,configuration,dataset_id,dataset_revision,input)
+                VALUES (:id,:owner,:host,:rec,:candidate,:plan,:consent,CAST(:configuration AS jsonb),
+                  :dataset_id,:dataset_revision,CAST(:input AS jsonb))""",
+                id=job_id, owner=actor.user_id, host=value["host_id"], rec=value["recommendation_id"],
+                candidate=value["candidate_id"], plan=value["plan_id"], consent=value["consent_id"],
+                configuration=json.dumps(configuration), dataset_id=dataset.get("dataset_id"),
+                dataset_revision=dataset.get("revision"), input=json.dumps(value["input"]))
+            audit(connection, actor.user_id, "job.created", job_id, request.state.request_id)
+            return job_view(connection, job_id, actor.user_id)
+
+        return c.replayable(connection, request, actor, value, 202, create)
+
+
+def lease_view(connection, actor, job_id, lease_id, expires_at, runtime):
+    job = job_view(connection, job_id, actor.user_id)
+    return m.Lease.model_validate({"job": job, "lease_id": lease_id, "expires_at": utc(expires_at),
+                                   "runtime": runtime, "model": lease_model(connection, job["configuration"])}
+                                  ).model_dump()
+
+
+@router.post("/runners/{runner_id}/jobs/claim")
+def claim_job(runner_id: m.ID, request: Request, actor: c.Actor, value: Payload, policy: Policy):
+    if actor.runner_id != runner_id:
+        raise HTTPException(403, "Runner scope mismatch")
+    # Lock order: runner (write, the lease trigger updates it) -> host -> job, so claims
+    # on one host serialize with each other and with BE-05 report/plan/consent changes.
+    with c.transaction(actor, roles=RUNNER_ROLES, write_runner=True) as connection:
+        host(connection, actor.host_id, actor)
+
+        def claim():
+            observation = latest_observation(connection, actor.host_id)
+            if observation is None or not report_is_fresh(observation["report"], observation["now"]):
+                return EMPTY_LEASE
+            # Any lease history disqualifies a job: it may have run and needs a stop confirmation.
+            job = c.execute(connection, """SELECT j.id FROM jobs j
+                JOIN model_revisions mr ON mr.model_id=j.configuration->>'model_id'
+                  AND mr.revision=j.configuration->>'model_revision'
+                JOIN consents s ON s.id=j.consent_id JOIN installation_plans p ON p.id=j.plan_id
+                JOIN recommendations r ON r.id=j.recommendation_id
+                WHERE j.host_id=:host AND j.owner_id=:owner AND j.status='queued' AND NOT j.cancel_requested
+                  AND j.input IS NOT NULL AND j.configuration->>'workload'='inference'
+                  AND j.configuration->>'backend'='llama.cpp'
+                  AND mr.active AND mr.format='gguf' AND NOT mr.gated
+                  AND s.status='active' AND least(s.expires_at,p.expires_at)>clock_timestamp()
+                  AND r.report_id=:report
+                  AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.id)
+                ORDER BY j.created_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED""",
+                host=actor.host_id, owner=actor.user_id, report=observation["id"]).scalar()
+            if job is None:
+                return EMPTY_LEASE
+            current = owned_job(connection, job, actor.user_id)
+            observation = require_current_inputs(connection, current, current["consent_id"])
+            runtime = runtime_for_job(connection, current, observation)
+            lease_id = "lease_" + uuid4().hex
+            expires_at = c.execute(connection, """INSERT INTO leases(id,job_id,runner_id,expires_at,runtime)
+                VALUES (:id,:job,:runner,clock_timestamp()+make_interval(secs=>:ttl),CAST(:runtime AS jsonb))
+                RETURNING expires_at""", id=lease_id, job=job, runner=actor.runner_id,
+                ttl=policy.offline_after_seconds, runtime=json.dumps(runtime)).scalar_one()
+            audit(connection, actor.user_id, "job.claimed", job, request.state.request_id)
+            return lease_view(connection, actor, job, lease_id, expires_at, runtime)
+
+        return c.replayable(connection, request, actor, value, 200, claim)
+
+
+@router.post("/jobs/{job_id}/lease")
+def renew_lease(job_id: m.ID, request: Request, actor: c.Actor, value: Payload, policy: Policy):
+    with c.transaction(actor, roles=RUNNER_ROLES) as connection:
+        _, lease = assigned_job(connection, actor, job_id, value["lease_id"])
+
+        def renew():
+            require_live_lease(connection, lease)
+            # A cancel request does not end the lease: the runner learns it here and confirms the stop.
+            row = c.execute(connection, """UPDATE leases
+                SET expires_at=greatest(expires_at,clock_timestamp()+make_interval(secs=>:ttl))
+                WHERE id=:lease RETURNING expires_at,runtime""",
+                lease=value["lease_id"], ttl=policy.offline_after_seconds).mappings().one()
+            if row["runtime"] is None:
+                raise HTTPException(409, "Lease was not issued by a runner claim")
+            return lease_view(connection, actor, job_id, value["lease_id"], row["expires_at"], row["runtime"])
+
+        return c.replayable(connection, request, actor, value, 200, renew)
+
+
+def log_timestamp(value):
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(400, "Invalid log timestamp") from None
+    if parsed.tzinfo is None:
+        raise HTTPException(400, "Invalid log timestamp")
+    return parsed
+
+
+@router.post("/jobs/{job_id}/logs")
+def upload_logs(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor, roles=RUNNER_ROLES) as connection:
+        _, lease = assigned_job(connection, actor, job_id, value["lease_id"])
+
+        def append():
+            require_live_lease(connection, lease)
+            for entry in value["entries"]:
+                entry = entry | {"message": CREDENTIAL.sub("[REDACTED]", entry["message"]),
+                                 "recorded_at": log_timestamp(entry["recorded_at"])}
+                saved = c.execute(connection, """SELECT sequence,level,redacted_message AS message,recorded_at
+                    FROM job_logs WHERE job_id=:job AND id=:id""", job=job_id, id=entry["log_id"]).mappings().first()
+                if saved is not None:
+                    if dict(saved) != {key: entry[key] for key in saved.keys()}:
+                        raise conflict("Log id was already used with different content", "LOG_ID_REUSED")
+                    continue
+                if c.execute(connection, "SELECT 1 FROM job_logs WHERE job_id=:job AND sequence=:sequence",
+                             job=job_id, sequence=entry["sequence"]).first():
+                    raise conflict("Log sequence was already used by another log id", "LOG_SEQUENCE_REUSED")
+                c.execute(connection, """INSERT INTO job_logs(job_id,id,sequence,level,redacted_message,recorded_at,lease_id)
+                    VALUES (:job,:id,:sequence,:level,:message,:recorded_at,:lease)""", job=job_id,
+                    id=entry["log_id"], sequence=entry["sequence"], level=entry["level"],
+                    message=entry["message"], recorded_at=entry["recorded_at"], lease=value["lease_id"])
+            return {"accepted": True}
+
+        return c.replayable(connection, request, actor, value, 202, append)
+
+
+@router.get("/jobs/{job_id}/logs")
+def list_logs(job_id: m.ID, actor: c.Actor, limit: int = Query(50, ge=1, le=100),
+              after_sequence: int = Query(0, ge=0, le=2**63 - 1)):
+    with c.transaction(actor) as connection:
+        owned_job(connection, job_id, actor.user_id)
+        rows = c.execute(connection, """SELECT id AS log_id,sequence,recorded_at,level,redacted_message AS message
+            FROM job_logs WHERE job_id=:job AND sequence>:after ORDER BY sequence LIMIT :limit""",
+            job=job_id, after=after_sequence, limit=limit).mappings()
+        return [dict(row) | {"recorded_at": utc(row["recorded_at"])} for row in rows]
 
 
 def expire_leases(connection, limit=25):

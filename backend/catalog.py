@@ -139,15 +139,16 @@ def lock_active_user(connection, user_id):
 
 
 @contextmanager
-def transaction(actor, *, roles=("user",), heartbeat=False):
+def transaction(actor, *, roles=("user",), heartbeat=False, write_runner=False):
     if actor.role not in roles:
         raise HTTPException(403, "Caller role is not allowed")
     with db_transaction() as connection:
         if not lock_active_user(connection, actor.user_id):
             raise unauthenticated("Active user required")
         if actor.role != "user":
-            # Heartbeats write the runner tuple, so take the write lock directly.
-            runner_lock = "FOR NO KEY UPDATE OF r" if heartbeat else "FOR SHARE OF r"
+            # Heartbeats and job claims write the runner tuple (claims via the lease
+            # trigger), so take the write lock directly instead of upgrading a share lock.
+            runner_lock = "FOR NO KEY UPDATE OF r" if heartbeat or write_runner else "FOR SHARE OF r"
             found = execute(connection, """SELECT r.id FROM runners r JOIN hosts h ON h.id=r.host_id
                 WHERE r.id=:runner AND r.host_id=:host AND h.owner_id=:owner
                   AND r.kind=:role AND (r.state='active' OR (:heartbeat AND r.state='offline'))

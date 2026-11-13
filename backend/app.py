@@ -12,6 +12,7 @@ from catalog import router as catalog_router
 from capabilities import router as capabilities_router
 from runner_lifecycle import router as runner_lifecycle_router
 from job_control import router as job_control_router
+from recommendations_api import router as recommendation_router
 
 from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
 from models import Dataset as Dataset, TrainingRow as TrainingRow
@@ -63,7 +64,7 @@ async def contract_only(request: Request):
     raise HTTPException(501, "Contract only: token verification and persistence are not implemented")
 
 
-routers = (catalog_router, capabilities_router, runner_lifecycle_router, job_control_router)
+routers = (catalog_router, capabilities_router, runner_lifecycle_router, job_control_router, recommendation_router)
 for router in routers:
     app.include_router(router)
 implemented = {(method.lower(), route.path) for router in routers for route in router.routes for method in route.methods}
