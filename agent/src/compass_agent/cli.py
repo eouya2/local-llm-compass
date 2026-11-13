@@ -64,6 +64,19 @@ def positive_bytes(value):
     return size
 
 
+def _bounded_int(name, low, high):
+    def parse(value):
+        try:
+            number = int(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(name + " must be an integer") from None
+        if not low <= number <= high:
+            raise argparse.ArgumentTypeError("{} must be in {}..{}".format(name, low, high))
+        return number
+
+    return parse
+
+
 def _resolved(path):
     try:
         return path.resolve()
@@ -154,6 +167,28 @@ def _read_enrollment_secret(from_stdin):
         return getpass.getpass("One-time enrollment secret (not saved): ")
 
 
+def _job_factory(args):
+    """Load the packaged runtime profiles before enrollment so a broken install consumes no secret."""
+    from .job_worker import JobSettings, JobWorker, LocalExecutor, load_profiles
+
+    workspace = args.job_workspace
+    if workspace.is_symlink() or not workspace.is_dir():
+        raise ValueError("invalid_job_workspace")
+    options = {"run_timeout_seconds": args.job_timeout,
+               "download_timeout_seconds": args.job_download_timeout}
+    if args.job_threads is not None:
+        options["threads"] = args.job_threads
+    settings = JobSettings(**options)
+    executor = LocalExecutor(workspace.resolve(), settings)
+    profiles = load_profiles()
+
+    def create(client, emit, stop, renew_interval):
+        return JobWorker(client, executor, settings, emit=emit, stop=stop,
+                         renew_interval=renew_interval, profiles=profiles)
+
+    return create
+
+
 def _connect(args):
     from .connection import AgentClient, ConnectionFailure
     from .session import connection_event, run_session
@@ -166,6 +201,15 @@ def _connect(args):
     terminated = []
     previous = None
     try:
+        jobs = None
+        if args.job_workspace is not None and not args.once:
+            try:
+                jobs = _job_factory(args)
+            except ModuleNotFoundError as error:
+                if error.name not in {"jsonschema", "packaging"}:
+                    raise
+                emit(connection_event("connection_failed", reason="job_dependencies_missing"))
+                return 2
         client = AgentClient(args.server_url, args.host_id, args.runner_id,
                              timeout=args.timeout,
                              allow_insecure_loopback=args.allow_insecure_loopback)
@@ -175,7 +219,9 @@ def _connect(args):
             raise KeyboardInterrupt
         previous = signal.signal(signal.SIGTERM, terminate)
         result = run_session(client, _read_enrollment_secret(args.enrollment_secret_stdin),
-                             args.heartbeat_interval, emit=emit, once=args.once, stop=stop)
+                             args.heartbeat_interval,
+                             diagnose=lambda: collect(args.fastfetch, args.detect_timeout),
+                             emit=emit, once=args.once, stop=stop, jobs=jobs)
         return 128 + terminated[-1] if terminated else result
     except ConnectionFailure as exc:
         emit(connection_event("connection_failed", reason=exc.code, http_status=exc.http_status))
@@ -251,7 +297,9 @@ def main(argv=None):
     doctor.add_argument("--timeout", default=10.0, type=positive_timeout)
     doctor.add_argument("--output", type=Path, help="Save JSON instead of printing it")
     doctor.add_argument("--force", action="store_true")
-    connect = commands.add_parser("connect", help="Enroll and maintain an authenticated foreground connection")
+    connect = commands.add_parser("connect", help="Enroll, maintain a foreground connection, serve "
+                                                  "server-requested hardware diagnostics and, with "
+                                                  "--job-workspace, leased CPU inference jobs")
     connect.add_argument("--server-url", required=True, help="Trusted HTTPS API origin")
     connect.add_argument("--host-id", required=True)
     connect.add_argument("--runner-id", required=True)
@@ -264,6 +312,19 @@ def main(argv=None):
                          help="Check one enrollment and heartbeat, then forget the credential and exit")
     connect.add_argument("--allow-insecure-loopback", action="store_true",
                          help="Explicit development-only HTTP on literal loopback addresses")
+    connect.add_argument("--fastfetch", default="fastfetch",
+                         help="Installed Fastfetch executable for requested diagnostics")
+    connect.add_argument("--detect-timeout", default=10.0, type=positive_timeout,
+                         help="Seconds per diagnostic subprocess (default: 10)")
+    connect.add_argument("--job-workspace", type=Path,
+                         help="Existing private directory; enables claiming leased CPU inference jobs "
+                              "(verified downloads cached under cache/, runs under jobs/)")
+    connect.add_argument("--job-timeout", default=600, type=_bounded_int("job-timeout", 1, 3600),
+                         help="Seconds the inference process may run (1..3600, default: 600)")
+    connect.add_argument("--job-download-timeout", default=600.0, type=positive_timeout,
+                         help="Total seconds per pinned runtime/model acquisition (default: 600)")
+    connect.add_argument("--job-threads", type=_bounded_int("job-threads", 1, 256),
+                         help="CPU threads for inference (default: logical CPU count, at most 256)")
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return _doctor(args)

@@ -108,6 +108,7 @@ class Diagnostic(Contract):
     host_id: ID
     status: Literal["queued", "running", "succeeded", "failed", "cancelled", "timed_out"]
     report_id: ID | None
+    error_code: Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")] | None = None
 
 
 class DiagnosticEvent(Contract):
@@ -124,6 +125,13 @@ class DiagnosticEvent(Contract):
 class ReportUpload(Contract):
     diagnostic_id: ID
     report: dict = Field(description="HW-01 report; validated with hardware.validate_hardware")
+
+
+class ReportReceipt(Contract):
+    diagnostic_id: ID
+    host_id: ID
+    report_id: ID
+    received_at: str
 
 
 class Report(ReportUpload):
@@ -183,6 +191,7 @@ class RecommendationCreate(Contract):
     workload: Workload
     priority: Literal["quality", "speed", "memory"]
     dataset: Dataset | None = None
+    min_context_tokens: Annotated[int, Field(gt=0, le=2**31 - 1)] | None = None
 
     @model_validator(mode="after")
     def input_source(self):
@@ -240,6 +249,14 @@ class PlanChange(Contract):
     download_bytes: Bytes | None
     privilege: Literal["user", "administrator"]
     description: Text
+    runtime: "LeaseRuntime | None" = None
+    model: "LeaseModel | None" = None
+
+
+class ServerPlanCreate(Contract):
+    host_id: ID
+    recommendation_id: ID
+    candidate_id: ID
 
 
 class PlanCreate(Contract):
@@ -270,6 +287,11 @@ class Consent(ConsentCreate):
     expires_at: str = Field(json_schema_extra={"format": "date-time"})
 
 
+class JobInput(Contract):
+    prompt: Text = Field(description="Inference prompt for the assigned runner; never written to server logs")
+    max_tokens: Annotated[int, Field(ge=1, le=1024)]
+
+
 class JobCreate(Contract):
     host_id: ID
     recommendation_id: ID
@@ -278,6 +300,7 @@ class JobCreate(Contract):
     consent_id: ID
     configuration: Configuration
     dataset: Dataset | None = None
+    input: JobInput | None = Field(None, description="Required for inference, null for training workloads")
 
     @model_validator(mode="after")
     def training_input(self):
@@ -285,6 +308,8 @@ class JobCreate(Contract):
             raise ValueError("training requires immutable dataset metadata")
         if self.configuration.workload == "inference" and self.dataset is not None:
             raise ValueError("inference must not attach training data")
+        if (self.configuration.workload == "inference") != (self.input is not None):
+            raise ValueError("Only an inference job carries an inference input")
         return self
 
 
@@ -302,7 +327,7 @@ class RetryCreate(Contract):
 
 class LogEntry(Contract):
     log_id: ID
-    sequence: Annotated[int, Field(gt=0)]
+    sequence: Annotated[JobSequence, Field(description="Per-job log counter starting at 1, independent of event sequences")]
     recorded_at: str = Field(json_schema_extra={"format": "date-time"})
     level: Literal["info", "warning", "error"]
     message: Text = Field(description="Server-redacted text; never tokens, training rows or local paths")
@@ -337,14 +362,48 @@ class LogUpload(Contract):
     entries: Annotated[list[LogEntry], Field(min_length=1, max_length=100)]
 
 
+class LeaseRuntime(Contract):
+    """Copied verbatim from the fixed runtime profile selected by exact HW-01 platform values."""
+    profile_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,127}$")]
+    name: Literal["llama.cpp"]
+    version: Annotated[str, StringConstraints(pattern=r"^b[0-9]{1,8}$")]
+    backend: Literal["cpu"]
+    source: Annotated[str, StringConstraints(max_length=4096, pattern=r"^https://[^\s]+$")]
+    checksum: Digest
+    download_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
+    installed_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
+    format: Literal["tar.gz"]
+    entrypoint: Annotated[str, StringConstraints(
+        max_length=4096, pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")] = Field(
+        description="Relative POSIX path inside the extracted archive")
+    source_revision: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{40}$")]
+    license: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$")] = Field(
+        description="SPDX license identifier")
+
+
+class LeaseModel(Contract):
+    """The immutable catalog revision referenced by the job configuration."""
+    model_id: ID
+    revision: Revision
+    source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
+    checksum: Digest
+    size_bytes: Annotated[Bytes, Field(le=2**63 - 1)]
+    format: Literal["gguf"]
+    license: Text
+    gated: Literal[False]
+
+
 class Lease(Contract):
     job: Job | None
     lease_id: ID | None
     expires_at: str | None = Field(json_schema_extra={"format": "date-time"})
+    runtime: LeaseRuntime | None
+    model: LeaseModel | None
 
     @model_validator(mode="after")
     def complete_lease(self):
-        present = [self.job is not None, self.lease_id is not None, self.expires_at is not None]
+        present = [self.job is not None, self.lease_id is not None, self.expires_at is not None,
+                   self.runtime is not None, self.model is not None]
         if any(present) and not all(present):
             raise ValueError("A lease must be entirely present or entirely absent")
         return self

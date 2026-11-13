@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -36,6 +37,18 @@ class Principal:
 
 
 RUNNER_TOKEN_PREFIX = "lc_runner_"
+# D1 local single-user mode: one owner, authenticated by the operator's LOCAL_OWNER_TOKEN.
+LOCAL_OWNER_ID = "local-owner"
+
+
+def local_owner_token():
+    """The configured owner token, or None when local single-user mode is off."""
+    value = os.environ.get("LOCAL_OWNER_TOKEN")
+    if value is None:
+        return None
+    if re.fullmatch(r"[A-Za-z0-9_-]{32,256}", value) is None or value.startswith(RUNNER_TOKEN_PREFIX):
+        raise HTTPException(503, "Local owner token is misconfigured")
+    return value
 
 
 def secret_digest(value):
@@ -67,6 +80,15 @@ def verified_principal(request: Request) -> Principal:
                 raise unauthenticated()
             return Principal(identity["owner_id"], identity["kind"], runner_id=identity["runner_id"],
                              host_id=identity["host_id"], credential_hash=digest)
+    owner_token = local_owner_token()
+    if owner_token is not None:
+        if not hmac.compare_digest(token.encode("utf-8"), owner_token.encode("utf-8")):
+            raise unauthenticated()
+        with db_transaction() as connection:
+            # Created on first use; a deactivated owner stays locked out by transaction().
+            execute(connection, "INSERT INTO users(id) VALUES (:id) ON CONFLICT (id) DO NOTHING",
+                    id=LOCAL_OWNER_ID)
+        return Principal(LOCAL_OWNER_ID, permissions=frozenset({"catalog:write"}))
     raise HTTPException(501, "Trusted identity verifier is not configured")
 
 
@@ -117,15 +139,16 @@ def lock_active_user(connection, user_id):
 
 
 @contextmanager
-def transaction(actor, *, roles=("user",), heartbeat=False):
+def transaction(actor, *, roles=("user",), heartbeat=False, write_runner=False):
     if actor.role not in roles:
         raise HTTPException(403, "Caller role is not allowed")
     with db_transaction() as connection:
         if not lock_active_user(connection, actor.user_id):
             raise unauthenticated("Active user required")
         if actor.role != "user":
-            # Heartbeats write the runner tuple, so take the write lock directly.
-            runner_lock = "FOR NO KEY UPDATE OF r" if heartbeat else "FOR SHARE OF r"
+            # Heartbeats and job claims write the runner tuple (claims via the lease
+            # trigger), so take the write lock directly instead of upgrading a share lock.
+            runner_lock = "FOR NO KEY UPDATE OF r" if heartbeat or write_runner else "FOR SHARE OF r"
             found = execute(connection, """SELECT r.id FROM runners r JOIN hosts h ON h.id=r.host_id
                 WHERE r.id=:runner AND r.host_id=:host AND h.owner_id=:owner
                   AND r.kind=:role AND (r.state='active' OR (:heartbeat AND r.state='offline'))

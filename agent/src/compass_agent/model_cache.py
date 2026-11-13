@@ -1,8 +1,8 @@
-"""Explicit, development-only acquisition of a pinned public single-file model.
+"""Explicit acquisition of a request's pinned public single-file model or runtime archive.
 
 A caller-supplied digest is not server consent, a signature, or a sandbox. HTTPS
 and SHA-256 provide transport/content integrity, not model safety or publisher
-trust. No runtime, credentials, cookies, environment proxies, or execution are
+trust. No credentials, cookies, environment proxies, extraction or execution are
 used. Only complete, verified files are published, with a no-clobber hard link.
 """
 
@@ -211,14 +211,14 @@ def _prepare_root(cache_root, deadline, cancel_event):
     return root, _identity(_private_info(root, directory=True))
 
 
-def _verify_entry(root, root_identity, entry, expected_size, checksum, deadline, cancel_event):
+def _verify_entry(root, root_identity, entry, name, expected_size, checksum, deadline, cancel_event):
     _remaining(deadline, cancel_event)
     _check_root(root, root_identity)
     try:
         entry_info = _private_info(entry, directory=True)
     except FileNotFoundError:
         return False
-    path = entry / "model.gguf"
+    path = entry / name
     info = _private_info(path, directory=False)
     if info.st_size != expected_size:
         raise PlanError("artifact_size_mismatch")
@@ -337,7 +337,7 @@ def _download(source, destination, expected_size, checksum, deadline, cancel_eve
     _remaining(deadline, cancel_event)
 
 
-def _cleanup_staging(staging, identity):
+def _cleanup_staging(staging, identity, name):
     try:
         info = _private_info(staging, directory=True)
     except FileNotFoundError:
@@ -345,7 +345,7 @@ def _cleanup_staging(staging, identity):
     if _identity(info) != identity:
         raise PlanError("model_cache_io_failed")
     try:
-        (staging / "model.gguf").unlink()
+        (staging / name).unlink()
     except FileNotFoundError:
         pass
     # Never walk/delete unknown contents or any other writer's partial directory.
@@ -364,16 +364,15 @@ def _remove_empty_entry(entry, identity):
             raise
 
 
-def _acquire(spec, cache_root, deadline, cancel_event, max_attempts):
-    artifact = spec["model_artifact"]
-    checksum, size = artifact["checksum"], artifact["installed_bytes"]
+def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event, max_attempts):
+    checksum = artifact["checksum"]
     key = canonical_digest(artifact).removeprefix("sha256:")
     root, root_identity = _prepare_root(cache_root, deadline, cancel_event)
     entry = root / key
-    result = {"model_path": entry / "model.gguf", "cache_key": key,
+    result = {path_key: entry / name, "cache_key": key,
               "cache_hit": True, "attempts": 0, "checksum": checksum,
               "size_bytes": size, "server_consent_verified": False}
-    if _verify_entry(root, root_identity, entry, size, checksum, deadline, cancel_event):
+    if _verify_entry(root, root_identity, entry, name, size, checksum, deadline, cancel_event):
         return result
     for attempt in range(1, max_attempts + 1):
         _remaining(deadline, cancel_event)
@@ -382,7 +381,7 @@ def _acquire(spec, cache_root, deadline, cancel_event, max_attempts):
         staging_identity = _identity(_private_info(staging, directory=True))
         created_entry = None
         try:
-            _download(artifact["source"], staging / "model.gguf", size, checksum,
+            _download(artifact["source"], staging / name, size, checksum,
                       deadline, cancel_event)
             _check_root(root, root_identity)
             try:
@@ -393,10 +392,10 @@ def _acquire(spec, cache_root, deadline, cancel_event, max_attempts):
             _remaining(deadline, cancel_event)
             try:
                 # Same-volume hard links atomically refuse any existing destination.
-                os.link(staging / "model.gguf", entry / "model.gguf")
+                os.link(staging / name, entry / name)
                 result.update(cache_hit=False, attempts=attempt)
             except FileExistsError:
-                if not _verify_entry(root, root_identity, entry, size, checksum,
+                if not _verify_entry(root, root_identity, entry, name, size, checksum,
                                      deadline, cancel_event):
                     raise PlanError("model_cache_io_failed") from None
                 result.update(cache_hit=True, attempts=attempt)
@@ -412,7 +411,7 @@ def _acquire(spec, cache_root, deadline, cancel_event, max_attempts):
         finally:
             try:
                 _check_root(root, root_identity)
-                _cleanup_staging(staging, staging_identity)
+                _cleanup_staging(staging, staging_identity, name)
                 if created_entry is not None:
                     _remove_empty_entry(entry, created_entry)
             except (OSError, PlanError):
@@ -459,19 +458,7 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
     preserved and require deliberate operator remediation. Cleanup failures are
     errors, never successful results. No model parsing or execution occurs here.
     """
-    snapshot = deepcopy(spec)
-    digest = validate_request(snapshot)
-    if not isinstance(approved_digest, str) or digest != approved_digest:
-        raise PlanError("development_approval_mismatch")
-    if (type(timeout_seconds) not in (int, float) or timeout_seconds <= 0
-            or type(max_attempts) is not int or not 1 <= max_attempts <= 3):
-        raise PlanError("invalid_download_options")
-    try:
-        finite_timeout = float(timeout_seconds)
-    except (OverflowError, ValueError):
-        raise PlanError("invalid_download_options") from None
-    if not math.isfinite(finite_timeout):
-        raise PlanError("invalid_download_options")
+    snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
     artifact = snapshot["model_artifact"]
     model_file = snapshot["model_layout"]["files"][0]
     if (artifact["download_bytes"] != artifact["installed_bytes"]
@@ -486,9 +473,50 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
             or PurePosixPath(name).suffix.lower() != ".gguf"):
         raise PlanError("invalid_runner_request")
     _https_url(artifact["source"])
-    deadline = time.monotonic() + finite_timeout
+    return _acquire_checked(snapshot["model_artifact"], "model.gguf", "model_path",
+                            artifact["installed_bytes"], cache_root, finite_timeout,
+                            cancel_event, max_attempts)
+
+
+def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
+                    timeout_seconds=60, max_attempts=3):
+    """Acquire the request's pinned runtime archive bytes under acquire_model's rules.
+
+    The same approval, deadline, retry, cancellation, privacy, publication and
+    rehash-on-hit boundaries apply (including the shared ``model_download_*`` and
+    ``model_cache_io_failed`` error codes). The archive is cached unextracted as
+    ``runtime.archive`` with exactly ``download_bytes`` bytes; the runner later
+    snapshots, inspects and extracts it per job. Returns ``runtime_path`` instead
+    of ``model_path``; nothing is extracted or executed here.
+    """
+    snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+    artifact = snapshot["runtime_artifact"]
+    _https_url(artifact["source"])
+    return _acquire_checked(artifact, "runtime.archive", "runtime_path", artifact["download_bytes"],
+                            cache_root, finite_timeout, cancel_event, max_attempts)
+
+
+def _checked_request(spec, approved_digest, timeout_seconds, max_attempts):
+    snapshot = deepcopy(spec)
+    digest = validate_request(snapshot)
+    if not isinstance(approved_digest, str) or digest != approved_digest:
+        raise PlanError("development_approval_mismatch")
+    if (type(timeout_seconds) not in (int, float) or timeout_seconds <= 0
+            or type(max_attempts) is not int or not 1 <= max_attempts <= 3):
+        raise PlanError("invalid_download_options")
     try:
-        return _acquire(snapshot, cache_root, deadline, cancel_event, max_attempts)
+        finite_timeout = float(timeout_seconds)
+    except (OverflowError, ValueError):
+        raise PlanError("invalid_download_options") from None
+    if not math.isfinite(finite_timeout):
+        raise PlanError("invalid_download_options")
+    return snapshot, finite_timeout
+
+
+def _acquire_checked(artifact, name, path_key, size, cache_root, timeout, cancel_event, max_attempts):
+    deadline = time.monotonic() + timeout
+    try:
+        return _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event, max_attempts)
     except (OSError, TypeError, ValueError) as error:
         if isinstance(error, PlanError):
             # Drop network exception chains that may contain signed redirect URLs.

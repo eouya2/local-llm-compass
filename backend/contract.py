@@ -38,6 +38,7 @@ OPERATIONS = [
     ("post", "/recommendations", m.RecommendationCreate, m.Recommendation, 201, ["user"], "owner_references"),
     ("get", "/recommendations/{recommendation_id}", None, m.Recommendation, 200, ["user"], "owner"),
     ("post", "/installation-plans", m.PlanCreate, m.Plan, 201, ["agent"], "host_scope_references"),
+    ("post", "/installation-plans/generate", m.ServerPlanCreate, m.Plan, 201, ["user"], "owner_references"),
     ("get", "/installation-plans/{plan_id}", None, m.Plan, 200, ["user"], "owner"),
     ("post", "/installation-plans/{plan_id}/consents", m.ConsentCreate, m.Consent, 201, ["user"], "owner"),
     ("get", "/consents/{consent_id}", None, m.Consent, 200, ["user"], "owner"),
@@ -76,6 +77,11 @@ def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=Tru
 def plan_digest(plan):
     """Hash the validated proposed consent scope, never a client-supplied digest."""
     payload = m.PlanCreate.model_validate(plan).model_dump()
+    # Legacy plans predate structured artifacts. Preserve their exact digest.
+    for change in payload["changes"]:
+        for field in ("runtime", "model"):
+            if change[field] is None:
+                del change[field]
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
                            separators=(",", ":"), allow_nan=False).encode("utf-8")
     return "sha256:" + hashlib.sha256(canonical).hexdigest()
@@ -137,11 +143,16 @@ def openapi_contract():
     training_rule = {"if": {"properties": {"configuration": {"properties": {"workload": {"enum": ["lora", "qlora"]}}}}},
                      "then": {"required": ["dataset"], "properties": {"dataset": {"$ref": "#/components/schemas/Dataset"}}},
                      "else": {"properties": {"dataset": {"type": "null"}}}}
+    input_rule = {"if": {"properties": {"configuration": {"properties": {"workload": {"const": "inference"}}}}},
+                  "then": {"required": ["input"], "properties": {"input": {"$ref": "#/components/schemas/JobInput"}}},
+                  "else": {"properties": {"input": {"type": "null"}}}}
     for name in ("JobCreate", "Job"):
-        schemas[name]["allOf"] = [training_rule]
+        schemas[name]["allOf"] = [training_rule, input_rule]
+    lease_fields = {"job": "Job", "lease_id": None, "expires_at": None, "runtime": "LeaseRuntime", "model": "LeaseModel"}
     schemas["Lease"]["oneOf"] = [
-        {"properties": {key: {"type": "null"} for key in ("job", "lease_id", "expires_at")}},
-        {"properties": {"job": {"$ref": "#/components/schemas/Job"}, "lease_id": {"type": "string"}, "expires_at": {"type": "string"}}},
+        {"properties": {key: {"type": "null"} for key in lease_fields}},
+        {"properties": {key: {"$ref": "#/components/schemas/" + ref} if ref else {"type": "string"}
+                        for key, ref in lease_fields.items()}},
     ]
     schemas["DiagnosticEvent"]["oneOf"] = [
         {"properties": {"status": {"const": "failed"}, "error_code": {"type": "string"}}},
@@ -165,11 +176,8 @@ def openapi_contract():
         is_lifecycle = suffix in {"/me", "/hosts", "/hosts/{host_id}", "/hosts/{host_id}/runners",
                                   "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
                                   "/runners/{runner_id}/revoke"}
-        is_job_control = (suffix == "/jobs" and method == "get") or suffix in {
-            "/jobs/{job_id}", "/jobs/{job_id}/cancel", "/jobs/{job_id}/retry",
-            "/jobs/{job_id}/events", "/jobs/{job_id}/result",
-        }
-        implemented = is_catalog or is_capability or is_lifecycle or is_job_control
+        is_job_control = suffix.startswith("/jobs") or suffix == "/runners/{runner_id}/jobs/claim"
+        implemented = is_catalog or is_capability or is_lifecycle or is_job_control or suffix.startswith("/recommendations")
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
         if is_lifecycle:
@@ -196,6 +204,11 @@ def openapi_contract():
                      "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
                      "responses": responses, "parameters": []}
         operation["x-required-permissions"] = ["catalog:write"] if ownership == "catalog_write" else []
+        if method == "post" and suffix.endswith("/capabilities"):
+            operation["parameters"].append({"name": "response", "in": "query",
+                                            "schema": {"type": "string", "const": "receipt"}})
+            operation["responses"][str(status)]["content"]["application/json"]["schema"] = {"oneOf": [
+                response_schema, {"$ref": "#/components/schemas/ReportReceipt"}]}
         for segment in suffix.split("/"):
             if segment.startswith("{"):
                 operation["parameters"].append({"name": segment[1:-1], "in": "path", "required": True,
@@ -207,6 +220,8 @@ def openapi_contract():
                 {"name": "after_id", "in": "query", "schema": {"type": "string"}}]
             if suffix.endswith("/logs"):
                 operation["parameters"][-1] = {"name": "after_sequence", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}}
+            elif suffix.endswith("/diagnostics"):
+                operation["parameters"].append({"name": "status", "in": "query", "schema": {"type": "string", "const": "queued"}})
             elif suffix in ("/models", "/datasets"):
                 operation["parameters"][-1] = {"name": "cursor", "in": "query", "description": "Opaque cursor scoped to caller and catalog query", "schema": {"type": "string"}}
                 operation["responses"][str(status)]["headers"] = {**headers, "X-Next-Cursor": {"description": "Omitted on last page", "schema": {"type": "string"}}}
