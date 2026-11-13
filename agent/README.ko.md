@@ -116,7 +116,7 @@ stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting
 | 경로 | 직접 확인하는 값 | 보존하는 한계 |
 | --- | --- | --- |
 | CPU/OS 메모리 | psutil 7.x의 total, macOS/Windows `available`; Linux kernel `MemAvailable` | OS 가용량 추정은 할당 보장이 아님. Linux cgroup v2의 경계·모든 상위 한도를 확인할 수 있을 때만 기록; 유한 한도·v1/hybrid·숨겨진 경계·container는 `virtualization_boundary` |
-| 저장 공간 | 사용자 홈 볼륨의 전체/여유 bytes(`shutil.disk_usage`)와 그 볼륨 장치의 매체, 홈과 다른 장치일 때의 시스템 볼륨 | 경로·파일 시스템·장치 번호는 저장하지 않음. 여유 공간은 예약이 아님. 매체는 Linux sysfs `rotational`(파티션·device-mapper·md 추적), macOS `diskutil` `SolidState`, Windows seek-penalty 조회로 홈 볼륨의 장치에서만 읽음. 대응 불가(네트워크·overlay·혼합 볼륨)와 WSL/VM/container는 unknown |
+| 저장 공간 | 사용자 홈 볼륨의 전체/여유 bytes(`shutil.disk_usage`)와 그 볼륨 장치의 매체, 홈과 다른 장치일 때의 시스템 볼륨 | 경로·파일 시스템·장치 번호는 저장하지 않음. 여유 공간은 예약이 아님. 매체는 Linux sysfs `rotational`(파티션·device-mapper·md 추적), macOS `diskutil` `SolidState`, Windows 볼륨 GUID의 seek-penalty 조회(드라이브 문자가 아닌, 폴더 마운트까지 반영한 홈 경로의 볼륨)로 홈 볼륨의 장치에서만 읽음. 대응 불가(네트워크·overlay·혼합 볼륨)와 WSL/VM/container는 unknown |
 | Fastfetch 대체 수집 | Fastfetch를 실행하지 못할 때의 OS·아키텍처·CPU 모델·코어 수·RAM (`platform`/psutil) | GPU는 추측하지 않고 Fastfetch 실패 코드로 unknown 유지. `--inventory-only`에서는 실행하지 않음 |
 | NVIDIA/NVML | 일치하는 장치의 total/free bytes·driver | API 메모리 영역을 `kind=unknown`, `scope=device`로 기록. Spark/NUMA/WDDM을 전용 VRAM으로 단정하거나 환경 RAM과 합산하지 않음 |
 | AMD/AMD SMI | `amdsmi_get_gpu_memory_total(VRAM)`의 bytes·driver | VRAM API 영역의 topology는 unknown. 가용량·APU 공유 연결을 추정하지 않으며 `total-used`를 계산하지 않음. WSL 도구/API 미지원은 unknown |
