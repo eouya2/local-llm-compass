@@ -261,7 +261,10 @@ def test_real_probes_report_this_machine_without_paths():
     assert report["memory"]["environment_total_bytes"]["value"] > 0
     volume = report["storage"]["volumes"][0]
     assert 0 <= volume["available_bytes"]["value"] <= volume["total_bytes"]["value"]
-    assert volume["medium"]["value"] in ("ssd", "hdd") or volume["medium"]["reason"] == "not_measured"
+    if report["system"]["execution_context"]["value"] in ("wsl", "vm", "container"):
+        assert volume["medium"]["reason"] == "virtualization_boundary"  # e.g. WSL2's virtual disk
+    else:
+        assert volume["medium"]["value"] in ("ssd", "hdd") or volume["medium"]["reason"] == "not_measured"
     assert str(Path.home()) not in json.dumps(report)
     assert report["gpu_inventory"]["status"] == "unknown"
 
