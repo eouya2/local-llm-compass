@@ -1,0 +1,49 @@
+[
+  {
+    "type": "OS",
+    "result": {
+      "id": "ubuntu",
+      "name": "Ubuntu",
+      "version": "24.04.5 LTS (Noble Numbat)",
+      "versionID": "24.04"
+    }
+  },
+  {
+    "type": "Kernel",
+    "result": {
+      "name": "Linux",
+      "release": "7.0.0-1019-nvidia",
+      "architecture": "aarch64"
+    }
+  },
+  {
+    "type": "CPU",
+    "result": {
+      "cpu": "Cortex-A725*5 + Cortex-X925*5 + Cortex-A725*5 + Cortex-X925*5",
+      "cores": {
+        "physical": 20,
+        "logical": 20,
+        "online": 20
+      }
+    }
+  },
+  {
+    "type": "Memory",
+    "result": {
+      "total": 130594070528,
+      "used": 6131724288
+    }
+  },
+  {
+    "type": "GPU",
+    "result": [
+      {
+        "name": "NVIDIA GB10",
+        "vendor": "NVIDIA",
+        "driver": "nvidia (open source) 615.71.09",
+        "type": "Discrete",
+        "platformApi": "DRM (card0)"
+      }
+    ]
+  }
+]
