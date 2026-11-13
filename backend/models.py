@@ -127,6 +127,13 @@ class ReportUpload(Contract):
     report: dict = Field(description="HW-01 report; validated with hardware.validate_hardware")
 
 
+class ReportReceipt(Contract):
+    diagnostic_id: ID
+    host_id: ID
+    report_id: ID
+    received_at: str
+
+
 class Report(ReportUpload):
     host_id: ID
     received_at: str = Field(json_schema_extra={"format": "date-time"})

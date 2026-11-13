@@ -156,7 +156,8 @@ def cancel_diagnostic(host_id: m.ID, diagnostic_id: m.ID, request: Request, acto
 
 
 @router.post("/hosts/{host_id}/capabilities")
-def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payload,
+                  response: Literal["receipt"] | None = None):
     with c.transaction(actor, roles=("agent",)) as connection:
         host(connection, host_id, actor)
         current = diagnostic(connection, host_id, value["diagnostic_id"])
@@ -169,7 +170,9 @@ def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payloa
             now = c.execute(connection, "SELECT clock_timestamp()").scalar_one()
             age = (now - observed).total_seconds()
             if not -REPORT_FUTURE_SKEW_SECONDS <= age <= REPORT_MAX_AGE_SECONDS:
-                raise HTTPException(409, "Report is outside the accepted time window")
+                code = "REPORT_CLOCK_AHEAD" if age < 0 else "REPORT_TOO_OLD"
+                raise HTTPException(409, {"message": "Report is outside the accepted time window",
+                                          "details": [{"field": "/report/created_at", "code": code}]})
             if current["status"] not in ("queued", "running"):
                 raise HTTPException(409, "Diagnostic is terminal")
             updated = c.execute(connection, """UPDATE diagnostics SET status='succeeded'
@@ -181,8 +184,12 @@ def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payloa
               VALUES (:id,:host,:owner,:diagnostic,:runner,:version,CAST(:report AS jsonb)) RETURNING received_at""",
               id=report["report_id"], host=host_id, owner=actor.user_id, diagnostic=value["diagnostic_id"], runner=actor.runner_id,
               version=report["schema_version"], report=json.dumps(report, ensure_ascii=False)).scalar_one()
-            return value | {"host_id": host_id, "received_at": utc(received)}
-        return c.replayable(connection, request, actor, value, 201, upload)
+            envelope = {"host_id": host_id, "received_at": utc(received)}
+            if response == "receipt":
+                return envelope | {"diagnostic_id": value["diagnostic_id"], "report_id": report["report_id"]}
+            return value | envelope
+        fingerprint = value | {"response": response} if response is not None else value
+        return c.replayable(connection, request, actor, fingerprint, 201, upload)
 
 
 @router.get("/hosts/{host_id}/capabilities/{report_id}")

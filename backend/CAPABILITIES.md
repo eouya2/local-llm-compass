@@ -51,6 +51,9 @@ HW-01 e5af805의 고정 schema·format·의미 검사를 재사용한다. exampl
 report_id는 API/DB의 128자 identifier 한계도 적용한다. 이전 schema·같은 ID 중복·다른 진단 연결은 거부한다.
 원본 report 객체는 그대로 저장한다. unknown/null, GPU inventory 상태, execution context, VM/WSL 출처를 변환하거나 물리 host의 증거로 승격하지 않는다.
 조회 응답의 host_id/diagnostic_id/received_at은 서버 envelope다.
+Agent는 업로드에 `?response=receipt`를 붙여 보고서 본문 없이 ID와 접수 시각만 받을 수 있다.
+기존 Agent는 기본 응답을 그대로 받는다. 같은 idempotency key에서 응답 형식을 바꿀 수 없다.
+허용 시각 창을 넘기면 409의 `details[].code`로 `REPORT_CLOCK_AHEAD` 또는 `REPORT_TOO_OLD`가 전달된다.
 
 created_at 최대 age 600초/future skew 60초는 CONTRACT.md의 잠정값이다.
 정상 credential+HTTPS 경계가 전제이며 별도 메시지 서명의 필요 여부/서명 대상 bytes/nonce/키 수명은 미합의다.

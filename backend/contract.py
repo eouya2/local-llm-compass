@@ -196,6 +196,11 @@ def openapi_contract():
                      "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
                      "responses": responses, "parameters": []}
         operation["x-required-permissions"] = ["catalog:write"] if ownership == "catalog_write" else []
+        if method == "post" and suffix.endswith("/capabilities"):
+            operation["parameters"].append({"name": "response", "in": "query",
+                                            "schema": {"type": "string", "const": "receipt"}})
+            operation["responses"][str(status)]["content"]["application/json"]["schema"] = {"oneOf": [
+                response_schema, {"$ref": "#/components/schemas/ReportReceipt"}]}
         for segment in suffix.split("/"):
             if segment.startswith("{"):
                 operation["parameters"].append({"name": segment[1:-1], "in": "path", "required": True,

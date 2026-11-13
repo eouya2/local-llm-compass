@@ -160,10 +160,27 @@ def test_report_age_rejects_without_state_or_idempotency_reservation(http, age):
     assert not validate_payload("ReportUpload", value)  # Reach the API age gate, not a broken fixture.
     identity[0] = AGENT
     key = uuid4().hex
-    assert post(client, "/hosts/host1/capabilities", value, key).status_code == 409
+    rejected = post(client, "/hosts/host1/capabilities", value, key)
+    assert rejected.status_code == 409
+    assert rejected.json()["details"][0]["code"] == ("REPORT_TOO_OLD" if age > 0 else "REPORT_CLOCK_AHEAD")
     with db.connect() as connection:
         assert sql(connection, "SELECT status FROM diagnostics WHERE id=:id", id=identifier).scalar_one() == "queued"
         assert sql(connection, "SELECT count(*) FROM idempotency_records WHERE key=:key", key=key).scalar_one() == 0
+
+
+def test_report_upload_can_return_only_a_receipt(http):
+    client, identity, _ = http
+    identifier = diagnostic(client, identity)
+    identity[0] = AGENT
+    path = "/hosts/host1/capabilities"
+    value, key = report(identifier), uuid4().hex
+    uploaded = post(client, path + "?response=receipt", value, key)
+    assert uploaded.status_code == 201
+    receipt = uploaded.json()
+    assert not validate_payload("ReportReceipt", receipt)
+    assert receipt["report_id"] == value["report"]["report_id"] and "report" not in receipt
+    assert post(client, path + "?response=receipt", value, key).json() == receipt
+    assert post(client, path, value, key).status_code == 409
 
 
 @pytest.mark.parametrize("field,value", [("schema_version", "999"), ("report_kind", "example"), ("created_at", "invalid")])
