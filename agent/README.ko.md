@@ -137,7 +137,7 @@ agent/.venv/bin/llm-compass-agent connect \
 | 이 장비의 HW-01 os/architecture에 정확히 맞는 패키지 내 runtime profile 존재 | `RUNTIME_PLATFORM_UNSUPPORTED` |
 | `lease.runtime`이 그 profile에서 만든 값과 **정확히** 같음(`license`=profile `license.spdx_id`, true≠1 구분) | `RUNTIME_PROFILE_MISMATCH` |
 | `lease.model`: 정확한 8개 필드, `format=gguf`, `gated=false`, sha256 checksum, 40/64-hex revision, https source(query·userinfo·fragment 없음), configuration의 model_id/revision 일치 | `MODEL_NOT_ALLOWED` |
-| `model.size_bytes` ≤ 실행기 최대 artifact 크기(1 GiB) | `MODEL_TOO_LARGE` |
+| `model.size_bytes` ≤ 실행기 artifact 절대 상한(48 GiB, [크기 상한과 디스크 여유 공간](#크기-상한과-디스크-여유-공간)) | `MODEL_TOO_LARGE` |
 | `job.input`: prompt 1..4096자(NUL 없음), max_tokens 1..1024, dataset=null | `JOB_INPUT_INVALID` |
 | `configuration.context_length`: 256..32768, 256 배수, max_tokens보다 큼 | `JOB_CONTEXT_UNSUPPORTED` |
 | 위 값으로 만든 실행 요청이 실행기 schema 검사를 통과 | `JOB_REQUEST_INVALID` |
@@ -146,7 +146,7 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 
 **실행.** 검사한 lease를 실행기의 `agent-job-cpu-run-v1` 요청(scope `server_job_lease`)으로 변환해 기존 경로를 그대로 사용합니다. `development-cpu-run-v1`의 `local_development_only`·개발 digest 승인 의미를 서버 작업에 붙이지 않기 위한 형제 요청 종류이며, schema·artifact 검사·실행 argv·timeout·출력 한도·정리 규칙은 동일합니다. manifest에는 `agent-job-cpu-execution-v1`, `authorization=agent_checked_server_lease`, `server_consent_verified=false`가 기록됩니다. `llm-compass-runner`(개발 CLI)는 이 요청 종류를 `development_request_required`로 거부합니다.
 
-1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 `llama-completion` 실행 → 50%.
+1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 `llama-completion` 실행 → 50%. 캐시에 완성본이 없는 artifact는 받기 전에 `<workspace>/cache` volume의 여유 공간이 `크기 + max(1 GiB, 10%)` 이상인지 확인합니다.
 2. 실행 기본값: threads=논리 CPU 수(최대 256), seed=1, 실행 timeout 600초(`--job-timeout`, 최대 3600), 출력 로그 합계 1 MiB, 다운로드 기한 600초.
 3. 종료 후 log 업로드: 요약 1건(profile, model@revision, context, max_tokens, threads, exit code, 소요 시간, 출력 bytes)과 stdout 앞부분 최대 2,000자 미리보기. 미리보기는 workspace·home·작업 경로를 `[local path]`로 바꾼 뒤 제어 문자를 제거하고 자릅니다. prompt·stderr·로컬 경로·토큰은 올리지 않습니다. 실패 시 `Job failed: CODE` error 항목이 추가됩니다.
 4. `ResultUpload` 전송. 성공이면 출력의 sha256/size를 `kind=output`, `text/plain` artifact 메타데이터로 붙입니다. 이후 작업 디렉터리의 runtime/model 사본을 지우고 manifest·로그는 남깁니다(prompt.txt 포함, 사용자 PC의 private 디렉터리).
@@ -161,7 +161,8 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 | 다운로드 기한 초과 / 실패 | `failed` / `NOT_TESTED` / `ARTIFACT_DOWNLOAD_TIMEOUT` / `ARTIFACT_DOWNLOAD_FAILED` |
 | 크기·SHA-256 불일치 | `failed` / `NOT_TESTED` / `ARTIFACT_VERIFICATION_FAILED` |
 | cache 권한·입출력 오류 | `failed` / `NOT_TESTED` / `ARTIFACT_CACHE_FAILED` |
-| 디스크 부족 / 정리 실패 / 입출력 / 그 밖의 시작 실패 | `failed` / `NOT_TESTED` / `INSUFFICIENT_WORKSPACE` / `RUNNER_CLEANUP_FAILED` / `RUNNER_IO_FAILED` / `RUNNER_START_FAILED` |
+| cache volume 여유 공간 부족(다운로드 전 확인 또는 받는 중 `ENOSPC`) | `failed` / `NOT_TESTED` / `ARTIFACT_INSUFFICIENT_STORAGE` |
+| 작업 디렉터리 디스크 부족 / 정리 실패 / 입출력 / 그 밖의 시작 실패 | `failed` / `NOT_TESTED` / `INSUFFICIENT_WORKSPACE` / `RUNNER_CLEANUP_FAILED` / `RUNNER_IO_FAILED` / `RUNNER_START_FAILED` |
 | 서버 취소(`job.cancel_requested=true`를 lease 갱신·이벤트 응답에서 확인) | process group 취소 후 `cancelled` / `NOT_TESTED` / null |
 | 로컬 종료(Ctrl+C·SIGTERM) | process group 정지 후 `failed` / `NOT_TESTED` / `RUNNER_STOPPED`를 재시도 없이 1회 보고. 성공은 보고하지 않음 |
 | lease 갱신 409/403/404·비정상 응답·만료, 다른 runtime/model | process group 정지, **아무 결과도 보고하지 않음**(서버 lease 만료가 처리) |
@@ -354,7 +355,7 @@ agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
 
 ### 승인된 공개 모델 다운로드·캐시
 
-동일한 전체 요청을 먼저 검토하고 승인한 뒤 실행합니다. 기존 CPU 개발 요청의 **공개 단일 GGUF·최대 1 GiB** 범위입니다. gated token·분할 모델·제품 서버 동의를 지원한다고 해석하지 않습니다.
+동일한 전체 요청을 먼저 검토하고 승인한 뒤 실행합니다. 기존 CPU 개발 요청의 **공개 단일 GGUF·최대 48 GiB** 범위이며, 받기 전에 캐시 volume의 여유 공간을 확인합니다(아래 [크기 상한과 디스크 여유 공간](#크기-상한과-디스크-여유-공간)). gated token·분할 모델·제품 서버 동의를 지원한다고 해석하지 않습니다.
 
 ```sh
 agent/.venv/bin/llm-compass-runner fetch-model \
@@ -383,6 +384,22 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 - SIGKILL·전원 종료는 cleanup을 실행할 수 없어 `.partial-*` 또는 빈 entry가 남을 수 있습니다. 이를 완성 모델로 재사용하거나 다른 작업의 부분 파일을 자동 청소하지 않습니다. 완료 파일의 공개는 원자적이지만 entry 디렉터리는 잠시 비어 있을 수 있어 동시 호출이 실패 후 재시도를 요구할 수 있습니다.
 - blocking OS DNS·filesystem 호출 자체는 강제 중단할 수 없습니다. 취소/기한에 맞춰 활성 네트워크 소켓은 중단하고, 위 OS 호출은 반환 직후 상태를 검사합니다. checksum은 publisher 신뢰·모델 안전성·라이선스 승인을 대신하지 않습니다.
 - 취소 시 POSIX는 `shutdown`으로 읽기를 깨우고 읽기 소유자가 descriptor를 닫습니다. 별도 스레드의 강제 close가 대기 중인 `select`와 경합하지 않게 합니다. Windows는 `shutdown`만으로 대기가 끝나지 않는 경로 때문에 detach 후 native close도 수행합니다. 실제 TCP·buffered read 취소 회귀로 플랫폼별 동작을 검사합니다.
+
+#### 크기 상한과 디스크 여유 공간
+
+| 경계 | 값·동작 | 실행기 오류 / 작업 failure_code |
+| --- | --- | --- |
+| artifact 절대 상한 | runtime archive·모델 각각 `download_bytes`/`installed_bytes` ≤ **48 GiB**(51,539,607,552 bytes, `runner_contract.MAX_ARTIFACT_BYTES`). 장비의 디스크·메모리와 무관한 고정값 | `artifact_size_limit` / 작업 모델은 lease 검사에서 `MODEL_TOO_LARGE` |
+| 다운로드 전 여유 공간 | 매 다운로드 시도 직전 캐시 디렉터리가 있는 volume의 사용자 기록 가능 공간(`shutil.disk_usage(...).free`)이 `크기 + max(1 GiB, 크기의 10%)` 미만이면 네트워크 요청 없이 거부 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
+| 이미 완성된 캐시 | 크기·SHA-256 재검증에 통과한 entry는 새 공간이 필요 없으므로 여유 공간을 확인하지 않음 | — |
+| 받는 중 디스크 부족 | 쓰기·fsync의 `ENOSPC`/`EDQUOT`도 같은 코드로 보고하고 재시도하지 않음. 자신의 `.partial-*` staging은 삭제 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
+| 메모리 | 다운로드·hash·캐시 재검증·작업 snapshot 모두 1 MiB 단위 스트리밍. 파일 전체를 메모리에 올리지 않음 | — |
+| 작업 디렉터리 | `CpuRunner.start()`는 snapshot·추출 전에 `runtime·모델 download+installed bytes 합 + 로그 한도 + 1 MiB`를 확인. 모델 사본이 작업마다 하나 더 생기므로 같은 volume에서는 캐시 공간과 별도로 필요 | `insufficient_workspace` / `INSUFFICIENT_WORKSPACE` |
+
+- 48 GiB는 70B Q4_K_M급(약 40 GiB) 단일 파일 GGUF까지 수용하면서, 작업 snapshot의 고정 읽기 budget(모델 2회 + runtime archive 10회, 128 GiB)을 runtime archive 3 GiB 미만에서 넓히지 않고 유지하도록 정했습니다. 이 상한은 해당 모델이 이 장비의 메모리에서 실행 가능하다는 뜻이 아니며, 메모리 적합성은 추천 단계에서 판단합니다.
+- 여유 공간은 측정 시점 값이며 예약이 아닙니다. 다른 프로세스가 그 사이 공간을 쓰면 다운로드 중 `ENOSPC`로 실패할 수 있고, 그때도 부분 파일은 남기지 않습니다. 측정값·경로는 결과나 로그에 기록하지 않고 비교 결과 코드만 남깁니다.
+- runtime archive(`acquire_runtime`)도 같은 상한·여유 공간 규칙을 따릅니다. 작업 경로는 runtime → 모델 순서로 각각 확인합니다.
+- M5 Max(2026-11-13) 실측: `Qwen3-1.7B-Q4_K_M.gguf`(ggml-org/Qwen3-1.7B-GGUF @ `daeb8e2d`, 1,282,439,264 bytes, Apache-2.0)를 임시 캐시에 `fetch-model`로 1회 시도에 받아 SHA-256 일치(최대 RSS 약 41 MB, 33초). 같은 요청에서 여유 공간을 512 MiB로 강제하면 필요량 2,356,181,088 bytes 미만이라 exit 2 `artifact_insufficient_storage`, 캐시 디렉터리는 비어 있었습니다. 받은 뒤 여유 공간을 0으로 강제해도 cache hit(attempts 0)였습니다. b12110 runtime은 `acquire_runtime`으로 받았고 `run`(context 2048, max_tokens 32, threads 8)은 exit 0 `succeeded`, 실제 context 2048로 문장을 생성했습니다. 1회 실행 값이며 다른 장비의 다운로드·실행이나 성능 benchmark를 뜻하지 않습니다. 검증 후 임시 디렉터리는 삭제했습니다.
 
 [M5 취득 증적](../docs/evidence/hw04/MODEL_CACHE_M5.json): 테스트 **55 passed**, Ruff 통과, upstream 고정 모델 **1,185,376 bytes** 다운로드·재사용, 실제 TLS의 응답 정지 중 SIGINT/SIGTERM 취소·빈 캐시 확인·재다운로드, 503 이후 재시도, 서버 종료 후 cache hit를 확인했습니다. 설치한 wheel에서 캐시 모델을 CPU 실행기에 전달해 실제 문장을 생성하고 cleanup 후 공통 캐시가 남는 것까지 검증했습니다. 이 결과는 다른 장비의 실제 다운로드/모델 실행이나 제품 서버 동의 통합 완료를 뜻하지 않습니다.
 

@@ -54,6 +54,7 @@ _ERROR_CODES = {
     "artifact_download_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
     "artifact_installed_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
     "model_cache_io_failed": "ARTIFACT_CACHE_FAILED",
+    "artifact_insufficient_storage": "ARTIFACT_INSUFFICIENT_STORAGE",
     "insufficient_workspace": "INSUFFICIENT_WORKSPACE",
     "runner_cleanup_failed": "RUNNER_CLEANUP_FAILED",
     "process_cleanup_failed": "RUNNER_CLEANUP_FAILED",

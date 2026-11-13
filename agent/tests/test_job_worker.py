@@ -13,11 +13,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from compass_agent import runner_cli
+from compass_agent import model_cache, runner_cli
 from compass_agent.connection import AgentClient, ConnectionFailure
 from compass_agent.job_worker import (
-    MAX_PREVIEW_CHARS, PROFILES, JobRefused, JobSettings, JobWorker, authorize, lease_runtime, load_profiles,
-    select_profile,
+    _ERROR_CODES, MAX_PREVIEW_CHARS, PROFILES, JobRefused, JobSettings, JobWorker, LocalExecutor,
+    authorize, lease_runtime, load_profiles, select_profile,
 )
 from compass_agent.planning_validation import PlanError
 from compass_agent.runner_contract import JOB_REQUEST, MAX_ARTIFACT_BYTES, native_platform, validate_request
@@ -438,6 +438,65 @@ def test_profile_for_another_platform_is_refused(tmp_path):
     assert caught.value.code == "RUNTIME_PLATFORM_UNSUPPORTED"
     spec, digest = authorize(lease, PROFILE, PLATFORM, SETTINGS)
     assert validate_request(spec) == digest
+
+
+def test_model_size_ceiling_boundary_is_authorized_then_too_large():
+    model = dict(MODEL, size_bytes=MAX_ARTIFACT_BYTES)
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": model}
+    spec, digest = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    assert spec["model_artifact"]["download_bytes"] == MAX_ARTIFACT_BYTES
+    assert validate_request(spec) == digest
+    model["size_bytes"] += 1
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    assert caught.value.code == "MODEL_TOO_LARGE"
+
+
+def test_every_mapped_failure_code_fits_the_backend_pattern():
+    # backend/models.py JOB_FAILURE_PATTERN
+    pattern = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+    assert all(pattern.fullmatch(code) for code in _ERROR_CODES.values())
+    assert _ERROR_CODES["artifact_insufficient_storage"] == "ARTIFACT_INSUFFICIENT_STORAGE"
+
+
+class StorageExecutor(FakeExecutor):
+    """Real cache acquisition for one stage, refused by a too-small free-space reading."""
+
+    def __init__(self, workspace, stage):
+        super().__init__(workspace)
+        self.local = LocalExecutor(workspace, SETTINGS)
+        self.stage = stage
+
+    def acquire_runtime(self, spec, digest, cancel_event):
+        if self.stage != "runtime":
+            return super().acquire_runtime(spec, digest, cancel_event)
+        self.calls.append("runtime")
+        return self.local.acquire_runtime(spec, digest, cancel_event)
+
+    def acquire_model(self, spec, digest, cancel_event):
+        self.calls.append("model")
+        return self.local.acquire_model(spec, digest, cancel_event)
+
+
+@pytest.mark.parametrize("stage", ["runtime", "model"])
+def test_insufficient_cache_space_fails_with_storage_code_before_download(backend, tmp_path,
+                                                                         monkeypatch, stage):
+    size = PROFILE["artifact"]["download_bytes"] if stage == "runtime" else MODEL["size_bytes"]
+    free = model_cache.required_free_bytes(size) - 1
+    monkeypatch.setattr(model_cache.shutil, "disk_usage",
+                        lambda path: SimpleNamespace(total=free, used=0, free=free))
+    monkeypatch.setattr(model_cache, "_open_url", lambda *args, **kwargs: pytest.fail("downloaded"))
+    backend.add(make_job())
+    executor = StorageExecutor(tmp_path, stage)
+    code, events = session(backend, executor)
+    assert code == 0 and executor.runners == []
+    assert executor.calls == (["runtime"] if stage == "runtime" else ["runtime", "model"])
+    assert job_events(events)[-1] == ("failed", "ARTIFACT_INSUFFICIENT_STORAGE")
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"]) == (
+        "failed", "NOT_TESTED", "ARTIFACT_INSUFFICIENT_STORAGE")
+    assert [path.name for path in (tmp_path / "cache").iterdir()] == []
 
 
 def test_runner_timeout_is_failed_with_fixed_code(backend, tmp_path):
