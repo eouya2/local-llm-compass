@@ -1,0 +1,246 @@
+{
+  "test_only": true,
+  "provenance": "Synthetic Fastfetch fixture; not physical hardware evidence",
+  "source_revision": "266f0488adf47c00a530f33ceb9b248b572603fd",
+  "source_fixture": "apple-m5-max-macos.json",
+  "report": {
+    "schema_version": "0.1.0",
+    "report_id": "hw-e148c2632cc3408e9ca9dc3e01a3a215",
+    "report_kind": "observation",
+    "created_at": "2026-11-10T13:14:42.900197Z",
+    "system": {
+      "os": {
+        "value": "macos",
+        "status": "observed",
+        "evidence_id": "fastfetch-kernel",
+        "confidence": "high",
+        "reason": null
+      },
+      "os_version": {
+        "value": "27.2",
+        "status": "observed",
+        "evidence_id": "fastfetch-os",
+        "confidence": "high",
+        "reason": null
+      },
+      "architecture": {
+        "value": "aarch64",
+        "status": "observed",
+        "evidence_id": "fastfetch-kernel",
+        "confidence": "high",
+        "reason": null
+      },
+      "execution_context": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "virtualization_boundary"
+      },
+      "physical_host_os": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "virtualization_boundary"
+      },
+      "physical_host_os_version": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": null,
+        "confidence": "unknown",
+        "reason": "virtualization_boundary"
+      },
+      "wsl_version": {
+        "value": null,
+        "status": "not_applicable",
+        "evidence_id": null,
+        "confidence": "high",
+        "reason": "not_applicable"
+      },
+      "kernel_version": {
+        "value": "26.2.0",
+        "status": "observed",
+        "evidence_id": "fastfetch-kernel",
+        "confidence": "high",
+        "reason": null
+      },
+      "distribution": {
+        "value": "macOS",
+        "status": "observed",
+        "evidence_id": "fastfetch-os",
+        "confidence": "high",
+        "reason": null
+      }
+    },
+    "cpu": {
+      "model": {
+        "value": "Apple M5 Max",
+        "status": "observed",
+        "evidence_id": "fastfetch-cpu",
+        "confidence": "high",
+        "reason": null
+      },
+      "physical_cores": {
+        "value": 18,
+        "status": "observed",
+        "evidence_id": "fastfetch-cpu",
+        "confidence": "high",
+        "reason": null
+      },
+      "logical_cores": {
+        "value": 18,
+        "status": "observed",
+        "evidence_id": "fastfetch-cpu",
+        "confidence": "high",
+        "reason": null
+      },
+      "memory_pool_ids": [
+        "environment-ram"
+      ]
+    },
+    "memory": {
+      "environment_total_bytes": {
+        "value": 137438953472,
+        "status": "observed",
+        "evidence_id": "fastfetch-memory",
+        "confidence": "high",
+        "reason": null
+      },
+      "environment_available_bytes": {
+        "value": null,
+        "status": "unknown",
+        "evidence_id": "fastfetch-memory",
+        "confidence": "unknown",
+        "reason": "probe_not_implemented"
+      },
+      "pools": [
+        {
+          "id": "environment-ram",
+          "kind": "system_ram",
+          "scope": "execution_environment",
+          "total_bytes": {
+            "value": 137438953472,
+            "status": "observed",
+            "evidence_id": "fastfetch-memory",
+            "confidence": "high",
+            "reason": null
+          },
+          "available_bytes": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": "fastfetch-memory",
+            "confidence": "unknown",
+            "reason": "probe_not_implemented"
+          },
+          "evidence_ids": [
+            "fastfetch-memory"
+          ]
+        }
+      ]
+    },
+    "gpu_inventory": {
+      "status": "partial",
+      "evidence_ids": [
+        "fastfetch-gpu"
+      ],
+      "devices": [
+        {
+          "id": "gpu-0",
+          "model": {
+            "value": "Apple M5 Max",
+            "status": "observed",
+            "evidence_id": "fastfetch-gpu",
+            "confidence": "high",
+            "reason": null
+          },
+          "vendor": {
+            "value": "apple",
+            "status": "observed",
+            "evidence_id": "fastfetch-gpu",
+            "confidence": "high",
+            "reason": null
+          },
+          "device_kind": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": "fastfetch-gpu",
+            "confidence": "unknown",
+            "reason": "probe_not_implemented"
+          },
+          "architecture": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": "fastfetch-gpu",
+            "confidence": "unknown",
+            "reason": "probe_not_implemented"
+          },
+          "driver_version": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": "fastfetch-gpu",
+            "confidence": "unknown",
+            "reason": "missing_field"
+          },
+          "memory_pool_ids": [],
+          "addressable_memory_limit_bytes": {
+            "value": null,
+            "status": "unknown",
+            "evidence_id": "fastfetch-gpu",
+            "confidence": "unknown",
+            "reason": "probe_not_implemented"
+          }
+        }
+      ]
+    },
+    "runtimes": [],
+    "evidence": [
+      {
+        "id": "fastfetch-os",
+        "kind": "local_probe",
+        "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=OS",
+        "recorded_at": "2026-11-10T13:14:42.900197Z",
+        "observed_at": "2026-11-10T13:14:42.900197Z",
+        "scope": "execution_environment",
+        "reference_url": null
+      },
+      {
+        "id": "fastfetch-kernel",
+        "kind": "local_probe",
+        "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=Kernel",
+        "recorded_at": "2026-11-10T13:14:42.900197Z",
+        "observed_at": "2026-11-10T13:14:42.900197Z",
+        "scope": "execution_environment",
+        "reference_url": null
+      },
+      {
+        "id": "fastfetch-cpu",
+        "kind": "local_probe",
+        "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=CPU",
+        "recorded_at": "2026-11-10T13:14:42.900197Z",
+        "observed_at": "2026-11-10T13:14:42.900197Z",
+        "scope": "execution_environment",
+        "reference_url": null
+      },
+      {
+        "id": "fastfetch-memory",
+        "kind": "local_probe",
+        "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=Memory",
+        "recorded_at": "2026-11-10T13:14:42.900197Z",
+        "observed_at": "2026-11-10T13:14:42.900197Z",
+        "scope": "execution_environment",
+        "reference_url": null
+      },
+      {
+        "id": "fastfetch-gpu",
+        "kind": "local_probe",
+        "source": "Fastfetch 2.61.0; config=agent-owned stdin JSON; modules=OS:Kernel:CPU:Memory:GPU; GPU hide-type=none; detection-method=auto; driver-specific=true; module=GPU",
+        "recorded_at": "2026-11-10T13:14:42.900197Z",
+        "observed_at": "2026-11-10T13:14:42.900197Z",
+        "scope": "device",
+        "reference_url": null
+      }
+    ],
+    "errors": []
+  }
+}

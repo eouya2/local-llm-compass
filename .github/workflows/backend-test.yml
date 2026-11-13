@@ -6,10 +6,12 @@ on:
     branches: [main, develop]
     paths:
       - "backend/**"
+      - ".github/workflows/backend-test.yml"
   push:
     branches: [main, develop]
     paths:
       - "backend/**"
+      - ".github/workflows/backend-test.yml"
 
 permissions:
   contents: read
@@ -44,14 +46,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate backend scaffold
+      - name: Validate backend test scope
+        id: scope
         shell: bash
         run: |
           set -euo pipefail
           test -d backend
           test -f backend/pyproject.toml
           test -d backend/tests
-          test -f backend/alembic.ini
+          if test -f backend/database.py || test -d backend/migrations || test -f backend/alembic.ini; then
+            test -f backend/alembic.ini
+            test -d backend/migrations/versions
+            echo "migrations=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "migrations=false" >> "$GITHUB_OUTPUT"
+            echo "Contract-only backend: running tests; migrations are not implemented or verified in this revision." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -65,6 +75,7 @@ jobs:
         run: python -m pip install --upgrade pip && python -m pip install -e '.[test]'
 
       - name: Apply database migrations
+        if: steps.scope.outputs.migrations == 'true'
         working-directory: backend
         run: |
           python -m alembic upgrade head

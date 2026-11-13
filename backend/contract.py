@@ -1,0 +1,224 @@
+"""OpenAPI operation table and authorization reference decisions, not authentication."""
+import hashlib
+import json
+from pathlib import Path
+
+from pydantic.json_schema import models_json_schema
+
+import models as m
+
+ROOT = Path(__file__).parent
+# method, path, request, response, success, roles, resource ownership policy
+OPERATIONS = [
+    ("get", "/me", None, m.User, 200, ["user"], "self"),
+    ("post", "/hosts", m.HostCreate, m.Host, 201, ["user"], "server_owner"),
+    ("get", "/hosts", None, list[m.Host], 200, ["user"], "owner_list"),
+    ("get", "/hosts/{host_id}", None, m.Host, 200, ["user"], "owner"),
+    ("post", "/hosts/{host_id}/runners", m.RunnerCreate, m.RunnerRegistration, 201, ["user"], "owner"),
+    ("post", "/runners/{runner_id}/enrollment", m.Enrollment, m.Credential, 200, [], "one_time_secret"),
+    ("post", "/runners/{runner_id}/revoke", m.Empty, m.Ack, 200, ["user"], "owner"),
+    ("post", "/runners/{runner_id}/heartbeat", m.Heartbeat, m.Runner, 200, ["agent", "worker"], "runner_scope"),
+    ("post", "/hosts/{host_id}/diagnostics", m.Empty, m.Diagnostic, 202, ["user"], "owner"),
+    ("get", "/hosts/{host_id}/diagnostics/{diagnostic_id}", None, m.Diagnostic, 200, ["user", "agent"], "owner_or_host_scope"),
+    ("get", "/hosts/{host_id}/diagnostics", None, list[m.Diagnostic], 200, ["agent"], "host_scope"),
+    ("post", "/hosts/{host_id}/diagnostics/{diagnostic_id}/events", m.DiagnosticEvent, m.Diagnostic, 200, ["agent"], "host_scope"),
+    ("post", "/hosts/{host_id}/diagnostics/{diagnostic_id}/cancel", m.Empty, m.Diagnostic, 200, ["user"], "owner"),
+    ("post", "/hosts/{host_id}/capabilities", m.ReportUpload, m.Report, 201, ["agent"], "host_scope"),
+    ("get", "/hosts/{host_id}/capabilities/{report_id}", None, m.Report, 200, ["user"], "owner"),
+    ("post", "/hardware-snapshots", m.SnapshotCreate, m.Snapshot, 201, ["user"], "server_owner"),
+    ("get", "/hardware-snapshots/{snapshot_id}", None, m.Snapshot, 200, ["user"], "owner"),
+    ("get", "/models", None, list[m.ModelRecord], 200, ["user"], "catalog"),
+    ("post", "/models", m.Model, m.ModelRecord, 201, ["user"], "catalog_write"),
+    ("get", "/models/{model_id}/revisions/{revision}", None, m.ModelRecord, 200, ["user"], "catalog"),
+    ("post", "/models/{model_id}/revisions/{revision}/deactivate", m.Empty, m.ModelRecord, 200, ["user"], "catalog_write"),
+    ("get", "/datasets", None, list[m.DatasetRecord], 200, ["user"], "catalog"),
+    ("post", "/datasets", m.Dataset, m.DatasetRecord, 201, ["user"], "server_owner"),
+    ("get", "/datasets/{dataset_id}/revisions/{revision}", None, m.DatasetRecord, 200, ["user"], "owner_or_public"),
+    ("post", "/datasets/{dataset_id}/revisions/{revision}/deactivate", m.Empty, m.DatasetRecord, 200, ["user"], "owner"),
+    ("post", "/recommendations", m.RecommendationCreate, m.Recommendation, 201, ["user"], "owner_references"),
+    ("get", "/recommendations/{recommendation_id}", None, m.Recommendation, 200, ["user"], "owner"),
+    ("post", "/installation-plans", m.PlanCreate, m.Plan, 201, ["agent"], "host_scope_references"),
+    ("get", "/installation-plans/{plan_id}", None, m.Plan, 200, ["user"], "owner"),
+    ("post", "/installation-plans/{plan_id}/consents", m.ConsentCreate, m.Consent, 201, ["user"], "owner"),
+    ("get", "/consents/{consent_id}", None, m.Consent, 200, ["user"], "owner"),
+    ("post", "/consents/{consent_id}/revoke", m.Empty, m.Consent, 200, ["user"], "owner"),
+    ("post", "/jobs", m.JobCreate, m.Job, 202, ["user"], "owner_references"),
+    ("get", "/jobs", None, list[m.Job], 200, ["user"], "owner_list"),
+    ("get", "/jobs/{job_id}", None, m.Job, 200, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/cancel", m.Empty, m.Job, 202, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/retry", m.RetryCreate, m.Job, 202, ["user"], "owner"),
+    ("get", "/jobs/{job_id}/logs", None, list[m.LogEntry], 200, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/logs", m.LogUpload, m.Ack, 202, ["agent", "worker"], "assigned_runner"),
+    ("get", "/jobs/{job_id}/result", None, m.JobResult, 200, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/result", m.ResultUpload, m.JobResult, 200, ["agent", "worker"], "assigned_runner"),
+    ("post", "/runners/{runner_id}/jobs/claim", m.Empty, m.Lease, 200, ["agent", "worker"], "runner_scope"),
+    ("post", "/jobs/{job_id}/lease", m.JobRenewal, m.Lease, 200, ["agent", "worker"], "assigned_runner"),
+    ("post", "/jobs/{job_id}/events", m.JobEvent, m.Job, 200, ["agent", "worker"], "assigned_runner"),
+]
+
+
+def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=True, scope=True,
+              permissions=(), required_permissions=()):
+    """Decision oracle only; production must derive these facts from verified identity + DB."""
+    if not authenticated:
+        return 401
+    if role not in allowed_roles:
+        return 403
+    if not set(required_permissions) <= set(permissions):
+        return 403
+    if not exists or not owner:
+        return 404
+    if not scope:
+        return 403
+    return 200
+
+
+def plan_digest(plan):
+    """Hash the validated proposed consent scope, never a client-supplied digest."""
+    payload = m.PlanCreate.model_validate(plan).model_dump()
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                           separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return "sha256:" + hashlib.sha256(canonical).hexdigest()
+
+
+def transition_allowed(current, target):
+    return target in {
+        "queued": {"running", "cancelled", "timed_out"},
+        "running": {"succeeded", "failed", "cancelled", "timed_out"},
+    }.get(current, set())
+
+
+ERRORS = {400: "INVALID_REQUEST", 401: "UNAUTHENTICATED", 403: "FORBIDDEN",
+          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED", 503: "UNAVAILABLE"}
+
+
+def authorization_markdown():
+    lines = ["# API 인가 매트릭스", "", "생성 명령: `python app.py`. 원본: contract.py OPERATIONS.", "",
+             "| Method | 경로 | 호출자 | 소유권 규칙 | 추가 권한 |",
+             "| --- | --- | --- | --- | --- |"]
+    for method, path, _, _, _, roles, policy in OPERATIONS:
+        lines.append(f"| {method.upper()} | /api/v1{path} | {', '.join(roles) or 'one-time secret'} | {policy} | {'catalog:write' if policy == 'catalog_write' else '-'} |")
+    lines += ["", "인증 실패 401, 역할/추가 권한/scope 불허 403, 타인/미존재 404.",
+              "owner_references: 본문 참조까지 소유권/연결 검사. assigned_runner: 활성 lease와 DB 배정 runner 검사.",
+              "owner_or_public: 소유자 또는 명시적 공용 데이터셋. catalog_write: 인증 user와 서버 부여 catalog:write 권한 모두 필요.",
+              "이 매트릭스와 정책 함수는 계약이며 실제 인증/DB 접근 제어의 구현 증거가 아니다."]
+    return "\n".join(lines) + "\n"
+
+
+def openapi_contract():
+    classes = [value for value in vars(m).values()
+               if isinstance(value, type) and issubclass(value, m.Contract) and value is not m.Contract]
+    _, generated = models_json_schema([(cls, "validation") for cls in classes],
+                                     ref_template="#/components/schemas/{model}")
+    schemas = generated["$defs"]
+    hw = json.loads((ROOT / "vendor/hw01/schema.json").read_text(encoding="utf-8"))
+    definitions = hw.pop("$defs")
+    hw = json.loads(json.dumps(hw).replace("#/$defs/", "#/components/schemas/HW_"))
+    schemas.update({"HW_" + key: json.loads(json.dumps(value).replace("#/$defs/", "#/components/schemas/HW_"))
+                    for key, value in definitions.items()})
+    schemas["HardwareReport"] = hw
+    for name in ("ReportUpload", "Report"):
+        schemas[name]["properties"]["report"] = {"allOf": [
+            {"$ref": "#/components/schemas/HardwareReport"},
+            {"properties": {"report_id": {"maxLength": 128}}},
+        ]}
+    schemas["RecommendationCreate"]["oneOf"] = [
+        {"required": ["snapshot_id"], "properties": {"snapshot_id": {"type": "string"}, "host_id": {"type": "null"}, "report_id": {"type": "null"}}},
+        {"required": ["host_id", "report_id"], "properties": {"host_id": {"type": "string"}, "report_id": {"type": "string"}, "snapshot_id": {"type": "null"}}},
+    ]
+    schemas["RecommendationCreate"]["allOf"] = [{
+        "if": {"properties": {"workload": {"const": "inference"}}},
+        "then": {"properties": {"dataset": {"type": "null"}}},
+    }]
+    schemas["Recommendation"]["allOf"] = [{
+        "if": {"properties": {"status": {"const": "ready"}, "input": {"properties": {"workload": {"enum": ["lora", "qlora"]}}}}},
+        "then": {"properties": {"input": {"required": ["dataset"], "properties": {"dataset": {"$ref": "#/components/schemas/Dataset"}}}}},
+    }]
+    training_rule = {"if": {"properties": {"configuration": {"properties": {"workload": {"enum": ["lora", "qlora"]}}}}},
+                     "then": {"required": ["dataset"], "properties": {"dataset": {"$ref": "#/components/schemas/Dataset"}}},
+                     "else": {"properties": {"dataset": {"type": "null"}}}}
+    for name in ("JobCreate", "Job"):
+        schemas[name]["allOf"] = [training_rule]
+    schemas["Lease"]["oneOf"] = [
+        {"properties": {key: {"type": "null"} for key in ("job", "lease_id", "expires_at")}},
+        {"properties": {"job": {"$ref": "#/components/schemas/Job"}, "lease_id": {"type": "string"}, "expires_at": {"type": "string"}}},
+    ]
+    schemas["DiagnosticEvent"]["oneOf"] = [
+        {"properties": {"status": {"const": "failed"}, "error_code": {"type": "string"}}},
+        {"properties": {"status": {"const": "running"}, "error_code": {"type": "null"}}},
+    ]
+    examples = json.loads((ROOT / "examples/api.json").read_text(encoding="utf-8"))
+    for name, example in examples.items():
+        schemas[name]["examples"] = [example]
+    headers = {"X-Request-ID": {"schema": {"type": "string", "format": "uuid"}}}
+    paths = {"/health": {"get": {"operationId": "health", "security": [], "responses": {
+        "200": {"description": "Contract server health; not business readiness", "headers": headers}}}}}
+    paths["/health/ready"] = {"get": {"operationId": "readiness", "security": [], "responses": {
+        "200": {"description": "Database connected and migration heads match; not business feature readiness", "headers": headers},
+        "503": {"description": "Database unavailable, unconfigured or migrations do not match", "headers": headers},
+    }}}
+    for method, suffix, request, response, status, roles, ownership in OPERATIONS:
+        path = "/api/v1" + suffix
+        is_catalog = suffix.startswith(("/models", "/datasets"))
+        is_capability = ("/diagnostics" in suffix or "/capabilities" in suffix or
+                         suffix.startswith(("/installation-plans", "/consents")))
+        is_lifecycle = suffix in {"/me", "/hosts", "/hosts/{host_id}", "/hosts/{host_id}/runners",
+                                  "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
+                                  "/runners/{runner_id}/revoke"}
+        is_job_control = (suffix == "/jobs" and method == "get") or suffix in {
+            "/jobs/{job_id}", "/jobs/{job_id}/cancel", "/jobs/{job_id}/retry",
+            "/jobs/{job_id}/events", "/jobs/{job_id}/result",
+        }
+        implemented = is_catalog or is_capability or is_lifecycle or is_job_control
+        response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
+                           if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
+        if is_lifecycle:
+            success_description = "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable"
+        elif implemented:
+            success_description = "Persisted response after trusted identity verification"
+        else:
+            success_description = "Proposed success response (stub returns 501)"
+        responses = {str(status): {"description": success_description, "headers": headers,
+                                   "content": {"application/json": {"schema": response_schema}}}}
+        responses[str(status)]["content"]["application/json"]["example"] = (
+            [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
+            else examples[response.__name__])
+        for code, name in ERRORS.items():
+            if code == 503 and not implemented:
+                continue
+            responses[str(code)] = {"description": name, "headers": headers,
+                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"},
+                    "example": {"code": name, "message": name, "request_id": "00000000-0000-4000-8000-000000000001", "details": []}}}}
+        responses["401"]["headers"] = {**headers, "WWW-Authenticate": {"schema": {"type": "string"}, "example": "Bearer"}}
+        operation = {"operationId": method + "_" + suffix.strip("/").replace("/", "_").replace("{", "").replace("}", ""),
+                     "summary": suffix, "security": [{"HTTPBearer": []}] if roles else [],
+                     "x-roles": roles, "x-ownership": ownership,
+                     "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+                     "responses": responses, "parameters": []}
+        operation["x-required-permissions"] = ["catalog:write"] if ownership == "catalog_write" else []
+        for segment in suffix.split("/"):
+            if segment.startswith("{"):
+                operation["parameters"].append({"name": segment[1:-1], "in": "path", "required": True,
+                    "schema": {"type": "string", "pattern": (r"^[a-f0-9]{40}([a-f0-9]{24})?$" if segment == "{revision}"
+                        else "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$")}})
+        if getattr(response, "__origin__", None) is list:
+            operation["parameters"] += [
+                {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
+                {"name": "after_id", "in": "query", "schema": {"type": "string"}}]
+            if suffix.endswith("/logs"):
+                operation["parameters"][-1] = {"name": "after_sequence", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}}
+            elif suffix in ("/models", "/datasets"):
+                operation["parameters"][-1] = {"name": "cursor", "in": "query", "description": "Opaque cursor scoped to caller and catalog query", "schema": {"type": "string"}}
+                operation["responses"][str(status)]["headers"] = {**headers, "X-Next-Cursor": {"description": "Omitted on last page", "schema": {"type": "string"}}}
+        if request is not None:
+            operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/" + request.__name__}}}}
+            operation["requestBody"]["content"]["application/json"]["example"] = examples[request.__name__]
+            if ownership != "one_time_secret":
+                operation["parameters"].append({"name": "Idempotency-Key", "in": "header", "required": True,
+                    "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$"}})
+            else:
+                operation["description"] += " Single-use enrollment secret substitutes for Bearer; expired/used/invalid secret is 401."
+        paths.setdefault(path, {})[method] = operation
+    return {"openapi": "3.1.0", "info": {"title": "Local LLM Compass API contract draft", "version": "0.1.0"},
+            "paths": paths, "components": {"schemas": schemas, "securitySchemes": {
+                "HTTPBearer": {"type": "http", "scheme": "bearer", "description": "Verified user or scoped runner credential; user identity provider pending review"}}}}

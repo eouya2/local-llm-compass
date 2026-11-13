@@ -1,0 +1,264 @@
+"""BE-05 draft persistence; trusted user/agent identity is still supplied externally."""
+from datetime import datetime, timezone
+import json
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Query, Request
+from starlette.exceptions import HTTPException
+
+import catalog as c
+from contract import plan_digest
+import models as m
+
+router = APIRouter(prefix="/api/v1", include_in_schema=False)
+# Existing CONTRACT.md proposals, pending HW/frontend/infrastructure agreement.
+REPORT_MAX_AGE_SECONDS = 600
+REPORT_FUTURE_SKEW_SECONDS = 60
+PLAN_TTL_SECONDS = 1800
+
+
+def utc(value):
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def host(connection, host_id, actor):
+    if actor.role == "agent" and actor.host_id != host_id:
+        raise HTTPException(403, "Agent host scope mismatch")
+    # ponytail: serialize this host's BE-05 operations; finer locks if throughput requires it.
+    found = c.execute(connection, "SELECT id FROM hosts WHERE id=:id AND owner_id=:owner FOR UPDATE",
+                      id=host_id, owner=actor.user_id).first()
+    if not found:
+        raise HTTPException(404, "Host not found")
+
+
+def diagnostic(connection, host_id, diagnostic_id):
+    row = c.execute(connection, """SELECT d.id AS diagnostic_id,d.host_id,d.status,
+      (SELECT r.id FROM capability_reports r WHERE r.diagnostic_id=d.id) AS report_id
+      FROM diagnostics d WHERE d.id=:id AND d.host_id=:host""", id=diagnostic_id, host=host_id).mappings().first()
+    if row is None:
+        raise HTTPException(404, "Diagnostic not found")
+    return dict(row)
+
+
+def plan(connection, plan_id, owner):
+    row = c.execute(connection, "SELECT * FROM installation_plans WHERE id=:id AND owner_id=:owner", id=plan_id, owner=owner).mappings().first()
+    if row is None:
+        raise HTTPException(404, "Installation plan not found")
+    return row
+
+
+def plan_response(row):
+    return {key: row[key] for key in m.PlanCreate.model_fields} | {
+        "plan_id": row["id"], "digest": row["digest"], "expires_at": utc(row["expires_at"])}
+
+
+def consent(connection, consent_id, owner):
+    row = c.execute(connection, "SELECT * FROM consents WHERE id=:id AND owner_id=:owner", id=consent_id, owner=owner).mappings().first()
+    if row is None:
+        raise HTTPException(404, "Consent not found")
+    return row
+
+
+def consent_response(connection, row):
+    expired = c.execute(connection, "SELECT :expiry <= clock_timestamp()", expiry=row["expires_at"]).scalar_one()
+    return {key: row[key] for key in ("plan_id", "owner_id", "plan_version", "plan_digest")} | {
+        "consent_id": row["id"], "status": "expired" if row["status"] == "active" and expired else row["status"],
+        "expires_at": utc(row["expires_at"])}
+
+
+async def payload(request: Request, actor: c.Actor):
+    path = request.url.path
+    agent = path.endswith(("/events", "/capabilities")) or path == "/api/v1/installation-plans"
+    if actor.role != ("agent" if agent else "user"):
+        raise HTTPException(403, "Caller role is not allowed")
+    schema = (m.DiagnosticEvent if path.endswith("/events") else m.ReportUpload if path.endswith("/capabilities")
+              else m.PlanCreate if path == "/api/v1/installation-plans" else m.ConsentCreate if path.endswith("/consents") else m.Empty)
+    return await c.body(request, schema)
+
+
+Payload = Annotated[dict, Depends(payload)]
+
+
+@router.post("/hosts/{host_id}/diagnostics")
+def create_diagnostic(host_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor) as connection:
+        host(connection, host_id, actor)
+        def create():
+            identifier = "diag_" + uuid4().hex
+            c.execute(connection, "INSERT INTO diagnostics(id,host_id,owner_id) VALUES (:id,:host,:owner)", id=identifier, host=host_id, owner=actor.user_id)
+            return diagnostic(connection, host_id, identifier)
+        return c.replayable(connection, request, actor, value, 202, create)
+
+
+@router.get("/hosts/{host_id}/diagnostics/{diagnostic_id}")
+def get_diagnostic(host_id: m.ID, diagnostic_id: m.ID, actor: c.Actor):
+    with c.transaction(actor, roles=("user", "agent")) as connection:
+        host(connection, host_id, actor)
+        return diagnostic(connection, host_id, diagnostic_id)
+
+
+@router.get("/hosts/{host_id}/diagnostics")
+def list_diagnostics(host_id: m.ID, actor: c.Actor, limit: int = Query(50, ge=1, le=100), after_id: m.ID | None = None):
+    with c.transaction(actor, roles=("agent",)) as connection:
+        host(connection, host_id, actor)
+        ids = c.execute(connection, "SELECT id FROM diagnostics WHERE host_id=:host AND id>:after ORDER BY id LIMIT :limit",
+                        host=host_id, after=after_id or "", limit=limit).scalars().all()
+        return [diagnostic(connection, host_id, identifier) for identifier in ids]
+
+
+@router.post("/hosts/{host_id}/diagnostics/{diagnostic_id}/events")
+def diagnostic_event(host_id: m.ID, diagnostic_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor, roles=("agent",)) as connection:
+        host(connection, host_id, actor)
+        current = diagnostic(connection, host_id, diagnostic_id)
+        def update():
+            if current["status"] not in ("queued", "running"):
+                raise HTTPException(409, "Diagnostic is terminal")
+            c.execute(connection, "UPDATE diagnostics SET status=:status,error_code=:error_code WHERE id=:id", id=diagnostic_id, **value)
+            return diagnostic(connection, host_id, diagnostic_id)
+        return c.replayable(connection, request, actor, value, 200, update)
+
+
+@router.post("/hosts/{host_id}/diagnostics/{diagnostic_id}/cancel")
+def cancel_diagnostic(host_id: m.ID, diagnostic_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor) as connection:
+        host(connection, host_id, actor)
+        diagnostic(connection, host_id, diagnostic_id)
+        def cancel():
+            c.execute(connection, "UPDATE diagnostics SET status='cancelled' WHERE id=:id AND status IN ('queued','running')", id=diagnostic_id)
+            return diagnostic(connection, host_id, diagnostic_id)
+        return c.replayable(connection, request, actor, value, 200, cancel)
+
+
+@router.post("/hosts/{host_id}/capabilities")
+def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor, roles=("agent",)) as connection:
+        host(connection, host_id, actor)
+        current = diagnostic(connection, host_id, value["diagnostic_id"])
+        def upload():
+            report = value["report"]
+            try:
+                observed = datetime.fromisoformat(report["created_at"].replace("Z", "+00:00")).astimezone(timezone.utc)
+            except (ValueError, OverflowError):
+                raise HTTPException(400, "Invalid report timestamp") from None
+            now = c.execute(connection, "SELECT clock_timestamp()").scalar_one()
+            age = (now - observed).total_seconds()
+            if not -REPORT_FUTURE_SKEW_SECONDS <= age <= REPORT_MAX_AGE_SECONDS:
+                raise HTTPException(409, "Report is outside the accepted time window")
+            if current["status"] not in ("queued", "running"):
+                raise HTTPException(409, "Diagnostic is terminal")
+            received = c.execute(connection, """INSERT INTO capability_reports(id,host_id,owner_id,diagnostic_id,runner_id,schema_version,report)
+              VALUES (:id,:host,:owner,:diagnostic,:runner,:version,CAST(:report AS jsonb)) RETURNING received_at""",
+              id=report["report_id"], host=host_id, owner=actor.user_id, diagnostic=value["diagnostic_id"], runner=actor.runner_id,
+              version=report["schema_version"], report=json.dumps(report, ensure_ascii=False)).scalar_one()
+            c.execute(connection, "UPDATE diagnostics SET status='succeeded' WHERE id=:id", id=value["diagnostic_id"])
+            return value | {"host_id": host_id, "received_at": utc(received)}
+        return c.replayable(connection, request, actor, value, 201, upload)
+
+
+@router.get("/hosts/{host_id}/capabilities/{report_id}")
+def get_report(host_id: m.ID, report_id: m.ID, actor: c.Actor):
+    with c.transaction(actor) as connection:
+        host(connection, host_id, actor)
+        row = c.execute(connection, "SELECT diagnostic_id,report,received_at FROM capability_reports WHERE id=:id AND host_id=:host", id=report_id, host=host_id).mappings().first()
+        if row is None:
+            raise HTTPException(404, "Capability report not found")
+        return dict(row) | {"host_id": host_id, "received_at": utc(row["received_at"])}
+
+
+def invalidate_consents(connection, plan_id):
+    c.execute(connection, "UPDATE consents SET status='superseded' WHERE plan_id=:id AND status='active'", id=plan_id)
+    cancel_unclaimed(connection, plan_id=plan_id)
+
+
+def cancel_unclaimed(connection, *, plan_id=None, consent_id=None, job_id=None):
+    # Any lease history requires a stop acknowledgement; revocation also releases leases.
+    rows = c.execute(connection, """UPDATE jobs j SET status='cancelled',stopped_at=clock_timestamp()
+      WHERE j.cancel_requested AND j.status='queued' AND
+      ((CAST(:plan AS text) IS NOT NULL AND j.plan_id=:plan)
+      OR (CAST(:consent AS text) IS NOT NULL AND j.consent_id=:consent)
+      OR (CAST(:job AS text) IS NOT NULL AND j.id=:job))
+      AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.id)
+      RETURNING j.id""", plan=plan_id, consent=consent_id, job=job_id).scalars().all()
+    for identifier in rows:
+        c.execute(connection, "INSERT INTO job_results(job_id,status,execution_validation) VALUES (:id,'cancelled','NOT_TESTED')", id=identifier)
+
+
+@router.post("/installation-plans")
+def create_plan(request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor, roles=("agent",)) as connection:
+        host(connection, value["host_id"], actor)
+        # Check references before replay, so a guessed foreign recommendation is never disclosed.
+        reference = c.execute(connection, """SELECT r.status,c.configuration FROM recommendations r
+          JOIN candidates c ON c.recommendation_id=r.id WHERE r.id=:recommendation AND c.id=:candidate
+          AND r.owner_id=:owner AND r.host_id=:host""", recommendation=value["recommendation_id"], candidate=value["candidate_id"], owner=actor.user_id, host=value["host_id"]).mappings().first()
+        if reference is None:
+            raise HTTPException(404, "Recommendation candidate not found")
+        def create():
+            if reference["status"] != "ready" or reference["configuration"] != value["configuration"]:
+                raise HTTPException(409, "Plan does not match the recommendation candidate")
+            previous = c.execute(connection, """SELECT id,version FROM installation_plans WHERE host_id=:host
+              AND recommendation_id=:recommendation AND candidate_id=:candidate ORDER BY version DESC LIMIT 1""",
+              host=value["host_id"], recommendation=value["recommendation_id"], candidate=value["candidate_id"]).mappings().first()
+            if previous and value["version"] <= previous["version"]:
+                raise HTTPException(409, "A strictly newer plan version is required")
+            identifier = "plan_" + uuid4().hex
+            c.execute(connection, """INSERT INTO installation_plans(id,owner_id,host_id,recommendation_id,candidate_id,version,digest,configuration,changes,expires_at)
+              VALUES (:id,:owner,:host_id,:recommendation_id,:candidate_id,:version,:digest,CAST(:configuration AS jsonb),CAST(:changes AS jsonb),clock_timestamp()+:ttl*interval '1 second')""",
+              **(value | {"configuration": json.dumps(value["configuration"]), "changes": json.dumps(value["changes"])}), id=identifier, owner=actor.user_id, digest=plan_digest(value), ttl=PLAN_TTL_SECONDS)
+            if previous:
+                # All previous versions in this candidate chain lose their active permission.
+                ids = c.execute(connection, "SELECT id FROM installation_plans WHERE host_id=:host AND recommendation_id=:rec AND candidate_id=:candidate AND version<:version ORDER BY version",
+                    host=value["host_id"], rec=value["recommendation_id"], candidate=value["candidate_id"], version=value["version"]).scalars().all()
+                for old in ids:
+                    invalidate_consents(connection, old)
+            return plan_response(plan(connection, identifier, actor.user_id))
+        return c.replayable(connection, request, actor, value, 201, create)
+
+
+@router.get("/installation-plans/{plan_id}")
+def get_plan(plan_id: m.ID, actor: c.Actor):
+    with c.transaction(actor) as connection:
+        return plan_response(plan(connection, plan_id, actor.user_id))
+
+
+@router.post("/installation-plans/{plan_id}/consents")
+def create_consent(plan_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor) as connection:
+        current = plan(connection, plan_id, actor.user_id)
+        host(connection, current["host_id"], actor)
+        def create():
+            valid = c.execute(connection, """SELECT p.expires_at>clock_timestamp() AND NOT EXISTS (
+              SELECT 1 FROM installation_plans newer WHERE newer.host_id=p.host_id
+              AND newer.recommendation_id=p.recommendation_id AND newer.candidate_id=p.candidate_id AND newer.version>p.version)
+              FROM installation_plans p WHERE p.id=:id""", id=plan_id).scalar_one()
+            if not valid or value["plan_version"] != current["version"] or value["plan_digest"] != current["digest"]:
+                raise HTTPException(409, "Consent must match the current unexpired plan")
+            identifier = "consent_" + uuid4().hex
+            c.execute(connection, """INSERT INTO consents(id,owner_id,plan_id,plan_version,plan_digest,expires_at)
+              VALUES (:id,:owner,:plan,:plan_version,:plan_digest,:expiry)""", **value, id=identifier, owner=actor.user_id, plan=plan_id, expiry=current["expires_at"])
+            c.execute(connection, "INSERT INTO audit_events(owner_id,action,resource_id,request_id) VALUES (:owner,'consent.granted',:id,:request)", owner=actor.user_id, id=identifier, request=request.state.request_id)
+            return consent_response(connection, consent(connection, identifier, actor.user_id))
+        return c.replayable(connection, request, actor, value, 201, create)
+
+
+@router.get("/consents/{consent_id}")
+def get_consent(consent_id: m.ID, actor: c.Actor):
+    with c.transaction(actor) as connection:
+        return consent_response(connection, consent(connection, consent_id, actor.user_id))
+
+
+@router.post("/consents/{consent_id}/revoke")
+def revoke_consent(consent_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor) as connection:
+        current = consent(connection, consent_id, actor.user_id)
+        current_plan = plan(connection, current["plan_id"], actor.user_id)
+        host(connection, current_plan["host_id"], actor)
+        def revoke():
+            changed = c.execute(connection, "UPDATE consents SET status='revoked' WHERE id=:id AND status='active' RETURNING id", id=consent_id).first()
+            if changed:
+                c.execute(connection, "INSERT INTO audit_events(owner_id,action,resource_id,request_id) VALUES (:owner,'consent.revoked',:id,:request)", owner=actor.user_id, id=consent_id, request=request.state.request_id)
+            cancel_unclaimed(connection, consent_id=consent_id)
+            return consent_response(connection, consent(connection, consent_id, actor.user_id))
+        return c.replayable(connection, request, actor, value, 200, revoke)

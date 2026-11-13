@@ -303,6 +303,7 @@ Issue·PR 템플릿은 준비되어 있습니다. Projects 칸반은 **Todo → 
 | [역할별 개발 계획](docs/DELIVERY_PLAN.ko.md) | 책임 경계, 단계별 산출물, 추천 계약, CD 완료 조건 |
 | [아키텍처](docs/ARCHITECTURE.ko.md) | 서비스·폴더·데이터 계약과 플랫폼 경계 |
 | [HW-01 하드웨어 계약](docs/HARDWARE_CONTRACT.ko.md) | capability schema, memory pool·가상화·실행 상태 규칙과 예제 경계 |
+| [런타임 프로필 고정 표](docs/RUNTIME_PROFILES.ko.md) | 설치 계획에 쓰는 llama.cpp b12110 CPU 프로필, 플랫폼 선택 규칙, `PlanChange` 매핑 |
 | [기능별 Issue 계획](docs/ISSUES.ko.md) | 33개 작업의 상세 완료 조건·의존성 |
 | [33개 Issue 의존성](docs/ISSUE_DEPENDENCIES.ko.md) | 역할별 착수 순서와 착수/종료 의존성 표 |
 | [협업 규칙](CONTRIBUTING.md) | 브랜치·리뷰·커밋·Issue 종료 절차 |

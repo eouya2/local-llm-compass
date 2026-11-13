@@ -515,7 +515,8 @@ def test_runtime_archive_uses_the_same_verified_cache(tmp_path, monkeypatch):
     key = canonical_digest(spec["runtime_artifact"]).removeprefix("sha256:")
     assert first["runtime_path"] == root / key / "runtime.archive"
     assert first["runtime_path"].read_bytes() == data and first["size_bytes"] == len(data)
-    assert stat.S_IMODE(first["runtime_path"].stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows reports 0o666 for any writable file
+        assert stat.S_IMODE(first["runtime_path"].stat().st_mode) == 0o600
     assert (first["cache_hit"], first["attempts"]) == (False, 1)
     second = model_cache.acquire_runtime(spec, root, approved_digest=approval)
     assert (second["cache_hit"], second["attempts"], len(calls)) == (True, 0, 1)
