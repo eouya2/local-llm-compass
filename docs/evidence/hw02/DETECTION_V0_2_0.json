@@ -1,0 +1,174 @@
+{
+  "schema": "hw02-detection-evidence-v1",
+  "recorded_at": "2026-11-13",
+  "purpose": "Real-device check of HW-01 v0.2.0 detection: storage capacity and medium, GPU device_kind, and the inventory fallback without Fastfetch.",
+  "privacy": "Summaries only. Host names, user names, home paths, disk names, serials and device paths were checked absent from every report and are not recorded here.",
+  "method": {
+    "detect_modes": {
+      "full": "detect --fastfetch <pinned 2.61.0>",
+      "no_fastfetch": "detect --fastfetch <missing path>",
+      "inventory_only": "detect --inventory-only"
+    },
+    "checks": "Draft 2020-12 schema with format checker, tools/check_hardware_semantics.py, private-string scan; doctor output against contracts/agent-onboarding.schema.json",
+    "fastfetch": "Neither remote host has Fastfetch on PATH; the official 2.61.0 Linux release archive was unpacked into the temporary directory and removed afterwards.",
+    "cleanup": "Each remote run used a mktemp directory (venv, uv cache, Fastfetch, reports) that was deleted; nothing was installed system-wide."
+  },
+  "devices": [
+    {
+      "device": "Apple M5 Max (local)",
+      "commit": "69b9d08",
+      "python": "3.13",
+      "fastfetch": "2.61.0",
+      "tests": "1521 passed; Ruff passed",
+      "full": {
+        "os": "macos",
+        "arch": "aarch64",
+        "cpu": "Apple M5 Max",
+        "cores": [
+          18,
+          18
+        ],
+        "ram_total": 137438953472,
+        "ram_available": "observed",
+        "user_data_total": 1995165736960,
+        "user_data_available": "observed",
+        "medium": "ssd",
+        "gpu": {
+          "model": "Apple M5 Max",
+          "device_kind": "unknown"
+        }
+      },
+      "no_fastfetch": {
+        "cpu": "Apple M5 Max",
+        "cores": [
+          18,
+          18
+        ],
+        "ram_available": "observed",
+        "storage_bytes": "observed",
+        "medium": "unknown (command_unavailable)",
+        "gpu_inventory": "unknown (command_unavailable)"
+      },
+      "doctor": {
+        "with_fastfetch": "ready",
+        "without_fastfetch": "needs_attention (exit 0)"
+      },
+      "raw_fastfetch": {
+        "PhysicalDisk": "internal SSD non-removable, plus a removable disk-image entry (ignored)"
+      },
+      "note": "The M5 runs used commit 437b2d7; the later commits change only the fallback CPU label for Linux and planner pins."
+    },
+    {
+      "device": "NVIDIA DGX Spark (GB10, native Ubuntu)",
+      "commit": "69b9d08",
+      "python": "3.13.16",
+      "fastfetch": "2.61.0 (temporary release archive)",
+      "tests": "1521 passed; Ruff passed",
+      "full": {
+        "os": "linux",
+        "distribution": "Ubuntu",
+        "arch": "aarch64",
+        "cpu": "Cortex-A725*5 + Cortex-X925*5 + Cortex-A725*5 + Cortex-X925*5",
+        "cores": [
+          20,
+          20
+        ],
+        "ram_total": 130593935360,
+        "ram_available": "observed",
+        "user_data_total": 3922556002304,
+        "user_data_available": "observed",
+        "medium": "ssd",
+        "gpu": {
+          "model": "NVIDIA GB10",
+          "device_kind": "unknown (not promoted)"
+        }
+      },
+      "no_fastfetch": {
+        "cpu": "Cortex-X925 + Cortex-A725 (lscpu)",
+        "cores": [
+          20,
+          20
+        ],
+        "ram_available": "observed",
+        "storage_bytes": "observed",
+        "medium": "unknown (command_unavailable)",
+        "gpu_inventory": "unknown (command_unavailable)"
+      },
+      "doctor": {
+        "with_fastfetch": "ready",
+        "without_fastfetch": "needs_attention (exit 0)"
+      },
+      "raw_fastfetch": {
+        "GPU": {
+          "type": "Discrete",
+          "platformApi": "DRM (card0)"
+        },
+        "PhysicalDisk": [
+          {
+            "kind": "SSD",
+            "removable": false,
+            "interconnect": "NVMe",
+            "size": 4000787030016
+          }
+        ]
+      },
+      "finding": "Fastfetch's Linux DRM path calls the GB10 SoC 'Discrete'; device_kind stays unknown on purpose."
+    },
+    {
+      "device": "WSL2 Ubuntu on Windows (AMD Ryzen 7 8745HS, Radeon 780M)",
+      "commit": "69b9d08 (detect/doctor); 96d981e (tests)",
+      "python": "3.13.11",
+      "fastfetch": "2.61.0 (temporary release archive)",
+      "tests": "1506 passed on 96d981e; Ruff passed",
+      "full": {
+        "os": "linux",
+        "context": "wsl",
+        "arch": "x86_64",
+        "cpu": "AMD Ryzen 7 8745HS",
+        "cores": [
+          8,
+          16
+        ],
+        "ram_total": 13490618368,
+        "ram_available": "observed",
+        "user_data_total": 1081101176832,
+        "user_data_available": "observed",
+        "medium": "unknown (virtualization_boundary)",
+        "gpu": {
+          "model": "AMD Radeon 780M Graphics",
+          "device_kind": "integrated"
+        }
+      },
+      "no_fastfetch": {
+        "cpu": "AMD Ryzen 7 8745HS",
+        "cores": [
+          8,
+          16
+        ],
+        "ram_available": "observed",
+        "storage_bytes": "observed",
+        "medium": "unknown (command_unavailable)",
+        "gpu_inventory": "unknown (command_unavailable)"
+      },
+      "doctor": {
+        "with_fastfetch": "ready",
+        "without_fastfetch": "needs_attention (exit 0)"
+      },
+      "raw_fastfetch": {
+        "GPU": {
+          "type": "Integrated",
+          "platformApi": "WDDM 3.2"
+        },
+        "PhysicalDisk": "four virtual disks, all reported as kind HDD with an empty interconnect"
+      },
+      "finding": "Fastfetch labels WSL virtual disks HDD; the medium stays unknown (virtualization_boundary) instead of a wrong 'hdd'."
+    }
+  ],
+  "fixed_during_check": [
+    "No-Fastfetch CPU label was unknown on WSL2 ('w/ Radeon 780M Graphics' suffix contains a slash) and on DGX Spark (ARM /proc/cpuinfo has no model name). Fixed in 69b9d08 and re-run on both hosts."
+  ],
+  "not_verified": [
+    "native Windows hardware",
+    "Linux hosts with mixed SSD/HDD or a separate system volume (covered by fixtures only)"
+  ]
+}

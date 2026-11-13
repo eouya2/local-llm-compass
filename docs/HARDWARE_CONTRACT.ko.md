@@ -154,7 +154,7 @@ HW-01은 자동 설치·관리자 권한 변경·원격 접속·모델 다운로
 | WSL + AMD iGPU | 사용자 제공: 원격 x86_64 WSL, AMD 내장 GPU | 정확한 GPU/gfx 모델, WSL 세대, guest/host OS 버전, RAM·공유 메모리 관계, driver·ROCm·Vulkan 및 실행 |
 | DGX Spark | 사용자 제공 장비명 + 공식 ARM64/20-core/Blackwell 공유 메모리 사양 | 해당 원격 장비의 OS·실측 bytes·가용 메모리·driver/runtime·추론/학습 |
 
-2026-11-08에는 [DGX Spark·WSL2 실측 보고서](evidence/hw02/REMOTE.ko.md)를 별도로 추가하고 같은 v0.1.0 스키마·의미 검사로 검증했습니다. 위 세 예제는 작성 당시 관측/제공/참고 출처와 v0.1.0을 유지하며, v0.1.0 보고서가 계속 유효하다는 호환성 증거로도 사용합니다. 네 번째 예제는 2026-11-13에 M5 Max에서 현재 감지기가 만든 v0.2.0 실측 보고서입니다.
+2026-11-08에는 [DGX Spark·WSL2 실측 보고서](evidence/hw02/REMOTE.ko.md)를 별도로 추가하고 같은 v0.1.0 스키마·의미 검사로 검증했습니다. 위 세 예제는 작성 당시 관측/제공/참고 출처와 v0.1.0을 유지하며, v0.1.0 보고서가 계속 유효하다는 호환성 증거로도 사용합니다. 네 번째 예제는 2026-11-13에 M5 Max에서 현재 감지기가 만든 v0.2.0 실측 보고서입니다. 같은 날 M5 Max·DGX Spark·WSL2에서 저장 공간·GPU 유형·Fastfetch 없는 경로를 실측한 요약은 [v0.2.0 감지 증적](evidence/hw02/DETECTION_V0_2_0.json)에 있습니다.
 
 DGX Spark의 공식 128GB 표기를 측정한 bytes나 확정 GPU 가용량으로 바꾸지 않았습니다. 모든 예제의 모델 실행 상태는 NOT_TESTED입니다. 세 예제 외에도 테스트에서 CPU-only·일반 NVIDIA dGPU·AMD iGPU/dGPU·복수 vendor 구성을 생성합니다.
 
