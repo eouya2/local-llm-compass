@@ -1,5 +1,5 @@
 {
-  "schema_version": "runtime-profiles-v1",
+  "schema_version": "runtime-profiles-v2",
   "profiles": [
     {
       "id": "llama-cpp-b12110-cpu-macos-aarch64",
@@ -14,6 +14,7 @@
         "backend": "cpu",
         "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
       },
+      "accelerator": null,
       "artifact": {
         "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz",
         "checksum": "sha256:4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
@@ -21,6 +22,7 @@
         "installed_bytes": 42092502,
         "format": "tar.gz"
       },
+      "extra_artifacts": [],
       "entrypoint": "llama-b12110/llama-completion",
       "privilege": "user",
       "description": "llama.cpp b12110 CPU 빌드(macOS arm64) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
@@ -52,6 +54,7 @@
         "backend": "cpu",
         "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
       },
+      "accelerator": null,
       "artifact": {
         "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-x64.tar.gz",
         "checksum": "sha256:368227edcc229be5f9bed16a2223d79b5e41d0ac2e19bcf5825e82291c060e55",
@@ -59,6 +62,7 @@
         "installed_bytes": 58199622,
         "format": "tar.gz"
       },
+      "extra_artifacts": [],
       "entrypoint": "llama-b12110/llama-completion",
       "privilege": "user",
       "description": "llama.cpp b12110 CPU 빌드(Ubuntu x64) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
@@ -90,6 +94,7 @@
         "backend": "cpu",
         "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
       },
+      "accelerator": null,
       "artifact": {
         "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-arm64.tar.gz",
         "checksum": "sha256:4758b51335e37b4346251f2687d64841ff1c07ecb27fc46323945bb2ec9c44d2",
@@ -97,6 +102,7 @@
         "installed_bytes": 43522758,
         "format": "tar.gz"
       },
+      "extra_artifacts": [],
       "entrypoint": "llama-b12110/llama-completion",
       "privilege": "user",
       "description": "llama.cpp b12110 CPU 빌드(Ubuntu arm64) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
@@ -114,6 +120,283 @@
           "execution_context": "native_host"
         }
       ]
+    },
+    {
+      "id": "llama-cpp-b12110-metal-macos-aarch64",
+      "platform": {
+        "os": "macos",
+        "architecture": "aarch64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "metal",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "accelerator": {
+        "backend": "metal",
+        "vendors": [
+          "apple"
+        ],
+        "execution_contexts": [
+          "native_host"
+        ],
+        "min_driver_version": null,
+        "device": "MTL0"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz",
+        "checksum": "sha256:4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+        "download_bytes": 16650691,
+        "installed_bytes": 42092502,
+        "format": "tar.gz"
+      },
+      "extra_artifacts": [],
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 macOS arm64 빌드(CPU와 같은 압축 파일, Metal 포함)를 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제하고 Apple GPU(Metal, MTL0)에 모든 layer를 올려 실행합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": []
+    },
+    {
+      "id": "llama-cpp-b12110-cuda13-linux-aarch64",
+      "platform": {
+        "os": "linux",
+        "architecture": "aarch64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "cuda",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "accelerator": {
+        "backend": "cuda",
+        "vendors": [
+          "nvidia"
+        ],
+        "execution_contexts": [
+          "native_host"
+        ],
+        "min_driver_version": "580.65.06",
+        "device": "CUDA0"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-cuda-13.4-arm64.tar.gz",
+        "checksum": "sha256:77b300bfc55955e5b6ae82cdb44fe4af8306f82d06309364b1e4e4a5c33242d6",
+        "download_bytes": 163315223,
+        "installed_bytes": 211769510,
+        "format": "tar.gz"
+      },
+      "extra_artifacts": [
+        {
+          "role": "cuda_runtime",
+          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/cudart-llama-b12110-bin-ubuntu-cuda-13.4-arm64.tar.gz",
+          "checksum": "sha256:75aae17d1e44a7516ea1e593141acde379cdd287c58b93015b37d254df05c78a",
+          "download_bytes": 552521396,
+          "installed_bytes": 718801936,
+          "format": "tar.gz"
+        }
+      ],
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 CUDA 13.4 빌드(Ubuntu arm64)와 CUDA runtime 라이브러리(cudart·cuBLAS) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 같은 격리 작업 공간에 압축 해제하고 NVIDIA GPU(CUDA0)에 모든 layer를 올려 실행합니다. 설치된 NVIDIA 드라이버 580.65.06 이상이 필요합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": []
+    },
+    {
+      "id": "llama-cpp-b12110-cuda13-linux-x86-64",
+      "platform": {
+        "os": "linux",
+        "architecture": "x86_64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "cuda",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "accelerator": {
+        "backend": "cuda",
+        "vendors": [
+          "nvidia"
+        ],
+        "execution_contexts": [
+          "native_host",
+          "wsl"
+        ],
+        "min_driver_version": "580.65.06",
+        "device": "CUDA0"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-cuda-13.4-x64.tar.gz",
+        "checksum": "sha256:2afd2ca540da119570b1dac36b5a2c862bb03a3b789c46661dfa55e600f5b19b",
+        "download_bytes": 168275993,
+        "installed_bytes": 232568406,
+        "format": "tar.gz"
+      },
+      "extra_artifacts": [
+        {
+          "role": "cuda_runtime",
+          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/cudart-llama-b12110-bin-ubuntu-cuda-13.4-x64.tar.gz",
+          "checksum": "sha256:9b1110161943882ec85c8e9ae641075ee8c962a50f8f1e36534ee65ea1e56ed9",
+          "download_bytes": 440232657,
+          "installed_bytes": 603362352,
+          "format": "tar.gz"
+        }
+      ],
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 CUDA 13.4 빌드(Ubuntu x64)와 CUDA runtime 라이브러리(cudart·cuBLAS) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 같은 격리 작업 공간에 압축 해제하고 NVIDIA GPU(CUDA0)에 모든 layer를 올려 실행합니다. Linux 또는 WSL2와 NVIDIA 드라이버 580.65.06 이상이 필요합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": []
+    },
+    {
+      "id": "llama-cpp-b12110-cuda12-linux-x86-64",
+      "platform": {
+        "os": "linux",
+        "architecture": "x86_64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "cuda",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "accelerator": {
+        "backend": "cuda",
+        "vendors": [
+          "nvidia"
+        ],
+        "execution_contexts": [
+          "native_host",
+          "wsl"
+        ],
+        "min_driver_version": "570.26",
+        "device": "CUDA0"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "checksum": "sha256:4af1e1da23661db4a5b84b29aae16ebc053df689c5b8b1427c4670f2c6406d8c",
+        "download_bytes": 187314621,
+        "installed_bytes": 246070310,
+        "format": "tar.gz"
+      },
+      "extra_artifacts": [
+        {
+          "role": "cuda_runtime",
+          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/cudart-llama-b12110-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "checksum": "sha256:6f1d562086d84ae85df880d3711079ec225602b51d530608e5001600625067dd",
+          "download_bytes": 594371477,
+          "installed_bytes": 868893264,
+          "format": "tar.gz"
+        }
+      ],
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 CUDA 12.8 빌드(Ubuntu x64)와 CUDA runtime 라이브러리(cudart·cuBLAS) 압축 파일을 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 같은 격리 작업 공간에 압축 해제하고 NVIDIA GPU(CUDA0)에 모든 layer를 올려 실행합니다. Linux 또는 WSL2와 NVIDIA 드라이버 570.26 이상이 필요합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": []
+    },
+    {
+      "id": "llama-cpp-b12110-vulkan-linux-x86-64",
+      "platform": {
+        "os": "linux",
+        "architecture": "x86_64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "vulkan",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "accelerator": {
+        "backend": "vulkan",
+        "vendors": [
+          "amd",
+          "intel"
+        ],
+        "execution_contexts": [
+          "native_host"
+        ],
+        "min_driver_version": null,
+        "device": "Vulkan0"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-vulkan-x64.tar.gz",
+        "checksum": "sha256:a5d741940956ec62e8783aee7e5a4c7c761af867d6f027c3277a51e1a3ac59b0",
+        "download_bytes": 35858360,
+        "installed_bytes": 99395798,
+        "format": "tar.gz"
+      },
+      "extra_artifacts": [],
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 Vulkan 빌드(Ubuntu x64)를 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제하고 AMD/Intel GPU(Vulkan0)에 모든 layer를 올려 실행합니다. 시스템에 설치된 Vulkan loader(libvulkan.so.1)와 GPU 드라이버를 사용합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": []
+    },
+    {
+      "id": "llama-cpp-b12110-vulkan-linux-aarch64",
+      "platform": {
+        "os": "linux",
+        "architecture": "aarch64"
+      },
+      "runtime": {
+        "kind": "package",
+        "name": "llama.cpp",
+        "version": "b12110",
+        "backend": "vulkan",
+        "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
+      },
+      "accelerator": {
+        "backend": "vulkan",
+        "vendors": [
+          "amd",
+          "intel"
+        ],
+        "execution_contexts": [
+          "native_host"
+        ],
+        "min_driver_version": null,
+        "device": "Vulkan0"
+      },
+      "artifact": {
+        "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-vulkan-arm64.tar.gz",
+        "checksum": "sha256:1c68bf23d35230cc607e3d30f8d447d21fef500d9fa8d65e15520dfa3619ad73",
+        "download_bytes": 29168359,
+        "installed_bytes": 76864558,
+        "format": "tar.gz"
+      },
+      "extra_artifacts": [],
+      "entrypoint": "llama-b12110/llama-completion",
+      "privilege": "user",
+      "description": "llama.cpp b12110 Vulkan 빌드(Ubuntu arm64)를 내려받아 SHA-256과 크기를 확인한 뒤 사용자 권한의 격리 작업 공간에 압축 해제하고 AMD/Intel GPU(Vulkan0)에 모든 layer를 올려 실행합니다. 시스템에 설치된 Vulkan loader(libvulkan.so.1)와 GPU 드라이버를 사용합니다. 관리자 권한, 시스템 패키지·드라이버 변경은 없습니다.",
+      "license": {
+        "spdx_id": "MIT",
+        "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
+      },
+      "verified": []
     }
   ]
 }

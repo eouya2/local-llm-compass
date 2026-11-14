@@ -1035,7 +1035,12 @@
     "reasons": [
       "Synthetic example"
     ],
-    "execution_validation": "NOT_TESTED"
+    "execution_validation": "NOT_TESTED",
+    "runtime": {
+      "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+      "backend": "cpu",
+      "device_id": "cpu"
+    }
   },
   "PlanChange": {
     "kind": "package",
@@ -1202,7 +1207,9 @@
     "format": "tar.gz",
     "entrypoint": "llama-b12110/llama-completion",
     "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
-    "license": "MIT"
+    "license": "MIT",
+    "accelerator": null,
+    "extra_artifacts": []
   },
   "LeaseModel": {
     "model_id": "sample-model",
@@ -1326,5 +1333,25 @@
   "DiagnosticEvent": {
     "status": "failed",
     "error_code": "COMMAND_UNAVAILABLE"
+  },
+  "LeaseAccelerator": {
+    "backend": "cuda",
+    "vendors": [
+      "nvidia"
+    ],
+    "execution_contexts": [
+      "native_host",
+      "wsl"
+    ],
+    "min_driver_version": "580.65.06",
+    "device": "CUDA0"
+  },
+  "LeaseExtraArtifact": {
+    "role": "cuda_runtime",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/cudart-llama-b12110-bin-ubuntu-cuda-13.4-x64.tar.gz",
+    "checksum": "sha256:9b1110161943882ec85c8e9ae641075ee8c962a50f8f1e36534ee65ea1e56ed9",
+    "download_bytes": 440232657,
+    "installed_bytes": 603362352,
+    "format": "tar.gz"
   }
 }

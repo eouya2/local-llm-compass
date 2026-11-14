@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException
 import catalog as c
 from contract import plan_digest
 import models as m
-from runtime_profiles import DESCRIPTIONS, select_runtime
+from runtime_profiles import DESCRIPTIONS, select_runtimes
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 # Existing CONTRACT.md proposals, pending HW/frontend/infrastructure agreement.
@@ -69,6 +69,22 @@ def plan(connection, plan_id, owner):
     if row is None:
         raise HTTPException(404, "Installation plan not found")
     return row
+
+
+def candidate_runtime(snapshot, candidate_id):
+    """The full Lease.runtime the recommendation evaluated this candidate on, else None."""
+    try:
+        chosen = next(item["runtime"]["profile_id"] for item in snapshot["response"]["candidates"]
+                      if item["candidate_id"] == candidate_id)
+        return next(entry["runtime"] for entry in snapshot["runtimes"]
+                    if entry["runtime"]["profile_id"] == chosen)
+    except (KeyError, TypeError, StopIteration):
+        return None
+
+
+def runtime_applies(runtime, report):
+    """The bound runtime is still one the latest report selects (driver, context, vendor)."""
+    return runtime is not None and runtime in [entry["runtime"] for entry in select_runtimes(report)]
 
 
 def plan_response(row):
@@ -284,8 +300,8 @@ def create_plan(request: Request, actor: c.Actor, value: Payload):
 def generate_plan(request: Request, actor: c.Actor, value: Payload):
     with c.transaction(actor) as connection:
         host(connection, value["host_id"], actor)
-        candidate = c.execute(connection, """SELECT r.status,r.report_id,r.workload,k.configuration
-            FROM recommendations r JOIN candidates k ON k.recommendation_id=r.id
+        candidate = c.execute(connection, """SELECT r.status,r.report_id,r.workload,r.decision_snapshot,
+            k.configuration FROM recommendations r JOIN candidates k ON k.recommendation_id=r.id
             WHERE r.id=:recommendation_id AND r.host_id=:host_id AND r.owner_id=:owner
               AND k.id=:candidate_id""", **value, owner=actor.user_id).mappings().first()
         if candidate is None:
@@ -295,11 +311,12 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
             current = latest_observation(connection, value["host_id"])
             if current is None or current["id"] != candidate["report_id"] or not report_is_fresh(current["report"], current["now"]):
                 raise HTTPException(409, "Plan needs the latest fresh capability report")
-            runtime = select_runtime(current["report"])
+            runtime = candidate_runtime(candidate["decision_snapshot"], value["candidate_id"])
             configuration = candidate["configuration"]
-            if (candidate["status"] != "ready" or candidate["workload"] != "inference" or runtime is None
+            if (candidate["status"] != "ready" or candidate["workload"] != "inference"
+                or not runtime_applies(runtime, current["report"])
                 or configuration["backend"] != "llama.cpp" or configuration["backend_version"] != runtime["version"]):
-                raise HTTPException(409, "Candidate has no supported CPU runtime profile")
+                raise HTTPException(409, "Candidate has no applicable runtime profile")
             record = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
                 license_id AS license,gated FROM model_revisions
                 WHERE model_id=:model AND revision=:revision AND active AND format='gguf' AND NOT gated

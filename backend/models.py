@@ -12,6 +12,7 @@ JobSequence = Annotated[int, Field(gt=0, le=2**63 - 1)]
 JOB_FAILURE_PATTERN = r"^[A-Z][A-Z0-9_]{0,63}$"
 Workload = Literal["inference", "lora", "qlora"]
 Role = Literal["user", "agent", "worker"]
+RuntimeBackend = Literal["cpu", "metal", "cuda", "vulkan"]
 
 
 class Contract(BaseModel):
@@ -217,6 +218,13 @@ class Configuration(Contract):
     quantization: Text | None
 
 
+class CandidateRuntime(Contract):
+    """The fixed runtime profile and report device this candidate was evaluated for."""
+    profile_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,127}$")]
+    backend: RuntimeBackend
+    device_id: ID = Field(description='"cpu" or the HW-01 gpu_inventory device id the GPU runtime binds')
+
+
 class Candidate(Contract):
     candidate_id: ID
     configuration: Configuration
@@ -224,6 +232,7 @@ class Candidate(Contract):
     confidence: Literal["high", "medium", "low", "unknown"]
     reasons: list[Text]
     execution_validation: Literal["PASSED", "FAILED", "NOT_TESTED"]
+    runtime: CandidateRuntime
 
 
 class Recommendation(Contract):
@@ -362,13 +371,36 @@ class LogUpload(Contract):
     entries: Annotated[list[LogEntry], Field(min_length=1, max_length=100)]
 
 
+Source = Annotated[str, StringConstraints(max_length=4096, pattern=r"^https://[^\s]+$")]
+
+
+class LeaseAccelerator(Contract):
+    """GPU binding of a runtime profile; the agent passes `device` to llama.cpp and offloads all layers."""
+    backend: Literal["metal", "cuda", "vulkan"]
+    vendors: Annotated[list[Literal["apple", "nvidia", "amd", "intel"]], Field(min_length=1, max_length=4)]
+    execution_contexts: Annotated[list[Literal["native_host", "wsl", "vm", "container"]],
+                                  Field(min_length=1, max_length=4)]
+    min_driver_version: Annotated[str, StringConstraints(pattern=r"^[0-9]{1,6}(\.[0-9]{1,6}){1,3}$")] | None
+    device: Annotated[str, StringConstraints(pattern=r"^(MTL|CUDA|Vulkan)[0-9]{1,2}$")]
+
+
+class LeaseExtraArtifact(Contract):
+    """An additional archive extracted into the same runtime directory as the main artifact."""
+    role: Literal["cuda_runtime"]
+    source: Source
+    checksum: Digest
+    download_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
+    installed_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
+    format: Literal["tar.gz"]
+
+
 class LeaseRuntime(Contract):
-    """Copied verbatim from the fixed runtime profile selected by exact HW-01 platform values."""
+    """Copied verbatim from the fixed runtime profile chosen for the candidate (CPU or GPU)."""
     profile_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,127}$")]
     name: Literal["llama.cpp"]
     version: Annotated[str, StringConstraints(pattern=r"^b[0-9]{1,8}$")]
-    backend: Literal["cpu"]
-    source: Annotated[str, StringConstraints(max_length=4096, pattern=r"^https://[^\s]+$")]
+    backend: RuntimeBackend
+    source: Source
     checksum: Digest
     download_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
     installed_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
@@ -379,6 +411,15 @@ class LeaseRuntime(Contract):
     source_revision: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{40}$")]
     license: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$")] = Field(
         description="SPDX license identifier")
+    accelerator: LeaseAccelerator | None = Field(description="null for the CPU profile")
+    extra_artifacts: Annotated[list[LeaseExtraArtifact], Field(max_length=4)]
+
+    @model_validator(mode="after")
+    def backend_binding(self):
+        if (self.backend == "cpu") != (self.accelerator is None) or (
+                self.accelerator is not None and self.accelerator.backend != self.backend):
+            raise ValueError("runtime backend and accelerator disagree")
+        return self
 
 
 class LeaseModel(Contract):

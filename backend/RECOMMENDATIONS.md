@@ -3,19 +3,25 @@
 Refs #9, #52. 웹의 API 기준은 상대 경로 `/api/v1`이다. POST는 `Idempotency-Key`가 필요하다.
 
 1. `POST /api/v1/recommendations`에 소유한 `host_id`와 최신 `report_id`, `workload`, `priority`, 사용자가 확인한 `min_context_tokens`를 보낸다. 입력이 부족하면 `needs_information`, 조건을 만족하는 후보가 없으면 `no_candidates`가 반환된다. `GET /api/v1/recommendations/{recommendation_id}`로 소유자의 저장된 결과를 읽는다.
-2. `ready` 결과에서 후보를 고른 뒤 `POST /api/v1/installation-plans/generate`에 `host_id`, `recommendation_id`, `candidate_id`를 보낸다. 서버가 해당 환경의 고정 런타임과 활성 GGUF 모델 revision을 읽고 계획의 version·digest·만료를 만든다.
-3. `POST /api/v1/installation-plans/{plan_id}/consents`에 확인한 `plan_version`과 `plan_digest`를 보낸다. 새 계획 version은 이전 동의를 superseded로 바꾼다. 작업 생성·배정에서 같은 런타임과 모델이 사용되는지 확인한다.
+2. `ready` 결과에서 후보를 고른 뒤 `POST /api/v1/installation-plans/generate`에 `host_id`, `recommendation_id`, `candidate_id`를 보낸다. 서버는 그 후보의 `runtime.profile_id`가 가리키는 고정 런타임(추천 때 저장한 전체 `Lease.runtime`)이 최신 보고서에서 여전히 선택되는지 확인하고, 그 런타임과 활성 GGUF 모델 revision으로 계획의 version·digest·만료를 만든다. 계획 digest는 런타임의 `accelerator`와 `extra_artifacts`까지 포함한다.
+3. `POST /api/v1/installation-plans/{plan_id}/consents`에 확인한 `plan_version`과 `plan_digest`를 보낸다. 새 계획 version은 이전 동의를 superseded로 바꾼다. 작업 생성·배정에서 같은 런타임과 모델이 사용되는지 확인한다. GPU 후보를 고르면 lease에 GPU 프로필이, CPU 후보를 고르면 CPU 프로필이 실린다.
 
-CPU llama.cpp 추론 경로를 먼저 연결한다. 지원 대상이 아닌 실행 요청은 현재 데모 범위의 후보를 만들지 않는다. 학습 설정의 config-v2 매핑은 REC·HW와 별도로 확정한다. 호스트 보고서는 관측 출처와 범위를 그대로 저장하며 수동 입력은 보고서를 요청하는 흐름으로 안내한다.
+llama.cpp 추론을 CPU와 GPU(Apple Metal, NVIDIA CUDA)에서 추천한다. 각 후보의 `runtime`(`profile_id`, `backend`=cpu|metal|cuda|vulkan, `device_id`="cpu" 또는 보고서 `gpu_inventory`의 장치 id)으로 같은 모델의 GPU 실행과 CPU 실행을 구별한다. 후보 순서는 GPU 먼저, 그다음 CPU다. Vulkan 프로필은 REC-07 runner가 없어 아직 추천하지 않는다. 학습 설정의 config-v2 매핑은 REC·HW와 별도로 확정한다. 호스트 보고서는 관측 출처와 범위를 그대로 저장하며 수동 입력은 보고서를 요청하는 흐름으로 안내한다.
 
 ## 추천 엔진 연결
 
 백엔드는 #69의 `rec08_selector.recommend_with_trace(request, catalog, platforms)`를 호출한다. 로컬 Python 환경에서 저장소 루트 기준 `python -m pip install ./recommendation`으로 선택기를 설치한다. 소스 트리 밖에서 실행할 때는 `REC08_PLATFORMS_PATH`에 REC-06 카탈로그 파일 경로를 지정하고 같은 디렉터리의 LICENSE 사본을 함께 제공한다. 선택기 모듈이 없거나 지정한 설정을 읽거나 검증할 수 없으면 503을 반환한다.
 
-`REC08_CPU_INPUTS`는 서버 운영자가 제공하는 `CPUInputs` JSON 파일 경로다. `schema_version`은 `rec08-cpu-inputs-v1`이며, `reserved_bytes`와 `options`를 받는다. 각 option은 모델 ID·revision·checksum, 런타임 checksum, REC-06 플랫폼 ID, 보고서에 관측된 CPU 모델, 문맥·배치·최대 문맥, 메모리 예상값·근거, 지원 근거와 유효기간을 고정한다. 조건이 있는 플랫폼은 해당 조건의 근거를 `platform_conditions`에 제공한다. 순위 정책은 `quality_rank`와 `speed_rank`로 제공할 수 있다. 정확한 필드와 예시는 `recommendation_adapter.CPUInputs`와 통합 테스트를 참고한다.
+`REC08_CPU_INPUTS`는 서버 운영자가 제공하는 근거 JSON 파일 경로다(`recommendation_adapter.Inputs`). `schema_version`은 `rec08-cpu-inputs-v1`이며, `reserved_bytes`와 `options`를 받는다. 각 option은 모델 ID·revision·checksum, 런타임 checksum, REC-06 플랫폼 ID, 선택 `backend`(`cpu` 기본, `metal`, `cuda`, `vulkan`), 선택 `cpu_model`, 문맥·배치·최대 문맥, 메모리 예상값·근거, 지원 근거와 유효기간을 고정한다. GPU option의 `memory_bytes`는 장치 메모리 요구량이고 `runtime_checksum`은 해당 GPU 프로필의 artifact checksum이다. 조건이 있는 플랫폼은 해당 조건의 근거를 `platform_conditions`에 제공한다. 순위 정책은 `quality_rank`와 `speed_rank`로 제공할 수 있다. 예약량 `reserved_bytes`는 CPU와 GPU 대상 모두에 같은 값으로 적용한다.
 
-서버는 소유자의 보고서에서 CPU가 참조하는 실행 환경 RAM의 관측 가용량을 읽는다. 예약량 정책, 관측값 또는 일치하는 모델·플랫폼 근거가 없으면 `needs_information`을 저장한다. 서버는 선택기의 요청·근거 스냅샷·판정 trace를 결과와 함께 보존한다. 테스트에서는 실제 선택기와 PostgreSQL을 사용하고, 진단 보고서·정책·모델 지원 근거와 Agent 이벤트는 테스트 데이터로 제공한다.
+서버는 `runtime_profiles.select_runtimes(report)`가 고른 런타임마다 REC-08 Target을 하나씩 만들어 선택기를 따로 호출한다(GPU 먼저, 마지막에 CPU).
+
+- CPU 대상: CPU가 참조하는 실행 환경 RAM pool(`system_ram` 또는 Apple·GB10의 `shared_system`)의 관측 가용량.
+- GPU 대상: `device_id`=GPU 장치 id, `memory_pool_id`=그 GPU의 pool(`dedicated_vram`, 또는 실행 환경의 `shared_system`), `runtime_backend`, `gpu_vendor`(관측값), `device_kind`(관측값이 없으면 Apple+`shared_system`은 `soc`, `dedicated_vram`은 `discrete`; 모델명으로 추정하지 않음). 관측된 GPU 모델이 정확히 `NVIDIA GB10`이고 linux/aarch64일 때만 `verified_platform="dgx-spark"`를 붙인다. 예산은 pool 가용량에서 예약량을 뺀 값이며, 장치의 `addressable_memory_limit_bytes`가 관측되면 그 값과의 최솟값이다.
+- GPU pool이 없거나 하나로 정해지지 않음(`gpu_memory_pool_unresolved`), 가용량 미관측(`gpu_available_bytes_unknown`), REC-06 플랫폼 불일치(`no_platform_profile`), 해당 backend의 근거 option 없음(`no_option_evidence`), REC-07 runner 없음(`no_rec07_runner`)이면 그 GPU 대상은 건너뛰고 이유를 기록한다. CPU 추천은 그대로 진행한다.
+
+대상별 결과를 합칠 때 ready 대상이 하나라도 있으면 GPU 대상의 순위 다음에 CPU 대상의 순위를 이어 `selected`/`alternatives`를 만든다. ready가 없으면 needs_information 누락 필드를 합치고, 그것도 없으면 no_candidates다. 예약량 정책·플랫폼 관측이 없으면 대상과 무관하게 `needs_information`이다. 서버는 `engine_decision.rec08.targets[]`에 대상마다 런타임·장치·pool·상태(selected/needs_information/skipped)·이유·선택기 요청·근거 스냅샷·trace를 보존하고, 후보별 전체 `Lease.runtime`은 `runtimes`에 저장한다. 테스트에서는 실제 선택기와 PostgreSQL을 사용하고, 진단 보고서·정책·모델 지원 근거와 Agent 이벤트는 테스트 데이터로 제공한다.
 
 데모 환경의 운영값과 모델별 지원 근거는 REC·HW 확인이 필요하다. API 컨테이너에 선택기와 REC-06 계약을 함께 설치하는 작업은 인프라에서 맡는다.
 
-서버 생성 계획의 digest는 구조화한 모델·런타임 메타데이터를 포함한다. 기존 agent 계획의 digest 계산은 호환된다. 기존 agent 계획 생성 API는 agent 전용이다.
+서버 생성 계획의 digest는 구조화한 모델·런타임 메타데이터를 포함한다. 기존 agent 계획의 digest 계산은 호환된다. 기존 agent 계획 생성 API는 agent 전용이며, 구조화 artifact가 없는 그 계획의 작업은 추천 snapshot의 후보 런타임으로 배정한다. 후보별 런타임이 저장되지 않은 이전 추천은 계획 생성·작업 배정에서 409이고, 이전 형식의 ready 응답 조회도 409다. 새 추천을 요청한다.

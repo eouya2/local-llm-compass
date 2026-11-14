@@ -11,11 +11,12 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 import catalog as c
-from capabilities import cancel_unclaimed, host, latest_observation, report_is_fresh, utc
+from capabilities import (cancel_unclaimed, candidate_runtime, host, latest_observation, report_is_fresh,
+                          runtime_applies, utc)
 from contract import transition_allowed
 import models as m
 from runner_lifecycle import Policy
-from runtime_profiles import select_runtime
+from runtime_profiles import select_runtimes
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 RUNNER_ROLES = ("agent", "worker")
@@ -323,16 +324,11 @@ def lease_model(connection, configuration):
                        "/configuration/model_revision") from None
 
 
-def require_runtime(report):
-    runtime = select_runtime(report)
-    if runtime is None:
+def runtime_for_job(connection, job, report):
+    """The runtime the consented plan (or, without structured artifacts, the candidate) bound."""
+    if not select_runtimes(report):
         raise conflict("No fixed runtime profile matches the host's latest capability report",
                        "RUNTIME_PROFILE_UNAVAILABLE", "/host_id")
-    return runtime
-
-
-def runtime_for_job(connection, job, report):
-    runtime = require_runtime(report)
     changes = c.execute(connection, "SELECT changes FROM installation_plans WHERE id=:id",
                         id=job["plan_id"]).scalar_one()
     bindings = [change for change in changes if change.get("runtime") or change.get("model")]
@@ -340,8 +336,16 @@ def runtime_for_job(connection, job, report):
         expected_runtime = [change["runtime"] for change in bindings if change.get("runtime")]
         expected_model = [change["model"] for change in bindings if change.get("model")]
         model = lease_model(connection, job["configuration"])
-        if expected_runtime != [runtime] or expected_model != [model]:
+        runtime = expected_runtime[0] if len(expected_runtime) == 1 else None
+        if not runtime_applies(runtime, report) or expected_model != [model]:
             raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
+        return runtime
+    snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
+                         id=job["recommendation_id"]).scalar_one()
+    runtime = candidate_runtime(snapshot, job["candidate_id"])
+    if not runtime_applies(runtime, report):
+        raise conflict("The candidate's runtime profile does not apply to the host's latest capability report",
+                       "RUNTIME_PROFILE_UNAVAILABLE", "/candidate_id")
     return runtime
 
 

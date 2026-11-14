@@ -11,7 +11,7 @@ from test_database import REV, sql
 import test_job_control_database
 from test_job_control_database import fixture, report
 from test_job_dispatch_database import call, claim, entry, job_create, policy
-from runtime_profiles import PROFILES
+from runtime_profiles import select_runtimes
 
 pytestmark = pytest.mark.database
 backend = test_job_control_database.backend
@@ -19,7 +19,8 @@ db = test_database.db
 
 
 def engine(**inputs):
-    request, runtime = inputs["request"], inputs["runtime"]
+    request = inputs["request"]
+    runtime = next(entry["runtime"] for entry in inputs["runtimes"] if entry["device_id"] == "cpu")
     model = inputs["models"][0]
     return {
         "contract_version": "rec-07-v0.2-draft", "catalog_revision": inputs["catalog_revision"],
@@ -171,7 +172,7 @@ def test_real_rec08_persists_choice_and_runs_backend_dispatch_flow(backend, monk
     assert "memory_reservation_policy" in blocked.json()["missing_fields"]
     platforms = load_catalog(rec_root / "contracts/rec06/catalog.json")
     row = next(row for row in platforms.rows if row.id == "cpu-apple-inference")
-    runtime = PROFILES[("macos", "aarch64")]
+    runtime = next(entry["runtime"] for entry in select_runtimes(observation) if entry["device_id"] == "cpu")
     source = "https://example.com/test-only/cpu-fixture"
     with backend.engine.connect() as connection:
         checksum = sql(connection, "SELECT checksum FROM model_revisions WHERE model_id=:id",
@@ -208,7 +209,9 @@ def test_real_rec08_persists_choice_and_runs_backend_dispatch_flow(backend, monk
     assert call(backend, "POST", "/recommendations", value, key=key).json() == recommendation
     with backend.engine.connect() as connection:
         saved = sql(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id", id=rec_id).scalar_one()
-    assert saved["engine_decision"]["rec08"]["trace"]["budget_bytes"] == 7 * 2**30
+    targets = saved["engine_decision"]["rec08"]["targets"]
+    assert targets[-1]["backend"] == "cpu" and targets[-1]["trace"]["budget_bytes"] == 7 * 2**30
+    assert all(target["status"] == "skipped" for target in targets[:-1])  # No GPU evidence configured.
 
     plan = call(backend, "POST", "/installation-plans/generate", {
         "host_id": item.host, "recommendation_id": rec_id, "candidate_id": candidate["candidate_id"]})

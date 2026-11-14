@@ -1,0 +1,221 @@
+"""Adapter + real REC-08 selector per runtime target (no database). Evidence and reports are test inputs."""
+from datetime import date
+import json
+
+import pytest
+from starlette.exceptions import HTTPException
+
+from contract import ROOT
+import gpu_reports
+from gpu_reports import GIB
+import recommendation_adapter as adapter
+from runtime_profiles import select_runtimes
+
+REC = ROOT.parent / "recommendation"
+pytestmark = pytest.mark.skipif(not (REC / "rec08_selector.py").is_file(),
+                                reason="REC-08 sources are outside the backend-only build context")
+SOURCE = "https://example.com/test-only/evidence"
+PLATFORM_ROWS = {"cpu-apple": "cpu-apple-inference", "apple-metal": "apple-metal-llamacpp-inference",
+                 "cpu-linux": "cpu-linux-inference", "nvidia-linux": "nvidia-linux-inference",
+                 "cpu-wsl": "cpu-wsl-inference", "nvidia-wsl": "nvidia-wsl-inference",
+                 "cpu-linux-aarch64": "cpu-linux-aarch64-inference", "nvidia-spark": "nvidia-spark-inference"}
+
+
+@pytest.fixture
+def selector(monkeypatch):
+    monkeypatch.syspath_prepend(str(REC))
+    import rec08_selector
+    return rec08_selector
+
+
+def model(name):
+    return {"model_id": name, "revision": "a" * 40, "checksum": "sha256:" + "b" * 64, "license": "MIT",
+            "quantization": "Q4_K_M", "format": "gguf"}
+
+
+MODELS = [model("small-model"), model("large-model")]
+
+
+def option(name, platform_id, report, backend="cpu", memory=2 * GIB):
+    from rec06_contract import load_catalog
+
+    platforms = load_catalog(REC / "contracts/rec06/catalog.json")
+    row = next(r for r in platforms.rows if r.id == PLATFORM_ROWS[platform_id])
+    runtime = next(e["runtime"] for e in select_runtimes(report) if e["runtime"]["backend"] == backend)
+    value = {"model_id": name, "model_revision": "a" * 40, "model_checksum": "sha256:" + "b" * 64,
+             "runtime_checksum": runtime["checksum"], "platform_id": platform_id, "context_tokens": 4096,
+             "max_context_tokens": 8192, "batch_size": 512, "memory_bytes": memory, "memory_confidence": "low",
+             "memory_reference": SOURCE, "support_reference": SOURCE, "collected": "2020-01-01",
+             "expires": "2099-12-31", "platform_conditions": {c: [SOURCE] for c in row.conditions}}
+    return value | ({"backend": backend} if backend != "cpu" else {})
+
+
+def run(selector, tmp_path, report, options, *, priority="memory"):
+    inputs = tmp_path / "inputs.json"
+    inputs.write_text(json.dumps({"schema_version": "rec08-cpu-inputs-v1", "reserved_bytes": GIB,
+                                  "options": options}), encoding="utf-8")
+    request = {"report_id": report["report_id"], "workload": "inference", "priority": priority,
+               "min_context_tokens": 1024}
+    return adapter.select(selector, request=request, report=report, models=MODELS, runtimes=select_runtimes(report),
+                          catalog_revision="c" * 40, algorithm_revision=selector.ALGORITHM_REVISION,
+                          evidence_as_of=date(2026, 11, 14), inputs_path=str(inputs))
+
+
+def ranked(decision):
+    return [(c["model_id"], c["runner"]) for c in (decision["selected"], *decision["alternatives"])]
+
+
+def targets(decision):
+    return [(t["runtime_id"], t["status"], t.get("reason")) for t in decision["rec08"]["targets"]]
+
+
+def test_apple_metal_candidates_come_first(selector, tmp_path):
+    report = gpu_reports.apple()
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-apple", report), option("large-model", "cpu-apple", report, memory=8 * GIB),
+        option("small-model", "apple-metal", report, "metal"),
+        option("large-model", "apple-metal", report, "metal", memory=8 * GIB)])
+    assert decision["status"] == "ready"
+    assert ranked(decision) == [("small-model", "metal-native"), ("large-model", "metal-native"),
+                                ("small-model", "cpu-native"), ("large-model", "cpu-native")]
+    metal, cpu = decision["rec08"]["targets"]
+    assert (metal["runtime_id"], metal["status"], metal["device_id"]) == (
+        "llama-cpp-b12110-metal-macos-aarch64", "selected", "gpu-0")
+    # Shared unified memory: the GPU budget is the shared pool minus the reservation, counted once.
+    assert metal["memory_pool_id"] == cpu["memory_pool_id"] == "environment-ram"
+    assert metal["trace"]["budget_bytes"] == cpu["trace"]["budget_bytes"] == 63 * GIB
+    target = metal["catalog"]["target"]
+    assert (target["runtime_backend"], target["gpu_vendor"], target["device_kind"], target["execution_context"]) == (
+        "metal", "apple", "soc", "native_host")
+    assert metal["request"]["addressable_memory_limit_bytes"] == 64 * GIB
+    assert metal["addressable_limit_source"] == "memory_pool"
+    assert cpu["request"]["addressable_memory_limit_bytes"] is None
+
+
+@pytest.mark.parametrize("driver,profile", [
+    ("575.57.08", "llama-cpp-b12110-cuda12-linux-x86-64"), ("590.48.01", "llama-cpp-b12110-cuda13-linux-x86-64"),
+    ("560.35.03", None),
+])
+def test_nvidia_dgpu_uses_the_highest_applicable_cuda_profile(selector, tmp_path, driver, profile):
+    report = gpu_reports.nvidia_dgpu(driver)
+    options = [option("small-model", "cpu-linux", report)]
+    if profile is not None:
+        options.append(option("small-model", "nvidia-linux", report, "cuda"))
+    decision = run(selector, tmp_path, report, options)
+    if profile is None:
+        assert targets(decision) == [("llama-cpp-b12110-cpu-linux-x86-64", "selected", None)]
+        assert ranked(decision) == [("small-model", "cpu-native")]
+        return
+    assert ranked(decision) == [("small-model", "cuda-worker"), ("small-model", "cpu-native")]
+    gpu = decision["rec08"]["targets"][0]
+    assert (gpu["runtime_id"], gpu["memory_pool_id"]) == (profile, "gpu-0-vram")
+    assert gpu["catalog"]["target"]["device_kind"] == "discrete"
+    assert gpu["trace"]["budget_bytes"] == 21 * GIB  # dedicated VRAM, not system RAM
+    assert decision["rec08"]["targets"][1]["trace"]["budget_bytes"] == 31 * GIB
+
+
+def test_wsl_nvidia_uses_the_wsl_cuda_platform(selector, tmp_path):
+    report = gpu_reports.nvidia_dgpu("591.44", context="wsl")
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-wsl", report), option("small-model", "nvidia-wsl", report, "cuda"),
+        option("large-model", "nvidia-linux", report, "cuda")])  # native-host evidence never applies to WSL
+    assert ranked(decision) == [("small-model", "cuda-worker"), ("small-model", "cpu-native")]
+    gpu = decision["rec08"]["targets"][0]
+    assert gpu["runtime_id"] == "llama-cpp-b12110-cuda13-linux-x86-64"
+    assert gpu["catalog"]["target"]["execution_context"] == "wsl"
+
+
+def test_gb10_is_spark_cuda_on_aarch64(selector, tmp_path):
+    report = gpu_reports.gb10()
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-linux-aarch64", report), option("small-model", "nvidia-spark", report, "cuda")])
+    assert ranked(decision) == [("small-model", "cuda-worker"), ("small-model", "cpu-native")]
+    gpu = decision["rec08"]["targets"][0]
+    assert gpu["runtime_id"] == "llama-cpp-b12110-cuda13-linux-aarch64"
+    assert gpu["catalog"]["target"]["verified_platform"] == "dgx-spark"
+    assert gpu["memory_pool_id"] == "environment-ram" and gpu["trace"]["budget_bytes"] == 119 * GIB
+
+
+def test_other_nvidia_aarch64_is_not_spark(selector, tmp_path):
+    report = gpu_reports.gb10(model="NVIDIA Thor")
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-linux-aarch64", report), option("small-model", "nvidia-spark", report, "cuda")])
+    assert targets(decision) == [("llama-cpp-b12110-cuda13-linux-aarch64", "skipped", "no_platform_profile"),
+                                 ("llama-cpp-b12110-cpu-linux-aarch64", "selected", None)]
+    assert ranked(decision) == [("small-model", "cpu-native")]
+
+
+def test_amd_igpu_in_wsl_is_cpu_only(selector, tmp_path):
+    report = gpu_reports.amd_igpu_wsl()
+    decision = run(selector, tmp_path, report, [option("small-model", "cpu-wsl", report)])
+    assert targets(decision) == [("llama-cpp-b12110-cpu-linux-x86-64", "selected", None)]
+    assert ranked(decision) == [("small-model", "cpu-native")]
+
+
+@pytest.mark.parametrize("report,reason", [
+    (lambda: gpu_reports.nvidia_dgpu("590.48.01", with_pool=False), "gpu_memory_pool_unresolved"),
+    (lambda: gpu_reports.nvidia_dgpu("590.48.01", vram_available=None), "gpu_available_bytes_unknown"),
+])
+def test_unmeasurable_gpu_is_skipped_and_cpu_still_recommended(selector, tmp_path, report, reason):
+    report = report()
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-linux", report), option("small-model", "nvidia-linux", report, "cuda")])
+    assert targets(decision) == [("llama-cpp-b12110-cuda13-linux-x86-64", "skipped", reason),
+                                 ("llama-cpp-b12110-cpu-linux-x86-64", "selected", None)]
+    assert ranked(decision) == [("small-model", "cpu-native")]
+
+
+def test_gpu_without_evidence_or_room_falls_back_to_cpu(selector, tmp_path):
+    report = gpu_reports.nvidia_dgpu("590.48.01", vram_available=4 * GIB)
+    decision = run(selector, tmp_path, report, [option("small-model", "cpu-linux", report)])
+    assert targets(decision)[0] == ("llama-cpp-b12110-cuda13-linux-x86-64", "skipped", "no_option_evidence")
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-linux", report),
+        option("large-model", "nvidia-linux", report, "cuda", memory=8 * GIB)])
+    gpu = decision["rec08"]["targets"][0]
+    assert gpu["status"] == "selected" and gpu["response"]["status"] == "no_candidates"
+    assert ranked(decision) == [("small-model", "cpu-native")]
+
+
+def test_observed_device_limit_caps_the_gpu_budget(selector, tmp_path):
+    report = gpu_reports.nvidia_dgpu("590.48.01", limit=5 * GIB)
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-linux", report), option("small-model", "nvidia-linux", report, "cuda")])
+    gpu = decision["rec08"]["targets"][0]
+    assert gpu["addressable_limit_source"] == "device" and gpu["trace"]["budget_bytes"] == 5 * GIB
+
+
+def test_gpu_ready_wins_over_cpu_missing_evidence(selector, tmp_path):
+    report = gpu_reports.apple()
+    decision = run(selector, tmp_path, report, [option("small-model", "apple-metal", report, "metal")])
+    assert ranked(decision) == [("small-model", "metal-native")]
+    assert decision["rec08"]["targets"][1]["status"] == "needs_information"
+    decision = run(selector, tmp_path, report, [])
+    assert decision["status"] == "needs_information"
+    assert decision["missing_fields"] == ["exact_cpu_model_evidence"]
+
+
+def test_unknown_cpu_pool_still_allows_gpu(selector, tmp_path):
+    report = gpu_reports.nvidia_dgpu("590.48.01")
+    report["memory"]["pools"][0]["available_bytes"] = gpu_reports.unknown("fastfetch-memory")
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-linux", report), option("small-model", "nvidia-linux", report, "cuda")])
+    assert ranked(decision) == [("small-model", "cuda-worker")]
+    assert decision["rec08"]["targets"][1]["response"]["missing_fields"] == ["available_bytes"]
+
+
+def test_global_gaps_and_bad_configuration(selector, tmp_path):
+    report = gpu_reports.apple()
+    request = {"report_id": report["report_id"], "workload": "inference", "priority": "memory",
+               "min_context_tokens": 1024}
+    common = dict(request=request, report=report, models=MODELS, runtimes=select_runtimes(report),
+                  catalog_revision="c" * 40, algorithm_revision=selector.ALGORITHM_REVISION,
+                  evidence_as_of=date(2026, 11, 14))
+    missing = adapter.select(selector, **common, inputs_path=None)
+    assert missing["missing_fields"] == ["memory_reservation_policy"]
+    broken = tmp_path / "broken.json"
+    broken.write_text(json.dumps({"schema_version": "rec08-cpu-inputs-v1", "reserved_bytes": 0,
+                                  "options": [option("small-model", "cpu-apple", report) | {"backend": "rocm"}]}))
+    with pytest.raises(HTTPException) as error:
+        adapter.select(selector, **common, inputs_path=str(broken))
+    assert error.value.status_code == 503

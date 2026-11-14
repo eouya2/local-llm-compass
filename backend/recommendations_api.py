@@ -15,8 +15,8 @@ from starlette.exceptions import HTTPException
 import catalog as c
 from capabilities import host, latest_observation, report_is_fresh
 import models as m
-from recommendation_adapter import select
-from runtime_profiles import select_runtime
+from recommendation_adapter import RUNNER_BACKENDS, select
+from runtime_profiles import select_runtimes
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 REVISION = TypeAdapter(m.Revision)
@@ -79,8 +79,9 @@ def active_models(connection):
     return [c.serialize_record("models", row) for row in rows]
 
 
-def validate_decision(decision, value, report, models, runtime, catalog_revision, algorithm_revision):
-    """Check engine output against the exact report, runtime and catalog sent to it."""
+def validate_decision(decision, value, report, models, runtimes, catalog_revision, algorithm_revision):
+    """Check engine output against the exact report, runtimes and catalog sent to it."""
+    by_backend = {selection["runtime"]["backend"]: selection for selection in runtimes}
     try:
         if not isinstance(decision, dict) or (
             decision.get("contract_version"), decision.get("report_id"), decision.get("placeholder"),
@@ -102,10 +103,13 @@ def validate_decision(decision, value, report, models, runtime, catalog_revision
         seen = set()
         for choice in [decision["selected"], *decision["alternatives"]]:
             record = catalog[(choice["model_id"], choice["model_revision"])]
-            if (choice["workload"], choice["runner"], choice["backend"], choice["backend_version"],
+            # The runner names the runtime the candidate was evaluated for (GPU or CPU).
+            selection = by_backend[RUNNER_BACKENDS[choice["runner"]]]
+            runtime = selection["runtime"]
+            if (choice["workload"], choice["backend"], choice["backend_version"],
                 choice["license"], choice["quantization"], choice["training"], choice["execution_validation"],
                 choice["os"], choice["support"]
-            ) != ("inference", "cpu-native", "llama.cpp", runtime["version"], record["license"],
+            ) != ("inference", "llama.cpp", runtime["version"], record["license"],
                   record["quantization"], None, "NOT_TESTED", report["system"]["os"]["value"], "supported"):
                 raise ValueError
             candidate = m.Candidate.model_validate({
@@ -117,6 +121,8 @@ def validate_decision(decision, value, report, models, runtime, catalog_revision
                     "quantization": record["quantization"]},
                 "estimated_memory_bytes": choice["estimated_memory_bytes"], "confidence": choice["confidence"],
                 "reasons": choice["reasons"], "execution_validation": choice["execution_validation"],
+                "runtime": {"profile_id": runtime["profile_id"], "backend": runtime["backend"],
+                            "device_id": selection["device_id"]},
             })
             if (candidate.candidate_id in seen or candidate.configuration.context_length < value["min_context_tokens"]
                 or not candidate.reasons or candidate.estimated_memory_bytes is None
@@ -133,7 +139,7 @@ def store_recommendation(connection, actor, value, report):
     records = active_models(connection)
     catalog_revision = hashlib.sha256(c.canonical(records)).hexdigest()
     algorithm_revision = PRECHECK_REVISION
-    runtime = select_runtime(report)
+    runtimes = select_runtimes(report)
     missing = [field for field, absent in (
         ("report_id", report is None), ("min_context_tokens", value["min_context_tokens"] is None),
         ("dataset", value["workload"] != "inference" and value["dataset"] is None),
@@ -142,23 +148,24 @@ def store_recommendation(connection, actor, value, report):
     candidates = []
     if missing:
         status = "needs_information"
-    elif runtime is None or not records or value["workload"] != "inference":
+    elif not runtimes or not records or value["workload"] != "inference":
         status = "no_candidates"
     else:
         run, algorithm_revision = recommendation_engine()
         # The engine owns candidate construction, memory policy and ranking.
-        decision = run(request=value, report=report, models=records, runtime=runtime,
+        decision = run(request=value, report=report, models=records, runtimes=runtimes,
                        catalog_revision=catalog_revision, algorithm_revision=algorithm_revision,
                        evidence_as_of=datetime.now(timezone.utc).date())
         status, missing, candidates = validate_decision(
-            decision, value, report, records, runtime, catalog_revision, algorithm_revision)
+            decision, value, report, records, runtimes, catalog_revision, algorithm_revision)
     identifier = "rec_" + uuid4().hex
     response = m.Recommendation.model_validate({
         "recommendation_id": identifier, "input": value, "status": status, "missing_fields": missing,
         "candidates": candidates, "algorithm_revision": algorithm_revision, "catalog_revision": catalog_revision,
     }).model_dump()
     dataset = value["dataset"] or {}
-    snapshot = {"response": response, "engine_decision": decision, "runtime": runtime, "catalog": records,
+    # Each candidate's runtime.profile_id selects its full Lease.runtime from `runtimes` for plans.
+    snapshot = {"response": response, "engine_decision": decision, "runtimes": runtimes, "catalog": records,
                 "min_context_source": "user" if value["min_context_tokens"] is not None else None}
     c.execute(connection, """INSERT INTO recommendations(id,owner_id,host_id,report_id,snapshot_id,
         dataset_id,dataset_revision,workload,priority,status,algorithm_revision,catalog_revision,decision_snapshot)
@@ -173,7 +180,9 @@ def store_recommendation(connection, actor, value, report):
             estimated_memory_bytes,confidence,reasons,execution_validation)
             VALUES (:rec,:candidate_id,:model,:rev,CAST(:configuration AS jsonb),
               :estimated_memory_bytes,:confidence,CAST(:reasons AS jsonb),:execution_validation)""",
-            **(candidate | {"configuration": json.dumps(configuration), "reasons": json.dumps(candidate["reasons"])}),
+            candidate_id=candidate["candidate_id"], estimated_memory_bytes=candidate["estimated_memory_bytes"],
+            confidence=candidate["confidence"], execution_validation=candidate["execution_validation"],
+            configuration=json.dumps(configuration), reasons=json.dumps(candidate["reasons"]),
             rec=identifier, model=configuration["model_id"], rev=configuration["model_revision"])
     return response
 
@@ -198,4 +207,7 @@ def get(recommendation_id: m.ID, actor: c.Actor):
             raise HTTPException(404, "Recommendation not found")
         if "response" not in saved:
             raise HTTPException(409, "Recommendation predates stored responses")
-        return m.Recommendation.model_validate(saved["response"]).model_dump()
+        try:
+            return m.Recommendation.model_validate(saved["response"]).model_dump()
+        except ValidationError:
+            raise HTTPException(409, "Recommendation predates per-candidate runtimes") from None

@@ -12824,6 +12824,9 @@
             ],
             "title": "Execution Validation",
             "type": "string"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/CandidateRuntime"
           }
         },
         "required": [
@@ -12832,7 +12835,8 @@
           "estimated_memory_bytes",
           "confidence",
           "reasons",
-          "execution_validation"
+          "execution_validation",
+          "runtime"
         ],
         "title": "Candidate",
         "type": "object",
@@ -12855,9 +12859,48 @@
             "reasons": [
               "Synthetic example"
             ],
-            "execution_validation": "NOT_TESTED"
+            "execution_validation": "NOT_TESTED",
+            "runtime": {
+              "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+              "backend": "cpu",
+              "device_id": "cpu"
+            }
           }
         ]
+      },
+      "CandidateRuntime": {
+        "additionalProperties": false,
+        "description": "The fixed runtime profile and report device this candidate was evaluated for.",
+        "properties": {
+          "profile_id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,127}$",
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "backend": {
+            "enum": [
+              "cpu",
+              "metal",
+              "cuda",
+              "vulkan"
+            ],
+            "title": "Backend",
+            "type": "string"
+          },
+          "device_id": {
+            "description": "\"cpu\" or the HW-01 gpu_inventory device id the GPU runtime binds",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Device Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile_id",
+          "backend",
+          "device_id"
+        ],
+        "title": "CandidateRuntime",
+        "type": "object"
       },
       "Configuration": {
         "additionalProperties": false,
@@ -14243,6 +14286,150 @@
           }
         ]
       },
+      "LeaseAccelerator": {
+        "additionalProperties": false,
+        "description": "GPU binding of a runtime profile; the agent passes `device` to llama.cpp and offloads all layers.",
+        "properties": {
+          "backend": {
+            "enum": [
+              "metal",
+              "cuda",
+              "vulkan"
+            ],
+            "title": "Backend",
+            "type": "string"
+          },
+          "vendors": {
+            "items": {
+              "enum": [
+                "apple",
+                "nvidia",
+                "amd",
+                "intel"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Vendors",
+            "type": "array"
+          },
+          "execution_contexts": {
+            "items": {
+              "enum": [
+                "native_host",
+                "wsl",
+                "vm",
+                "container"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Execution Contexts",
+            "type": "array"
+          },
+          "min_driver_version": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,6}(\\.[0-9]{1,6}){1,3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Driver Version"
+          },
+          "device": {
+            "pattern": "^(MTL|CUDA|Vulkan)[0-9]{1,2}$",
+            "title": "Device",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend",
+          "vendors",
+          "execution_contexts",
+          "min_driver_version",
+          "device"
+        ],
+        "title": "LeaseAccelerator",
+        "type": "object",
+        "examples": [
+          {
+            "backend": "cuda",
+            "vendors": [
+              "nvidia"
+            ],
+            "execution_contexts": [
+              "native_host",
+              "wsl"
+            ],
+            "min_driver_version": "580.65.06",
+            "device": "CUDA0"
+          }
+        ]
+      },
+      "LeaseExtraArtifact": {
+        "additionalProperties": false,
+        "description": "An additional archive extracted into the same runtime directory as the main artifact.",
+        "properties": {
+          "role": {
+            "const": "cuda_runtime",
+            "title": "Role",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 4096,
+            "pattern": "^https://[^\\s]+$",
+            "title": "Source",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "download_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "title": "Download Bytes",
+            "type": "integer"
+          },
+          "installed_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "title": "Installed Bytes",
+            "type": "integer"
+          },
+          "format": {
+            "const": "tar.gz",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "source",
+          "checksum",
+          "download_bytes",
+          "installed_bytes",
+          "format"
+        ],
+        "title": "LeaseExtraArtifact",
+        "type": "object",
+        "examples": [
+          {
+            "role": "cuda_runtime",
+            "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/cudart-llama-b12110-bin-ubuntu-cuda-13.4-x64.tar.gz",
+            "checksum": "sha256:9b1110161943882ec85c8e9ae641075ee8c962a50f8f1e36534ee65ea1e56ed9",
+            "download_bytes": 440232657,
+            "installed_bytes": 603362352,
+            "format": "tar.gz"
+          }
+        ]
+      },
       "LeaseModel": {
         "additionalProperties": false,
         "description": "The immutable catalog revision referenced by the job configuration.",
@@ -14318,7 +14505,7 @@
       },
       "LeaseRuntime": {
         "additionalProperties": false,
-        "description": "Copied verbatim from the fixed runtime profile selected by exact HW-01 platform values.",
+        "description": "Copied verbatim from the fixed runtime profile chosen for the candidate (CPU or GPU).",
         "properties": {
           "profile_id": {
             "pattern": "^[a-z0-9][a-z0-9-]{0,127}$",
@@ -14336,7 +14523,12 @@
             "type": "string"
           },
           "backend": {
-            "const": "cpu",
+            "enum": [
+              "cpu",
+              "metal",
+              "cuda",
+              "vulkan"
+            ],
             "title": "Backend",
             "type": "string"
           },
@@ -14385,6 +14577,25 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$",
             "title": "License",
             "type": "string"
+          },
+          "accelerator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaseAccelerator"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for the CPU profile"
+          },
+          "extra_artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/LeaseExtraArtifact"
+            },
+            "maxItems": 4,
+            "title": "Extra Artifacts",
+            "type": "array"
           }
         },
         "required": [
@@ -14399,7 +14610,9 @@
           "format",
           "entrypoint",
           "source_revision",
-          "license"
+          "license",
+          "accelerator",
+          "extra_artifacts"
         ],
         "title": "LeaseRuntime",
         "type": "object",
@@ -14416,7 +14629,9 @@
             "format": "tar.gz",
             "entrypoint": "llama-b12110/llama-completion",
             "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
-            "license": "MIT"
+            "license": "MIT",
+            "accelerator": null,
+            "extra_artifacts": []
           }
         ]
       },
