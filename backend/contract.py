@@ -51,6 +51,7 @@ OPERATIONS = [
     ("get", "/jobs/{job_id}/logs", None, list[m.LogEntry], 200, ["user"], "owner"),
     ("post", "/jobs/{job_id}/logs", m.LogUpload, m.Ack, 202, ["agent", "worker"], "assigned_runner"),
     ("get", "/jobs/{job_id}/result", None, m.JobResult, 200, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/evidence-bundle", m.Empty, m.EvidenceBundle, 200, ["user"], "owner"),
     ("post", "/jobs/{job_id}/result", m.ResultUpload, m.JobResult, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/runners/{runner_id}/jobs/claim", m.Empty, m.Lease, 200, ["agent", "worker"], "runner_scope"),
     ("post", "/jobs/{job_id}/lease", m.JobRenewal, m.Lease, 200, ["agent", "worker"], "assigned_runner"),

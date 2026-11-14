@@ -1353,5 +1353,17 @@
     "download_bytes": 440232657,
     "installed_bytes": 603362352,
     "format": "tar.gz"
+  },
+  "EvidenceBundle": {
+    "schema_version": "evidence-bundle-v1",
+    "checksum": "sha256:502023f543bd81b2d9dc588230f2d10d4ed3cbde045e7b1333e4fa41195ca8c4",
+    "manifest": {
+      "job": {
+        "id": "job-1",
+        "status": "queued"
+      },
+      "artifacts": [],
+      "artifacts_absent_reason": "result_pending"
+    }
   }
 }

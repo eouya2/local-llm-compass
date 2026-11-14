@@ -8,13 +8,16 @@ import os
 import socket
 import stat
 import threading
+import tracemalloc
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from compass_agent import model_cache
+from compass_agent.artifact_io import CHUNK_BYTES
 from compass_agent.planning_validation import PlanError, canonical_digest
-from compass_agent.runner_contract import validate_request
+from compass_agent.runner_contract import MAX_ARTIFACT_BYTES, validate_request
 from test_runner import request
 
 
@@ -531,3 +534,164 @@ def test_corrupt_runtime_download_is_never_published(tmp_path, monkeypatch):
         model_cache.acquire_runtime(spec, tmp_path / "cache", approved_digest=validate_request(spec))
     assert error.value.code == "artifact_checksum_mismatch"
     assert list((tmp_path / "cache").iterdir()) == []
+
+
+def disk(monkeypatch, free):
+    seen = []
+
+    def usage(path):
+        seen.append(Path(path))
+        return SimpleNamespace(total=free + 1, used=1, free=free)
+
+    monkeypatch.setattr(model_cache.shutil, "disk_usage", usage)
+    return seen
+
+
+def test_required_free_bytes_margin_is_one_gib_or_ten_percent():
+    gib = 1024 ** 3
+    assert model_cache.required_free_bytes(1) == 1 + gib
+    assert model_cache.required_free_bytes(10 * gib) == 11 * gib
+    assert model_cache.required_free_bytes(20 * gib) == 22 * gib
+    assert model_cache.required_free_bytes(MAX_ARTIFACT_BYTES) == MAX_ARTIFACT_BYTES * 11 // 10
+
+
+def test_insufficient_storage_refuses_before_any_download(acquisition, monkeypatch):
+    size = len(acquisition[1])
+    seen = disk(monkeypatch, model_cache.required_free_bytes(size) - 1)
+    assert_failure("artifact_insufficient_storage", acquisition)
+    assert acquisition[3] == []
+    assert seen == [acquisition[2]]
+    assert_empty_cache(acquisition)
+
+
+def test_exactly_the_required_free_space_downloads(acquisition, monkeypatch):
+    disk(monkeypatch, model_cache.required_free_bytes(len(acquisition[1])))
+    transport(monkeypatch, acquisition, Response(acquisition[1]))
+    result = acquire(acquisition)
+    assert (result["cache_hit"], result["attempts"]) == (False, 1)
+
+
+def test_complete_cached_artifact_needs_no_free_space(acquisition, monkeypatch):
+    transport(monkeypatch, acquisition, Response(acquisition[1]))
+    first = acquire(acquisition)
+    seen = disk(monkeypatch, 0)
+    second = acquire(acquisition)
+    assert (second["cache_hit"], second["attempts"]) == (True, 0)
+    assert second["model_path"] == first["model_path"] and seen == []
+    assert len(acquisition[3]) == 1
+
+
+def test_runtime_archive_has_the_same_free_space_rule(tmp_path, monkeypatch):
+    spec, runtime, _ = request(tmp_path)
+    monkeypatch.setattr(model_cache, "_open_url", lambda *args, **kwargs: pytest.fail("downloaded"))
+    disk(monkeypatch, model_cache.required_free_bytes(runtime.stat().st_size) - 1)
+    with pytest.raises(PlanError) as error:
+        model_cache.acquire_runtime(spec, tmp_path / "cache", approved_digest=validate_request(spec))
+    assert error.value.code == "artifact_insufficient_storage"
+    assert list((tmp_path / "cache").iterdir()) == []
+
+
+@pytest.mark.parametrize("stage", ["write", "fsync"])
+def test_disk_full_while_writing_removes_the_partial_file(acquisition, monkeypatch, stage):
+    response = Response(acquisition[1])
+    transport(monkeypatch, acquisition, response)
+    full = OSError(errno.ENOSPC, "No space left on device")
+    if stage == "fsync":
+        monkeypatch.setattr(model_cache.os, "fsync", lambda descriptor: (_ for _ in ()).throw(full))
+    else:
+        real_fdopen = os.fdopen
+
+        class Full:
+            def __init__(self, handle):
+                self.handle = handle
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.handle.close()
+
+            def fileno(self):
+                return self.handle.fileno()
+
+            def write(self, chunk):
+                raise full
+
+        monkeypatch.setattr(model_cache.os, "fdopen", lambda *args: Full(real_fdopen(*args)))
+    assert_failure("artifact_insufficient_storage", acquisition)
+    assert len(acquisition[3]) == 1 and response.closed
+    assert_empty_cache(acquisition)
+
+
+class Generated:
+    """A multi-chunk HTTP body produced on demand, never held in memory whole."""
+
+    headers = {}
+    status = 200
+
+    def __init__(self, size):
+        self.size, self.offset, self.largest_read = size, 0, 0
+        self.closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.closed = True
+
+    def read1(self, size):
+        self.largest_read = max(self.largest_read, size)
+        count = min(size, self.size - self.offset)
+        chunk = bytes([(self.offset // CHUNK_BYTES + 1) % 256]) * count
+        self.offset += count
+        return chunk
+
+
+def generated_digest(size):
+    digest, offset = hashlib.sha256(), 0
+    while offset < size:
+        count = min(CHUNK_BYTES, size - offset)
+        digest.update(bytes([(offset // CHUNK_BYTES + 1) % 256]) * count)
+        offset += count
+    return "sha256:" + digest.hexdigest()
+
+
+def test_multi_chunk_download_and_rehash_stream_in_bounded_memory(tmp_path, monkeypatch):
+    size = 48 * CHUNK_BYTES + 5
+    spec, _, _ = request(tmp_path)
+    checksum = generated_digest(size)
+    spec["model_artifact"].update(checksum=checksum, download_bytes=size, installed_bytes=size)
+    spec["model_layout"]["files"][0].update(checksum=checksum, size_bytes=size)
+    body = Generated(size)
+    monkeypatch.setattr(model_cache, "_open_url", lambda *args, **kwargs: body)
+    approval = validate_request(spec)
+    tracemalloc.start()
+    try:
+        first = model_cache.acquire_model(spec, tmp_path / "cache", approved_digest=approval)
+        _, download_peak = tracemalloc.get_traced_memory()
+        tracemalloc.reset_peak()
+        second = model_cache.acquire_model(spec, tmp_path / "cache", approved_digest=approval)
+        _, rehash_peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert first["model_path"].stat().st_size == size and body.closed
+    assert body.largest_read <= CHUNK_BYTES
+    assert (second["cache_hit"], second["attempts"]) == (True, 0)
+    # A buffered implementation would hold ~48 MiB; streaming keeps a few chunks.
+    assert download_peak < 8 * CHUNK_BYTES and rehash_peak < 8 * CHUNK_BYTES
+
+
+@pytest.mark.parametrize("key", ["model_artifact", "runtime_artifact"])
+def test_artifact_size_ceiling_boundary(tmp_path, key):
+    spec, _, _ = request(tmp_path)
+
+    def sized(size):
+        spec[key].update(download_bytes=size, installed_bytes=size)
+        if key == "model_artifact":
+            spec["model_layout"]["files"][0]["size_bytes"] = size
+        return spec
+
+    validate_request(sized(MAX_ARTIFACT_BYTES))
+    with pytest.raises(PlanError) as error:
+        validate_request(sized(MAX_ARTIFACT_BYTES + 1))
+    assert error.value.code == "artifact_size_limit"
