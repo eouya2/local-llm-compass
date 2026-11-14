@@ -537,6 +537,47 @@ def main(argv=None):
 
     downloaded = reused = 0
     results = []
+
+    def write_report(complete):
+        """Atomic rewrite after every model: an interrupted run keeps what it measured."""
+        report = {
+            "schema_version": SCHEMA_VERSION,
+            "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "scope": "development measurement on the labelled machine only; not valid for others",
+            "machine_label": args.label,
+            "complete": complete,
+            "host": host,
+            "runtime": {"name": "llama.cpp", "version": pin["version"], "profile_id": pin["profile_id"],
+                        "backend": pin["backend"], "device": device,
+                        "source": pin["artifacts"][0]["source"], "sha256": pin["artifacts"][0]["sha256"],
+                        "extra_artifacts": [{"source": a["source"], "sha256": a["sha256"]}
+                                            for a in pin["artifacts"][1:]],
+                        "source_revision": pin["source_revision"], "executable": "llama-completion"},
+            "parameters": {"threads": threads, "max_tokens": MAX_TOKENS, "seed": SEED,
+                           "contexts": contexts, "repeats": args.repeats, "prompt_sha256":
+                           hashlib.sha256(PROMPT.encode()).hexdigest(),
+                           "argv_first_context": ["llama-completion"] + llama_argv(
+                               "llama-completion", "<model.gguf>", "<prompt.txt>",
+                               contexts[0], threads, device)[1:],
+                           "notes": ["CPU: --device none --gpu-layers 0; GPU: every layer on the device"
+                                     " and a sample counts only when llama reports N/N layers offloaded",
+                                     "weights are memory-mapped (llama.cpp default)",
+                                     "peak_rss_bytes is ru_maxrss of the llama process (wait4)",
+                                     "device_buffers_mib: llama's model+KV+compute buffers per device",
+                                     "load_ms is llama.cpp's own 'load time' perf line",
+                                     "summary: max peak RSS, median throughput over samples"]},
+            "models": [{key: model[key] for key in
+                        ("id", "repo", "file", "revision", "bytes", "sha256", "license")}
+                       for model in models],
+            "results": results,
+            "totals": {"downloaded_bytes": downloaded, "cache_reused_model_bytes": reused,
+                       "wall_seconds": round(time.monotonic() - started, 1)},
+        }
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        partial = args.output.with_name(args.output.name + ".partial")
+        partial.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        partial.replace(args.output)
+
     try:
         archives = []
         for artifact in pin["artifacts"]:
@@ -573,47 +614,14 @@ def main(argv=None):
                                       "summary": summarize_samples(samples),
                                       "samples": samples})
             results.append(entry)
+            write_report(complete=False)
             if args.delete_models:
                 model_path.unlink()
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if temporary:
             shutil.rmtree(cache, ignore_errors=True)
-    report = {
-        "schema_version": SCHEMA_VERSION,
-        "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "scope": "development measurement on the labelled machine only; not valid for others",
-        "machine_label": args.label,
-        "host": host,
-        "runtime": {"name": "llama.cpp", "version": pin["version"], "profile_id": pin["profile_id"],
-                    "backend": pin["backend"], "device": device,
-                    "source": pin["artifacts"][0]["source"], "sha256": pin["artifacts"][0]["sha256"],
-                    "extra_artifacts": [{"source": a["source"], "sha256": a["sha256"]}
-                                        for a in pin["artifacts"][1:]],
-                    "source_revision": pin["source_revision"], "executable": "llama-completion"},
-        "parameters": {"threads": threads, "max_tokens": MAX_TOKENS, "seed": SEED,
-                       "contexts": contexts, "repeats": args.repeats, "prompt_sha256":
-                       hashlib.sha256(PROMPT.encode()).hexdigest(),
-                       "argv_first_context": ["llama-completion"] + llama_argv(
-                           "llama-completion", "<model.gguf>", "<prompt.txt>",
-                           contexts[0], threads, device)[1:],
-                       "notes": ["CPU: --device none --gpu-layers 0; GPU: every layer on the device"
-                                 " and a sample counts only when llama reports N/N layers offloaded",
-                                 "weights are memory-mapped (llama.cpp default)",
-                                 "peak_rss_bytes is ru_maxrss of the llama process (wait4)",
-                                 "device_buffers_mib: llama's model+KV+compute buffers per device",
-                                 "load_ms is llama.cpp's own 'load time' perf line",
-                                 "summary: max peak RSS, median throughput over samples"]},
-        "models": [{key: model[key] for key in
-                    ("id", "repo", "file", "revision", "bytes", "sha256", "license")}
-                   for model in models],
-        "results": results,
-        "totals": {"downloaded_bytes": downloaded, "cache_reused_model_bytes": reused,
-                   "wall_seconds": round(time.monotonic() - started, 1)},
-    }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
-                           encoding="utf-8")
+    write_report(complete=True)
     failed = [item for item in results if "error" in item
               or any(run["summary"]["succeeded"] != run["summary"]["samples"]
                      for run in item["runs"])]
