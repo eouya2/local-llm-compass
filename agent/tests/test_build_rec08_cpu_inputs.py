@@ -167,3 +167,22 @@ def test_mlx_keeps_the_faster_measured_draft_config_and_its_memory(tmp_path):
     del spec_tree["mlx_kv_bytes_per_token"][LARGE]
     with pytest.raises(ValueError, match="mlx_kv_bytes_per_token"):
         build_inputs.build(spec_tree, root=tmp_path)
+
+
+def test_llama_draft_recorded_by_gguf_id_becomes_the_catalog_draft(tmp_path):
+    # measure_models.py names a llama.cpp draft by its tool GGUF id; the checksum identifies it.
+    draft = {"draft_model_id": "qwen3-0.6b-q8_0", "draft_model": "qwen3-0.6b-q8_0", "num_draft_tokens": 4,
+             "draft_sha256": CATALOG[SMALL]["checksum"].removeprefix("sha256:"), "type": "draft-simple"}
+    run = {"offloaded_layers": [41, 41], "device_buffers_mib": {"CUDA0": 1024.0}}
+    spec = write_tree(tmp_path, {
+        "plain.json": matrix("linux", "aarch64", {(LARGE, 2048): run | {"eval_tokens_per_second_median": 26.1}},
+                             "cuda13-arm"),
+        "draft.json": matrix("linux", "aarch64", {(LARGE, 2048): run | {"eval_tokens_per_second_median": 33.4}},
+                             "cuda13-arm", speculative=draft)}, [SPARK])
+    option, = build_inputs.build(spec, root=tmp_path)["options"]
+    assert option["speculative"] == {"draft_model_id": SMALL, "num_draft_tokens": 4}
+    draft["draft_sha256"] = "f" * 64
+    (tmp_path / "draft.json").write_text(json.dumps(matrix("linux", "aarch64", {(LARGE, 2048): run}, "cuda13-arm",
+                                                           speculative=draft)))
+    with pytest.raises(ValueError, match="not in the catalog"):
+        build_inputs.build(spec, root=tmp_path)
