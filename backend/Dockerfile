@@ -5,10 +5,12 @@ ENV PIP_NO_CACHE_DIR=1 \
 
 # Resolve dependencies from pyproject.toml, then drop the installed module copies:
 # the runtime imports the source tree, which also holds alembic.ini, migrations,
-# vendor schemas and examples read at runtime.
+# vendor schemas and examples read at runtime. The REC selector (`recommendation`
+# build context, see compose.yml) stays installed as a package.
 RUN python -m venv /opt/venv
 COPY . /src
-RUN /opt/venv/bin/pip install /src \
+COPY --from=recommendation . /rec
+RUN /opt/venv/bin/pip install /src /rec \
     && /opt/venv/bin/pip uninstall --yes local-llm-compass-backend
 
 
@@ -22,6 +24,9 @@ RUN groupadd --system --gid 10001 compass \
     && useradd --system --uid 10001 --gid compass --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin compass
 
 COPY --from=deps /opt/venv /opt/venv
+# REC-06 platform catalog with its license snapshots (checked by SHA-256 at load).
+COPY --from=recommendation contracts/rec06 /opt/compass/rec06
+ENV REC08_PLATFORMS_PATH=/opt/compass/rec06/catalog.json
 WORKDIR /app
 # Source stays root-owned so the service user cannot modify it.
 COPY . /app

@@ -8,6 +8,8 @@ on:
       - "compose.yml"
       - "web/**"
       - "backend/**"
+      - "recommendation/**"
+      - "config/**"
       - "tests/integration/**"
       - ".github/workflows/integration-test.yml"
   push:
@@ -16,6 +18,8 @@ on:
       - "compose.yml"
       - "web/**"
       - "backend/**"
+      - "recommendation/**"
+      - "config/**"
       - "tests/integration/**"
       - ".github/workflows/integration-test.yml"
 

@@ -31,6 +31,8 @@ services:
   api:
     build:
       context: ./backend
+      additional_contexts:
+        recommendation: ./recommendation
     environment:
       DATABASE_URL: postgresql+psycopg://compass:${DB_PASSWORD:?Set DB_PASSWORD in .env}@db:5432/compass
       LOCAL_OWNER_TOKEN: ${LOCAL_OWNER_TOKEN:?Set LOCAL_OWNER_TOKEN in .env}
@@ -38,6 +40,12 @@ services:
       CATALOG_DATA_KEYS: '{"local-v1":"${CATALOG_DATA_KEY:?Set CATALOG_DATA_KEY in .env}"}'
       # Defaults are the local verification values from backend/RUNNER_LIFECYCLE.md.
       RUNNER_LIFECYCLE_POLICY: '${RUNNER_LIFECYCLE_POLICY:-{"enrollment_ttl_seconds":600,"access_ttl_seconds":3600,"offline_after_seconds":60}}'
+      # REC-08 CPU options (memory evidence per model/machine); see config/README.ko.md.
+      REC08_CPU_INPUTS: /etc/compass/rec08-cpu-inputs.json
+      # 1 = register the six pinned demo GGUF models at start (idempotent).
+      SEED_DEMO_MODELS: ${SEED_DEMO_MODELS:-1}
+    volumes:
+      - ${REC08_CPU_INPUTS_FILE:-./config/rec08-cpu-inputs.demo.json}:/etc/compass/rec08-cpu-inputs.json:ro
     depends_on:
       db:
         condition: service_healthy
