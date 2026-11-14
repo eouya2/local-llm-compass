@@ -10,6 +10,9 @@ requested n_ctx, generated tokens and (GPU) offloaded every layer (tools/measure
 - system (CPU): peak RSS.
 - unified (Apple Metal, DGX Spark CUDA): peak RSS + the GPU device buffers that are not
   file mappings (KV, compute, copied weights), since both come out of the same pool.
+  MLX (Apple GPU): peak RSS + mlx-lm's own peak memory (MLX reports no buffers and no
+  layer offload; a run counts when its prompt + generated tokens fit the requested
+  --max-kv-size and the MLX peak was reported).
 - discrete (NVIDIA VRAM): the CUDA device buffers + DISCRETE_OVERHEAD for the CUDA context.
 The largest such value x 1.2, rounded up to 0.5 GiB, is the option's memory_bytes. Same
 architecture and memory model as the platform gives confidence "medium"; anything else
@@ -81,11 +84,18 @@ def measurements(path, matrix, catalog, profiles):
                     or summary.get("observed_context_tokens") != context):
                 continue
             layers = summary.get("offloaded_layers")
-            if profile["runtime"]["backend"] != "cpu" and (not layers or layers[0] != layers[1]):
+            backend = profile["runtime"]["backend"]
+            mlx_peak = summary.get("mlx_peak_memory_bytes_max")
+            if backend == "mlx":
+                # mlx-lm reports no layer offload; MLX runs on the GPU by construction, and its
+                # own allocator peak is the device memory need.
+                if mlx_peak is None:
+                    continue
+            elif backend != "cpu" and (not layers or layers[0] != layers[1]):
                 continue
-            yield {"arch": matrix["host"]["architecture"], "backend": profile["runtime"]["backend"],
+            yield {"arch": matrix["host"]["architecture"], "backend": backend,
                    "record": record, "context": context, "rss": summary["peak_rss_bytes_max"],
-                   "gpu_mib": gpu_buffers(summary.get("device_buffers_mib")),
+                   "gpu_mib": gpu_buffers(summary.get("device_buffers_mib")), "mlx_peak": mlx_peak or 0,
                    "collected": collected, "path": path}
 
 
@@ -93,7 +103,7 @@ def need_bytes(run, memory):
     if memory == "system":
         return run["rss"]
     if memory == "unified":
-        return run["rss"] + int(run["gpu_mib"] * MIB)
+        return run["rss"] + int(run["gpu_mib"] * MIB) + run.get("mlx_peak", 0)
     if memory == "discrete":
         return int(run["gpu_mib"] * MIB) + DISCRETE_OVERHEAD
     raise ValueError(f"unknown memory model {memory}")

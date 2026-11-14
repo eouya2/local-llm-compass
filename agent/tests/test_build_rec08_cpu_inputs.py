@@ -15,9 +15,10 @@ GIB, MIB = 1024 ** 3, 1024 ** 2
 CATALOG = {m["model_id"]: m for m in json.loads(
     (ROOT / "backend/examples/demo-models.json").read_text(encoding="utf-8"))}
 SMALL, LARGE = "qwen3-0-6b", "qwen3-14b"
-SHA = {"cpu-mac": "1" * 64, "cpu-x86": "2" * 64, "cuda13-arm": "3" * 64, "cuda13-x86": "4" * 64}
+SHA = {"cpu-mac": "1" * 64, "cpu-x86": "2" * 64, "cuda13-arm": "3" * 64, "cuda13-x86": "4" * 64, "mlx-mac": "5" * 64}
 CONDITIONS = {"cpu-apple-inference": ["Native arm64 CPU binary."], "cpu-wsl-inference": ["ISA must match."],
-              "nvidia-spark-inference": ["GB10 only."], "nvidia-wsl-inference": ["Driver pinned."]}
+              "nvidia-spark-inference": ["GB10 only."], "nvidia-wsl-inference": ["Driver pinned."],
+              "apple-metal-inference": ["Apple GPU, native host."]}
 
 
 def profile(identifier, os_name, arch, backend):
@@ -27,7 +28,7 @@ def profile(identifier, os_name, arch, backend):
 
 PROFILES = {"profiles": [profile("cpu-mac", "macos", "aarch64", "cpu"), profile("cpu-x86", "linux", "x86_64", "cpu"),
                          profile("cuda13-arm", "linux", "aarch64", "cuda"),
-                         profile("cuda13-x86", "linux", "x86_64", "cuda")]}
+                         profile("cuda13-x86", "linux", "x86_64", "cuda"), profile("mlx-mac", "macos", "aarch64", "mlx")]}
 
 
 def matrix(os_name, arch, runs, profile_id=None, sha=None):
@@ -68,6 +69,8 @@ SPARK = {"platform_id": "nvidia-spark", "row": "nvidia-spark-inference", "os": "
          "backend": "cuda", "memory": "unified", "profile_ids": ["cuda13-arm"], "condition_evidence": ["docs/c.json"]}
 NVIDIA_WSL = {"platform_id": "nvidia-wsl", "row": "nvidia-wsl-inference", "os": "linux", "architecture": "x86_64",
               "backend": "cuda", "memory": "discrete", "profile_ids": ["cuda13-x86"], "condition_evidence": []}
+APPLE_MLX = {"platform_id": "apple-metal", "row": "apple-metal-inference", "os": "macos", "architecture": "aarch64",
+             "backend": "mlx", "memory": "unified", "profile_ids": ["mlx-mac"], "condition_evidence": []}
 
 
 def options(value):
@@ -137,3 +140,16 @@ def test_matrix_from_another_runtime_build_is_refused(tmp_path):
                       [CPU_APPLE])
     with pytest.raises(ValueError, match="pinned profile"):
         build_inputs.build(spec, root=tmp_path)
+
+
+def test_mlx_options_count_the_mlx_peak_on_top_of_rss_without_offload_lines(tmp_path):
+    runs = {(SMALL, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes_max": GIB},
+            (LARGE, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes_max": None}}
+    spec = write_tree(tmp_path, {"mlx.json": matrix("macos", "aarch64", runs, "mlx-mac")}, [APPLE_MLX, CPU_APPLE])
+    got = options(build_inputs.build(spec, root=tmp_path))
+    option = got[("apple-metal", SMALL, 2048)]
+    # Unified: process RSS + MLX allocator peak (2 GiB x 1.2 -> 2.5 GiB); no layer line needed.
+    assert (option["backend"], option["memory_bytes"], option["memory_confidence"]) == ("mlx", int(2.5 * GIB), "medium")
+    assert option["runtime_checksum"] == "sha256:" + SHA["mlx-mac"]
+    assert ("apple-metal", LARGE, 2048) not in got  # no MLX peak reported: not evidence
+    assert ("cpu-apple", SMALL, 2048) not in got  # MLX runs never become CPU evidence

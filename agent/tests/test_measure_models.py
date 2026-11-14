@@ -110,7 +110,7 @@ def _profile(identifier, backend, minimum=None, extra=0):
     artifact = {"source": "https://example.invalid/" + identifier, "checksum": "sha256:" + "a" * 64,
                 "download_bytes": 1, "installed_bytes": 2}
     return {"id": identifier, "platform": {"os": "linux", "architecture": "x86_64"},
-            "runtime": {"version": "b12110", "backend": backend, "source_revision": "c" * 40},
+            "runtime": {"name": "llama.cpp", "version": "b12110", "backend": backend, "source_revision": "c" * 40},
             "accelerator": None if backend == "cpu" else {"device": "CUDA0", "min_driver_version": minimum},
             "artifact": artifact, "extra_artifacts": [artifact] * extra, "entrypoint": "x/llama-completion"}
 
@@ -243,3 +243,79 @@ def test_summarize_samples_all_failed_is_unknown():
 
 def test_median_even_count():
     assert measure._median([4.0, 1.0, 3.0, 2.0]) == 2.5
+
+
+# Captured mlx-lm 0.32.2 `generate` stdout (M5 Max, Qwen3-0.6B-8bit, raw prompt).
+MLX_STDOUT = """\
+==========
+ the main trade-offs are between model size and speed.
+==========
+Prompt: 132 tokens, 1348.021 tokens-per-sec
+Generation: 128 tokens, 449.896 tokens-per-sec
+Peak memory: 0.675 GB
+"""
+
+
+def test_parse_mlx_output_maps_mlx_statistics_and_requested_context():
+    facts = measure.parse_mlx_output(MLX_STDOUT, 2048)
+    assert (facts["prompt_tokens"], facts["prompt_tokens_per_second"]) == (132, 1348.021)
+    assert (facts["eval_runs"], facts["eval_tokens_per_second"]) == (128, 449.896)
+    assert (facts["mlx_peak_memory_gb"], facts["mlx_peak_memory_bytes"]) == (0.675, 675_000_000)
+    assert facts["observed_context_tokens"] == 2048
+    assert facts["observed_context_source"] == "requested_max_kv_size"
+    assert facts["output_bytes"] == len(" the main trade-offs are between model size and speed.")
+    assert facts["load_ms"] is None and facts["offloaded_layers"] is None and facts["device_buffers_mib"] is None
+
+
+def test_parse_mlx_output_without_statistics_is_unknown():
+    facts = measure.parse_mlx_output("==========\n\n==========\nNo text generated for this prompt\n", 2048)
+    assert facts["eval_runs"] is None and facts["mlx_peak_memory_bytes"] is None
+    assert facts["output_bytes"] == 0
+    sample = {"timed_out": False, "exit_code": 0, **facts}
+    assert measure.sample_failure(sample, 2048, gpu=True, mlx=True) == "no_generation"
+
+
+@pytest.mark.parametrize("prompt_tokens,failure", [(132, None), (1921, "context_exceeded"), (None, "context_exceeded")])
+def test_mlx_sample_counts_only_when_prompt_and_generation_fit_the_context(prompt_tokens, failure):
+    sample = {"timed_out": False, "exit_code": 0, **measure.parse_mlx_output(MLX_STDOUT, 2048)}
+    sample["prompt_tokens"] = prompt_tokens
+    assert measure.sample_failure(sample, 2048, gpu=True, mlx=True) == failure
+
+
+def test_mlx_summary_keeps_the_mlx_peak_and_llama_summary_does_not_gain_it():
+    sample = {"timed_out": False, "exit_code": 0, "peak_rss_bytes": 10, "wall_seconds": 1.0,
+              "load_average_1m_before": 1.0, **measure.parse_mlx_output(MLX_STDOUT, 2048)}
+    sample["failure"] = measure.sample_failure(sample, 2048, gpu=True, mlx=True)
+    assert measure.summarize_samples([sample])["mlx_peak_memory_bytes_max"] == 675_000_000
+    assert "mlx_peak_memory_bytes_max" not in measure.summarize_samples([_judged()])
+
+
+def test_mlx_profile_pins_the_interpreter_and_every_wheel():
+    pin = measure.select_runtime_profile("macos", "aarch64", "mlx")
+    assert pin["profile_id"] == "mlx-lm-0-32-2-macos-aarch64" and pin["name"] == "mlx-lm"
+    assert pin["accelerator"]["device"] == "gpu" and pin["entrypoint"] == "python/bin/python3.13"
+    assert pin["artifacts"][0]["source"].endswith("-aarch64-apple-darwin-install_only.tar.gz")
+    wheels = pin["artifacts"][1:]
+    assert len(wheels) == 38 and all(item["source"].endswith(".whl") for item in wheels)
+    assert any("/mlx_lm-0.32.2-" in item["source"] for item in wheels)
+
+
+def test_every_measured_model_has_an_mlx_build_with_its_catalog_checksum():
+    for model in measure.MODELS:
+        entry = measure.mlx_model(model)
+        record = measure.mlx_model_record(model, entry)
+        assert record["id"] == model["id"] and record["mlx_model_id"] == measure.MLX_MODELS[model["id"]]
+        assert record["bytes"] == sum(item["size_bytes"] for item in entry["files"])
+        assert len(record["sha256"]) == 64
+    record = measure.mlx_model_record(measure.MODELS[0], measure.mlx_model(measure.MODELS[0]))
+    assert record["sha256"] == "33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495"
+    with pytest.raises(measure.MeasureError):
+        measure.mlx_model({"id": "unknown"})
+
+
+def test_mlx_argv_is_greedy_seeded_raw_prompt_on_stdin_with_kv_cache_at_the_context():
+    argv = measure.mlx_argv("python", "model-dir", 8192)
+    assert argv[:5] == ["python", "-I", "-m", "mlx_lm", "generate"]
+    assert argv[argv.index("--prompt") + 1] == "-" and "--ignore-chat-template" in argv
+    assert argv[argv.index("--temp") + 1] == "0" and argv[argv.index("--max-kv-size") + 1] == "8192"
+    assert argv[argv.index("--max-tokens") + 1] == str(measure.MAX_TOKENS)

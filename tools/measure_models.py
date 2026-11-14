@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Measure pinned GGUF models with a pinned llama.cpp b12110 runtime profile (HW-05).
+"""Measure pinned models with a pinned runtime profile: llama.cpp b12110 (GGUF) or mlx-lm (MLX) (HW-05).
 
 Development measurement only. For every selected model and context size this runs
 ``llama-completion`` with a fixed seed and prompt on the chosen backend (CPU:
 ``--device none --gpu-layers 0``; GPU: the profile's device with every layer
 offloaded), and records exit code, peak resident memory of the llama process, device
 buffer sizes, model load time, prompt/generation tokens per second and output bytes.
+``--backend mlx`` instead installs the pinned MLX profile (standalone CPython plus its
+verified wheel closure, installed offline) and runs ``python -m mlx_lm generate`` on the
+MLX build of the same model (contracts/mlx-model-manifests.json), with the same JSON
+shape plus mlx-lm's own peak memory figure.
 
 Standard library only (psutil is used when installed, for physical core counts).
 Runtime artifacts come from ``contracts/runtime-profiles.json`` (the same profiles the
@@ -39,9 +43,14 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / "contracts" / "runtime-profiles.json"
+MLX_MANIFESTS = ROOT / "contracts" / "mlx-model-manifests.json"
 SCHEMA_VERSION = "hw05-model-matrix-v1"
 CHUNK = 1024 * 1024
-BACKENDS = ("cpu", "metal", "cuda", "vulkan")
+BACKENDS = ("cpu", "metal", "cuda", "vulkan", "mlx")
+# GGUF model id -> MLX build of the same model (contracts/mlx-model-manifests.json).
+MLX_MODELS = {"qwen3-0.6b-q8_0": "qwen3-0-6b-mlx", "qwen3-1.7b-q4_k_m": "qwen3-1-7b-mlx",
+              "smollm3-3b-q4_k_m": "smollm3-mlx", "qwen3-4b-q4_k_m": "qwen3-4b-mlx",
+              "qwen3-8b-q4_k_m": "qwen3-8b-mlx", "qwen3-14b-q4_k_m": "qwen3-14b-mlx"}
 
 # Sizes and sha256 match the Hugging Face API at the pinned revision; all Apache-2.0, ungated.
 MODELS = [
@@ -90,6 +99,25 @@ PROMPT = (
 CONTEXTS = (2048, 8192)
 MAX_TOKENS = 128
 SEED = 1
+LLAMA_NOTES = ["CPU: --device none --gpu-layers 0; GPU: every layer on the device"
+               " and a sample counts only when llama reports N/N layers offloaded",
+               "weights are memory-mapped (llama.cpp default)",
+               "peak_rss_bytes is ru_maxrss of the llama process (wait4)",
+               "device_buffers_mib: llama's model+KV+compute buffers per device",
+               "load_ms is llama.cpp's own 'load time' perf line",
+               "summary: max peak RSS, median throughput over samples"]
+MLX_NOTES = ["MLX: python -m mlx_lm generate on the Apple GPU (MLX default device), raw prompt"
+             " (--ignore-chat-template, as llama's --no-conversation), --temp 0, fixed seed",
+             "observed_context_tokens is the REQUESTED context, not an observation: mlx-lm reports no"
+             " context size; it is passed as --max-kv-size and a sample counts only when prompt +"
+             " generated tokens fit it (observed_context_source = requested_max_kv_size)",
+             "peak_rss_bytes is ru_maxrss of the python process (wait4); mlx_peak_memory_bytes is"
+             " mlx-lm's own 'Peak memory: X GB' (MLX allocator peak, unified memory, X * 1e9)",
+             "memory need for unified memory: peak_rss_bytes_max + mlx_peak_memory_bytes_max",
+             "load_ms, buffers and offloaded_layers are not reported by mlx-lm (null)",
+             "eval_runs is mlx-lm's generated token count; output_bytes counts the answer text only",
+             "models[].sha256 is the MLX catalog checksum (canonical manifest digest), not a file hash",
+             "summary: max peak RSS, median throughput over samples"]
 
 _NUMBER = r"([0-9]+(?:\.[0-9]+)?|inf|nan)"
 _PERF = r"(?:common_perf_print|llama_perf_context_print):\s+"
@@ -154,6 +182,40 @@ def parse_timings(log_text):
     return result
 
 
+MLX_SEPARATOR = "=" * 10
+_MLX_PROMPT_RE = re.compile(r"^Prompt: (\d+) tokens, " + _NUMBER + r" tokens-per-sec$", re.MULTILINE)
+_MLX_GENERATION_RE = re.compile(r"^Generation: (\d+) tokens, " + _NUMBER + r" tokens-per-sec$", re.MULTILINE)
+_MLX_PEAK_RE = re.compile(r"^Peak memory: ([0-9]+(?:\.[0-9]+)?) GB$", re.MULTILINE)
+
+
+def parse_mlx_output(stdout_text, context):
+    """mlx-lm's own ``generate`` statistics in parse_timings' keys; absent values stay None.
+
+    eval_runs is mlx-lm's generated token count. mlx-lm reports no load time, no buffers
+    and no context size: observed_context_tokens is the REQUESTED --max-kv-size
+    (observed_context_source says so); the context is honoured when prompt + generated
+    tokens fit it (sample_failure). mlx_peak_memory_bytes is its "Peak memory: X GB"
+    (mx.get_peak_memory() / 1e9, 3 decimals) times 1e9. output_bytes counts the answer
+    text only, without mlx-lm's separators and statistics.
+    """
+    result = parse_timings("")
+    end = stdout_text.rfind("\n" + MLX_SEPARATOR + "\n")
+    answer = ""
+    if stdout_text.startswith(MLX_SEPARATOR + "\n") and end >= len(MLX_SEPARATOR):
+        answer = stdout_text[len(MLX_SEPARATOR) + 1:end]
+    stats = stdout_text[end:] if end >= 0 else ""
+    if match := _MLX_PROMPT_RE.search(stats):
+        result.update(prompt_tokens=int(match.group(1)), prompt_tokens_per_second=_float(match.group(2)))
+    if match := _MLX_GENERATION_RE.search(stats):
+        result.update(eval_runs=int(match.group(1)), eval_tokens_per_second=_float(match.group(2)))
+    peak = _MLX_PEAK_RE.search(stats)
+    result.update(mlx_peak_memory_gb=float(peak.group(1)) if peak else None,
+                  mlx_peak_memory_bytes=round(float(peak.group(1)) * 1e9) if peak else None,
+                  observed_context_tokens=context, observed_context_source="requested_max_kv_size",
+                  output_bytes=len(answer.encode("utf-8")))
+    return result
+
+
 def native_target(system=None, machine=None):
     system = platform.system() if system is None else system
     machine = (platform.machine() if machine is None else machine).lower()
@@ -180,7 +242,7 @@ def select_runtime_profile(os_name, arch, backend="cpu", profile_id=None, table=
              and p["runtime"]["backend"] == backend
              and (profile_id is None or p["id"] == profile_id)]
     if not found:
-        raise MeasureError(f"no pinned b12110 {backend} runtime for {os_name}/{arch}")
+        raise MeasureError(f"no pinned {backend} runtime for {os_name}/{arch}")
     profile = max(found, key=lambda p: _version_key((p.get("accelerator") or {}).get("min_driver_version")))
     artifacts = []
     for artifact in [profile["artifact"], *profile.get("extra_artifacts", [])]:
@@ -190,7 +252,8 @@ def select_runtime_profile(os_name, arch, backend="cpu", profile_id=None, table=
         artifacts.append({"source": artifact["source"], "sha256": digest,
                           "download_bytes": artifact["download_bytes"],
                           "installed_bytes": artifact["installed_bytes"]})
-    return {"profile_id": profile["id"], "version": profile["runtime"]["version"],
+    return {"profile_id": profile["id"], "name": profile["runtime"]["name"],
+            "version": profile["runtime"]["version"],
             "backend": backend, "accelerator": profile.get("accelerator"),
             "artifacts": artifacts, "entrypoint": profile["entrypoint"],
             "source_revision": profile["runtime"]["source_revision"]}
@@ -266,6 +329,59 @@ def install_runtime(archives, pin, directory):
     if not executable.is_file():
         raise MeasureError("runtime entrypoint missing after extraction")
     return executable
+
+
+def install_mlx_runtime(archives, pin, directory, timeout=900):
+    """Extract the verified CPython archive, then pip-install the verified wheels into it offline.
+
+    ``archives`` are the fetched (size/sha256-verified) files: the interpreter archive, then
+    every wheel under its published file name. pip runs with --no-index --no-deps
+    --require-hashes on exactly those files, so nothing else can be installed.
+    """
+    if not hasattr(tarfile, "data_filter"):
+        raise MeasureError("Python lacks tarfile extraction filters (need >=3.9.17)")
+    directory = Path(directory)
+    directory.mkdir(mode=0o700)
+    with tarfile.open(archives[0]) as bundle:
+        members = bundle.getmembers()
+        if sum(member.size for member in members if member.isfile()) != pin["artifacts"][0]["installed_bytes"]:
+            raise MeasureError(f"{Path(archives[0]).name}: installed bytes differ from the pin")
+        bundle.extractall(directory, members=members, filter="data")
+    python = directory / pin["entrypoint"]
+    if not python.is_file():
+        raise MeasureError("runtime entrypoint missing after extraction")
+    requirements = directory / "requirements.txt"
+    requirements.write_text("".join(f"{wheel} --hash=sha256:{artifact['sha256']}\n"
+                                    for wheel, artifact in zip(archives[1:], pin["artifacts"][1:], strict=True)),
+                            encoding="utf-8")
+    try:
+        subprocess.run([str(python), "-I", "-m", "pip", "install", "--isolated", "--no-index", "--no-deps",
+                        "--require-hashes", "--only-binary", ":all:", "--no-cache-dir",
+                        "--disable-pip-version-check", "--no-warn-script-location", "--no-input",
+                        "-r", str(requirements)],
+                       capture_output=True, timeout=timeout, check=True, env=mlx_environment(directory))
+    except (OSError, subprocess.SubprocessError):
+        raise MeasureError("offline install of the pinned wheels failed") from None
+    return python
+
+
+def mlx_environment(directory):
+    """Offline Hugging Face libraries; ``python -I`` already ignores PYTHON* variables and user site."""
+    environment = dict(os.environ)
+    environment.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
+                       HF_HOME=str(Path(directory) / "hf-home"))
+    return environment
+
+
+def mlx_model(model, table=None):
+    """The MLX manifest entry for a GGUF model id (same model, MLX build)."""
+    if table is None:
+        table = json.loads(MLX_MANIFESTS.read_text(encoding="utf-8"))
+    wanted = MLX_MODELS.get(model["id"])
+    entry = next((item for item in table["manifests"] if item["model_id"] == wanted), None)
+    if entry is None:
+        raise MeasureError(f"no pinned MLX build of {model['id']}")
+    return entry
 
 
 def runtime_environment(directory, system=None):
@@ -357,6 +473,16 @@ def llama_argv(executable, model_path, prompt_path, context, threads, device=Non
             "--no-display-prompt", "--simple-io", "--no-warmup", "--no-escape"]
 
 
+def mlx_argv(python, model_dir, context):
+    """Greedy, seeded mlx-lm generation of MAX_TOKENS on the raw prompt (stdin), KV cache = context.
+
+    --ignore-chat-template matches llama_argv's --no-conversation: both measure the raw prompt.
+    """
+    return [str(python), "-I", "-m", "mlx_lm", "generate", "--model", str(model_dir), "--prompt", "-",
+            "--ignore-chat-template", "--max-tokens", str(MAX_TOKENS), "--temp", "0",
+            "--seed", str(SEED), "--max-kv-size", str(context)]
+
+
 def _load_average():
     try:
         return round(os.getloadavg()[0], 2)
@@ -364,14 +490,19 @@ def _load_average():
         return None
 
 
-def run_once(argv, workdir, timeout, redact, environment=None):
-    """Run llama in its own session; wait4 gives this child's own rusage."""
+def run_once(argv, workdir, timeout, redact, environment=None, stdin_path=None, parse_stdout=None):
+    """Run the runtime in its own session; wait4 gives this child's own rusage.
+
+    llama.cpp facts come from its stderr log; ``parse_stdout(text)`` (mlx-lm) reads them
+    from stdout instead and may set output_bytes to the answer alone.
+    """
     stdout_path, stderr_path = workdir / "stdout.txt", workdir / "stderr.txt"
     load_before = _load_average()
     started = time.monotonic()
     timed_out = threading.Event()
-    with open(stdout_path, "wb") as out, open(stderr_path, "wb") as err:
-        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+    with open(stdout_path, "wb") as out, open(stderr_path, "wb") as err, \
+            open(stdin_path or os.devnull, "rb") as stdin:
+        process = subprocess.Popen(argv, stdin=stdin, stdout=out, stderr=err,
                                    cwd=workdir, start_new_session=True, env=environment)
 
         def kill(expired=True):
@@ -405,7 +536,8 @@ def run_once(argv, workdir, timeout, redact, environment=None):
               "output_bytes": stdout_path.stat().st_size,
               # 1-minute system load before the run; includes unrelated host activity.
               "load_average_1m_before": load_before}
-    result.update(parse_timings(log))
+    result.update(parse_timings(log) if parse_stdout is None else
+                  parse_stdout(stdout_path.read_text(encoding="utf-8", errors="replace")))
     if process.returncode != 0 or timed_out.is_set():
         tail = [line for line in log.splitlines() if line.strip()][-8:]
         result["error_tail"] = [redact(line) for line in tail]
@@ -424,11 +556,13 @@ def _median(values):
     return round((values[middle - 1] + values[middle]) / 2, 2)
 
 
-def sample_failure(sample, context, gpu=False):
+def sample_failure(sample, context, gpu=False, mlx=False):
     """Why a sample is not evidence for `context`; None when it is.
 
     A run counts only if it exited 0 in time, llama reported the requested
     context, it generated tokens and, on a GPU backend, every layer was offloaded.
+    mlx-lm reports neither context nor offload: an MLX run (on the GPU by construction)
+    counts when prompt + generated tokens fit the requested --max-kv-size.
     """
     if sample["timed_out"]:
         return "timed_out"
@@ -440,7 +574,10 @@ def sample_failure(sample, context, gpu=False):
         return "context_mismatch"
     if not sample.get("eval_runs") or not sample.get("output_bytes"):
         return "no_generation"
-    if gpu:
+    if mlx:
+        if sample.get("prompt_tokens") is None or sample["prompt_tokens"] + sample["eval_runs"] > context:
+            return "context_exceeded"
+    elif gpu:
         layers = sample.get("offloaded_layers")
         if not layers or layers[0] != layers[1] or layers[1] == 0:
             return "offload_incomplete"
@@ -468,6 +605,10 @@ def summarize_samples(samples):
                 distinct.append(sample.get(key))
         # One value when every sample agrees (expected: fixed seed and allocations).
         summary[key] = distinct[0] if len(distinct) == 1 else (distinct or None)
+    if any("mlx_peak_memory_bytes" in sample for sample in samples):
+        # Unified memory: the MLX allocator's own peak, next to the process peak RSS.
+        peaks = [sample["mlx_peak_memory_bytes"] for sample in ok if sample.get("mlx_peak_memory_bytes")]
+        summary["mlx_peak_memory_bytes_max"] = max(peaks) if peaks else None
     return summary
 
 
@@ -507,6 +648,31 @@ def select_models(spec):
     return [known[item] for item in wanted]
 
 
+def mlx_model_record(model, entry):
+    """Report entry of an MLX model: sha256 is its catalog checksum (canonical manifest digest)."""
+    canonical = json.dumps({"repo": entry["repo"], "revision": entry["revision"],
+                            "files": [{key: item[key] for key in ("path", "checksum", "size_bytes")}
+                                      for item in entry["files"]]}, sort_keys=True, separators=(",", ":"))
+    return {"id": model["id"], "mlx_model_id": entry["model_id"], "repo": entry["repo"],
+            "revision": entry["revision"], "files": len(entry["files"]),
+            "bytes": sum(item["size_bytes"] for item in entry["files"]),
+            "sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(), "license": model["license"]}
+
+
+def fetch_mlx_model(entry, cache):
+    """Fetch every manifest file (size/sha256-verified) into one model directory; return (dir, bytes)."""
+    directory = cache / f"{entry['model_id']}-{entry['revision'][:12]}"
+    got = 0
+    for item in entry["files"]:
+        destination = directory / item["path"]
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        algorithm, _, digest = item["checksum"].partition(":")
+        if algorithm != "sha256":
+            raise MeasureError(f"{item['path']} checksum is not sha256")
+        got += fetch(item["source"], digest, item["size_bytes"], destination)
+    return directory, got
+
+
 def main(argv=None):
     args = parse_args(argv)
     started = time.monotonic()
@@ -514,12 +680,15 @@ def main(argv=None):
     contexts = [int(item) for item in args.contexts.split(",")]
     os_name, arch = native_target()
     pin = select_runtime_profile(os_name, arch, args.backend, args.profile)
+    mlx = args.backend == "mlx"
+    manifests = {model["id"]: mlx_model(model) for model in models} if mlx else {}
     device = (pin["accelerator"] or {}).get("device") if args.backend != "cpu" else None
     if args.backend != "cpu" and not device:
         raise MeasureError(f"{pin['profile_id']} names no accelerator device")
     host = host_facts()
-    threads = args.threads or host["physical_cores"]
-    if not threads:
+    # mlx-lm schedules its own GPU work; it takes no thread count.
+    threads = None if mlx else args.threads or host["physical_cores"]
+    if not threads and not mlx:
         raise MeasureError("physical core count unknown; pass --threads")
     if args.repeats < 1:
         raise MeasureError("--repeats must be at least 1")
@@ -547,27 +716,23 @@ def main(argv=None):
             "machine_label": args.label,
             "complete": complete,
             "host": host,
-            "runtime": {"name": "llama.cpp", "version": pin["version"], "profile_id": pin["profile_id"],
+            "runtime": {"name": pin["name"], "version": pin["version"], "profile_id": pin["profile_id"],
                         "backend": pin["backend"], "device": device,
                         "source": pin["artifacts"][0]["source"], "sha256": pin["artifacts"][0]["sha256"],
                         "extra_artifacts": [{"source": a["source"], "sha256": a["sha256"]}
                                             for a in pin["artifacts"][1:]],
-                        "source_revision": pin["source_revision"], "executable": "llama-completion"},
+                        "source_revision": pin["source_revision"],
+                        "executable": "python -m mlx_lm generate" if mlx else "llama-completion"},
             "parameters": {"threads": threads, "max_tokens": MAX_TOKENS, "seed": SEED,
                            "contexts": contexts, "repeats": args.repeats, "prompt_sha256":
                            hashlib.sha256(PROMPT.encode()).hexdigest(),
-                           "argv_first_context": ["llama-completion"] + llama_argv(
-                               "llama-completion", "<model.gguf>", "<prompt.txt>",
-                               contexts[0], threads, device)[1:],
-                           "notes": ["CPU: --device none --gpu-layers 0; GPU: every layer on the device"
-                                     " and a sample counts only when llama reports N/N layers offloaded",
-                                     "weights are memory-mapped (llama.cpp default)",
-                                     "peak_rss_bytes is ru_maxrss of the llama process (wait4)",
-                                     "device_buffers_mib: llama's model+KV+compute buffers per device",
-                                     "load_ms is llama.cpp's own 'load time' perf line",
-                                     "summary: max peak RSS, median throughput over samples"]},
-            "models": [{key: model[key] for key in
-                        ("id", "repo", "file", "revision", "bytes", "sha256", "license")}
+                           "argv_first_context": (["python"] + mlx_argv("python", "<model dir>", contexts[0])[1:]
+                                                  if mlx else ["llama-completion"] + llama_argv(
+                                                      "llama-completion", "<model.gguf>", "<prompt.txt>",
+                                                      contexts[0], threads, device)[1:]),
+                           "notes": MLX_NOTES if mlx else LLAMA_NOTES},
+            "models": [mlx_model_record(model, manifests[model["id"]]) if mlx else
+                       {key: model[key] for key in ("id", "repo", "file", "revision", "bytes", "sha256", "license")}
                        for model in models],
             "results": results,
             "totals": {"downloaded_bytes": downloaded, "cache_reused_model_bytes": reused,
@@ -584,20 +749,28 @@ def main(argv=None):
             archives.append(cache / Path(urlsplit(artifact["source"]).path).name)
             downloaded += fetch(artifact["source"], artifact["sha256"], artifact["download_bytes"],
                                 archives[-1])
-        executable = install_runtime(archives, pin, work / "runtime")
-        environment = runtime_environment(work / "runtime")
+        if mlx:
+            executable = install_mlx_runtime(archives, pin, work / "runtime")
+            environment = mlx_environment(work / "runtime")
+        else:
+            executable = install_runtime(archives, pin, work / "runtime")
+            environment = runtime_environment(work / "runtime")
         prompt_path = work / "prompt.txt"
         prompt_path.write_text(PROMPT, encoding="utf-8")
         for model in models:
-            model_path = cache / f"{model['id']}-{model['sha256'][:12]}.gguf"
             fetch_started = time.monotonic()
+            size = sum(item["size_bytes"] for item in manifests[model["id"]]["files"]) if mlx else model["bytes"]
             try:
-                got = fetch(model["url"], model["sha256"], model["bytes"], model_path)
+                if mlx:
+                    model_path, got = fetch_mlx_model(manifests[model["id"]], cache)
+                else:
+                    model_path = cache / f"{model['id']}-{model['sha256'][:12]}.gguf"
+                    got = fetch(model["url"], model["sha256"], model["bytes"], model_path)
             except (MeasureError, OSError) as error:
                 results.append({"model": model["id"], "error": redact(str(error))})
                 continue
             downloaded += got
-            reused += model["bytes"] if got == 0 else 0
+            reused += size if got == 0 else 0
             entry = {"model": model["id"], "downloaded_bytes": got, "cache_hit": got == 0,
                      "fetch_seconds": round(time.monotonic() - fetch_started, 1), "runs": []}
             for context in contexts:
@@ -605,10 +778,16 @@ def main(argv=None):
                 for repeat in range(1, args.repeats + 1):
                     print(f"[measure] {model['id']} ctx={context} #{repeat}",
                           file=sys.stderr, flush=True)
-                    sample = run_once(llama_argv(executable, model_path, prompt_path, context, threads,
-                                                 device),
-                                      work, args.timeout, redact, environment)
-                    sample["failure"] = sample_failure(sample, context, gpu=device is not None)
+                    if mlx:
+                        sample = run_once(mlx_argv(executable, model_path, context), work, args.timeout,
+                                          redact, environment, stdin_path=prompt_path,
+                                          parse_stdout=lambda text, context=context: parse_mlx_output(
+                                              text, context))
+                    else:
+                        sample = run_once(llama_argv(executable, model_path, prompt_path, context, threads,
+                                                     device),
+                                          work, args.timeout, redact, environment)
+                    sample["failure"] = sample_failure(sample, context, gpu=device is not None, mlx=mlx)
                     samples.append(sample)
                 entry["runs"].append({"context_tokens": context,
                                       "summary": summarize_samples(samples),
@@ -616,7 +795,10 @@ def main(argv=None):
             results.append(entry)
             write_report(complete=False)
             if args.delete_models:
-                model_path.unlink()
+                if mlx:
+                    shutil.rmtree(model_path)
+                else:
+                    model_path.unlink()
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if temporary:
