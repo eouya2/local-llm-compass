@@ -1,0 +1,603 @@
+"""Leased CPU jobs over a loopback backend fixture with a fake runner seam (no downloads)."""
+import hashlib
+import json
+import re
+import threading
+import time
+import uuid
+from collections import deque
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from compass_agent import runner_cli
+from compass_agent.connection import AgentClient, ConnectionFailure
+from compass_agent.job_worker import (
+    MAX_PREVIEW_CHARS, PROFILES, JobRefused, JobSettings, JobWorker, authorize, lease_runtime, load_profiles,
+    select_profile,
+)
+from compass_agent.planning_validation import PlanError
+from compass_agent.runner_contract import JOB_REQUEST, MAX_ARTIFACT_BYTES, native_platform, validate_request
+from compass_agent.session import run_session
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TOKEN = "fixture-job-token"
+SECRET = "fixture-job-secret"
+PROMPT = "Once upon a time"
+MODEL = {
+    "model_id": "stories260K", "revision": "96f460f9c1e2ca43d0adc1c682b832525a2c0ea3",
+    "source": "https://huggingface.co/ggml-org/models/resolve/96f460f9c1e2ca43d0adc1c682b832525a2c0ea3/"
+              "tinyllamas/stories260K.gguf",
+    "checksum": "sha256:270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+    "size_bytes": 1185376, "format": "gguf", "license": "UNSPECIFIED_UPSTREAM_CI_ONLY", "gated": False,
+}
+
+try:
+    PLATFORM = native_platform()
+except PlanError:
+    PLATFORM = None
+PROFILE = select_profile(load_profiles(), PLATFORM)
+pytestmark = pytest.mark.skipif(PROFILE is None, reason="no runtime profile for this platform")
+
+
+def stamp(seconds=0.0):
+    return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
+
+
+def error(code):
+    return {"code": code, "message": "fixture " + TOKEN, "request_id": str(uuid.uuid4()), "details": []}
+
+
+def make_job(job_id="job-1", **configuration):
+    config = {"schema_version": "config-v1", "backend": "llama.cpp", "backend_version": "b12110",
+              "model_id": MODEL["model_id"], "model_revision": MODEL["revision"],
+              "workload": "inference", "context_length": 256, "batch_size": 1, "quantization": None}
+    config.update(configuration)
+    return {"job_id": job_id, "owner_id": "user-1", "host_id": "host-1", "recommendation_id": "rec-1",
+            "candidate_id": "cand-1", "plan_id": "plan-1", "consent_id": "consent-1",
+            "configuration": config, "dataset": None,
+            "input": {"prompt": PROMPT, "max_tokens": 16}, "status": "queued",
+            "cancel_requested": False, "retry_of_job_id": None}
+
+
+class Backend:
+    """Job-control semantics the agent relies on: lease, sequence, cancel, idempotent replay."""
+
+    def __init__(self, ttl=2.0):
+        self.lock = threading.Lock()
+        self.ttl = ttl
+        self.requests = []
+        self.queue = deque()
+        self.lease = None
+        self.last_sequence = 0
+        self.events, self.logs, self.results, self.replays = [], [], [], {}
+        self.overrides = {key: deque() for key in ("claim", "renew", "event", "logs", "result")}
+        self.revoked = False
+        self.lease_conflict = False
+        self.heartbeats = 0
+
+    def add(self, job, runtime=None, model=None):
+        self.queue.append((job, lease_runtime(PROFILE) if runtime is None else runtime,
+                           dict(MODEL) if model is None else model))
+
+    def request_cancel(self):
+        with self.lock:
+            self.lease["job"]["cancel_requested"] = True
+
+    def view(self):
+        lease = self.lease
+        return {"job": json.loads(json.dumps(lease["job"])), "lease_id": lease["lease_id"],
+                "expires_at": lease["expires_at"], "runtime": lease["runtime"], "model": lease["model"]}
+
+    def live(self, job_id, body):
+        lease = self.lease
+        return (lease is not None and lease["job"]["job_id"] == job_id and body.get("lease_id") == lease["lease_id"]
+                and not lease["released"] and lease["deadline"] > time.monotonic() and not self.lease_conflict)
+
+    def handle(self, kind, job_id, body):
+        """Return (status, payload) under the lock, like one backend transaction."""
+        if kind == "claim":
+            if self.queue and (self.lease is None or self.lease["released"]):
+                job, runtime, model = self.queue.popleft()
+                self.last_sequence = 0
+                self.lease = {"job": job, "lease_id": "lease-" + job["job_id"], "runtime": runtime,
+                              "model": model, "released": False,
+                              "deadline": time.monotonic() + self.ttl, "expires_at": stamp(self.ttl)}
+                return 200, self.view()
+            return 200, {"job": None, "lease_id": None, "expires_at": None, "runtime": None, "model": None}
+        if not self.live(job_id, body):
+            return 409, error("CONFLICT")
+        job = self.lease["job"]
+        if kind == "renew":
+            self.lease.update(deadline=time.monotonic() + self.ttl, expires_at=stamp(self.ttl))
+            return 200, self.view()
+        if kind == "logs":
+            self.logs.extend(body["entries"])
+            return 202, {"accepted": True}
+        if body["sequence"] <= self.last_sequence:
+            return 409, error("CONFLICT")
+        if kind == "event":
+            if job["cancel_requested"]:
+                return 409, error("CONFLICT")
+            self.last_sequence = body["sequence"]
+            job["status"] = "running"
+            self.events.append(body)
+            return 200, json.loads(json.dumps(job))
+        if body["status"] == "cancelled" and not job["cancel_requested"]:
+            return 409, error("CONFLICT")
+        self.last_sequence = body["sequence"]
+        job["status"] = body["status"]
+        self.lease["released"] = True
+        self.results.append(body)
+        return 200, {key: body[key] for key in ("job_id", "status", "execution_validation",
+                                                  "failure_code", "artifacts")}
+
+
+@pytest.fixture
+def backend():
+    state = Backend()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, status, payload):
+            data = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def drop(self):
+            self.close_connection = True
+
+        def do_GET(self):
+            raw = b""
+            state.requests.append(SimpleNamespace(method="GET", path=self.path, headers=dict(self.headers),
+                                                  body=None, raw=raw))
+            if self.headers.get("Authorization") != "Bearer " + TOKEN or state.revoked:
+                return self.reply(401, error("UNAUTHENTICATED"))
+            self.reply(200, [])
+
+        def do_POST(self):
+            raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            body = json.loads(raw) if raw else None
+            state.requests.append(SimpleNamespace(method="POST", path=self.path, headers=dict(self.headers),
+                                                  body=body, raw=raw))
+            if self.path.endswith("/enrollment"):
+                return self.reply(200, {"access_token": TOKEN, "token_type": "Bearer",
+                                        "expires_at": stamp(3600)})
+            if self.headers.get("Authorization") != "Bearer " + TOKEN or state.revoked:
+                return self.reply(401, error("UNAUTHENTICATED"))
+            if self.path.endswith("/heartbeat"):
+                state.heartbeats += 1
+                return self.reply(200, {"runner_id": "runner-1", "host_id": "host-1",
+                                        "kind": "agent", "state": "active"})
+            match = re.fullmatch(r"/api/v1/(?:runners/runner-1/jobs/(claim)|jobs/([^/]+)/(lease|events|logs|result))",
+                                 self.path)
+            kind = "claim" if match[1] else {"lease": "renew", "events": "event"}.get(match[3], match[3])
+            job_id = match[2]
+            key = (self.path, self.headers["Idempotency-Key"])
+            with state.lock:
+                if key in state.replays:
+                    saved_hash, status, payload = state.replays[key]
+                    if saved_hash != hashlib.sha256(raw).hexdigest():
+                        status, payload = 409, error("CONFLICT")
+                    return self.reply(status, payload)
+                override = state.overrides[kind].popleft() if state.overrides[kind] else {}
+                if override.get("drop"):
+                    return self.drop()
+                if "status" in override:
+                    # A rejected transaction stores no replay, like the backend's rollback.
+                    status, payload = override["status"], override.get("payload") or error(
+                        {401: "UNAUTHENTICATED", 409: "CONFLICT", 503: "UNAVAILABLE"}[override["status"]])
+                else:
+                    status, payload = state.handle(kind, job_id, body)
+                    state.replays[key] = (hashlib.sha256(raw).hexdigest(), status, payload)
+            if override.get("drop_after"):
+                # Applied and stored, but the response is lost in transit.
+                return self.drop()
+            self.reply(status, payload)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as http:
+        thread = threading.Thread(target=http.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        state.url = "http://127.0.0.1:" + str(http.server_port)
+        try:
+            yield state
+        finally:
+            http.shutdown()
+            thread.join(timeout=5)
+
+
+class FakeRunner:
+    def __init__(self, executor, spec):
+        self.executor = executor
+        self.spec = spec
+        self.job_dir = executor.workspace / "jobs" / ("cpu-run-" + str(len(executor.runners)))
+        self.job_dir.mkdir(parents=True)
+        self.requests = []
+        self.released = threading.Event()
+        self.started = self.cleaned = False
+
+    def start(self):
+        self.started = not self.requests
+        return self
+
+    def wait(self):
+        behavior = self.executor.behavior
+        output = b""
+        if self.started and behavior == "succeed":
+            output, state = self.executor.output, "succeeded"
+        elif self.started and behavior == "timeout":
+            state = "timed_out"
+        elif self.started and behavior == "slow":
+            time.sleep(1.2)
+            output, state = self.executor.output, "succeeded"
+        elif self.started:
+            if self.executor.on_wait is not None:
+                self.executor.on_wait(self)
+            assert self.released.wait(10), "runner was never stopped"
+            state = self.requests[0]
+        else:
+            state = self.requests[0]
+        (self.job_dir / "stdout.log").write_bytes(output)
+        return {"state": state, "error": None, "runtime_retained": state == "succeeded",
+                "process": {"state": state, "returncode": 0 if state == "succeeded" else None,
+                            "stdout_bytes": len(output), "stderr_bytes": 0}}
+
+    def cancel(self):
+        self.requests.append("cancelled")
+        self.released.set()
+
+    def stop(self):
+        self.requests.append("stopped")
+        self.released.set()
+
+    def close(self):
+        pass
+
+    def logs(self):
+        return {"stdout": self.job_dir / "stdout.log", "stderr": self.job_dir / "stderr.log"}
+
+
+class FakeExecutor:
+    def __init__(self, workspace, behavior="succeed", output=None, on_wait=None):
+        self.workspace = workspace
+        self.behavior = behavior
+        self.output = output if output is not None else (
+            "There was a fox. " + str(workspace) + "/secret\n").encode()
+        self.on_wait = on_wait
+        self.calls = []
+        self.runners = []
+
+    def acquire_runtime(self, spec, digest, cancel_event):
+        assert validate_request(spec) == digest
+        self.calls.append("runtime")
+        return self.workspace / "runtime.archive"
+
+    def acquire_model(self, spec, digest, cancel_event):
+        self.calls.append("model")
+        return self.workspace / "model.gguf"
+
+    def runner(self, spec, runtime_path, model_path, digest):
+        runner = FakeRunner(self, spec)
+        self.runners.append(runner)
+        return runner
+
+    def cleanup(self, runner):
+        runner.cleaned = True
+
+    def private_paths(self):
+        return {str(self.workspace)}
+
+
+SETTINGS = JobSettings(run_timeout_seconds=30, threads=2)
+FINAL = {"succeeded", "failed", "cancelled", "lease_lost", "session_lost", "result_unreported",
+         "start_unconfirmed", "agent_error"}
+
+
+def session(backend, executor, *, until=None, interval=0.02):
+    """Run until a final job event (or ``until``) or a session-ending failure."""
+    stop, events = threading.Event(), []
+    until = until or (lambda event: event.get("schema_version") == "agent-job-v1" and event["state"] in FINAL)
+
+    def emit(event):
+        events.append(event)
+        if until(event):
+            stop.set()
+
+    def jobs(client, emit, stop, renew_interval):
+        return JobWorker(client, executor, SETTINGS, emit=emit, stop=stop,
+                         renew_interval=renew_interval, platform=PLATFORM)
+
+    client = AgentClient(backend.url, "host-1", "runner-1", allow_insecure_loopback=True)
+    code = run_session(client, SECRET, interval, diagnose=lambda: pytest.fail("no diagnostics queued"),
+                       emit=emit, stop=stop, jobs=jobs)
+    rendered = json.dumps(events)
+    assert TOKEN not in rendered and SECRET not in rendered and str(executor.workspace) not in rendered
+    uploaded = json.dumps([item.body for item in backend.requests])
+    assert str(executor.workspace) not in uploaded and PROMPT not in uploaded
+    return code, events
+
+
+def job_events(events):
+    return [(event["state"], event["reason"]) for event in events if event["schema_version"] == "agent-job-v1"
+            and event["state"] != "running"]
+
+
+def operations(backend):
+    return [re.sub(r"^/api/v1/(runners/runner-1/)?", "", item.path) for item in backend.requests
+            if item.method == "POST" and not item.path.endswith(("/enrollment", "/heartbeat", "/lease"))]
+
+
+def test_packaged_runtime_profiles_are_byte_identical_to_contract():
+    source = ROOT / "contracts" / "runtime-profiles.json"
+    if not source.exists():
+        pytest.skip("contracts/runtime-profiles.json arrives with the runtime profile PR")
+    assert PROFILES.read_bytes() == source.read_bytes()
+
+
+def test_leased_job_runs_and_reports_success_with_bounded_logs(backend, tmp_path):
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path)
+    code, events = session(backend, executor)
+    assert code == 0
+    assert job_events(events) == [("claimed", None), ("succeeded", None)]
+    assert operations(backend) == ["jobs/claim"] + ["jobs/job-1/events"] * 4 + [
+        "jobs/job-1/logs", "jobs/job-1/result"]
+    assert [(event["sequence"], event["progress"]) for event in backend.events] == [
+        (1, 0), (2, 20), (3, 40), (4, 50)]
+    [result] = backend.results
+    output = executor.output
+    assert result == {
+        "job_id": "job-1", "status": "succeeded", "execution_validation": "PASSED", "failure_code": None,
+        "lease_id": "lease-job-1", "sequence": 5, "artifacts": [{
+            "artifact_id": result["artifacts"][0]["artifact_id"], "kind": "output",
+            "checksum": "sha256:" + hashlib.sha256(output).hexdigest(), "size_bytes": len(output),
+            "media_type": "text/plain"}]}
+    assert [entry["sequence"] for entry in backend.logs] == [1, 2]
+    summary, preview = (entry["message"] for entry in backend.logs)
+    assert summary.startswith("CPU inference succeeded: runtime " + PROFILE["id"])
+    assert "context 256 tokens, max_tokens 16, threads 2, exit code 0" in summary
+    assert "There was a fox. [local path]/secret" in preview
+    [runner] = executor.runners
+    assert executor.calls == ["runtime", "model"] and runner.cleaned
+    spec = runner.spec
+    assert spec["schema_version"] == JOB_REQUEST and spec["scope"] == "server_job_lease"
+    assert spec["parameters"] == {"prompt": PROMPT, "max_tokens": 16, "context_tokens": 256, "threads": 2,
+                                  "seed": 1, "timeout_seconds": 30, "log_limit_bytes": 1024 * 1024}
+    assert spec["runtime_artifact"]["checksum"] == PROFILE["artifact"]["checksum"]
+    assert spec["model_artifact"]["checksum"] == MODEL["checksum"]
+    keys = [item.headers["Idempotency-Key"] for item in backend.requests if item.method == "POST"
+            and "Authorization" in item.headers]
+    assert len(keys) == len(set(keys))
+
+
+def test_no_job_claims_once_per_cycle_and_never_executes(backend, tmp_path):
+    executor = FakeExecutor(tmp_path)
+    claims = []
+    code, events = session(backend, executor, until=lambda event: event["state"] == "connected" and len(
+        claims.append(1) or claims) >= 3)
+    assert code == 0
+    assert operations(backend) == ["jobs/claim"] * 2
+    assert executor.calls == [] and job_events(events) == []
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda job, runtime, model: runtime.update(checksum="sha256:" + "0" * 64), "RUNTIME_PROFILE_MISMATCH"),
+    (lambda job, runtime, model: runtime.update(download_bytes=True), "RUNTIME_PROFILE_MISMATCH"),
+    (lambda job, runtime, model: runtime.update(license={"spdx_id": "MIT"}), "RUNTIME_PROFILE_MISMATCH"),
+    (lambda job, runtime, model: runtime.update(profile_id="llama-cpp-other"), "RUNTIME_PROFILE_MISMATCH"),
+    (lambda job, runtime, model: model.update(size_bytes=MAX_ARTIFACT_BYTES + 1), "MODEL_TOO_LARGE"),
+    (lambda job, runtime, model: model.update(gated=True), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(gated=0), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(format="safetensors"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(checksum="md5:00"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source="http://example.com/m.gguf"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(revision="main"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(extra=1), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: job["configuration"].update(model_id="other"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: job["configuration"].update(workload="lora"), "JOB_WORKLOAD_UNSUPPORTED"),
+    (lambda job, runtime, model: job["configuration"].update(backend="mlx"), "JOB_BACKEND_UNSUPPORTED"),
+    (lambda job, runtime, model: job["configuration"].update(context_length=300), "JOB_CONTEXT_UNSUPPORTED"),
+    (lambda job, runtime, model: job["configuration"].update(context_length=65536),
+     "JOB_CONTEXT_UNSUPPORTED"),
+    (lambda job, runtime, model: job["input"].update(max_tokens=2000), "JOB_INPUT_INVALID"),
+    (lambda job, runtime, model: job.update(input=None), "JOB_INPUT_INVALID"),
+    (lambda job, runtime, model: job["input"].update(prompt="a\x00b"), "JOB_INPUT_INVALID"),
+])
+def test_refused_job_reports_fixed_code_and_never_executes(backend, tmp_path, change, code):
+    job, runtime, model = make_job(), lease_runtime(PROFILE), dict(MODEL)
+    change(job, runtime, model)
+    backend.add(job, runtime, model)
+    executor = FakeExecutor(tmp_path)
+    exit_code, events = session(backend, executor)
+    assert exit_code == 0 and executor.calls == [] and executor.runners == []
+    assert job_events(events) == [("claimed", None), ("refused", code), ("failed", code)]
+    assert operations(backend) == ["jobs/claim", "jobs/job-1/events", "jobs/job-1/logs", "jobs/job-1/result"]
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"]) == (
+        "failed", "NOT_TESTED", code)
+    assert backend.logs[0]["level"] == "error" and code in backend.logs[0]["message"]
+
+
+def test_profile_for_another_platform_is_refused(tmp_path):
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, None, PLATFORM, SETTINGS)
+    assert caught.value.code == "RUNTIME_PLATFORM_UNSUPPORTED"
+    spec, digest = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    assert validate_request(spec) == digest
+
+
+def test_runner_timeout_is_failed_with_fixed_code(backend, tmp_path):
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="timeout")
+    code, events = session(backend, executor)
+    assert job_events(events)[-1] == ("failed", "RUNNER_TIMEOUT")
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["artifacts"]) == ("failed", "FAILED", [])
+    assert "CPU inference timed_out" in backend.logs[0]["message"]
+    assert not executor.runners[0].cleaned
+
+
+def test_server_cancel_stops_process_and_reports_cancelled_while_heartbeats_continue(backend, tmp_path):
+    seen = {}
+
+    def on_wait(runner):
+        def cancel_later():
+            start = backend.heartbeats
+            while backend.heartbeats < start + 3:
+                time.sleep(0.01)
+            seen["heartbeats"] = backend.heartbeats - start
+            backend.request_cancel()
+        threading.Thread(target=cancel_later, daemon=True).start()
+
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="hang", on_wait=on_wait)
+    code, events = session(backend, executor)
+    assert seen["heartbeats"] >= 3
+    assert executor.runners[0].requests[0] == "cancelled"
+    assert job_events(events)[-1] == ("cancelled", None)
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"]) == (
+        "cancelled", "NOT_TESTED", None)
+
+
+def test_lost_lease_stops_process_and_reports_nothing(backend, tmp_path):
+    def on_wait(runner):
+        backend.lease_conflict = True
+
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="hang", on_wait=on_wait)
+    code, events = session(backend, executor)
+    assert code == 0
+    assert executor.runners[0].requests[0] == "stopped"
+    assert job_events(events)[-1] == ("lease_lost", None)
+    assert backend.results == [] and backend.logs == []
+
+
+def test_unauthorized_renewal_ends_session_and_stops_process(backend, tmp_path):
+    def on_wait(runner):
+        backend.revoked = True
+
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="hang", on_wait=on_wait)
+    code, events = session(backend, executor)
+    assert code == 2
+    assert executor.runners[0].requests[0] == "stopped"
+    assert {"state": "connection_failed", "reason": "auth_required"} in [
+        {"state": event["state"], "reason": event["reason"]} for event in events]
+    assert backend.results == [] and backend.logs == []
+    assert not any(item.path.endswith("/result") for item in backend.requests)
+
+
+def test_local_stop_never_reports_success(backend, tmp_path):
+    stop_session = threading.Event()
+
+    def on_wait(runner):
+        stop_session.set()
+
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="hang", on_wait=on_wait)
+    code, events = session(backend, executor, until=lambda event: stop_session.is_set())
+    assert code == 0 and executor.runners[0].requests[0] == "stopped"
+    [result] = backend.results
+    assert (result["status"], result["failure_code"]) == ("failed", "RUNNER_STOPPED")
+
+
+def test_lost_responses_are_retried_with_the_same_key_and_applied_once(backend, tmp_path):
+    backend.overrides["claim"].append({"drop_after": True})
+    backend.overrides["event"].append({"drop": True})
+    backend.overrides["logs"].append({"drop_after": True})
+    backend.overrides["result"].extend([{"status": 503}, {"drop_after": True}])
+    backend.add(make_job())
+    code, events = session(backend, FakeExecutor(tmp_path))
+    assert job_events(events)[-1] == ("succeeded", None)
+    assert len(backend.results) == 1 and len(backend.events) == 4 and len(backend.logs) == 2
+    for suffix, count, unique in (("/claim", 2, 1), ("/events", 5, 4), ("/logs", 2, 1), ("/result", 3, 1)):
+        posts = [item for item in backend.requests if item.path.endswith(suffix)]
+        assert len(posts) == count
+        assert len({item.headers["Idempotency-Key"] for item in posts}) == unique
+        for item in posts:
+            same = [other for other in posts if other.headers["Idempotency-Key"] == item.headers["Idempotency-Key"]]
+            assert {other.raw for other in same} == {item.raw}
+
+
+def test_output_preview_and_log_uploads_are_bounded(backend, tmp_path):
+    noise = ("\x1b[31m" + str(tmp_path) + "/x \x07" + "story " * 20000).encode()
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, output=noise)
+    session(backend, executor)
+    preview = backend.logs[1]["message"]
+    assert preview.startswith("Output preview (first {} characters of {} bytes)".format(
+        MAX_PREVIEW_CHARS, len(noise)))
+    assert len(preview) <= 4096 and "\x1b" not in preview and "\x07" not in preview
+    assert preview.split("\n", 1)[1].startswith("[31m[local path]/x story")
+    assert all(len(item.raw) <= 64 * 1024 for item in backend.requests)
+
+
+def test_client_refuses_oversized_or_malformed_log_uploads_before_sending(backend):
+    client = AgentClient(backend.url, "host-1", "runner-1", allow_insecure_loopback=True)
+    client.enroll(SECRET)
+    sent = len(backend.requests)
+
+    def entry(sequence, message="ok"):
+        return {"log_id": "log_" + str(sequence), "sequence": sequence, "recorded_at": stamp(),
+                "level": "info", "message": message}
+
+    for entries, code in (([], "invalid_job_upload"),
+                          ([entry(index) for index in range(1, 102)], "invalid_job_upload"),
+                          ([entry(1, "x" * 4097)], "invalid_job_upload"),
+                          ([dict(entry(1), path="/tmp")], "invalid_job_upload"),
+                          ([entry(index, "x" * 4096) for index in range(1, 101)], "job_upload_too_large")):
+        with pytest.raises(ConnectionFailure) as caught:
+            client.upload_logs("job-1", "lease-1", entries)
+        assert caught.value.code == code
+    with pytest.raises(ConnectionFailure) as caught:
+        client.submit_result("job-1", "lease-1", 1, "failed", "PASSED", None, [])
+    assert caught.value.code == "invalid_job_upload"
+    assert len(backend.requests) == sent
+
+
+def test_job_request_is_not_accepted_by_the_development_cli(tmp_path, capsys):
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
+    spec, _ = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    path = tmp_path / "job.json"
+    path.write_text(json.dumps(spec))
+    assert runner_cli.main(["review", "--request", str(path)]) == 2
+    assert "development_request_required" in capsys.readouterr().err
+    mismatched = dict(spec, scope="local_development_only")
+    with pytest.raises(PlanError) as caught:
+        validate_request(mismatched)
+    assert caught.value.code == "invalid_runner_request"
+
+
+def test_short_lease_is_renewed_before_expiry_independent_of_heartbeat_interval(backend, tmp_path):
+    backend.ttl = 0.3
+    backend.add(make_job())
+    code, events = session(backend, FakeExecutor(tmp_path, behavior="slow"), interval=5.0)
+    assert job_events(events)[-1] == ("succeeded", None)
+    renewals = [item for item in backend.requests if item.path.endswith("/lease")]
+    assert len(renewals) >= 4 and backend.heartbeats == 1
+
+
+def test_cli_rejects_missing_job_workspace_before_enrollment(backend, tmp_path, capsys):
+    from compass_agent import cli
+
+    code = cli.main(["connect", "--server-url", backend.url, "--host-id", "host-1", "--runner-id", "runner-1",
+                     "--heartbeat-interval", "1", "--allow-insecure-loopback", "--enrollment-secret-stdin",
+                     "--job-workspace", str(tmp_path / "missing")])
+    assert code == 2 and backend.requests == []
+    assert json.loads(capsys.readouterr().out)["reason"] == "invalid_input_or_io"

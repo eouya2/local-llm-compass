@@ -1,4 +1,4 @@
-"""Draft catalog/capability/consent persistence; identity verification fails closed."""
+"""Catalog, capability, consent and runner lifecycle API."""
 import json
 from uuid import uuid4
 
@@ -10,9 +10,12 @@ from starlette.exceptions import HTTPException
 import database
 from catalog import router as catalog_router
 from capabilities import router as capabilities_router
+from runner_lifecycle import router as runner_lifecycle_router
+from job_control import router as job_control_router
+from recommendations_api import router as recommendation_router
 
 from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
-from models import Dataset, TrainingRow  # compatibility with initial contract tests
+from models import Dataset as Dataset, TrainingRow as TrainingRow
 
 app = FastAPI(title="Local LLM Compass backend draft", version="0.1.0")
 app.openapi = openapi_contract
@@ -61,17 +64,14 @@ async def contract_only(request: Request):
     raise HTTPException(501, "Contract only: token verification and persistence are not implemented")
 
 
-async def enrollment_only(request: Request):
-    raise HTTPException(501, "Contract only: enrollment verifier is not implemented")
-
-
-app.include_router(catalog_router)
-app.include_router(capabilities_router)
-implemented = {(method.lower(), route.path) for router in (catalog_router, capabilities_router) for route in router.routes for method in route.methods}
-for method, path, _, _, _, roles, _ in OPERATIONS:
+routers = (catalog_router, capabilities_router, runner_lifecycle_router, job_control_router, recommendation_router)
+for router in routers:
+    app.include_router(router)
+implemented = {(method.lower(), route.path) for router in routers for route in router.routes for method in route.methods}
+for method, path, _, _, _, _, _ in OPERATIONS:
     if (method, "/api/v1" + path) in implemented:
         continue
-    app.add_api_route("/api/v1" + path, contract_only if roles else enrollment_only,
+    app.add_api_route("/api/v1" + path, contract_only,
                       methods=[method.upper()], include_in_schema=False)
 
 

@@ -23,8 +23,8 @@ BE-05는 고정 M1 fixture/계약으로 병렬 개발할 수 있지만 HW-03 연
 
 ## 인증·저장 경계
 
-기본 `catalog.verified_principal`은 Bearer 누락/형식 오류 401, 임의 토큰 제공 501이다.
-실제 인증 발급/검증은 아직 연결하지 않았다. body/header에서 user/runner/host/role을 신뢰하는 우회 경로는 없다.
+기본 `catalog.verified_principal`은 Bearer 누락/형식 오류 401이다. runner 토큰은 DB credential로 검증한다. `LOCAL_OWNER_TOKEN`이 설정된 로컬 단일 사용자 모드(D1)에서는 그 토큰과 상수 시간 비교로 일치할 때만 사용자 `local-owner`(`catalog:write`)를 만들고, 그 외 사용자 토큰은 401이다. 설정이 없으면 501이다.
+다중 사용자 인증 발급/검증은 아직 연결하지 않았다. body/header에서 user/runner/host/role을 신뢰하는 우회 경로는 없다.
 향후 서버 verifier가 만든 Principal의 user/runner/host/role을 DB의 활성 사용자·활성 runner kind/host/owner와 다시 대조한다.
 agent scope 불일치는 403, user의 타인/미존재 리소스는 동일한 404다.
 테스트만 FastAPI dependency override로 신뢰된 합성 Principal을 주입한다.
@@ -43,12 +43,17 @@ agent scope 불일치는 403, user의 타인/미존재 리소스는 동일한 40
 queued/running 진단에만 running/failed 이벤트나 observation 보고서를 받는다.
 failed는 1~64자 대문자·숫자·underscore error_code를 요구하고 원문 예외는 받지 않는다.
 취소/실패/성공 뒤의 새 보고서는 409다. 동일 host 잠금 안에서 보고서 저장과 succeeded 전환이 함께 commit/rollback된다.
-terminal 상태의 취소는 현재 결과를 반환한다. timed_out 상태도 terminal로 거부하지만 timeout 스케줄러는 아직 구현하지 않았다.
+소유자 조회는 실패 시 `error_code`를 포함한다. Agent의 기존 응답 형태는 그대로 사용할 수 있고 대기열은 `?status=queued`로 필터링할 수 있다.
+서버는 진단 생성 10분 후 새 진행·업로드를 거부한다. 다음 조회·목록·취소 시 만료 상태를 `timed_out`으로 기록한다.
+시간 초과나 실패 후 다시 시도하려면 새 진단을 만든다. 시작 이벤트는 같은 idempotency key로 재전송할 수 있다.
 
 HW-01 e5af805의 고정 schema·format·의미 검사를 재사용한다. example은 live 입력에서 400으로 거부한다.
 report_id는 API/DB의 128자 identifier 한계도 적용한다. 이전 schema·같은 ID 중복·다른 진단 연결은 거부한다.
 원본 report 객체는 그대로 저장한다. unknown/null, GPU inventory 상태, execution context, VM/WSL 출처를 변환하거나 물리 host의 증거로 승격하지 않는다.
 조회 응답의 host_id/diagnostic_id/received_at은 서버 envelope다.
+Agent는 업로드에 `?response=receipt`를 붙여 보고서 본문 없이 ID와 접수 시각만 받을 수 있다.
+기존 Agent는 기본 응답을 그대로 받는다. 같은 idempotency key에서 응답 형식을 바꿀 수 없다.
+허용 시각 창을 넘기면 409의 `details[].code`로 `REPORT_CLOCK_AHEAD` 또는 `REPORT_TOO_OLD`가 전달된다.
 
 created_at 최대 age 600초/future skew 60초는 CONTRACT.md의 잠정값이다.
 정상 credential+HTTPS 경계가 전제이며 별도 메시지 서명의 필요 여부/서명 대상 bytes/nonce/키 수명은 미합의다.
@@ -70,7 +75,7 @@ agent의 host/owner에 속한 ready 추천과 후보의 Configuration 전체가 
 철회·supersede 시 기존 DB trigger가 queued/running 작업에 cancel_requested를 전파한다.
 lease 이력이 전혀 없는 queued 작업만 cancelled+stopped_at+NOT_TESTED 결과를 원자 저장한다.
 lease가 한 번이라도 발급됐거나 running이면 실제 중지를 확인하기 전 terminal/정리 완료를 주장하지 않는다. runner 폐기가 기록한 released_at은 중지 ACK가 아니므로, 해제된 lease 이력도 이 보호 조건에 포함한다.
-BE-04의 실제 작업 생성/claim·runner 응답과 실행 요청 감사 이벤트는 아직 계약 preview다.
+BE-04의 작업 생성·claim·lease 갱신·로그와 생성/배정 감사 이벤트(`job.created`, `job.claimed`)는 JOB_CONTROL.md에 구현·검증 범위가 있다.
 
 ## 중복·오류·검증
 

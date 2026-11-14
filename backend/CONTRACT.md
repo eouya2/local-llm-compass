@@ -18,7 +18,7 @@ BE-03 브랜치의 catalog 구현/실DB 테스트와 인증 공급자 미연결 
 - enrollment 응답 유실 시 자동 재사용하지 않고 소유자가 기존 runner를 폐기하고 새로 등록한다. secret/credential 응답은 no-store, 로그 금지.
 - credential 갱신은 M1에서 소유자 재등록 방식으로 제한한다. revoke 즉시 token·배정 lease를 무효화하고, 해당 runner의 이후 요청은 401. 작업 정리는 아래 연결 끊김 규칙 적용.
 - user 토큰은 runner API에, agent/worker 토큰은 사용자 API에 사용할 수 없다. role/scope 오류 403.
-- 현재 서버는 이 검증기를 구현하지 않았다. 토큰 누락 401, 제공된 문자열은 신뢰하지 않고 501. 실제 인증 성공을 모사하지 않는다.
+- runner lifecycle 브랜치는 scoped agent/worker credential의 발급·검증·폐기와 heartbeat를 구현한다. 사용자 로그인·검증기는 연동 대기 중이며 미검증 사용자 Bearer에는 501을 반환한다. 구현 및 설정은 [RUNNER_LIFECYCLE.md](RUNNER_LIFECYCLE.md)를 따른다.
 
 ## 소유권과 오류
 
@@ -32,7 +32,7 @@ BE-03 브랜치의 catalog 구현/실DB 테스트와 인증 공급자 미연결 
 - 공용 모델 등록·비활성화는 검증된 user principal에 서버가 부여한 `catalog:write` 권한까지 필요하다. 역할 이름이나 요청 본문으로 권한을 부여하지 않는다. 권한 부여/운영 절차는 인프라 리뷰 대상이다. 데이터셋 비활성화는 등록 소유자만 가능하며 공용 예제는 운영 프로비저닝으로 관리한다.
 - 모델·데이터셋은 ID+revision별 immutable metadata다. 동일 조합의 다른 metadata는 409. 새 등록은 active=true, 비활성화는 active=false로 전환한다. 반복 비활성화는 현재 결과를 반환한다. 새 추천/작업에는 활성 항목만 허용하며, 과거 snapshot과 정확한 revision 조회는 보존한다.
 - 400 입력 형식·schema·교차 필드 오류, 401 인증 실패, 403 역할/scope 불허, 404 없음/타인 소유, 409 상태·중복 키·동의·lease 충돌.
-- BE-03 catalog의 DB/암호화 key 이용 불가는 원문을 노출하지 않는 503/UNAVAILABLE이다.
+- catalog·capability·runner lifecycle의 DB/암호화 key 이용 불가는 원문을 노출하지 않는 503/UNAVAILABLE이다.
 - 모든 응답에 서버 생성 UUID `X-Request-ID`. 오류 본문 `request_id`와 같아야 한다. 클라이언트 헤더로 덮어쓰지 않는다.
 - 오류 details는 JSON Pointer field와 안정된 code(REQUIRED/INVALID_VALUE/CONFLICT)만 반환한다. 원문 데이터·토큰·경로·스택은 반환하지 않는다.
 - 목록은 limit 1..100(기본 50), after_id 이후 ID 오름차순. 빈 배열로 마지막 페이지 표시. 소유권 필터를 먼저 적용한다. 카탈로그 목록은 active 항목의 (ID, revision) 순 opaque cursor와 X-Next-Cursor를 사용한다. cursor는 사용자/필터에 묶고 마지막 페이지에서는 헤더를 생략한다. 로그는 after_sequence 이후 순서대로 조회한다.
@@ -70,15 +70,15 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 - canonical digest 대상은 PlanCreate 전체(host_id, recommendation_id, candidate_id, configuration, version, changes)다. UTF-8, 객체 키 정렬, 공백 없는 JSON, 리스트 순서 유지, NaN 금지. `contract.plan_digest`가 검증된 DTO에서 계산한다. backend_version, model_revision, context/batch/quantization과 package/image/model 변경 버전도 digest에 포함된다. 클라이언트 계산 digest는 신뢰하지 않는다.
 - consent는 정확한 plan/version/digest에 대한 소유자 동의다. plan 변경/만료/다른 host이면 409이며 다시 표시하고 동의받는다.
 - consent 상태는 active/revoked/expired/superseded. revoke는 소유자만 수행하고 감사 이벤트를 남긴다. 반복 철회는 revoked 응답을 반환한다. 미시작 작업을 취소하고 진행 작업에는 취소 요청을 전파한다. 이미 수행한 설치를 자동 롤백하거나 즉시 정리 완료로 주장하지 않는다. 이후 생성/claim은 거부한다.
-- job 생성과 claim 시 모두 소유권, 최신 host observation(10분 이내 제안), 추천 후보/설정 일치, plan/consent 유효성, runner 연결/역할을 재검사한다. 수동 snapshot만으로 job 생성 불가.
+- job 생성 시 소유권, 최신 host observation(10분 이내), 추천 후보/설정 일치, plan/consent 유효성, 고정 런타임 프로필 대응을 검사한다. claim 시 runner 연결/역할, 취소 요청 없음, 활성 모델, plan/consent 유효성을 재검사하고 런타임 프로필은 그 시점 최신 report로 고른다(신선도는 생성 시 확인). 수동 snapshot만으로 job 생성 불가.
 - 설치/모델 다운로드도 동의된 계획 범위에서만 실행한다. 임의 명령 문자열을 API로 실행하지 않는다.
 - queued → running → succeeded/failed/cancelled/timed_out. queued → cancelled/timed_out도 가능. terminal 상태는 되돌리지 않는다.
 - cancel은 요청 상태 cancel_requested=true와 완료 cancelled를 구분한다. lease 이력이 전혀 없는 queued만 즉시 취소하고, 과거/해제된 lease라도 있거나 running이면 실제 중지 확인 전 완료를 확정하지 않는다. runner 폐기의 released_at은 stop ACK가 아니다. 이미 terminal이면 같은 결과를 반환한다.
-- claim은 상태를 바꾸므로 GET 대신 POST. host/runner에 맞는 queued job 1개를 원자 배정하고 60초 lease를 발급한다. 없음은 job/lease_id/expires_at 모두 null인 200.
-- lease 갱신은 20초 주기 제안. runner_id+job_id+lease_id가 일치하고 유효할 때만 허용한다. 늦은 이벤트/갱신은 409. event sequence는 lease 안에서 단조 증가하며 같은 sequence 다른 payload는 409.
+- claim은 상태를 바꾸므로 GET 대신 POST. host/runner에 맞는 queued job 1개를 원자 배정하고 runner offline 기준(`offline_after_seconds`, 제안 60초)과 같은 TTL의 lease를 발급한다. 응답은 job·lease와 함께 고정 런타임 프로필(runtime)과 모델 revision(model)을 담고, 없음은 job/lease_id/expires_at/runtime/model 모두 null인 200.
+- lease 갱신은 20초 주기 제안. runner_id+job_id+lease_id가 일치하고 유효할 때만 허용한다. 취소 요청 뒤에도 갱신은 성공하며 응답의 job.cancel_requested로 중지를 알린다. 늦은 이벤트/갱신은 409. event sequence는 lease 안에서 단조 증가하며 같은 sequence 다른 payload는 409. 로그 sequence는 작업별 별도 카운터다.
 - heartbeat 20초, 60초 무응답이면 offline. lease 만료 시 job은 timed_out. 중복 실행 방지를 위해 자동 재배정하지 않는다. runner는 갱신 실패 시 로컬 실행을 중지하고 수동 재시도는 새 작업으로 생성한다.
 - job events는 running 진행 상황만 갱신한다. terminal 결과는 POST /jobs/{job_id}/result에서 활성 lease·sequence·본문 job_id=경로 job_id를 확인한 뒤 상태 변경과 결과/artifact 참조를 원자 저장한다. runner는 timed_out을 선언하지 못하며 서버가 lease 만료로 생성한다. 동일 key 재전송은 최초 결과 재생, 다른 늦은 보고는 409다.
-- 로그 업로드는 활성 lease와 순서를 검사하고 저장 전에 서버가 민감값을 제거한다. 클라이언트가 redacted라고 주장해도 신뢰하지 않는다. owner만 로그/결과를 조회한다. artifact는 ID·종류·checksum·크기·media type을 보관하며 로컬 절대 경로나 접근 토큰을 응답하지 않는다. 결과가 아직 준비되지 않았으면 409, 타인/미존재 작업은 404다.
+- 로그 업로드는 활성 lease와 log_id/sequence 중복을 검사하고 저장 전에 서버가 runner 자격 증명 형태(`lc_runner_`/`lc_enroll_`)를 제거한다. 클라이언트가 redacted라고 주장해도 신뢰하지 않지만 그 밖의 경로·비밀을 넣지 않는 것은 runner 책임이다. owner만 로그/결과를 조회한다. artifact는 ID·종류·checksum·크기·media type을 보관하며 로컬 절대 경로나 접근 토큰을 응답하지 않는다. 결과가 아직 준비되지 않았으면 409, 타인/미존재 작업은 404다.
 - retry는 원본이 failed/cancelled/timed_out이고 원본 실행 중지가 확인된 경우에만 새 job ID를 만든다. 원본 job_id를 retry_of_job_id에 보존한다. config/dataset/model/algorithm/catalog snapshot은 원본을 유지하며 payload override는 400이다. 요청은 현재 유효한 consent_id만 받는다. 변경된 호스트/비활성 catalog/만료 계획/미확인 프로세스 정리로 재검증에 실패하면 409이고 새 추천·계획·동의 흐름을 사용한다.
 - 위 시간/TTL 수치는 제안이며 인프라/HW 리뷰에서 확정한다. 실제 스케줄러·프로세스 중지는 후속 구현이다.
 

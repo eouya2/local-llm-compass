@@ -1,0 +1,80 @@
+[
+  {
+    "model_id": "qwen3-0-6b",
+    "revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+    "format": "gguf",
+    "quantization": "Q8_0",
+    "size_bytes": 804753632,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q8_0.gguf",
+    "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-1-7b",
+    "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+    "format": "gguf",
+    "quantization": "Q4_K_M",
+    "size_bytes": 1282439264,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf",
+    "checksum": "sha256:d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "smollm3",
+    "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
+    "format": "gguf",
+    "quantization": "Q4_K_M",
+    "size_bytes": 1915305312,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/ggml-org/SmolLM3-3B-GGUF/resolve/4965cb60b150737b68a0408c36aeefb65078f894/SmolLM3-Q4_K_M.gguf",
+    "checksum": "sha256:8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-4b",
+    "revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
+    "format": "gguf",
+    "quantization": "Q4_K_M",
+    "size_bytes": 2497280640,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf",
+    "checksum": "sha256:ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-8b",
+    "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+    "format": "gguf",
+    "quantization": "Q4_K_M",
+    "size_bytes": 5027783488,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+    "checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-14b",
+    "revision": "af3732ec4e23a1dfff21a0479cd3545ace763e38",
+    "format": "gguf",
+    "quantization": "Q4_K_M",
+    "size_bytes": 9001753376,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/ggml-org/Qwen3-14B-GGUF/resolve/af3732ec4e23a1dfff21a0479cd3545ace763e38/Qwen3-14B-Q4_K_M.gguf",
+    "checksum": "sha256:5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb",
+    "access_conditions": null,
+    "support_evidence": []
+  }
+]

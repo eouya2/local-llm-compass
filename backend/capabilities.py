@@ -1,7 +1,7 @@
 """BE-05 draft persistence; trusted user/agent identity is still supplied externally."""
 from datetime import datetime, timezone
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -10,12 +10,28 @@ from starlette.exceptions import HTTPException
 import catalog as c
 from contract import plan_digest
 import models as m
+from runtime_profiles import DESCRIPTIONS, select_runtime
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 # Existing CONTRACT.md proposals, pending HW/frontend/infrastructure agreement.
 REPORT_MAX_AGE_SECONDS = 600
 REPORT_FUTURE_SKEW_SECONDS = 60
+DIAGNOSTIC_MAX_AGE_SECONDS = 600
 PLAN_TTL_SECONDS = 1800
+
+
+def report_is_fresh(report, now):
+    try:
+        observed = datetime.fromisoformat(report["created_at"].replace("Z", "+00:00"))
+        age = (now - observed).total_seconds()
+    except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
+        return False
+    return -REPORT_FUTURE_SKEW_SECONDS <= age <= REPORT_MAX_AGE_SECONDS
+
+
+def latest_observation(connection, host_id):
+    return c.execute(connection, """SELECT id,report,clock_timestamp() AS now FROM capability_reports
+        WHERE host_id=:host ORDER BY received_at DESC,id DESC LIMIT 1""", host=host_id).mappings().first()
 
 
 def utc(value):
@@ -41,6 +57,13 @@ def diagnostic(connection, host_id, diagnostic_id):
     return dict(row)
 
 
+def expire_diagnostics(connection, host_id):
+    c.execute(connection, """UPDATE diagnostics SET status='timed_out'
+        WHERE host_id=:host AND status IN ('queued','running')
+          AND created_at <= clock_timestamp()-make_interval(secs=>:ttl)""",
+        host=host_id, ttl=DIAGNOSTIC_MAX_AGE_SECONDS)
+
+
 def plan(connection, plan_id, owner):
     row = c.execute(connection, "SELECT * FROM installation_plans WHERE id=:id AND owner_id=:owner", id=plan_id, owner=owner).mappings().first()
     if row is None:
@@ -51,6 +74,28 @@ def plan(connection, plan_id, owner):
 def plan_response(row):
     return {key: row[key] for key in m.PlanCreate.model_fields} | {
         "plan_id": row["id"], "digest": row["digest"], "expires_at": utc(row["expires_at"])}
+
+
+def plan_version(connection, value):
+    return c.execute(connection, """SELECT max(version) FROM installation_plans WHERE host_id=:host_id
+        AND recommendation_id=:recommendation_id AND candidate_id=:candidate_id""",
+        **value).scalar() or 0
+
+
+def store_plan(connection, owner_id, value):
+    identifier = "plan_" + uuid4().hex
+    changes = [{key: field for key, field in change.items()
+                if key not in ("runtime", "model") or field is not None} for change in value["changes"]]
+    c.execute(connection, """INSERT INTO installation_plans(id,owner_id,host_id,recommendation_id,candidate_id,version,digest,configuration,changes,expires_at)
+      VALUES (:id,:owner,:host_id,:recommendation_id,:candidate_id,:version,:digest,CAST(:configuration AS jsonb),CAST(:changes AS jsonb),clock_timestamp()+:ttl*interval '1 second')""",
+      **(value | {"configuration": json.dumps(value["configuration"]), "changes": json.dumps(changes)}),
+      id=identifier, owner=owner_id, digest=plan_digest(value), ttl=PLAN_TTL_SECONDS)
+    ids = c.execute(connection, """SELECT id FROM installation_plans WHERE host_id=:host_id
+        AND recommendation_id=:recommendation_id AND candidate_id=:candidate_id AND version<:version
+        ORDER BY version""", **value).scalars().all()
+    for previous in ids:
+        invalidate_consents(connection, previous)
+    return plan_response(plan(connection, identifier, owner_id))
 
 
 def consent(connection, consent_id, owner):
@@ -73,7 +118,9 @@ async def payload(request: Request, actor: c.Actor):
     if actor.role != ("agent" if agent else "user"):
         raise HTTPException(403, "Caller role is not allowed")
     schema = (m.DiagnosticEvent if path.endswith("/events") else m.ReportUpload if path.endswith("/capabilities")
-              else m.PlanCreate if path == "/api/v1/installation-plans" else m.ConsentCreate if path.endswith("/consents") else m.Empty)
+              else m.PlanCreate if path == "/api/v1/installation-plans"
+              else m.ServerPlanCreate if path == "/api/v1/installation-plans/generate"
+              else m.ConsentCreate if path.endswith("/consents") else m.Empty)
     return await c.body(request, schema)
 
 
@@ -95,14 +142,23 @@ def create_diagnostic(host_id: m.ID, request: Request, actor: c.Actor, value: Pa
 def get_diagnostic(host_id: m.ID, diagnostic_id: m.ID, actor: c.Actor):
     with c.transaction(actor, roles=("user", "agent")) as connection:
         host(connection, host_id, actor)
-        return diagnostic(connection, host_id, diagnostic_id)
+        expire_diagnostics(connection, host_id)
+        value = diagnostic(connection, host_id, diagnostic_id)
+        if actor.role == "user" and value["status"] == "failed":
+            value["error_code"] = c.execute(connection, "SELECT error_code FROM diagnostics WHERE id=:id",
+                                            id=diagnostic_id).scalar_one()
+        return value
 
 
 @router.get("/hosts/{host_id}/diagnostics")
-def list_diagnostics(host_id: m.ID, actor: c.Actor, limit: int = Query(50, ge=1, le=100), after_id: m.ID | None = None):
+def list_diagnostics(host_id: m.ID, actor: c.Actor, limit: int = Query(50, ge=1, le=100),
+                     after_id: m.ID | None = None, status: Literal["queued"] | None = None):
     with c.transaction(actor, roles=("agent",)) as connection:
         host(connection, host_id, actor)
-        ids = c.execute(connection, "SELECT id FROM diagnostics WHERE host_id=:host AND id>:after ORDER BY id LIMIT :limit",
+        expire_diagnostics(connection, host_id)
+        queued = " AND status='queued'" if status == "queued" else ""
+        ids = c.execute(connection, "SELECT id FROM diagnostics WHERE host_id=:host AND id>:after"
+                        + queued + " ORDER BY id LIMIT :limit",
                         host=host_id, after=after_id or "", limit=limit).scalars().all()
         return [diagnostic(connection, host_id, identifier) for identifier in ids]
 
@@ -115,7 +171,13 @@ def diagnostic_event(host_id: m.ID, diagnostic_id: m.ID, request: Request, actor
         def update():
             if current["status"] not in ("queued", "running"):
                 raise HTTPException(409, "Diagnostic is terminal")
-            c.execute(connection, "UPDATE diagnostics SET status=:status,error_code=:error_code WHERE id=:id", id=diagnostic_id, **value)
+            if current["status"] == "running" and value["status"] == "running":
+                raise HTTPException(409, "Diagnostic has already started")
+            updated = c.execute(connection, """UPDATE diagnostics SET status=:status,error_code=:error_code
+                WHERE id=:id AND created_at > clock_timestamp()-make_interval(secs=>:ttl) RETURNING id""",
+                id=diagnostic_id, ttl=DIAGNOSTIC_MAX_AGE_SECONDS, **value).first()
+            if updated is None:
+                raise HTTPException(409, "Diagnostic has expired")
             return diagnostic(connection, host_id, diagnostic_id)
         return c.replayable(connection, request, actor, value, 200, update)
 
@@ -126,13 +188,15 @@ def cancel_diagnostic(host_id: m.ID, diagnostic_id: m.ID, request: Request, acto
         host(connection, host_id, actor)
         diagnostic(connection, host_id, diagnostic_id)
         def cancel():
+            expire_diagnostics(connection, host_id)
             c.execute(connection, "UPDATE diagnostics SET status='cancelled' WHERE id=:id AND status IN ('queued','running')", id=diagnostic_id)
             return diagnostic(connection, host_id, diagnostic_id)
         return c.replayable(connection, request, actor, value, 200, cancel)
 
 
 @router.post("/hosts/{host_id}/capabilities")
-def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payload,
+                  response: Literal["receipt"] | None = None):
     with c.transaction(actor, roles=("agent",)) as connection:
         host(connection, host_id, actor)
         current = diagnostic(connection, host_id, value["diagnostic_id"])
@@ -145,16 +209,26 @@ def upload_report(host_id: m.ID, request: Request, actor: c.Actor, value: Payloa
             now = c.execute(connection, "SELECT clock_timestamp()").scalar_one()
             age = (now - observed).total_seconds()
             if not -REPORT_FUTURE_SKEW_SECONDS <= age <= REPORT_MAX_AGE_SECONDS:
-                raise HTTPException(409, "Report is outside the accepted time window")
+                code = "REPORT_CLOCK_AHEAD" if age < 0 else "REPORT_TOO_OLD"
+                raise HTTPException(409, {"message": "Report is outside the accepted time window",
+                                          "details": [{"field": "/report/created_at", "code": code}]})
             if current["status"] not in ("queued", "running"):
                 raise HTTPException(409, "Diagnostic is terminal")
+            updated = c.execute(connection, """UPDATE diagnostics SET status='succeeded'
+                WHERE id=:id AND created_at > clock_timestamp()-make_interval(secs=>:ttl) RETURNING id""",
+                id=value["diagnostic_id"], ttl=DIAGNOSTIC_MAX_AGE_SECONDS).first()
+            if updated is None:
+                raise HTTPException(409, "Diagnostic has expired")
             received = c.execute(connection, """INSERT INTO capability_reports(id,host_id,owner_id,diagnostic_id,runner_id,schema_version,report)
               VALUES (:id,:host,:owner,:diagnostic,:runner,:version,CAST(:report AS jsonb)) RETURNING received_at""",
               id=report["report_id"], host=host_id, owner=actor.user_id, diagnostic=value["diagnostic_id"], runner=actor.runner_id,
               version=report["schema_version"], report=json.dumps(report, ensure_ascii=False)).scalar_one()
-            c.execute(connection, "UPDATE diagnostics SET status='succeeded' WHERE id=:id", id=value["diagnostic_id"])
-            return value | {"host_id": host_id, "received_at": utc(received)}
-        return c.replayable(connection, request, actor, value, 201, upload)
+            envelope = {"host_id": host_id, "received_at": utc(received)}
+            if response == "receipt":
+                return envelope | {"diagnostic_id": value["diagnostic_id"], "report_id": report["report_id"]}
+            return value | envelope
+        fingerprint = value | {"response": response} if response is not None else value
+        return c.replayable(connection, request, actor, fingerprint, 201, upload)
 
 
 @router.get("/hosts/{host_id}/capabilities/{report_id}")
@@ -172,13 +246,15 @@ def invalidate_consents(connection, plan_id):
     cancel_unclaimed(connection, plan_id=plan_id)
 
 
-def cancel_unclaimed(connection, *, plan_id=None, consent_id=None):
+def cancel_unclaimed(connection, *, plan_id=None, consent_id=None, job_id=None):
     # Any lease history requires a stop acknowledgement; revocation also releases leases.
     rows = c.execute(connection, """UPDATE jobs j SET status='cancelled',stopped_at=clock_timestamp()
       WHERE j.cancel_requested AND j.status='queued' AND
-      ((CAST(:plan AS text) IS NOT NULL AND j.plan_id=:plan) OR (CAST(:consent AS text) IS NOT NULL AND j.consent_id=:consent))
+      ((CAST(:plan AS text) IS NOT NULL AND j.plan_id=:plan)
+      OR (CAST(:consent AS text) IS NOT NULL AND j.consent_id=:consent)
+      OR (CAST(:job AS text) IS NOT NULL AND j.id=:job))
       AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.id)
-      RETURNING j.id""", plan=plan_id, consent=consent_id).scalars().all()
+      RETURNING j.id""", plan=plan_id, consent=consent_id, job=job_id).scalars().all()
     for identifier in rows:
         c.execute(connection, "INSERT INTO job_results(job_id,status,execution_validation) VALUES (:id,'cancelled','NOT_TESTED')", id=identifier)
 
@@ -196,23 +272,57 @@ def create_plan(request: Request, actor: c.Actor, value: Payload):
         def create():
             if reference["status"] != "ready" or reference["configuration"] != value["configuration"]:
                 raise HTTPException(409, "Plan does not match the recommendation candidate")
-            previous = c.execute(connection, """SELECT id,version FROM installation_plans WHERE host_id=:host
-              AND recommendation_id=:recommendation AND candidate_id=:candidate ORDER BY version DESC LIMIT 1""",
-              host=value["host_id"], recommendation=value["recommendation_id"], candidate=value["candidate_id"]).mappings().first()
-            if previous and value["version"] <= previous["version"]:
+            if any(change["runtime"] or change["model"] for change in value["changes"]):
+                raise HTTPException(400, "Structured artifacts must be generated by the server")
+            if value["version"] <= plan_version(connection, value):
                 raise HTTPException(409, "A strictly newer plan version is required")
-            identifier = "plan_" + uuid4().hex
-            c.execute(connection, """INSERT INTO installation_plans(id,owner_id,host_id,recommendation_id,candidate_id,version,digest,configuration,changes,expires_at)
-              VALUES (:id,:owner,:host_id,:recommendation_id,:candidate_id,:version,:digest,CAST(:configuration AS jsonb),CAST(:changes AS jsonb),clock_timestamp()+:ttl*interval '1 second')""",
-              **(value | {"configuration": json.dumps(value["configuration"]), "changes": json.dumps(value["changes"])}), id=identifier, owner=actor.user_id, digest=plan_digest(value), ttl=PLAN_TTL_SECONDS)
-            if previous:
-                # All previous versions in this candidate chain lose their active permission.
-                ids = c.execute(connection, "SELECT id FROM installation_plans WHERE host_id=:host AND recommendation_id=:rec AND candidate_id=:candidate AND version<:version ORDER BY version",
-                    host=value["host_id"], rec=value["recommendation_id"], candidate=value["candidate_id"], version=value["version"]).scalars().all()
-                for old in ids:
-                    invalidate_consents(connection, old)
-            return plan_response(plan(connection, identifier, actor.user_id))
+            return store_plan(connection, actor.user_id, value)
         return c.replayable(connection, request, actor, value, 201, create)
+
+
+@router.post("/installation-plans/generate")
+def generate_plan(request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor) as connection:
+        host(connection, value["host_id"], actor)
+        candidate = c.execute(connection, """SELECT r.status,r.report_id,r.workload,k.configuration
+            FROM recommendations r JOIN candidates k ON k.recommendation_id=r.id
+            WHERE r.id=:recommendation_id AND r.host_id=:host_id AND r.owner_id=:owner
+              AND k.id=:candidate_id""", **value, owner=actor.user_id).mappings().first()
+        if candidate is None:
+            raise HTTPException(404, "Recommendation candidate not found")
+
+        def generate():
+            current = latest_observation(connection, value["host_id"])
+            if current is None or current["id"] != candidate["report_id"] or not report_is_fresh(current["report"], current["now"]):
+                raise HTTPException(409, "Plan needs the latest fresh capability report")
+            runtime = select_runtime(current["report"])
+            configuration = candidate["configuration"]
+            if (candidate["status"] != "ready" or candidate["workload"] != "inference" or runtime is None
+                or configuration["backend"] != "llama.cpp" or configuration["backend_version"] != runtime["version"]):
+                raise HTTPException(409, "Candidate has no supported CPU runtime profile")
+            record = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
+                license_id AS license,gated FROM model_revisions
+                WHERE model_id=:model AND revision=:revision AND active AND format='gguf' AND NOT gated
+                FOR SHARE""", model=configuration["model_id"], revision=configuration["model_revision"]).mappings().first()
+            if record is None:
+                raise HTTPException(409, "Candidate model revision is no longer available")
+            model = m.LeaseModel.model_validate(dict(record)).model_dump()
+            version = plan_version(connection, value) + 1
+            if version > 2147483647:
+                raise HTTPException(409, "No further plan version is available")
+            plan_value = m.PlanCreate.model_validate(value | {
+                "configuration": configuration, "version": version, "changes": [
+                    {"kind": "package", "name": runtime["name"], "version": runtime["version"],
+                     "download_bytes": runtime["download_bytes"], "privilege": "user",
+                     "description": DESCRIPTIONS[runtime["profile_id"]], "runtime": runtime},
+                    {"kind": "model", "name": model["model_id"], "version": model["revision"],
+                     "download_bytes": model["size_bytes"], "privilege": "user",
+                     "description": "등록된 GGUF 파일의 크기와 SHA-256을 확인해 로컬 작업 공간에 저장합니다.",
+                     "model": model},
+                ]}).model_dump()
+            return store_plan(connection, actor.user_id, plan_value)
+
+        return c.replayable(connection, request, actor, value, 201, generate)
 
 
 @router.get("/installation-plans/{plan_id}")

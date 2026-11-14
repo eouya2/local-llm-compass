@@ -1,0 +1,9 @@
+{
+  "repository": "eouya2/local-llm-compass",
+  "revision": "3f971dcd46a5d43ad75d85a1693955facbfb5609",
+  "pull_request": 56,
+  "files": {
+    "runtime-profiles.json": "74901cb8a5a52c604d4677e2bb5d138477ed4e41818ca65b174ff26c4e11b8ed",
+    "runtime-profiles.schema.json": "9c21b949f58f15db1faec1fad2dee2173da02a24443da55c28c0dcf83a9f3195"
+  }
+}
