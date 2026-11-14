@@ -1,0 +1,528 @@
+{
+  "schema_version": "hw05-model-matrix-v1",
+  "recorded_at": "2026-11-14T17:16:16Z",
+  "scope": "development measurement on the labelled machine only; not valid for others",
+  "machine_label": "m5-max-mlx-draft",
+  "complete": true,
+  "host": {
+    "os": "macos",
+    "os_version": "27.2",
+    "architecture": "aarch64",
+    "cpu_model": "Apple M5 Max",
+    "physical_cores": 18,
+    "logical_cpus": 18,
+    "ram_total_bytes": 137438953472,
+    "python": "3.13.13"
+  },
+  "runtime": {
+    "name": "mlx-lm",
+    "version": "0.32.2",
+    "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+    "backend": "mlx",
+    "device": "gpu",
+    "source": "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18+20261110-aarch64-apple-darwin-install_only.tar.gz",
+    "sha256": "1afd3983237c2a10277345f235be730e9cb49a123e0574ed252dbf3a841a24e4",
+    "extra_artifacts": [
+      {
+        "source": "https://files.pythonhosted.org/packages/cd/f5/3dd85d583e55be76cd02b1fc9bbec771b12d63124b01661d9535ccf8721f/annotated_doc-0.0.6-py3-none-any.whl",
+        "sha256": "361ca0950cc7082f53fa69e9328409f40a62c61e57e0a47e1825a08078a58a53"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl",
+        "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl",
+        "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl",
+        "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/ef/90/5d0096a325aa0f83ba7a3968bfb485b67e32c947bdf9cd0fcb4b485be718/filelock-4.2.10-py3-none-any.whl",
+        "sha256": "9479aaeb4db20b5a53e3da28493edd24720b66b8a0b84030aa56ccdf243d6857"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl",
+        "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl",
+        "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/d4/f2/ef25e2085e92dcaeaa675331e443923aed2006f6fe2d984e15d8b8d40766/hf_xet-1.8.0-cp38-abi3-macosx_11_0_arm64.whl",
+        "sha256": "3e8934784425781f0f779b91044df441f3a7af4dab47375d7e3aeaecbb8eecb4"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/af/c2/ce417c397afa5181f0e3c6ff01a4d01639414e1adef08730d97571297151/httpcore2-2.16.0-py3-none-any.whl",
+        "sha256": "5c4358319f2602d984ad93182c9fee5160f22e9da7babdda870a5e7c4e2dc34f"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/7b/3d/2e4bc4fd1ef9770871669adb348d612a6e4786b303a23f9935b81c48dd60/httpx2-2.16.0-py3-none-any.whl",
+        "sha256": "fd2c5d7909e8d86fe92d53020c310ca0e4e431b838c207c5754b9bbf0308d49a"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/d4/55/ff47f1b082ecf5f43f4bc1e3b932d68eead171dabbbd1a92666c686301d7/huggingface_hub-2.4.0-py3-none-any.whl",
+        "sha256": "42ecfd93ede47bdd333daebbf66a32d7bfe2e18752754fe4d2d4f98a0179d801"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+        "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl",
+        "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/c9/31/5f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70/markdown_it_py-4.3.0-py3-none-any.whl",
+        "sha256": "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/ca/e0/4030bea613677e333c8a2c901fd405055f657f9d06acba5b7357984b6ef7/markupsafe-3.0.4-cp313-cp313-macosx_11_0_arm64.whl",
+        "sha256": "73e77980c7207854f00fc4e71fb1626868d5740ab4012623d55c7a99ad122a72"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl",
+        "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/e8/b1/33ca08f84550fd512f28b84055ff00631ef2ce83011ac2bbc171ffec7bbb/mlx-0.32.4-cp313-cp313-macosx_26_0_arm64.whl",
+        "sha256": "ef130e3da895c85374b11a6c389acb122893f2ffcbed826b8b62fd45a20b7ad6"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/d1/4f/000eefdeb41388782b47e7f39904cf2d9e7e49a60df5e172097c358dba8e/mlx_lm-0.32.2-py3-none-any.whl",
+        "sha256": "5c0991248cfff5872503d74f466d2532dd8cb7fb3670cb9be7a06d7305dadc04"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/2a/d6/4340ed6e184f71693d7f531c9ae55d677451351245760d71f8dd714dcbe5/mlx_metal-0.32.4-py3-none-macosx_26_0_arm64.whl",
+        "sha256": "514df92d41a286895d2564b4b18f4da45096bd7a4a0c47e1042f345ad5a7f936"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/e2/84/6a3d75b3ba3dfe84ac0053450753d1e6d250a8bf80f66474cc46d1fb643f/numpy-2.5.4-cp313-cp313-macosx_14_0_arm64.whl",
+        "sha256": "6d6a71b9d9a97c03633aa12565ef2825ffa036cc1d99cfd50dacf0f128af4fe2"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl",
+        "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/32/72/98342feb672507c8f3a69e34b4fa8961f608edba5c1a48a6f47156d92cb5/protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl",
+        "sha256": "cbc70b17ee27e28894c7fee8bb04be1abead49e936bc70eb60052531eee2079e"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/72/b8/b864503789ef5c58597d2a7b4adbee62c26440ab1e682581fc6838df8947/pydantic-2.14.3-py3-none-any.whl",
+        "sha256": "3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/90/a9/fc89a632331882c4cb91b949003418e6f5085ddcf2c9b875d499682bca91/pydantic_core-2.50.4-cp313-cp313-macosx_11_0_arm64.whl",
+        "sha256": "1239daaf063e62213ca1f34d96663900bd7510c42a786e843fd328af70e46445"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl",
+        "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/b1/16/95309993f1d3748cd644e02e38b75d50cbc0d9561d21f390a76242ce073f/pyyaml-6.0.3-cp313-cp313-macosx_11_0_arm64.whl",
+        "sha256": "2283a07e2c21a2aa78d9c4442724ec1eb15f5e42a723b99cb3d822d48f5f7ad1"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/f6/69/8bb15a5dcc3f8c9a57b069847fd65552bb7d1de22861e283e0139e5d5c71/regex-2026.11.9-cp313-cp313-macosx_11_0_arm64.whl",
+        "sha256": "24c9479dc1215a1ebc96fedc9a0cd026240209e9b69aa223df411c443bdf1d93"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl",
+        "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/f5/b1/fa7c600e7dceae12e9606c7578cbc9ff1e1ed55844883ee5c92205e86226/safetensors-0.8.0-cp310-abi3-macosx_11_0_arm64.whl",
+        "sha256": "c80201d22cbf405b80647a60ada77bba06c8fba2da2743ba1e89cdcc39a81f25"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/4e/86/7ccc32fa2059e6d9217e31fe6d502dcb24a5760013f850292f59b85dc115/sentencepiece-0.2.3-cp313-cp313-macosx_11_0_arm64.whl",
+        "sha256": "80fe42d6ecd3860ee43327de31687f222af8e93f7d66e248d241cf9a0466eb73"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/e0/f9/0595336914c5619e5f28a1fb793285925a8cd4b432c9da0a987836c7f822/shellingham-1.5.4-py2.py3-none-any.whl",
+        "sha256": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/b2/72/01e49f032bb346e5aaf06c10c74fe8aeec847173adbadd66eb7c53054bf2/tokenizers-0.23.3-cp310-abi3-macosx_11_0_arm64.whl",
+        "sha256": "68649e97d5b43c44c031d8d848874a6eecae8f8fe40ea989aa777a5a83aca716"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl",
+        "sha256": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/bf/62/8c06b0b932cc9a5dac7ce48bf23737107143e75f9b20fd99e97dde1463c3/transformers-5.23.0-py3-none-any.whl",
+        "sha256": "018e82fd07490ad5bb58414f65e31576033dc7f36bed10c574843f69b90991bf"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl",
+        "sha256": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/05/ff/51969745f31cea6bcd12151e668febcf979656316e67a7755942267c1273/typer-0.29.1-py3-none-any.whl",
+        "sha256": "00dbc549c13428bec1be55fe1f4d0fb8c6637a310e4f178ef14abe9534ee7b58"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+        "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+      },
+      {
+        "source": "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl",
+        "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39"
+      }
+    ],
+    "source_revision": "93e6d4a6447b3080861985947f0820e76fcb957d",
+    "executable": "python -m mlx_lm generate",
+    "speculative": {
+      "draft_model_id": "qwen3-0-6b-mlx",
+      "draft_model": "qwen3-0.6b-q8_0",
+      "draft_sha256": "33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495",
+      "num_draft_tokens": 3
+    }
+  },
+  "parameters": {
+    "threads": null,
+    "max_tokens": 128,
+    "seed": 1,
+    "contexts": [
+      2048,
+      8192
+    ],
+    "repeats": 3,
+    "prompt_sha256": "1b6ac1767401bac46a8b2177e8ed945c9b9c60ffc1020a57e31bea65fed20824",
+    "argv_first_context": [
+      "python",
+      "-I",
+      "-m",
+      "mlx_lm",
+      "generate",
+      "--model",
+      "<model dir>",
+      "--prompt",
+      "-",
+      "--ignore-chat-template",
+      "--max-tokens",
+      "128",
+      "--temp",
+      "0",
+      "--seed",
+      "1",
+      "--max-kv-size",
+      "2048",
+      "--draft-model",
+      "<draft dir>",
+      "--num-draft-tokens",
+      "3"
+    ],
+    "notes": [
+      "MLX: python -m mlx_lm generate on the Apple GPU (MLX default device), raw prompt (--ignore-chat-template, as llama's --no-conversation), --temp 0, fixed seed",
+      "observed_context_tokens is the REQUESTED context, not an observation: mlx-lm reports no context size; it is passed as --max-kv-size and a sample counts only when prompt + generated tokens fit it (observed_context_source = requested_max_kv_size)",
+      "peak_rss_bytes is ru_maxrss of the python process (wait4); mlx_peak_memory_bytes is mlx-lm's own 'Peak memory: X GB' (MLX allocator peak, unified memory, X * 1e9)",
+      "memory need for unified memory: peak_rss_bytes_max + mlx_peak_memory_bytes (summary max)",
+      "load_ms, buffers and offloaded_layers are not reported by mlx-lm (null)",
+      "eval_runs is mlx-lm's generated token count; output_bytes counts the answer text only",
+      "models[].sha256 is the MLX catalog checksum (canonical manifest digest), not a file hash",
+      "speculative (runtime block): every run used that MLX draft model with --draft-model/--num-draft-tokens (greedy speculative decoding: same output as the target alone); the target equal to the draft is skipped; peak RSS and the MLX peak then cover both models",
+      "summary: max peak RSS, median throughput over samples"
+    ]
+  },
+  "models": [
+    {
+      "id": "qwen3-0-6b-mlx",
+      "gguf_model": "qwen3-0.6b-q8_0",
+      "repo": "mlx-community/Qwen3-0.6B-8bit",
+      "revision": "11de96878523501bcaa86104e3c186de07ff9068",
+      "files": 9,
+      "bytes": 649376541,
+      "sha256": "33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495",
+      "license": "apache-2.0"
+    },
+    {
+      "id": "qwen3-8b-mlx",
+      "gguf_model": "qwen3-8b-q4_k_m",
+      "repo": "mlx-community/Qwen3-8B-4bit",
+      "revision": "545dc4251c05440727734bcd94334791f6ab0192",
+      "files": 9,
+      "bytes": 4623782544,
+      "sha256": "b1fefe1bd94e9c2cef28519ac9cd72dc8a149439bc00008365c519183cef19a6",
+      "license": "apache-2.0"
+    }
+  ],
+  "results": [
+    {
+      "model": "qwen3-0-6b-mlx",
+      "skipped": "target is the draft model",
+      "runs": []
+    },
+    {
+      "model": "qwen3-8b-mlx",
+      "downloaded_bytes": 0,
+      "cache_hit": true,
+      "fetch_seconds": 1.6,
+      "runs": [
+        {
+          "context_tokens": 2048,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 5744787456,
+            "peak_rss_bytes_min": 5737709568,
+            "load_ms_median": null,
+            "load_ms_range": null,
+            "prompt_tokens_per_second_median": 779.584,
+            "prompt_tokens_per_second_range": [
+              561.938,
+              798.501
+            ],
+            "eval_tokens_per_second_median": 122.334,
+            "eval_tokens_per_second_range": [
+              121.66,
+              122.705
+            ],
+            "wall_seconds_median": 2.549,
+            "wall_seconds_range": [
+              2.511,
+              4.204
+            ],
+            "load_average_1m_before_median": 3.72,
+            "load_average_1m_before_range": [
+              3.42,
+              3.87
+            ],
+            "model_buffer_mib": null,
+            "model_buffer_by_type_mib": null,
+            "kv_buffer_mib": null,
+            "compute_buffer_mib": null,
+            "output_bytes": 670,
+            "observed_context_tokens": 2048,
+            "offloaded_layers": null,
+            "device_buffers_mib": null,
+            "mlx_peak_memory_bytes": 5595000000
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 4.204,
+              "peak_rss_bytes": 5744787456,
+              "user_cpu_seconds": 1.462,
+              "system_cpu_seconds": 1.488,
+              "output_bytes": 670,
+              "load_average_1m_before": 3.42,
+              "load_ms": null,
+              "prompt_ms": null,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 561.938,
+              "eval_ms": null,
+              "eval_runs": 128,
+              "eval_tokens_per_second": 121.66,
+              "model_buffer_mib": null,
+              "model_buffer_by_type_mib": null,
+              "kv_buffer_mib": null,
+              "compute_buffer_mib": null,
+              "observed_context_tokens": 2048,
+              "offloaded_layers": null,
+              "device_buffers_mib": null,
+              "mlx_peak_memory_gb": 5.595,
+              "mlx_peak_memory_bytes": 5595000000,
+              "observed_context_source": "requested_max_kv_size",
+              "failure": null
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.549,
+              "peak_rss_bytes": 5737709568,
+              "user_cpu_seconds": 1.414,
+              "system_cpu_seconds": 1.436,
+              "output_bytes": 670,
+              "load_average_1m_before": 3.87,
+              "load_ms": null,
+              "prompt_ms": null,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 779.584,
+              "eval_ms": null,
+              "eval_runs": 128,
+              "eval_tokens_per_second": 122.705,
+              "model_buffer_mib": null,
+              "model_buffer_by_type_mib": null,
+              "kv_buffer_mib": null,
+              "compute_buffer_mib": null,
+              "observed_context_tokens": 2048,
+              "offloaded_layers": null,
+              "device_buffers_mib": null,
+              "mlx_peak_memory_gb": 5.595,
+              "mlx_peak_memory_bytes": 5595000000,
+              "observed_context_source": "requested_max_kv_size",
+              "failure": null
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.511,
+              "peak_rss_bytes": 5737758720,
+              "user_cpu_seconds": 1.411,
+              "system_cpu_seconds": 1.442,
+              "output_bytes": 670,
+              "load_average_1m_before": 3.72,
+              "load_ms": null,
+              "prompt_ms": null,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 798.501,
+              "eval_ms": null,
+              "eval_runs": 128,
+              "eval_tokens_per_second": 122.334,
+              "model_buffer_mib": null,
+              "model_buffer_by_type_mib": null,
+              "kv_buffer_mib": null,
+              "compute_buffer_mib": null,
+              "observed_context_tokens": 2048,
+              "offloaded_layers": null,
+              "device_buffers_mib": null,
+              "mlx_peak_memory_gb": 5.595,
+              "mlx_peak_memory_bytes": 5595000000,
+              "observed_context_source": "requested_max_kv_size",
+              "failure": null
+            }
+          ]
+        },
+        {
+          "context_tokens": 8192,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 5740494848,
+            "peak_rss_bytes_min": 5737676800,
+            "load_ms_median": null,
+            "load_ms_range": null,
+            "prompt_tokens_per_second_median": 780.227,
+            "prompt_tokens_per_second_range": [
+              773.109,
+              783.957
+            ],
+            "eval_tokens_per_second_median": 125.242,
+            "eval_tokens_per_second_range": [
+              123.921,
+              125.243
+            ],
+            "wall_seconds_median": 2.502,
+            "wall_seconds_range": [
+              2.484,
+              2.52
+            ],
+            "load_average_1m_before_median": 3.42,
+            "load_average_1m_before_range": [
+              3.42,
+              3.72
+            ],
+            "model_buffer_mib": null,
+            "model_buffer_by_type_mib": null,
+            "kv_buffer_mib": null,
+            "compute_buffer_mib": null,
+            "output_bytes": 670,
+            "observed_context_tokens": 8192,
+            "offloaded_layers": null,
+            "device_buffers_mib": null,
+            "mlx_peak_memory_bytes": 5595000000
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.502,
+              "peak_rss_bytes": 5737676800,
+              "user_cpu_seconds": 1.392,
+              "system_cpu_seconds": 1.461,
+              "output_bytes": 670,
+              "load_average_1m_before": 3.72,
+              "load_ms": null,
+              "prompt_ms": null,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 773.109,
+              "eval_ms": null,
+              "eval_runs": 128,
+              "eval_tokens_per_second": 123.921,
+              "model_buffer_mib": null,
+              "model_buffer_by_type_mib": null,
+              "kv_buffer_mib": null,
+              "compute_buffer_mib": null,
+              "observed_context_tokens": 8192,
+              "offloaded_layers": null,
+              "device_buffers_mib": null,
+              "mlx_peak_memory_gb": 5.595,
+              "mlx_peak_memory_bytes": 5595000000,
+              "observed_context_source": "requested_max_kv_size",
+              "failure": null
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.52,
+              "peak_rss_bytes": 5739888640,
+              "user_cpu_seconds": 1.445,
+              "system_cpu_seconds": 1.414,
+              "output_bytes": 670,
+              "load_average_1m_before": 3.42,
+              "load_ms": null,
+              "prompt_ms": null,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 780.227,
+              "eval_ms": null,
+              "eval_runs": 128,
+              "eval_tokens_per_second": 125.243,
+              "model_buffer_mib": null,
+              "model_buffer_by_type_mib": null,
+              "kv_buffer_mib": null,
+              "compute_buffer_mib": null,
+              "observed_context_tokens": 8192,
+              "offloaded_layers": null,
+              "device_buffers_mib": null,
+              "mlx_peak_memory_gb": 5.595,
+              "mlx_peak_memory_bytes": 5595000000,
+              "observed_context_source": "requested_max_kv_size",
+              "failure": null
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.484,
+              "peak_rss_bytes": 5740494848,
+              "user_cpu_seconds": 1.397,
+              "system_cpu_seconds": 1.431,
+              "output_bytes": 670,
+              "load_average_1m_before": 3.42,
+              "load_ms": null,
+              "prompt_ms": null,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 783.957,
+              "eval_ms": null,
+              "eval_runs": 128,
+              "eval_tokens_per_second": 125.242,
+              "model_buffer_mib": null,
+              "model_buffer_by_type_mib": null,
+              "kv_buffer_mib": null,
+              "compute_buffer_mib": null,
+              "observed_context_tokens": 8192,
+              "offloaded_layers": null,
+              "device_buffers_mib": null,
+              "mlx_peak_memory_gb": 5.595,
+              "mlx_peak_memory_bytes": 5595000000,
+              "observed_context_source": "requested_max_kv_size",
+              "failure": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "downloaded_bytes": 0,
+    "cache_reused_model_bytes": 4623782544,
+    "wall_seconds": 27.1
+  }
+}
