@@ -1,11 +1,16 @@
 """Private, bounded staging of pinned local developer runtime/model bytes.
 
+The runtime archive is always copied into a private snapshot before inspection
+and extraction. The model is hard-linked when the job directory shares the
+source's filesystem (no second multi-GB copy) and copied otherwise; either way
+the staged file is fully re-hashed, and its identity is pinned for the runner.
 Archive and binary inspection is not dependency compatibility or a sandbox.
 Nothing in this module downloads, installs, or executes an artifact.
 """
 
 from contextlib import ExitStack
 import bz2
+import errno
 import gzip
 import lzma
 import os
@@ -21,9 +26,16 @@ from .artifact_files import (
     _ChargedReader, _Inventory, _TarInfo, _safe_name, inspect_file_artifact,
 )
 from .artifact_io import CHUNK_BYTES, ReadBudget, open_regular
+from .model_cache import required_free_bytes
 from .planning_validation import PlanError
 
 _MAX_READ_BYTES = 128 * 1024 ** 3
+_DISK_FULL = frozenset({errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)})
+# os.link failures meaning "this placement cannot share an inode": copy instead.
+_LINK_UNAVAILABLE = frozenset({
+    errno.EXDEV, errno.EPERM, errno.EACCES, errno.EMLINK, errno.ENOSYS,
+    getattr(errno, "ENOTSUP", errno.ENOSYS), getattr(errno, "EOPNOTSUPP", errno.ENOSYS),
+})
 
 
 def _native_platform(spec):
@@ -67,7 +79,12 @@ def _copy(stream, destination, expected_size, budget=None):
             total += len(block)
             if total > expected_size:
                 raise PlanError("artifact_size_mismatch")
-            output.write(block)
+            try:
+                output.write(block)
+            except OSError as error:
+                if error.errno in _DISK_FULL:
+                    raise PlanError("insufficient_workspace") from None
+                raise
     if total != expected_size:
         raise PlanError("artifact_size_mismatch")
 
@@ -78,6 +95,51 @@ def _snapshot(source, destination, artifact, budget):
             raise PlanError("artifact_download_size_mismatch")
         _copy(stream, destination, stream.size)
     destination.chmod(0o400)
+
+
+def model_identity(path):
+    """(device, inode, size, mtime_ns) of a staged model file.
+
+    ctime and the link count are excluded: another job linking or unlinking the
+    same cached inode changes them without changing the bytes.
+    """
+    info = Path(path).lstat()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _stage_model(source, destination, artifact, budget):
+    """Hard-link ``source`` to ``destination`` when possible, else copy; return the method.
+
+    A link never changes the source's mode or bytes. The copy fallback first
+    requires free space for it on the job volume (``insufficient_workspace``).
+    """
+    source = Path(source)
+    before = source.lstat()
+    if not stat.S_ISREG(before.st_mode):
+        raise PlanError("artifact_not_regular")
+    if before.st_size != artifact["download_bytes"]:
+        raise PlanError("artifact_download_size_mismatch")
+    try:
+        os.link(source, destination, follow_symlinks=False)
+    except NotImplementedError:
+        pass
+    except OSError as error:
+        if error.errno not in _LINK_UNAVAILABLE:
+            raise
+    else:
+        linked = destination.lstat()
+        if (not stat.S_ISREG(linked.st_mode)
+                or (linked.st_dev, linked.st_ino) != (before.st_dev, before.st_ino)):
+            raise PlanError("artifact_changed")
+        return "hard_link"
+    try:
+        available = shutil.disk_usage(destination.parent).free
+    except OSError:
+        raise PlanError("runner_io_failed") from None
+    if available < required_free_bytes(artifact["download_bytes"]):
+        raise PlanError("insufficient_workspace")
+    _snapshot(source, destination, artifact, budget)
+    return "copy"
 
 
 def _directories(root, name):
@@ -170,9 +232,13 @@ def _extract(snapshot, root, artifact, budget):
 def stage_artifacts(spec, runtime_path, model_path, job_dir):
     """Stage checked snapshot bytes into a new caller-owned private directory.
 
-    On failure only this call's newly created subdirectories are removed.
-    Measurement facts contain no caller paths; returned Path refs are private
-    execution inputs, not proof of dependency compatibility or containment.
+    On failure only this call's newly created subdirectories (and links in
+    them, never the linked source) are removed. Measurement facts contain no
+    caller paths; ``measurements["model_staging"]`` is ``hard_link`` or ``copy``.
+    ``model_identity`` is the staged model's pinned (device, inode, size,
+    mtime_ns), taken before its full re-hash; it is for in-process checks only
+    and is not recorded. Returned Path refs are private execution inputs, not
+    proof of dependency compatibility or containment.
     """
     created = []
     try:
@@ -192,7 +258,9 @@ def stage_artifacts(spec, runtime_path, model_path, job_dir):
         artifacts = [spec["runtime_artifact"], spec["model_artifact"]]
         runtime_snapshot, model_snapshot = staging / "runtime.archive", staging / "model.gguf"
         _snapshot(runtime_path, runtime_snapshot, artifacts[0], budget)
-        _snapshot(model_path, model_snapshot, artifacts[1], budget)
+        method = _stage_model(model_path, model_snapshot, artifacts[1], budget)
+        # Pinned before hashing: the hash below then covers exactly these bytes.
+        pinned = model_identity(model_snapshot)
         measurements = {}
         for name, artifact, snapshot in zip(("runtime", "model"), artifacts,
                                             (runtime_snapshot, model_snapshot)):
@@ -204,9 +272,13 @@ def stage_artifacts(spec, runtime_path, model_path, job_dir):
         executable = runtime / spec["runtime_environment"]["entrypoint"]
         staged_model = model / "model.gguf"
         model_snapshot.rename(staged_model)
+        if model_identity(staged_model) != pinned:
+            raise PlanError("artifact_changed")
+        measurements["model_staging"] = method
         shutil.rmtree(staging)
         measurements.update(read_bytes=budget.consumed, read_limit_bytes=budget.limit)
-        return {"executable": executable, "model": staged_model, "measurements": measurements}
+        return {"executable": executable, "model": staged_model, "measurements": measurements,
+                "model_identity": pinned}
     except BaseException as error:
         cleanup_failed = False
         for directory in reversed(created):
