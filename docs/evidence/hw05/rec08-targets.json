@@ -11,7 +11,9 @@
     "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_4.json",
     "docs/evidence/hw05/MODEL_MATRIX_WSL2.json",
     "docs/evidence/hw05/MODEL_MATRIX_M5_MLX.json",
-    "docs/evidence/hw05/MODEL_MATRIX_M5_MLX_DRAFT.json"
+    "docs/evidence/hw05/MODEL_MATRIX_M5_MLX_DRAFT.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_METAL_DRAFT.json",
+    "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_DRAFT.json"
   ],
   "platforms": [
     {
