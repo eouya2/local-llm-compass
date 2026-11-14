@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Owner-side demo client for the local stack (stdlib only; fallback for the web UI).
+
+Talks to the web entry point (nginx), which adds the local owner credential (D1) to
+requests without an Authorization header. Prints a short summary per step and never
+prints credentials, secrets or local paths. Exit 0 only when every step succeeded.
+
+1. Register a host and an agent runner. The one-time enrollment secret is written to a
+   new owner-only file, never printed:
+     python3 tools/demo_flow.py register --name my-mac --secret-file SECRET_FILE
+   Then start the agent on that machine as the command printed (secret via stdin).
+2. Diagnose, recommend, plan, consent and run one inference job on that host:
+     python3 tools/demo_flow.py run --host-id HOST_ID [--priority quality] [--backend gpu]
+   --backend picks the first candidate with that runtime backend (any|gpu|cpu|metal|cuda|vulkan);
+   --candidate N picks the N-th listed candidate instead. Consent is asked interactively
+   unless --yes is given.
+
+The base URL defaults to http://127.0.0.1:$WEB_PORT (8080 when unset).
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+GIB = 1024 ** 3
+TERMINAL_JOB = ("succeeded", "failed", "cancelled", "timed_out")
+OFFLOAD = re.compile(r"GPU offload: device (\S+), (\w+)/(\w+) layers")
+DURATION = re.compile(r"duration ([0-9.]+) s")
+
+
+class DemoError(Exception):
+    pass
+
+
+class Api:
+    def __init__(self, base_url, timeout):
+        self.base = base_url.rstrip("/")
+        self.timeout = timeout
+        # No proxies: the stack listens on loopback only.
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def call(self, method, path, body=None):
+        headers = {"Accept": "application/json"}
+        data = None
+        if method == "POST":
+            headers["Idempotency-Key"] = uuid.uuid4().hex
+            headers["Content-Type"] = "application/json"
+            data = json.dumps({} if body is None else body).encode()
+        request = urllib.request.Request(self.base + "/api/v1" + path, data=data, headers=headers, method=method)
+        try:
+            with self.opener.open(request, timeout=self.timeout) as response:
+                return json.loads(response.read() or b"null")
+        except urllib.error.HTTPError as error:
+            raise DemoError(f"{method} {path.split('?')[0]} -> HTTP {error.code}: {safe_error(error)}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            reason = getattr(error, "reason", error)
+            raise DemoError(f"{method} {path.split('?')[0]} failed: {type(reason).__name__}") from None
+
+    def get(self, path):
+        return self.call("GET", path)
+
+    def post(self, path, body=None):
+        return self.call("POST", path, body)
+
+
+def safe_error(error):
+    try:
+        value = json.loads(error.read(65536))
+    except ValueError:
+        return "non-JSON error body"
+    message = value.get("message") or value.get("detail") or value.get("code")
+    details = [d.get("code") for d in value.get("details") or [] if isinstance(d, dict) and d.get("code")]
+    return " ".join(str(part) for part in (message, details or "") if part)
+
+
+def step(title):
+    print(f"\n== {title}", flush=True)
+
+
+def observed(field):
+    if isinstance(field, dict) and field.get("status") == "observed":
+        return field.get("value")
+    return None
+
+
+def gib(value):
+    return "unknown" if value is None else f"{value / GIB:.1f} GiB"
+
+
+def poll(fetch, done, timeout, interval=2.0, label="waiting"):
+    deadline = time.monotonic() + timeout
+    while True:
+        value = fetch()
+        if done(value):
+            return value
+        if time.monotonic() >= deadline:
+            raise DemoError(f"timed out {label}")
+        time.sleep(interval)
+
+
+def register(api, args):
+    if os.path.lexists(args.secret_file):
+        raise DemoError("secret file already exists; choose a new path")
+    step("Register host and agent runner")
+    host = api.post("/hosts", {"name": args.name})
+    runner = api.post(f"/hosts/{host['host_id']}/runners", {"kind": "agent", "name": args.name + "-agent"})
+    descriptor = os.open(args.secret_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w") as handle:
+        handle.write(runner["enrollment_secret"] + "\n")
+    print(f"host_id   {host['host_id']}")
+    print(f"runner_id {runner['runner']['runner_id']} (state {runner['runner']['state']}, "
+          f"enrollment expires {runner['expires_at']})")
+    print("enrollment secret written to the secret file (owner-only); it is used once.")
+    print("\nStart the agent on that machine:")
+    print(f"  llm-compass-agent connect --server-url {api.base} --allow-insecure-loopback \\\n"
+          f"    --host-id {host['host_id']} --runner-id {runner['runner']['runner_id']} \\\n"
+          "    --heartbeat-interval 5 --enrollment-secret-stdin --job-workspace <empty private dir> \\\n"
+          "    < <secret file>")
+    return 0
+
+
+def summarize_report(report):
+    system, cpu, memory = report["system"], report["cpu"], report.get("memory") or {}
+    print(f"system  {observed(system['os'])} {observed(system.get('os_version'))} "
+          f"{observed(system['architecture'])}, context {observed(system['execution_context'])}")
+    print(f"cpu     {observed(cpu['model'])}, {observed(cpu.get('logical_cores'))} logical cores")
+    print(f"ram     total {gib(observed(memory.get('environment_total_bytes')))}, "
+          f"available {gib(observed(memory.get('environment_available_bytes')))}")
+    pools = {pool["id"]: pool for pool in memory.get("pools") or []}
+    devices = (report.get("gpu_inventory") or {}).get("devices") or []
+    if not devices:
+        print("gpu     none detected")
+    for device in devices:
+        linked = [pools[i] for i in device.get("memory_pool_ids") or [] if i in pools]
+        memory_text = ", ".join(f"{pool['kind']} pool available {gib(observed(pool['available_bytes']))}"
+                                for pool in linked) or "no memory pool"
+        print(f"gpu     {device['id']}: {observed(device['model'])} (vendor {observed(device['vendor'])}, "
+              f"driver {observed(device.get('driver_version'))}), {memory_text}")
+
+
+def choose(candidates, args):
+    if args.candidate is not None:
+        if not 1 <= args.candidate <= len(candidates):
+            raise DemoError(f"--candidate must be 1..{len(candidates)}")
+        return candidates[args.candidate - 1]
+    for candidate in candidates:
+        backend = candidate["runtime"]["backend"]
+        if (args.backend == "any" or backend == args.backend
+                or (args.backend == "gpu" and backend != "cpu")):
+            return candidate
+    raise DemoError(f"no candidate with runtime backend {args.backend}")
+
+
+def confirm(plan, args):
+    if args.yes:
+        print("consent: given by --yes")
+        return
+    if not sys.stdin.isatty():
+        raise DemoError("consent needs an interactive terminal or --yes")
+    if input("Approve this installation plan and run the job? [y/N] ").strip().lower() not in ("y", "yes"):
+        raise DemoError("consent declined")
+
+
+def run(api, args):
+    host_id = args.host_id
+    step("Wait for the agent")
+    poll(lambda: api.get(f"/hosts/{host_id}")["connection"], lambda state: state == "online",
+         args.connect_timeout, label="for the agent to connect")
+    print("agent online")
+
+    step("Hardware diagnostic (HW-01 report)")
+    diagnostic = api.post(f"/hosts/{host_id}/diagnostics")
+    diagnostic = poll(lambda: api.get(f"/hosts/{host_id}/diagnostics/{diagnostic['diagnostic_id']}"),
+                      lambda value: value["status"] not in ("queued", "running"), args.diagnostic_timeout,
+                      label="for the diagnostic")
+    if diagnostic["status"] != "succeeded":
+        raise DemoError(f"diagnostic {diagnostic['status']} ({diagnostic.get('error_code')})")
+    report_id = diagnostic["report_id"]
+    report = api.get(f"/hosts/{host_id}/capabilities/{report_id}")["report"]
+    print(f"report  {report_id} (schema {report['schema_version']})")
+    summarize_report(report)
+
+    step(f"Recommendation (inference, priority {args.priority})")
+    recommendation = api.post("/recommendations", {
+        "host_id": host_id, "report_id": report_id, "workload": "inference", "priority": args.priority,
+        "min_context_tokens": args.min_context})
+    if recommendation["status"] != "ready":
+        raise DemoError(f"recommendation {recommendation['status']}: "
+                        f"missing {', '.join(recommendation['missing_fields']) or '-'}")
+    candidates = recommendation["candidates"]
+    for index, candidate in enumerate(candidates, 1):
+        configuration, runtime = candidate["configuration"], candidate["runtime"]
+        print(f"{index:>2}. {runtime['backend']:<6} on {runtime['device_id']:<6} {configuration['model_id']} "
+              f"({configuration['quantization']}, ctx {configuration['context_length']}), "
+              f"est. memory {gib(candidate['estimated_memory_bytes'])}, confidence {candidate['confidence']}, "
+              f"runtime {runtime['profile_id']}")
+    chosen = choose(candidates, args)
+    configuration = chosen["configuration"]
+    print(f"chosen: #{candidates.index(chosen) + 1} {chosen['runtime']['backend']} {configuration['model_id']}")
+
+    step("Installation plan")
+    plan = api.post("/installation-plans/generate", {
+        "host_id": host_id, "recommendation_id": recommendation["recommendation_id"],
+        "candidate_id": chosen["candidate_id"]})
+    for change in plan["changes"]:
+        detail = change.get("runtime") or {}
+        extra = f", backend {detail['backend']}" if detail.get("backend") else ""
+        print(f"- {change['kind']}: {change['name']} {change['version']}, download "
+              f"{change['download_bytes'] / 1024 ** 2:.0f} MiB{extra}")
+    print(f"plan {plan['plan_id']} v{plan['version']}, digest {plan['digest'][:19]}…, expires {plan['expires_at']}")
+    confirm(plan, args)
+    consent = api.post(f"/installation-plans/{plan['plan_id']}/consents",
+                       {"plan_version": plan["version"], "plan_digest": plan["digest"]})
+    print(f"consent {consent['consent_id']} {consent['status']}")
+
+    step("Inference job")
+    job = api.post("/jobs", {
+        "host_id": host_id, "recommendation_id": recommendation["recommendation_id"],
+        "candidate_id": chosen["candidate_id"], "plan_id": plan["plan_id"], "consent_id": consent["consent_id"],
+        "configuration": configuration, "dataset": None,
+        "input": {"prompt": args.prompt, "max_tokens": args.max_tokens}})
+    job_id = job["job_id"]
+    print(f"job {job_id} {job['status']}")
+    seen = [job["status"]]
+
+    def status():
+        value = api.get(f"/jobs/{job_id}")["status"]
+        if value != seen[-1]:
+            seen.append(value)
+            print(f"job {value}", flush=True)
+        return value
+
+    poll(status, lambda value: value in TERMINAL_JOB, args.job_timeout, label="for the job")
+    result = api.get(f"/jobs/{job_id}/result")
+    logs, after = [], 0
+    while True:
+        page = api.get(f"/jobs/{job_id}/logs?limit=100&after_sequence={after}")
+        logs.extend(page)
+        if len(page) < 100:
+            break
+        after = page[-1]["sequence"]
+
+    step("Result")
+    for entry in logs:
+        lines = entry["message"].splitlines() or [""]
+        if len(lines) > args.preview_lines + 1:
+            lines = lines[:args.preview_lines + 1] + ["…"]
+        print(f"[{entry['level']}] " + "\n    ".join(lines))
+    print(f"status {result['status']}, validation {result['execution_validation']}, "
+          f"failure {result['failure_code'] or '-'}")
+    text = "\n".join(entry["message"] for entry in logs)
+    if duration := DURATION.search(text):
+        seconds = float(duration.group(1))
+        if seconds > 0:
+            print(f"throughput ≈ {args.max_tokens / seconds:.1f} tok/s "
+                  f"(max_tokens {args.max_tokens} / {seconds:.1f} s wall time incl. model load)")
+    if result["status"] != "succeeded":
+        raise DemoError(f"job {result['status']}")
+    if chosen["runtime"]["backend"] != "cpu":
+        offload = OFFLOAD.search(text)
+        if offload is None or offload.group(2) != offload.group(3) or not offload.group(2).isdigit():
+            raise DemoError("GPU job did not report a full layer offload")
+        print(f"GPU: {offload.group(2)}/{offload.group(3)} layers offloaded to {offload.group(1)}")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base-url", default=f"http://127.0.0.1:{os.environ.get('WEB_PORT') or 8080}",
+                        help="Web entry point (default: http://127.0.0.1:$WEB_PORT)")
+    parser.add_argument("--http-timeout", type=float, default=30.0)
+    commands = parser.add_subparsers(dest="command", required=True)
+    reg = commands.add_parser("register", help="Create a host and an agent runner")
+    reg.add_argument("--name", required=True)
+    reg.add_argument("--secret-file", required=True, help="New file for the one-time enrollment secret")
+    flow = commands.add_parser("run", help="Diagnose, recommend, plan, consent and run one job")
+    flow.add_argument("--host-id", required=True)
+    flow.add_argument("--priority", choices=("quality", "speed", "memory"), default="quality")
+    flow.add_argument("--backend", choices=("any", "gpu", "cpu", "metal", "cuda", "vulkan"), default="any",
+                      help="Runtime backend of the candidate to run (default: the top candidate)")
+    flow.add_argument("--candidate", type=int, help="Run the N-th listed candidate (overrides --backend)")
+    flow.add_argument("--min-context", type=int, default=4096)
+    flow.add_argument("--prompt", default="Explain in two sentences why GPUs speed up language models.")
+    flow.add_argument("--max-tokens", type=int, default=128)
+    flow.add_argument("--yes", action="store_true", help="Consent to the generated plan without asking")
+    flow.add_argument("--connect-timeout", type=float, default=120)
+    flow.add_argument("--diagnostic-timeout", type=float, default=180)
+    flow.add_argument("--job-timeout", type=float, default=1800)
+    flow.add_argument("--preview-lines", type=int, default=8)
+    args = parser.parse_args(argv)
+    api = Api(args.base_url, args.http_timeout)
+    try:
+        return register(api, args) if args.command == "register" else run(api, args)
+    except DemoError as error:
+        print(f"\nFAILED: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
