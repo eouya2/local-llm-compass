@@ -41,6 +41,8 @@ _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\Z")
 _REVISION = re.compile(r"[a-f0-9]{40}([a-f0-9]{24})?\Z")
 _CHECKSUM = re.compile(r"sha256:[a-f0-9]{64}\Z")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_EMPTY_THINK = re.compile(r"\A<think>\s*</think>\s*")
+_END_OF_TEXT = re.compile(r"\s*\[end of text\]\s*\Z")
 _MODEL_KEYS = frozenset({"model_id", "revision", "source", "checksum", "size_bytes", "format",
                          "license", "gated"})
 MAX_PREVIEW_CHARS = 2000
@@ -386,6 +388,9 @@ def _output(path, secrets):
     for secret in sorted((item for item in secrets if item and item != os.sep), key=len, reverse=True):
         text = text.replace(secret, "[local path]")
     text = _CONTROL.sub("", text).strip()
+    # Chat mode markers, not answer text: the empty reasoning block a "/no_think" turn opens
+    # with, and llama-completion's end-of-generation marker.
+    text = _END_OF_TEXT.sub("", _EMPTY_THINK.sub("", text)).strip()
     truncated = size > len(head) or len(text) > MAX_PREVIEW_CHARS
     text = text[:MAX_PREVIEW_CHARS]
     return "sha256:" + digest.hexdigest(), size, (text if text.strip() else None), truncated
@@ -745,6 +750,9 @@ class JobWorker:
             entries.append(self._entry(run, "info" if manifest["state"] == "succeeded" else "error",
                                        "GPU offload: device {}, {}/{} layers".format(
                                            offload.get("device") or "not initialized", *layers)))
+        line = performance_line(gpu, manifest)
+        if line is not None:
+            entries.append(self._entry(run, "info", line))
         try:
             checksum, size, preview, truncated = _output(
                 runner.logs()["stdout"], set(self._executor.private_paths()) | {str(runner.job_dir)})
@@ -757,3 +765,37 @@ class JobWorker:
         artifacts.append({"artifact_id": "output_" + uuid.uuid4().hex, "kind": "output",
                           "checksum": checksum, "size_bytes": size, "media_type": "text/plain"})
         return entries
+
+
+def _value(value):
+    if value is None:
+        return "unknown"
+    return "%.2f" % value if isinstance(value, float) else str(value)
+
+
+def performance_line(accelerator, manifest):
+    """The uploaded ``Performance:`` log line, or None when llama.cpp reported nothing.
+
+    One line of space-separated ``key=value`` pairs in this fixed order; a value the
+    log did not provide is ``unknown``. Rates are llama.cpp's own common_perf_print
+    figures (2 decimals); generated_tokens is its eval run count.
+    """
+    facts = manifest.get("performance")
+    if not isinstance(facts, dict):
+        return None
+    fmt = manifest.get("prompt_format") or {}
+    layers = "unknown" if facts.get("offloaded_layers") is None else "{}/{}".format(
+        facts["offloaded_layers"], facts["total_layers"])
+    pairs = [
+        ("backend", "cpu" if accelerator is None else accelerator["backend"]),
+        ("device", "none" if accelerator is None else accelerator["device"]),
+        ("offloaded_layers", layers),
+        ("prompt_tokens", _value(facts.get("prompt_tokens"))),
+        ("prompt_tokens_per_second", _value(facts.get("prompt_tokens_per_second"))),
+        ("generated_tokens", _value(facts.get("generated_tokens"))),
+        ("generation_tokens_per_second", _value(facts.get("generation_tokens_per_second"))),
+        ("load_ms", _value(facts.get("load_ms"))),
+        ("prompt_format", fmt.get("mode", "unknown")),
+        ("thinking", fmt.get("thinking", "unknown")),
+    ]
+    return "Performance: " + " ".join(key + "=" + value for key, value in pairs)

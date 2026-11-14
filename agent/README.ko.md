@@ -151,7 +151,13 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 
 1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 `llama-completion` 실행 → 50%. 캐시에 완성본이 없는 artifact는 받기 전에 `<workspace>/cache` volume의 여유 공간이 `크기 + max(1 GiB, 10%)` 이상인지 확인합니다.
 2. 실행 기본값: threads=논리 CPU 수(최대 256), seed=1, 실행 timeout 600초(`--job-timeout`, 최대 3600), 출력 로그 합계 1 MiB, 다운로드 기한 600초.
-3. 종료 후 log 업로드: 요약 1건(profile, model@revision, context, max_tokens, threads, exit code, 소요 시간, 출력 bytes)과 stdout 앞부분 최대 2,000자 미리보기. 미리보기는 workspace·home·작업 경로를 `[local path]`로 바꾼 뒤 제어 문자를 제거하고 자릅니다. prompt·stderr·로컬 경로·토큰은 올리지 않습니다. 실패 시 `Job failed: CODE` error 항목이 추가됩니다.
+3. 종료 후 log 업로드: 요약 1건(profile, model@revision, context, max_tokens, threads, exit code, 소요 시간, 출력 bytes), GPU면 `GPU offload: device <dev>, N/M layers`, 성공한 실행의 `Performance:` 1건, stdout 앞부분 최대 2,000자 미리보기. 미리보기는 workspace·home·작업 경로를 `[local path]`로 바꾼 뒤 제어 문자와 chat 표식(맨 앞의 빈 `<think></think>`, 끝의 `[end of text]`)을 제거하고 자릅니다(output artifact checksum은 원본 stdout 기준). prompt·stderr·로컬 경로·토큰은 올리지 않습니다. 실패 시 `Job failed: CODE` error 항목이 추가됩니다.
+
+   `Performance:` 줄은 서버 계약 변경 없이 처리량을 전달하는 고정 형식입니다(ResultUpload에는 수치 필드가 없음). 공백으로 구분한 `key=value`가 항상 이 순서이며, 로그에 없는 값은 `unknown`입니다. 속도는 llama.cpp 자체 `common_perf_print`의 prompt eval / eval 값(소수 둘째 자리), `generated_tokens`는 eval run 수입니다.
+
+   ```text
+   Performance: backend=<cpu|metal|cuda|vulkan> device=<none|MTL0|CUDA0|Vulkan0> offloaded_layers=<N/M|unknown> prompt_tokens=<int> prompt_tokens_per_second=<float> generated_tokens=<int> generation_tokens_per_second=<float> load_ms=<float> prompt_format=<chat_template|raw> thinking=<disabled|not_applicable>
+   ```
 4. `ResultUpload` 전송. 성공이면 출력의 sha256/size를 `kind=output`, `text/plain` artifact 메타데이터로 붙입니다. 이후 작업 디렉터리의 runtime/model 사본을 지우고 manifest·로그는 남깁니다(prompt.txt 포함, 사용자 PC의 private 디렉터리).
 
 | 결과 | status / execution_validation / failure_code |
@@ -431,6 +437,7 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 - runtime archive는 private snapshot으로 복사한 후 SHA-256·크기·압축 내용·바이너리 platform을 검사하고 **그 snapshot**만 추출합니다. `extractall`, shell, 임의 명령/추가 argv를 사용하지 않습니다. 내부 라이브러리 alias 외 경로 이탈·특수 파일·링크는 거부합니다.
 - 모델은 같은 filesystem이면 hard link, 아니면 0400 private 복사본입니다. link는 원본과 inode를 공유하므로 복사본처럼 이후 원본 변경에서 격리되지 않습니다. 대신 (1) link 직후 (device, inode, size, mtime_ns)를 고정하고 그 파일 전체를 SHA-256으로 재계산하며(읽는 동안의 변경은 기존 `open_regular` identity 검사가 거부), (2) 이름 변경 후·프로세스 시작 직전·종료 후에 같은 identity를 다시 비교합니다. 시작 전 변경은 실행하지 않고 `staged_model_modified`, 종료 후 확인된 변경은 성공을 `failed`/`staged_model_modified`로 바꿉니다. ctime·link 수는 다른 작업의 link/cleanup으로도 바뀌므로 비교하지 않습니다. 크기·mtime을 그대로 둔 같은 사용자의 의도적 덮어쓰기는 이 stat 비교로 잡지 못하며, 이 실행기는 그런 프로세스를 막는 sandbox가 아닙니다.
 - 지원 profile은 고정 llama.cpp **b12110 / `llama-completion`**입니다. CPU 요청은 `--device none`, GPU layers 0, op-offload 해제를, GPU 요청은 profile의 device와 GPU layers 999를 강제하고 로그로 전체 offload를 확인합니다. 둘 다 fit 해제, offline 모드입니다. HOME/TMP/cache를 작업 안에 두고 토큰·proxy·loader injection·사용자 LLAMA 옵션 환경 변수를 전달하지 않습니다(Linux GPU의 `LD_LIBRARY_PATH`는 이 작업이 푼 디렉터리만).
+- prompt 형식(CPU·GPU 동일): 모델 GGUF에 `tokenizer.chat_template`가 있으면(GGUF metadata를 bounded read) 그 템플릿으로 사용자 한 턴을 만들어 실행합니다(`--conversation --single-turn --jinja`). 템플릿이 thinking 전환(`enable_thinking` 또는 `/no_think`)을 지원하면 `--system-prompt /no_think`로 추론 출력을 끕니다(b12110 `llama-completion`은 `enable_thinking=false`를 템플릿에 넘기지 못하고 `--reasoning off`/`--reasoning-budget 0`도 적용하지 않음을 실측). 템플릿이 없으면 기존처럼 `--no-conversation`으로 원문을 이어 씁니다. 선택한 방식은 manifest `prompt_format`에 기록하고, metadata를 읽을 수 없으면 실행하지 않습니다(`model_metadata_invalid`).
 - context는 이 profile에서 256 이상·256 배수로 제한합니다. 요청한 context와 실제 `generate: n_ctx` 로그가 다르거나 확인되지 않으면 성공으로 기록하지 않습니다. batch/ubatch도 context와 512 중 작은 값으로 고정합니다.
 - 토큰·thread·context·실행 timeout·합산 로그 크기는 요청에 묶이고 상한이 있습니다. timeout은 모델 subprocess 실행 구간이며 snapshot/추출은 별도 byte budget으로 제한합니다. OS 전체 메모리·CPU quota를 제공하는 sandbox는 아닙니다.
 - Linux/macOS의 소유 process group에 TERM 후 KILL을 보내고 leader를 마지막에 회수합니다. 일부러 `setsid/setpgid`로 탈출하는 프로그램, 외부 SIGCHLD reaper, 악성 바이너리는 지원하지 않습니다. 실행 전 checksum 일치는 신뢰할 수 있는 배포 출처·라이선스 확인을 대신하지 않습니다.

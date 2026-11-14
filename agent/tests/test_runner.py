@@ -554,6 +554,51 @@ def test_extra_archives_are_required_for_a_gpu_request(tmp_path, monkeypatch):
         LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+@pytest.mark.parametrize("gpu", [False, True])
+def test_chat_model_runs_one_templated_turn_without_thinking_on_cpu_and_gpu(tmp_path, monkeypatch, gpu):
+    import hashlib
+
+    from compass_agent import runner as runner_module
+    from test_gguf_metadata import QWEN3_LIKE, _string, gguf
+
+    spec, runtime, model, *extra = gpu_request(tmp_path) if gpu else request(tmp_path)
+    data = gguf([("tokenizer.chat_template", 8, _string(QWEN3_LIKE))])
+    model.write_bytes(data)
+    checksum = "sha256:" + hashlib.sha256(data).hexdigest()
+    spec["model_artifact"].update(checksum=checksum, download_bytes=len(data), installed_bytes=len(data))
+    spec["model_layout"]["files"][0].update(checksum=checksum, size_bytes=len(data))
+    _linux(monkeypatch, runner_module)
+    _fake_process(monkeypatch, runner_module)
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec),
+                         extra_paths=extra)
+    runner.start()
+    argv = runner._process._argv
+    assert "--no-conversation" not in argv
+    index = argv.index("--conversation")
+    assert argv[index:index + 5] == ["--conversation", "--single-turn", "--jinja", "--system-prompt", "/no_think"]
+    assert argv[argv.index("--seed") + 1] == "1"
+    runner.logs()["stderr"].write_text(GPU_LOG if gpu else "generate: n_ctx = 256, n_batch = 256\n")
+    manifest = runner.wait()
+    assert manifest["state"] == "succeeded"
+    assert manifest["prompt_format"] == {"mode": "chat_template", "thinking": "disabled"}
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_unreadable_model_metadata_never_starts_the_process(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    _linux(monkeypatch, runner_module)
+    launched = _fake_process(monkeypatch, runner_module)
+    monkeypatch.setattr(runner_module, "chat_template", lambda path: (_ for _ in ()).throw(ValueError("x")))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    with pytest.raises(PlanError, match="^model_metadata_invalid$"):
+        runner.start()
+    assert launched == []
+
+
 @pytest.mark.parametrize("log,expected", [
     ("using device MTL0 (Apple M5 Max) (unknown id) - 1 MiB free\noffloaded 29/29 layers to GPU\n",
      (None, {"device": "MTL0", "offloaded_layers": 29, "total_layers": 29})),
