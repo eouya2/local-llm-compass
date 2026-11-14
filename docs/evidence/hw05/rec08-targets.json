@@ -1,0 +1,20 @@
+{
+  "reserved_bytes": 2147483648,
+  "valid_days": 60,
+  "evidence_commit": "EVIDENCE_COMMIT",
+  "matrices": [
+    "docs/evidence/hw05/MODEL_MATRIX_M5.json",
+    "docs/evidence/hw05/MODEL_MATRIX_SPARK.json",
+    "docs/evidence/hw05/MODEL_MATRIX_WSL2.json"
+  ],
+  "platforms": [
+    {"platform_id": "cpu-apple", "os": "macos", "architecture": "aarch64",
+     "condition_evidence": ["docs/evidence/hw04/M5_MAX.json", "docs/evidence/hw04/JOB_E2E.json", "contracts/runtime-profiles.json"]},
+    {"platform_id": "cpu-linux-aarch64", "os": "linux", "architecture": "aarch64",
+     "condition_evidence": ["docs/evidence/hw04/REMOTE_LINUX.json", "docs/evidence/hw04/JOB_E2E.json", "contracts/runtime-profiles.json"]},
+    {"platform_id": "cpu-linux", "os": "linux", "architecture": "x86_64",
+     "condition_evidence": ["docs/evidence/hw04/REMOTE_LINUX.json", "docs/evidence/hw04/JOB_E2E.json", "contracts/runtime-profiles.json"]},
+    {"platform_id": "cpu-wsl", "os": "linux", "architecture": "x86_64",
+     "condition_evidence": ["docs/evidence/hw04/REMOTE_LINUX.json", "docs/evidence/hw04/JOB_E2E.json", "contracts/runtime-profiles.json"]}
+  ]
+}
