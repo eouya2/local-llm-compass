@@ -20,7 +20,9 @@ class CPUOption(m.Contract):
     model_checksum: m.Digest
     runtime_checksum: m.Digest
     platform_id: m.ID
-    cpu_model: m.Text
+    # None: evidence for any CPU on platform_id. A string pins one observed `cpu.model`
+    # (compared with whitespace collapsed).
+    cpu_model: m.Text | None = None
     context_tokens: int = Field(ge=256, le=32768, multiple_of=256)
     max_context_tokens: int = Field(gt=0)
     batch_size: int = Field(gt=0, le=512)
@@ -46,11 +48,18 @@ def observed(field, kind):
     return value if field.get("status") == "observed" and type(value) is kind else None
 
 
+def same_cpu(pinned, observed_model):
+    if pinned is None:
+        return True
+    return observed_model is not None and " ".join(pinned.split()) == " ".join(observed_model.split())
+
+
 def cpu_pool(report):
     # Match the CPU's pool in this execution environment, never a separate GPU or physical host.
+    # Apple Silicon reports the CPU's RAM as `shared_system` once Metal confirms unified memory.
     ids = set(report.get("cpu", {}).get("memory_pool_ids", []))
     pools = [p for p in report["memory"]["pools"] if p["id"] in ids
-             and p["scope"] == "execution_environment" and p["kind"] == "system_ram"]
+             and p["scope"] == "execution_environment" and p["kind"] in {"system_ram", "shared_system"}]
     if len(pools) != 1:
         return None, None
     pool = pools[0]
@@ -78,7 +87,6 @@ def select(selector, *, request, report, models, runtime, catalog_revision, algo
     missing = [key for key, absent in (
         ("memory_pool_id", pool_id is None), ("available_bytes", available is None),
         ("target.platform", os_name is None or architecture is None),
-        ("target.cpu_model", cpu_model is None),
         ("target.container_runtime", context == "container"),
         ("memory_reservation_policy", not inputs_path),
     ) if absent]
@@ -102,7 +110,7 @@ def select(selector, *, request, report, models, runtime, catalog_revision, algo
             record = records.get((option.model_id, option.model_revision, option.model_checksum))
             if (record is None or option.runtime_checksum != runtime["checksum"]
                     or option.platform_id not in platform_ids
-                    or option.cpu_model != cpu_model
+                    or not same_cpu(option.cpu_model, cpu_model)
                     or not option.collected <= evidence_as_of <= option.expires
                     or option.batch_size != min(option.context_tokens, 512)):
                 continue
