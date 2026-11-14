@@ -446,6 +446,16 @@ def physical_cores(system=None):
     return None
 
 
+def default_threads(host, system=None):
+    """CPU threads as the agent runs jobs: macOS top-tier cores (hw.perflevel0), else physical cores."""
+    system = platform.system() if system is None else system
+    if system == "Darwin":
+        value = _command(["sysctl", "-n", "hw.perflevel0.physicalcpu"])
+        if value and value.isdigit() and int(value) > 0:
+            return int(value)
+    return host["physical_cores"]
+
+
 def _command(argv):
     try:
         return subprocess.run(argv, capture_output=True, text=True, timeout=10,
@@ -772,7 +782,8 @@ def parse_args(argv=None):
                         + ", ".join(model["id"] for model in MODELS))
     parser.add_argument("--contexts", default=",".join(map(str, CONTEXTS)))
     parser.add_argument("--threads", type=int, default=None,
-                        help="default: physical core count")
+                        help="default: physical cores of the fastest core tier (macOS hw.perflevel0), "
+                        "else physical cores; the agent's job default")
     parser.add_argument("--cache", type=Path, default=None,
                         help="persistent download cache; default: temporary, removed at exit")
     parser.add_argument("--output", type=Path, required=True)
@@ -848,7 +859,7 @@ def main(argv=None):
         raise MeasureError(f"{pin['profile_id']} names no accelerator device")
     host = host_facts()
     # mlx-lm schedules its own GPU work; it takes no thread count.
-    threads = None if mlx else args.threads or host["physical_cores"]
+    threads = None if mlx else args.threads or default_threads(host)
     if not threads and not mlx:
         raise MeasureError("physical core count unknown; pass --threads")
     if args.repeats < 1:

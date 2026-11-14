@@ -19,6 +19,8 @@ import math
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -109,13 +111,37 @@ class JobRefused(Exception):
         super().__init__(code)
 
 
+def default_threads():
+    """llama.cpp CPU threads: the physical cores of the fastest core tier.
+
+    More threads than that is slower, not faster: on an M5 Max (6 + 12 cores) all 18 threads
+    generated 4.7x (Qwen3-0.6B) and 1.8x (8B) slower than the 6 top-tier cores, and SMT siblings
+    add no arithmetic. macOS names the top tier hw.perflevel0; elsewhere physical cores.
+    """
+    count = None
+    if sys.platform == "darwin":
+        try:
+            value = subprocess.run(["sysctl", "-n", "hw.perflevel0.physicalcpu"], capture_output=True,
+                                   text=True, timeout=5, check=True).stdout.strip()
+            count = int(value) if value.isdigit() else None
+        except (OSError, subprocess.SubprocessError):
+            count = None
+    if not count:
+        try:
+            import psutil
+            count = psutil.cpu_count(logical=False)
+        except ImportError:
+            count = None
+    return max(1, min(count or os.cpu_count() or 1, 256))
+
+
 @dataclass(frozen=True)
 class JobSettings:
     """Local execution policy; the server cannot raise these limits."""
 
     run_timeout_seconds: int = 600
     download_timeout_seconds: float = 600.0
-    threads: int = field(default_factory=lambda: max(1, min(os.cpu_count() or 1, 256)))
+    threads: int = field(default_factory=default_threads)
     seed: int = 1
     log_limit_bytes: int = 1024 * 1024
 
