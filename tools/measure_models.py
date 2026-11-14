@@ -113,10 +113,13 @@ MLX_NOTES = ["MLX: python -m mlx_lm generate on the Apple GPU (MLX default devic
              " generated tokens fit it (observed_context_source = requested_max_kv_size)",
              "peak_rss_bytes is ru_maxrss of the python process (wait4); mlx_peak_memory_bytes is"
              " mlx-lm's own 'Peak memory: X GB' (MLX allocator peak, unified memory, X * 1e9)",
-             "memory need for unified memory: peak_rss_bytes_max + mlx_peak_memory_bytes_max",
+             "memory need for unified memory: peak_rss_bytes_max + mlx_peak_memory_bytes (summary max)",
              "load_ms, buffers and offloaded_layers are not reported by mlx-lm (null)",
              "eval_runs is mlx-lm's generated token count; output_bytes counts the answer text only",
              "models[].sha256 is the MLX catalog checksum (canonical manifest digest), not a file hash",
+             "speculative (runtime block): every run used that MLX draft model with --draft-model/"
+             "--num-draft-tokens (greedy speculative decoding: same output as the target alone); the target"
+             " equal to the draft is skipped; peak RSS and the MLX peak then cover both models",
              "summary: max peak RSS, median throughput over samples"]
 
 _NUMBER = r"([0-9]+(?:\.[0-9]+)?|inf|nan)"
@@ -473,14 +476,18 @@ def llama_argv(executable, model_path, prompt_path, context, threads, device=Non
             "--no-display-prompt", "--simple-io", "--no-warmup", "--no-escape"]
 
 
-def mlx_argv(python, model_dir, context):
+def mlx_argv(python, model_dir, context, draft_dir=None, num_draft_tokens=3):
     """Greedy, seeded mlx-lm generation of MAX_TOKENS on the raw prompt (stdin), KV cache = context.
 
     --ignore-chat-template matches llama_argv's --no-conversation: both measure the raw prompt.
+    ``draft_dir`` adds speculative decoding with that MLX draft model.
     """
-    return [str(python), "-I", "-m", "mlx_lm", "generate", "--model", str(model_dir), "--prompt", "-",
+    argv = [str(python), "-I", "-m", "mlx_lm", "generate", "--model", str(model_dir), "--prompt", "-",
             "--ignore-chat-template", "--max-tokens", str(MAX_TOKENS), "--temp", "0",
             "--seed", str(SEED), "--max-kv-size", str(context)]
+    if draft_dir is not None:
+        argv += ["--draft-model", str(draft_dir), "--num-draft-tokens", str(num_draft_tokens)]
+    return argv
 
 
 def _load_average():
@@ -608,7 +615,7 @@ def summarize_samples(samples):
     if any("mlx_peak_memory_bytes" in sample for sample in samples):
         # Unified memory: the MLX allocator's own peak, next to the process peak RSS.
         peaks = [sample["mlx_peak_memory_bytes"] for sample in ok if sample.get("mlx_peak_memory_bytes")]
-        summary["mlx_peak_memory_bytes_max"] = max(peaks) if peaks else None
+        summary["mlx_peak_memory_bytes"] = max(peaks) if peaks else None
     return summary
 
 
@@ -634,6 +641,9 @@ def parse_args(argv=None):
                         help="runtime profile backend (GPU backends offload every layer)")
     parser.add_argument("--profile", default=None,
                         help="exact runtime profile id (default: newest for the backend)")
+    parser.add_argument("--draft", default=None,
+                        help="mlx only: model id whose MLX build is the speculative draft model for every run")
+    parser.add_argument("--num-draft-tokens", type=int, default=3, help="mlx --draft only: tokens per draft (1..8)")
     return parser.parse_args(argv)
 
 
@@ -653,7 +663,7 @@ def mlx_model_record(model, entry):
     canonical = json.dumps({"repo": entry["repo"], "revision": entry["revision"],
                             "files": [{key: item[key] for key in ("path", "checksum", "size_bytes")}
                                       for item in entry["files"]]}, sort_keys=True, separators=(",", ":"))
-    return {"id": model["id"], "mlx_model_id": entry["model_id"], "repo": entry["repo"],
+    return {"id": entry["model_id"], "gguf_model": model["id"], "repo": entry["repo"],
             "revision": entry["revision"], "files": len(entry["files"]),
             "bytes": sum(item["size_bytes"] for item in entry["files"]),
             "sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(), "license": model["license"]}
@@ -682,6 +692,9 @@ def main(argv=None):
     pin = select_runtime_profile(os_name, arch, args.backend, args.profile)
     mlx = args.backend == "mlx"
     manifests = {model["id"]: mlx_model(model) for model in models} if mlx else {}
+    if args.draft is not None and (not mlx or not 1 <= args.num_draft_tokens <= 8):
+        raise MeasureError("--draft needs --backend mlx and --num-draft-tokens 1..8")
+    draft = mlx_model({"id": args.draft}) if args.draft is not None else None
     device = (pin["accelerator"] or {}).get("device") if args.backend != "cpu" else None
     if args.backend != "cpu" and not device:
         raise MeasureError(f"{pin['profile_id']} names no accelerator device")
@@ -722,11 +735,18 @@ def main(argv=None):
                         "extra_artifacts": [{"source": a["source"], "sha256": a["sha256"]}
                                             for a in pin["artifacts"][1:]],
                         "source_revision": pin["source_revision"],
-                        "executable": "python -m mlx_lm generate" if mlx else "llama-completion"},
+                        "executable": "python -m mlx_lm generate" if mlx else "llama-completion",
+                        "speculative": None if draft is None else {
+                            "draft_model_id": draft["model_id"], "draft_model": args.draft,
+                            "draft_sha256": mlx_model_record({"id": args.draft, "license": "apache-2.0"},
+                                                             draft)["sha256"],
+                            "num_draft_tokens": args.num_draft_tokens}},
             "parameters": {"threads": threads, "max_tokens": MAX_TOKENS, "seed": SEED,
                            "contexts": contexts, "repeats": args.repeats, "prompt_sha256":
                            hashlib.sha256(PROMPT.encode()).hexdigest(),
-                           "argv_first_context": (["python"] + mlx_argv("python", "<model dir>", contexts[0])[1:]
+                           "argv_first_context": (["python"] + mlx_argv(
+                               "python", "<model dir>", contexts[0], None if draft is None else "<draft dir>",
+                               args.num_draft_tokens)[1:]
                                                   if mlx else ["llama-completion"] + llama_argv(
                                                       "llama-completion", "<model.gguf>", "<prompt.txt>",
                                                       contexts[0], threads, device)[1:]),
@@ -757,7 +777,16 @@ def main(argv=None):
             environment = runtime_environment(work / "runtime")
         prompt_path = work / "prompt.txt"
         prompt_path.write_text(PROMPT, encoding="utf-8")
+        draft_path = None
+        if draft is not None:
+            draft_path, got = fetch_mlx_model(draft, cache)
+            downloaded += got
         for model in models:
+            # MLX matrices name models by their MLX catalog id (results[].model == models[].id).
+            label = manifests[model["id"]]["model_id"] if mlx else model["id"]
+            if draft is not None and model["id"] == args.draft:
+                results.append({"model": label, "skipped": "target is the draft model", "runs": []})
+                continue
             fetch_started = time.monotonic()
             size = sum(item["size_bytes"] for item in manifests[model["id"]]["files"]) if mlx else model["bytes"]
             try:
@@ -767,19 +796,20 @@ def main(argv=None):
                     model_path = cache / f"{model['id']}-{model['sha256'][:12]}.gguf"
                     got = fetch(model["url"], model["sha256"], model["bytes"], model_path)
             except (MeasureError, OSError) as error:
-                results.append({"model": model["id"], "error": redact(str(error))})
+                results.append({"model": label, "error": redact(str(error))})
                 continue
             downloaded += got
             reused += size if got == 0 else 0
-            entry = {"model": model["id"], "downloaded_bytes": got, "cache_hit": got == 0,
+            entry = {"model": label, "downloaded_bytes": got, "cache_hit": got == 0,
                      "fetch_seconds": round(time.monotonic() - fetch_started, 1), "runs": []}
             for context in contexts:
                 samples = []
                 for repeat in range(1, args.repeats + 1):
-                    print(f"[measure] {model['id']} ctx={context} #{repeat}",
+                    print(f"[measure] {label} ctx={context} #{repeat}",
                           file=sys.stderr, flush=True)
                     if mlx:
-                        sample = run_once(mlx_argv(executable, model_path, context), work, args.timeout,
+                        sample = run_once(mlx_argv(executable, model_path, context, draft_path,
+                                                   args.num_draft_tokens), work, args.timeout,
                                           redact, environment, stdin_path=prompt_path,
                                           parse_stdout=lambda text, context=context: parse_mlx_output(
                                               text, context))
@@ -806,7 +836,7 @@ def main(argv=None):
     write_report(complete=True)
     failed = [item for item in results if "error" in item
               or any(run["summary"]["succeeded"] != run["summary"]["samples"]
-                     for run in item["runs"])]
+                     for run in item.get("runs", []))]
     return 1 if failed else 0
 
 

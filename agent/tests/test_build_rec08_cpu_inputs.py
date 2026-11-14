@@ -143,8 +143,8 @@ def test_matrix_from_another_runtime_build_is_refused(tmp_path):
 
 
 def test_mlx_options_count_the_mlx_peak_on_top_of_rss_without_offload_lines(tmp_path):
-    runs = {(SMALL, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes_max": GIB},
-            (LARGE, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes_max": None}}
+    runs = {(SMALL, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes": GIB},
+            (LARGE, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes": None}}
     spec = write_tree(tmp_path, {"mlx.json": matrix("macos", "aarch64", runs, "mlx-mac")}, [APPLE_MLX, CPU_APPLE])
     got = options(build_inputs.build(spec, root=tmp_path))
     option = got[("apple-metal", SMALL, 2048)]

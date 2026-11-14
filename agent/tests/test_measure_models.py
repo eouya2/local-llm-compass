@@ -286,8 +286,8 @@ def test_mlx_summary_keeps_the_mlx_peak_and_llama_summary_does_not_gain_it():
     sample = {"timed_out": False, "exit_code": 0, "peak_rss_bytes": 10, "wall_seconds": 1.0,
               "load_average_1m_before": 1.0, **measure.parse_mlx_output(MLX_STDOUT, 2048)}
     sample["failure"] = measure.sample_failure(sample, 2048, gpu=True, mlx=True)
-    assert measure.summarize_samples([sample])["mlx_peak_memory_bytes_max"] == 675_000_000
-    assert "mlx_peak_memory_bytes_max" not in measure.summarize_samples([_judged()])
+    assert measure.summarize_samples([sample])["mlx_peak_memory_bytes"] == 675_000_000
+    assert "mlx_peak_memory_bytes" not in measure.summarize_samples([_judged()])
 
 
 def test_mlx_profile_pins_the_interpreter_and_every_wheel():
@@ -304,7 +304,7 @@ def test_every_measured_model_has_an_mlx_build_with_its_catalog_checksum():
     for model in measure.MODELS:
         entry = measure.mlx_model(model)
         record = measure.mlx_model_record(model, entry)
-        assert record["id"] == model["id"] and record["mlx_model_id"] == measure.MLX_MODELS[model["id"]]
+        assert record["id"] == measure.MLX_MODELS[model["id"]] and record["gguf_model"] == model["id"]
         assert record["bytes"] == sum(item["size_bytes"] for item in entry["files"])
         assert len(record["sha256"]) == 64
     record = measure.mlx_model_record(measure.MODELS[0], measure.mlx_model(measure.MODELS[0]))
@@ -319,3 +319,17 @@ def test_mlx_argv_is_greedy_seeded_raw_prompt_on_stdin_with_kv_cache_at_the_cont
     assert argv[argv.index("--prompt") + 1] == "-" and "--ignore-chat-template" in argv
     assert argv[argv.index("--temp") + 1] == "0" and argv[argv.index("--max-kv-size") + 1] == "8192"
     assert argv[argv.index("--max-tokens") + 1] == str(measure.MAX_TOKENS)
+
+
+def test_mlx_argv_with_a_draft_model_adds_speculative_decoding():
+    argv = measure.mlx_argv("python", "model-dir", 2048, "draft-dir", 4)
+    assert argv[argv.index("--draft-model") + 1] == "draft-dir"
+    assert argv[argv.index("--num-draft-tokens") + 1] == "4"
+    assert "--draft-model" not in measure.mlx_argv("python", "model-dir", 2048)
+
+
+@pytest.mark.parametrize("argv", [["--backend", "metal", "--draft", "qwen3-0.6b-q8_0"],
+                                  ["--backend", "mlx", "--draft", "qwen3-0.6b-q8_0", "--num-draft-tokens", "9"]])
+def test_draft_needs_mlx_and_a_valid_draft_count(argv, tmp_path):
+    with pytest.raises(measure.MeasureError):
+        measure.main(["--label", "x", "--output", str(tmp_path / "o.json"), "--models", "qwen3-8b-q4_k_m", *argv])

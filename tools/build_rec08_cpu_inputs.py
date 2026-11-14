@@ -85,7 +85,7 @@ def measurements(path, matrix, catalog, profiles):
                 continue
             layers = summary.get("offloaded_layers")
             backend = profile["runtime"]["backend"]
-            mlx_peak = summary.get("mlx_peak_memory_bytes_max")
+            mlx_peak = summary.get("mlx_peak_memory_bytes")
             if backend == "mlx":
                 # mlx-lm reports no layer offload; MLX runs on the GPU by construction, and its
                 # own allocator peak is the device memory need.
