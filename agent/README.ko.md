@@ -90,12 +90,12 @@ stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting
 
 연결 중 heartbeat가 `active`로 확인될 때마다 같은 주기로 진단 요청을 조회합니다. 진단은 사용자가 `POST /api/v1/hosts/{host_id}/diagnostics`로 만들며 agent가 스스로 만들지 않습니다.
 
-1. `GET /api/v1/hosts/{host_id}/diagnostics?limit=100[&after_id=…]`(agent Bearer, 200). ID 순 페이지를 최대 100쪽 읽고 `queued`만 고릅니다. 필드 집합·host_id·상태 enum이 다르거나 ID가 중복되면 거부합니다.
+1. `GET /api/v1/hosts/{host_id}/diagnostics?status=queued&limit=100[&after_id=…]`(agent Bearer, 200). 서버가 `queued`만 돌려주며, ID 순 페이지를 최대 100쪽 읽습니다. 그래도 `queued`가 아닌 항목은 실행하지 않습니다. 필드 집합·host_id·상태 enum이 다르거나 ID가 중복되면 거부합니다.
 2. `POST …/diagnostics/{diagnostic_id}/events` `{"status":"running","error_code":null}` → 200.
 3. `detect`와 같은 전체 모드 감지기(Fastfetch + 선택형 probe)를 한 번 실행합니다. 설치·다운로드·모델 실행은 하지 않습니다.
-4. `POST /api/v1/hosts/{host_id}/capabilities` `{"diagnostic_id", "report"}` → 201. 서버가 보고서 저장과 `succeeded` 전환을 한 transaction으로 처리하므로 완료 이벤트는 없습니다(계약의 이벤트는 `running`/`failed`뿐).
+4. `POST /api/v1/hosts/{host_id}/capabilities?response=receipt` `{"diagnostic_id", "report"}` → 201 `{"diagnostic_id", "report_id", "host_id", "received_at"}`. 서버가 보고서 저장과 `succeeded` 전환을 한 transaction으로 처리하므로 완료 이벤트는 없습니다(계약의 이벤트는 `running`/`failed`뿐). 접수 응답만 받으므로 보고서 본문이 되돌아오지 않습니다.
 
-모든 POST에 새 Idempotency-Key·X-Request-ID를 붙이고 자동 재시도하지 않습니다. 요청 본문은 서버 한계인 1 MiB, 보고서를 되돌려주는 업로드 응답은 1 MiB + 64 KiB, 그 밖의 응답은 64 KiB로 제한합니다. 추가 인자는 `--fastfetch`(기본 PATH의 `fastfetch`)와 `--detect-timeout`(subprocess별, 기본 10초)입니다.
+모든 POST에 새 Idempotency-Key·X-Request-ID를 붙이고 자동 재시도하지 않습니다. 요청 본문은 서버 한계인 1 MiB, 모든 응답은 64 KiB로 제한합니다. 추가 인자는 `--fastfetch`(기본 PATH의 `fastfetch`)와 `--detect-timeout`(subprocess별, 기본 10초)입니다.
 
 | 상황 | 서버에 보내는 `failed` error_code | 세션 |
 | --- | --- | --- |
