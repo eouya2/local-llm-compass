@@ -1,0 +1,246 @@
+{
+  "$defs": {
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "pool_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pool Id",
+          "type": "string"
+        },
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "formula": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Formula",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "pool_id",
+        "bytes",
+        "formula"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "PoolEstimate": {
+      "additionalProperties": false,
+      "properties": {
+        "pool_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pool Id",
+          "type": "string"
+        },
+        "available_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Available Bytes"
+        },
+        "reserved_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reserved Bytes"
+        },
+        "addressable_limit_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Addressable Limit Bytes"
+        },
+        "budget_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Budget Bytes"
+        },
+        "required_bytes": {
+          "minimum": 0,
+          "title": "Required Bytes",
+          "type": "integer"
+        },
+        "headroom_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Headroom Bytes"
+        },
+        "fits": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fits"
+        }
+      },
+      "required": [
+        "pool_id",
+        "available_bytes",
+        "reserved_bytes",
+        "addressable_limit_bytes",
+        "budget_bytes",
+        "required_bytes",
+        "headroom_bytes",
+        "fits"
+      ],
+      "title": "PoolEstimate",
+      "type": "object"
+    },
+    "Support": {
+      "enum": [
+        "supported",
+        "conditional",
+        "unsupported",
+        "unknown"
+      ],
+      "title": "Support",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "rec-02-v1",
+      "default": "rec-02-v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "fits",
+        "does_not_fit",
+        "needs_information",
+        "unsupported",
+        "invalid_request"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "support": {
+      "$ref": "#/$defs/Support"
+    },
+    "recommendable": {
+      "title": "Recommendable",
+      "type": "boolean"
+    },
+    "execution_validation": {
+      "const": "NOT_TESTED",
+      "default": "NOT_TESTED",
+      "title": "Execution Validation",
+      "type": "string"
+    },
+    "estimated_total_bytes": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Estimated Total Bytes"
+    },
+    "components": {
+      "items": {
+        "$ref": "#/$defs/Component"
+      },
+      "title": "Components",
+      "type": "array"
+    },
+    "pools": {
+      "items": {
+        "$ref": "#/$defs/PoolEstimate"
+      },
+      "title": "Pools",
+      "type": "array"
+    },
+    "missing_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Fields",
+      "type": "array"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "assumptions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Assumptions",
+      "type": "array"
+    },
+    "provenance": {
+      "additionalProperties": true,
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "required": [
+    "status",
+    "support",
+    "recommendable",
+    "estimated_total_bytes",
+    "components",
+    "pools",
+    "missing_fields",
+    "reasons",
+    "assumptions",
+    "provenance"
+  ],
+  "title": "EstimateResult",
+  "type": "object"
+}

@@ -1,5 +1,8 @@
 # REC-01 지원 행렬 초안 v0.1
 
+추론 메모리 계산식, CPU/unified/discrete pool 구분 및 실제 연결 전제는 [REC-02.md](REC-02.md)를 참고한다.
+REC-02 회귀를 포함한 전체 검사는 `python -m pytest tests -q`로 실행한다.
+
 플랫폼별 소스·라이선스·runner 계약 초안과 남은 연동 조건은 [REC-06.md](REC-06.md)를 참고한다.
 
 행 하나는 작업·실행기·OS·가속기·백엔드 버전·정밀도·모델·revision·라이선스 조합이다. Python 계약은 support_matrix.py의 Cell, Evidence, Decision에 정의한다. fixtures/placeholder.json은 세 실행 경로의 합성 입력이다. 추론 근거를 LoRA나 QLoRA에 재사용하지 않는다.
