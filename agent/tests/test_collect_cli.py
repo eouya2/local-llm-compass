@@ -17,6 +17,12 @@ from compass_agent.normalize import normalize
 collector = importlib.import_module("compass_agent.collect")
 
 
+@pytest.fixture(autouse=True)
+def no_detect_virt(monkeypatch):
+    # Scripted _run answers below cover Fastfetch only; systemd-detect-virt has its own tests.
+    monkeypatch.setattr(collector, "detect_virt_signals", lambda *args, **kwargs: ())
+
+
 def result(stdout="[]", stderr="", returncode=0):
     return subprocess.CompletedProcess([], returncode, stdout, stderr)
 

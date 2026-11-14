@@ -28,6 +28,7 @@ from .artifact_files import (
 from .artifact_io import CHUNK_BYTES, ReadBudget, open_regular
 from .model_cache import required_free_bytes
 from .planning_validation import PlanError
+from .runner_contract import runtime_archives
 
 _MAX_READ_BYTES = 128 * 1024 ** 3
 _DISK_FULL = frozenset({errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)})
@@ -44,7 +45,7 @@ def _native_platform(spec):
                     "amd64": "x86_64"}.get(platform.machine().lower())
     if system is None or architecture is None:
         raise PlanError("runner_platform_unsupported")
-    for artifact in (spec["runtime_artifact"], spec["model_artifact"]):
+    for artifact in (*runtime_archives(spec), spec["model_artifact"]):
         if (artifact["os"], artifact["architecture"]) != (system, architecture):
             raise PlanError("artifact_platform_mismatch")
     if system != "windows" and spec["runtime_environment"]["entrypoint"].lower().endswith(".exe"):
@@ -52,14 +53,14 @@ def _native_platform(spec):
 
 
 def _budget(spec):
-    runtime, model = spec["runtime_artifact"], spec["model_artifact"]
-    sizes = [item[key] for item in (runtime, model) for key in ("download_bytes", "installed_bytes")]
+    archives, model = runtime_archives(spec), spec["model_artifact"]
+    sizes = [item[key] for item in (*archives, model) for key in ("download_bytes", "installed_bytes")]
     if any(type(size) is not int or size < 0 for size in sizes):
         raise PlanError("invalid_artifact_size")
     # Snapshot + hash + two archive passes, including decoded tar metadata.
     # Padding/metadata is bounded too, rather than trusting an expansion ratio.
-    limit = (6 * runtime["download_bytes"] + 4 * runtime["installed_bytes"]
-             + 2 * model["download_bytes"] + 16 * CHUNK_BYTES)
+    limit = sum(6 * item["download_bytes"] + 4 * item["installed_bytes"] for item in archives)
+    limit += 2 * model["download_bytes"] + 16 * CHUNK_BYTES * len(archives)
     if limit > _MAX_READ_BYTES:
         raise PlanError("inspection_budget_exceeded")
     return ReadBudget(limit)
@@ -153,6 +154,10 @@ def _directories(root, name):
 
 
 def _extract(snapshot, root, artifact, budget):
+    """Extract into ``root`` (which may already hold another archive); return file directories.
+
+    A member that would replace anything already present is ``archive_path_collision``.
+    """
     # inspect_file_artifact already validated this private immutable snapshot.
     # Reuse its inventory rules as a second boundary on destination creation.
     inventory = _Inventory()
@@ -168,6 +173,8 @@ def _extract(snapshot, root, artifact, budget):
             if parent:
                 _directories(root, parent)
             destination = root / name
+            if os.path.lexists(destination):
+                raise PlanError("archive_path_collision")
             _copy(handle, destination, size, budget)
             destination.chmod(0o500)
             inventory.files[name] = True
@@ -226,23 +233,37 @@ def _extract(snapshot, root, artifact, budget):
     # No links exist while directories/files are being written. The shared
     # inventory rejects aliases as parents, cycles, and non-file destinations.
     for name, target in inventory.links.items():
+        if os.path.lexists(root / name):
+            raise PlanError("archive_path_collision")
         (root / name).symlink_to(target.rsplit("/", 1)[-1])
+    return sorted({name.rpartition("/")[0] for name in inventory.files})
 
 
-def stage_artifacts(spec, runtime_path, model_path, job_dir):
+def stage_artifacts(spec, runtime_path, model_path, job_dir, extra_paths=()):
     """Stage checked snapshot bytes into a new caller-owned private directory.
+
+    ``extra_paths`` are the local archives for ``spec["runtime_extras"]`` (GPU
+    requests), in order. Each is snapshotted, inspected as a shared-library
+    archive and extracted into the same ``runtime`` directory as the runtime
+    archive; nothing may overwrite another archive's member.
 
     On failure only this call's newly created subdirectories (and links in
     them, never the linked source) are removed. Measurement facts contain no
     caller paths; ``measurements["model_staging"]`` is ``hard_link`` or ``copy``.
     ``model_identity`` is the staged model's pinned (device, inode, size,
     mtime_ns), taken before its full re-hash; it is for in-process checks only
-    and is not recorded. Returned Path refs are private execution inputs, not
-    proof of dependency compatibility or containment.
+    and is not recorded. ``library_dirs`` lists the entrypoint's directory, then
+    every directory holding extra-archive files (for the Linux loader path).
+    Returned Path refs are private execution inputs, not proof of dependency
+    compatibility or containment.
     """
     created = []
     try:
         _native_platform(spec)
+        extras = list(spec.get("runtime_extras", ()))
+        extra_paths = list(extra_paths)
+        if len(extra_paths) != len(extras):
+            raise PlanError("runtime_extra_paths_mismatch")
         budget = _budget(spec)
         job = Path(job_dir)
         info = job.lstat()
@@ -258,6 +279,9 @@ def stage_artifacts(spec, runtime_path, model_path, job_dir):
         artifacts = [spec["runtime_artifact"], spec["model_artifact"]]
         runtime_snapshot, model_snapshot = staging / "runtime.archive", staging / "model.gguf"
         _snapshot(runtime_path, runtime_snapshot, artifacts[0], budget)
+        extra_snapshots = [staging / f"runtime-extra-{index}.archive" for index in range(len(extras))]
+        for source, snapshot, artifact in zip(extra_paths, extra_snapshots, extras):
+            _snapshot(source, snapshot, artifact, budget)
         method = _stage_model(model_path, model_snapshot, artifacts[1], budget)
         # Pinned before hashing: the hash below then covers exactly these bytes.
         pinned = model_identity(model_snapshot)
@@ -268,8 +292,18 @@ def stage_artifacts(spec, runtime_path, model_path, job_dir):
                 artifact, snapshot, model_layout=spec["model_layout"],
                 runtime_environment=spec["runtime_environment"], artifacts=artifacts, budget=budget,
             )
+        if extras:
+            measurements["runtime_extras"] = [inspect_file_artifact(
+                artifact, snapshot, model_layout=None, runtime_environment=None,
+                artifacts=[*artifacts, *extras], budget=budget, shared_libraries=True,
+            ) for artifact, snapshot in zip(extras, extra_snapshots)]
         _extract(runtime_snapshot, runtime, artifacts[0], budget)
-        executable = runtime / spec["runtime_environment"]["entrypoint"]
+        entrypoint = spec["runtime_environment"]["entrypoint"]
+        library_dirs = [entrypoint.rpartition("/")[0]]
+        for artifact, snapshot in zip(extras, extra_snapshots):
+            library_dirs.extend(item for item in _extract(snapshot, runtime, artifact, budget)
+                                if item not in library_dirs)
+        executable = runtime / entrypoint
         staged_model = model / "model.gguf"
         model_snapshot.rename(staged_model)
         if model_identity(staged_model) != pinned:
@@ -278,7 +312,8 @@ def stage_artifacts(spec, runtime_path, model_path, job_dir):
         shutil.rmtree(staging)
         measurements.update(read_bytes=budget.consumed, read_limit_bytes=budget.limit)
         return {"executable": executable, "model": staged_model, "measurements": measurements,
-                "model_identity": pinned}
+                "model_identity": pinned,
+                "library_dirs": [runtime / name if name else runtime for name in library_dirs]}
     except BaseException as error:
         cleanup_failed = False
         for directory in reversed(created):

@@ -1,29 +1,58 @@
-# 런타임 프로필 고정 표
+# 런타임 프로필 고정 표 (`runtime-profiles-v2`)
 
-서버가 설치 계획의 `changes`를 만들 때 쓰는 HW 소유 고정 표입니다(D4). 서버는 런타임 URL·해시·크기를 직접 정하지 않고 이 표에서 그대로 가져옵니다.
+서버가 설치 계획의 `changes`와 작업 lease의 `runtime`을 만들 때 쓰는 HW 소유 고정 표입니다(D4/D5). 서버는 런타임 URL·해시·크기를 직접 정하지 않고 이 표에서 그대로 가져옵니다. GPU가 있으면 GPU 프로필을, 없거나 쓸 수 없으면 CPU 프로필을 씁니다.
 
 - 데이터: [`contracts/runtime-profiles.json`](../contracts/runtime-profiles.json)
 - 스키마: [`contracts/runtime-profiles.schema.json`](../contracts/runtime-profiles.schema.json) (JSON Schema Draft 2020-12)
 - 검사: [`agent/tests/test_runtime_profiles.py`](../agent/tests/test_runtime_profiles.py) (`agent-test.yml`에서 실행)
+- agent 패키지 사본: `agent/src/compass_agent/plan_contracts/runtime-profiles.json`(바이트 동일, 테스트로 확인)
 
 ## 대상
 
-[llama.cpp b12110](https://github.com/ggml-org/llama.cpp/releases/tag/b12110)(commit `cd959bae99ff4bed22bef2604f45241c09bbb8c8`) 공식 CPU prebuilt만 담습니다. 라이선스는 MIT입니다([LICENSE](https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE)).
+[llama.cpp b12110](https://github.com/ggml-org/llama.cpp/releases/tag/b12110)(commit `cd959bae99ff4bed22bef2604f45241c09bbb8c8`) 공식 prebuilt만 담습니다. 라이선스는 MIT입니다([LICENSE](https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE)). CUDA 프로필의 추가 압축 파일(cudart·cuBLAS 라이브러리)은 같은 release의 `cudart-llama-…` asset이며 NVIDIA CUDA 재배포 라이브러리입니다.
 
-| 프로필 id | HW-01 `system.os` | HW-01 `system.architecture` | upstream asset |
+| 프로필 id | os / arch | backend | GPU vendor | 실행 환경 | 최소 driver | asset (+추가) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `llama-cpp-b12110-cpu-macos-aarch64` | macos / aarch64 | cpu | — | — | — | `llama-b12110-bin-macos-arm64.tar.gz` |
+| `llama-cpp-b12110-cpu-linux-x86-64` | linux / x86_64 | cpu | — | — | — | `llama-b12110-bin-ubuntu-x64.tar.gz` |
+| `llama-cpp-b12110-cpu-linux-aarch64` | linux / aarch64 | cpu | — | — | — | `llama-b12110-bin-ubuntu-arm64.tar.gz` |
+| `llama-cpp-b12110-metal-macos-aarch64` | macos / aarch64 | metal | apple | native_host | — | CPU와 같은 macOS arm64 asset(Metal 포함) |
+| `llama-cpp-b12110-cuda13-linux-aarch64` | linux / aarch64 | cuda | nvidia | native_host | 580.65.06 | `…-ubuntu-cuda-13.4-arm64` + `cudart-…-cuda-13.4-arm64` |
+| `llama-cpp-b12110-cuda13-linux-x86-64` | linux / x86_64 | cuda | nvidia | native_host, wsl | 580.65.06 | `…-ubuntu-cuda-13.4-x64` + `cudart-…-cuda-13.4-x64` |
+| `llama-cpp-b12110-cuda12-linux-x86-64` | linux / x86_64 | cuda | nvidia | native_host, wsl | 570.26 | `…-ubuntu-cuda-12.8-x64` + `cudart-…-cuda-12.8-x64` |
+| `llama-cpp-b12110-vulkan-linux-x86-64` | linux / x86_64 | vulkan | amd, intel | native_host | — | `llama-b12110-bin-ubuntu-vulkan-x64.tar.gz` |
+| `llama-cpp-b12110-vulkan-linux-aarch64` | linux / aarch64 | vulkan | amd, intel | native_host | — | `llama-b12110-bin-ubuntu-vulkan-arm64.tar.gz` |
+
+네이티브 Windows는 범위 밖이라 프로필이 없습니다. Windows 사용자는 WSL2에서 agent를 실행하며, HW-01에서 `system.os = linux`, `execution_context = wsl`이므로 Linux x86_64 CPU 프로필과 CUDA x86_64 프로필(WSL 허용)에 해당합니다. Vulkan 프로필은 WSL을 허용하지 않습니다.
+
+### 압축 파일 측정값 (2026-11-14, agent 자체 검사·추출 규칙으로 실측)
+
+모든 asset을 내려받아 SHA-256과 크기를 GitHub release digest와 대조한 뒤, agent의 `inspect_file_artifact`(경로 안전성·같은 디렉터리 symlink만 허용·entrypoint 바이너리 헤더 확인)와 runner의 `_extract`로 실제 압축 해제했습니다. `installed_bytes`는 일반 파일 payload 합계이며 추출 결과 바이트 합과 일치했습니다. 모든 llama 압축 파일의 entrypoint는 `llama-b12110/llama-completion`입니다.
+
+| asset | download_bytes | installed_bytes | 파일 / symlink |
 | --- | --- | --- | --- |
-| `llama-cpp-b12110-cpu-macos-aarch64` | `macos` | `aarch64` | `llama-b12110-bin-macos-arm64.tar.gz` |
-| `llama-cpp-b12110-cpu-linux-x86-64` | `linux` | `x86_64` | `llama-b12110-bin-ubuntu-x64.tar.gz` |
-| `llama-cpp-b12110-cpu-linux-aarch64` | `linux` | `aarch64` | `llama-b12110-bin-ubuntu-arm64.tar.gz` |
+| `llama-b12110-bin-macos-arm64.tar.gz` | 16650691 | 42092502 | 43 / 18 |
+| `llama-b12110-bin-ubuntu-cuda-13.4-arm64.tar.gz` | 163315223 | 211769510 | 46 / 10 |
+| `cudart-llama-b12110-bin-ubuntu-cuda-13.4-arm64.tar.gz` | 552521396 | 718801936 | 3 / 0 |
+| `llama-b12110-bin-ubuntu-cuda-13.4-x64.tar.gz` | 168275993 | 232568406 | 52 / 10 |
+| `cudart-llama-b12110-bin-ubuntu-cuda-13.4-x64.tar.gz` | 440232657 | 603362352 | 3 / 0 |
+| `llama-b12110-bin-ubuntu-cuda-12.8-x64.tar.gz` | 187314621 | 246070310 | 52 / 10 |
+| `cudart-llama-b12110-bin-ubuntu-cuda-12.8-x64.tar.gz` | 594371477 | 868893264 | 3 / 0 |
+| `llama-b12110-bin-ubuntu-vulkan-x64.tar.gz` | 35858360 | 99395798 | 52 / 10 |
+| `llama-b12110-bin-ubuntu-vulkan-arm64.tar.gz` | 29168359 | 76864558 | 46 / 10 |
 
-네이티브 Windows는 데모 범위 밖이라 프로필이 없습니다. WSL은 HW-01에서 `system.os = linux`이므로 Linux x86_64 프로필에 해당합니다.
+**cudart 압축 파일 구조.** `llama-b12110/`가 아니라 자기 최상위 디렉터리(`cudart-llama-b12110-bin-ubuntu-cuda-<ver>-<arch>/`)에 `libcudart.so.<major>`, `libcublas.so.<major>`, `libcublasLt.so.<major>` 세 파일만 있고 symlink·라이선스 파일은 없습니다. `libggml-cuda.so`는 RUNPATH `$ORIGIN`으로 `libcudart.so.13`·`libcublas.so.13`·`libcuda.so.1`(드라이버)을 찾으므로, 같은 runtime 디렉터리에 함께 풀어도 라이브러리가 바이너리 "옆"에 오지 않습니다. 그래서 agent는 두 압축 파일을 같은 `runtime/`에 풀고(서로 덮어쓰면 `archive_path_collision`) Linux GPU 실행에서 entrypoint 디렉터리와 추가 압축 파일의 라이브러리 디렉터리를 이 작업 전용 `LD_LIBRARY_PATH`로 지정합니다. 드라이버(`libcuda.so.1`, WSL은 `/usr/lib/wsl/lib`)는 시스템 loader 설정에서 찾습니다.
 
 ## 선택 규칙
 
-HW-01 보고서의 `system.os.value`와 `system.architecture.value`가 프로필 `platform`과 **정확히 같을 때만** 그 프로필을 고릅니다. 두 쌍은 표 안에서 유일합니다.
-
-- 값이 `null`(unknown), `other`, `windows`, `x86`, `armv7l`이거나 표에 없는 조합이면 프로필이 없습니다. 이 경우 계획을 만들지 않고 "지원 런타임 없음"으로 처리합니다.
-- 비슷한 플랫폼으로 대체하거나 기본 프로필을 고르지 않습니다. 예: OS가 unknown인 DGX Spark 예시는 `aarch64`라도 Linux 프로필로 추측하지 않습니다.
+1. **CPU**: HW-01 `system.os.value`와 `system.architecture.value`가 프로필 `platform`과 정확히 같은 CPU 프로필(`accelerator: null`) 하나. (os, architecture)마다 정확히 하나입니다.
+2. **GPU**(서버 `select_runtimes`, 계약 C2): 같은 플랫폼의 GPU 프로필 중 다음을 모두 만족하는 것을 CPU보다 앞에 둡니다.
+   - 어떤 `gpu_inventory.devices[*]`의 관측 `vendor`가 `accelerator.vendors`에 있음
+   - 관측 `system.execution_context`가 `accelerator.execution_contexts`에 있음(unknown은 macOS/Apple에서만 native_host로 취급)
+   - `min_driver_version`이 있으면 그 장치의 관측 `driver_version`이 점으로 나눈 정수 비교로 이상
+   - x86_64 CUDA는 해당하는 것 중 가장 높은 것(13 > 12)만
+   - GPU 메모리 예산은 장치의 `memory_pool_ids` pool(`dedicated_vram` 또는 `shared_system`)의 available bytes. pool이 없으면 GPU 후보 없음(추측 금지)
+- 값이 `null`(unknown), `other`, `windows`, `x86`, `armv7l`이거나 표에 없는 조합이면 프로필이 없습니다. 비슷한 플랫폼으로 대체하거나 기본 프로필을 고르지 않습니다.
 
 ## 필드
 
@@ -31,52 +60,56 @@ HW-01 보고서의 `system.os.value`와 `system.architecture.value`가 프로필
 | --- | --- |
 | `id` | 안정적인 프로필 id. BE id 패턴의 부분집합(`^[a-z0-9][a-z0-9-]{0,127}$`) |
 | `platform.os`, `platform.architecture` | 선택 키(HW-01 값) |
-| `runtime.kind/name/version/backend` | `package` / `llama.cpp` / `b12110` / `cpu` |
+| `runtime.kind/name/version/backend` | `package` / `llama.cpp` / `b12110` / `cpu`·`metal`·`cuda`·`vulkan` |
 | `runtime.source_revision` | release tag가 가리키는 upstream commit |
-| `artifact.source` | GitHub release asset HTTPS URL |
-| `artifact.checksum` | `sha256:<hex>` (GitHub asset digest와 일치) |
-| `artifact.download_bytes` | 압축 파일 크기 |
-| `artifact.installed_bytes` | 압축 해제 후 payload 합계 크기 |
-| `artifact.format` | `tar.gz` |
-| `entrypoint` | 압축 해제 루트 기준 CPU 실행 파일 상대 경로 |
+| `accelerator` | CPU는 `null`. GPU는 `backend`(runtime.backend와 같음), `vendors`, `execution_contexts`, `min_driver_version`(없으면 `null`), llama.cpp `--device` 이름 `device`(`MTL0`/`CUDA0`/`Vulkan0`) |
+| `artifact.source/checksum/download_bytes/installed_bytes/format` | GitHub release asset HTTPS URL, `sha256:<hex>`, 압축 파일 크기, 압축 해제 payload 합계, `tar.gz` |
+| `extra_artifacts[]` | 같은 runtime 디렉터리에 함께 푸는 추가 압축 파일. 현재 CUDA의 `role: cuda_runtime` 하나. 필드는 `artifact`와 같음 |
+| `entrypoint` | 압축 해제 루트 기준 `llama-completion` 상대 경로 |
 | `privilege` | `user`(관리자 권한 없음, 격리 작업 공간에만 설치) |
 | `description` | 동의 화면에 보일 변경 설명 |
 | `license.spdx_id`, `license.url` | `MIT`, tag 고정 LICENSE URL |
-| `verified[]` | 저장소에 있는 실제 실행 증적만 인용. 빈 배열은 미검증 |
+| `verified[]` | 저장소에 있는 실제 실행 증적만 인용(`developer_cpu_smoke` / `developer_gpu_smoke`). 빈 배열은 미검증 |
 
-필드 이름은 runner 요청(`agent/examples/cpu-smoke-b12110-*.json`)의 `runtime_artifact`와 같게 맞췄습니다.
+## lease `runtime` (D5 v2)
+
+서버는 선택한 프로필에서 다음 객체를 만들어 lease에 그대로 싣습니다. agent는 자기 패키지 표에서 같은 `profile_id`의 프로필로 이 객체를 다시 만들어 **정확히** 같은지 비교합니다(다르면 `RUNTIME_PROFILE_MISMATCH`).
+
+```text
+profile_id, name, version, backend, source, checksum, download_bytes, installed_bytes, format,
+entrypoint, source_revision, license(=license.spdx_id), accelerator(=프로필 그대로, CPU는 null),
+extra_artifacts(=프로필 그대로, CPU는 [])
+```
 
 ## 계획 `changes` 항목 매핑
-
-프로필 하나는 BE `PlanChange` 하나가 됩니다. 아래 외의 값을 서버가 만들어 넣지 않습니다.
 
 | `PlanChange` | 프로필 |
 | --- | --- |
 | `kind` | `runtime.kind` |
 | `name` | `runtime.name` |
 | `version` | `runtime.version` |
-| `download_bytes` | `artifact.download_bytes` |
+| `download_bytes` | `artifact.download_bytes` + `extra_artifacts[*].download_bytes` |
 | `privilege` | `privilege` |
 | `description` | `description` |
 
-`artifact.*`, `entrypoint`, `runtime.source_revision`은 계획 항목에 들어가지 않지만, 같은 프로필 id로 작업 claim 응답(D5)에 실어 agent가 내려받은 파일을 검증·실행할 때 씁니다. 테스트는 세 프로필의 매핑 결과를 agent에 고정된 BE `PlanChange` 스키마로 검증합니다.
-
 ## `verified`의 의미와 한계
 
-각 항목은 `docs/evidence/hw04/`의 실제 기록과 runner 요청 예시를 가리킵니다. 테스트는 증적의 기록 시각, 해당 host 기록 안의 요청 경로·런타임 SHA-256·OS/아키텍처·성공 종료(`state = succeeded`, `returncode = 0`)·`execution_context`를 대조합니다.
+각 항목은 `docs/evidence/hw04/`의 실제 기록과 runner 요청 예시(`agent/examples/*-smoke-*.json`)를 가리킵니다. 테스트는 기록 시각, 요청 경로·런타임 SHA-256·OS/아키텍처·성공 종료(`state = succeeded`, `returncode = 0`)·`execution_context`를 대조하고, GPU 항목은 같은 device에 `offloaded N/N`이 기록됐는지도 확인합니다.
 
 | 프로필 | 증적 | 실행 환경 |
 | --- | --- | --- |
-| macOS aarch64 | `M5_MAX.json` | Apple M5 Max, 실행 환경 필드 미기록(`null`) |
-| Linux x86_64 | `REMOTE_LINUX.json#/hosts/wsl2_linux_x86_64` | WSL2(`wsl`). 네이티브 Linux x86_64 실행은 미검증 |
-| Linux aarch64 | `REMOTE_LINUX.json#/hosts/dgx_spark_linux_aarch64` | DGX Spark 계열 네이티브 host, CPU 경로만 |
+| CPU macOS aarch64 | `M5_MAX.json` | Apple M5 Max, 실행 환경 필드 미기록(`null`) |
+| CPU Linux x86_64 | `REMOTE_LINUX.json#/hosts/wsl2_linux_x86_64` | WSL2(`wsl`). 네이티브 Linux x86_64 실행은 미검증 |
+| CPU Linux aarch64 | `REMOTE_LINUX.json#/hosts/dgx_spark_linux_aarch64` | DGX Spark 계열 네이티브 host, CPU 경로만 |
+| Metal macOS aarch64 | `GPU_M5_MAX_METAL.json#/runs/metal_development` | Apple M5 Max, Qwen3-0.6B Q8_0, 29/29 layer MTL0 |
+| CUDA·Vulkan 5종 | 없음(`[]`) | 실제 GPU 실행 증적 전 |
 
-세 기록 모두 개발자용 CPU smoke(`--device none`, GPU layer 0, upstream CI 전용 260K 모델, 16 token)입니다. 서버 동의, 모델 품질, 성능, GPU 가속 근거가 아닙니다.
+CPU 세 기록은 upstream CI 전용 260K 모델 16 token smoke입니다. 어느 기록도 서버 동의나 모델 품질 근거가 아니며, Metal 기록의 처리량은 한 장비·한 번의 개발자 측정입니다.
 
 ## 갱신 절차
 
-런타임 버전이나 asset을 바꿀 때는 runner 고정값(`runner_contract.py`의 `SOURCE_REVISION`·버전 상수, `agent/examples/cpu-smoke-*.json`)과 이 표를 같은 PR에서 바꿉니다. 둘이 다르거나, 예시와 프로필의 플랫폼 집합이 다르면 테스트가 실패합니다. 새 실행 증적이 없으면 `verified`는 비워 둡니다.
+런타임 버전이나 asset을 바꿀 때는 runner 고정값(`runner_contract.py`의 `SOURCE_REVISION`·버전 상수, `agent/examples/*-smoke-*.json`)과 이 표를 같은 PR에서 바꾸고, 새 asset은 실제로 내려받아 위 측정값 표를 다시 계산합니다. 예시와 프로필의 (os, architecture, backend, checksum) 집합이 다르면 테스트가 실패합니다. 새 실행 증적이 없으면 `verified`는 비워 둡니다. backend 사본(`backend/vendor/runtime-profiles/`)도 바이트 동일하게 갱신합니다.
 
 ```bash
-PYTHONUTF8=1 python -m pytest agent/tests/test_runtime_profiles.py -q
+PYTHONUTF8=1 PYTHONPATH=agent/src python -m pytest agent/tests/test_runtime_profiles.py -q
 ```

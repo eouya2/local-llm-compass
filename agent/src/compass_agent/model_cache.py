@@ -519,7 +519,7 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
 
 
 def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
-                    timeout_seconds=60, max_attempts=3):
+                    timeout_seconds=60, max_attempts=3, extra_index=None):
     """Acquire the request's pinned runtime archive bytes under acquire_model's rules.
 
     The same approval, deadline, retry, cancellation, privacy, publication and
@@ -528,10 +528,18 @@ def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
     and the same free-space rule). The archive is cached unextracted as
     ``runtime.archive`` with exactly ``download_bytes`` bytes; the runner later
     snapshots, inspects and extracts it per job. Returns ``runtime_path`` instead
-    of ``model_path``; nothing is extracted or executed here.
+    of ``model_path``; nothing is extracted or executed here. ``extra_index``
+    selects one ``runtime_extras`` archive of a GPU request instead (its own
+    cache entry, keyed by that artifact's digest).
     """
     snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
-    artifact = snapshot["runtime_artifact"]
+    if extra_index is None:
+        artifact = snapshot["runtime_artifact"]
+    else:
+        extras = snapshot.get("runtime_extras", [])
+        if type(extra_index) is not int or not 0 <= extra_index < len(extras):
+            raise PlanError("invalid_runner_request")
+        artifact = extras[extra_index]
     _https_url(artifact["source"])
     return _acquire_checked(artifact, "runtime.archive", "runtime_path", artifact["download_bytes"],
                             cache_root, finite_timeout, cancel_event, max_attempts)

@@ -6,6 +6,7 @@ import json
 import math
 import re
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -53,6 +54,35 @@ def context_signals(root=Path("/")):
     except (OSError, UnicodeError):
         pass
     return tuple(signals)
+
+
+# systemd-detect-virt container identifiers (systemd.io/CONTAINER_INTERFACE); any other
+# identifier it prints with exit status 0 is a VM.
+_CONTAINER_TECHNOLOGIES = frozenset({
+    "docker", "podman", "lxc", "lxc-libvirt", "systemd-nspawn", "rkt", "openvz", "proot", "pouch",
+    "container-other",
+})
+
+
+def detect_virt_signals(run=None, timeout=10.0):
+    """Linux ``systemd-detect-virt``: its ``none`` answer is positive evidence of a native host.
+
+    Returns ("native_host",), ("container",), ("vm",) or () when absent/failed or
+    WSL (which the kernel release already identifies). Output is reduced to one
+    allowlisted token; nothing else is kept.
+    """
+    if not sys.platform.startswith("linux"):
+        return ()
+    try:
+        result = (run or _run)("systemd-detect-virt", [], timeout)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return ()
+    token = result.stdout.strip() if isinstance(result.stdout, str) else ""
+    if token == "none":
+        return ("native_host",)
+    if result.returncode or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", token) or token == "wsl":
+        return ()
+    return ("container",) if token in _CONTAINER_TECHNOLOGIES else ("vm",)
 
 
 def _run(executable, arguments, timeout, *, config=None):
@@ -131,7 +161,7 @@ def collect(executable="fastfetch", timeout=10.0, *, inventory_only=False):
     """
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and positive")
-    signals = context_signals()
+    signals = context_signals() + detect_virt_signals(timeout=timeout)
     version = "unknown"
     try:
         result = _run(executable, ["--version-raw"], timeout)

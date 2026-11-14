@@ -160,7 +160,8 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
     signals = set(context_signals) & {"container", "vm"}
     if signals:
         evidence.append(dict(id="context-probe", kind="local_probe",
-                             source="Positive container marker or known virtual DMI product; names discarded",
+                             source="Positive container marker, known virtual DMI product or "
+                                    "systemd-detect-virt identifier; names discarded",
                              recorded_at=stamp, observed_at=stamp,
                              scope="execution_environment", reference_url=None))
         # A container may use a WSL kernel; report the immediate execution boundary.
@@ -168,6 +169,13 @@ def normalize(payload, *, version="unknown", observed_at=None, context_signals=(
             context = observed("container", "context-probe", "medium")
         elif not wsl_kernel:
             context = observed("vm", "context-probe", "medium")
+    elif "native_host" in context_signals and os_name == "linux" and not wsl_kernel:
+        # Only a positive "no VM, no container" answer, never mere absence of markers.
+        evidence.append(dict(id="context-probe", kind="local_probe",
+                             source="systemd-detect-virt reported none (no VM or container detected)",
+                             recorded_at=stamp, observed_at=stamp,
+                             scope="execution_environment", reference_url=None))
+        context = observed("native_host", "context-probe", "medium")
 
     total = fact("Memory", memory.get("total"), "/memory/environment_total_bytes",
                  numeric=True, required=True)

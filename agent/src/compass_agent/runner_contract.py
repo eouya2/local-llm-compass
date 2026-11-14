@@ -1,8 +1,13 @@
-"""CPU run requests: explicit local developer smoke runs or agent-checked server job leases.
+"""Run requests: explicit local developer smoke runs or agent-checked server job leases.
 
 A request never carries consent itself. A development request is authorized by
 a reviewed digest; a job request is built by the agent only after its own
 checks of a server lease (see job_worker), never from HW-03 previews.
+
+CPU requests (``*-cpu-run-v1``) keep their original shape and digests. GPU
+requests (``*-gpu-run-v1``) add the profile's ``accelerator`` and the
+``runtime_extras`` archives (e.g. CUDA runtime libraries) that are extracted
+into the same runtime directory as the main runtime archive.
 """
 
 import platform
@@ -16,6 +21,7 @@ from .planning_validation import (
 )
 
 ADAPTER = "llama-completion-cpu-b12110"
+GPU_ADAPTER = "llama-completion-gpu-b12110"
 SOURCE_REVISION = "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
 # Absolute per-artifact ceiling, independent of this machine's disk and memory
 # (acquisition checks free space; recommendation checks memory). 48 GiB admits
@@ -25,12 +31,22 @@ SOURCE_REVISION = "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
 MAX_ARTIFACT_BYTES = 48 * 1024 ** 3
 DEVELOPMENT_REQUEST = "development-cpu-run-v1"
 JOB_REQUEST = "agent-job-cpu-run-v1"
+DEVELOPMENT_GPU_REQUEST = "development-gpu-run-v1"
+JOB_GPU_REQUEST = "agent-job-gpu-run-v1"
+DEVELOPMENT_REQUESTS = frozenset({DEVELOPMENT_REQUEST, DEVELOPMENT_GPU_REQUEST})
+GPU_REQUESTS = frozenset({DEVELOPMENT_GPU_REQUEST, JOB_GPU_REQUEST})
 # request schema_version -> (scope, execution manifest schema_version, authorization)
 REQUEST_KINDS = {
     DEVELOPMENT_REQUEST: ("local_development_only", "development-cpu-execution-v1",
                           "explicit_local_development_digest"),
     JOB_REQUEST: ("server_job_lease", "agent-job-cpu-execution-v1", "agent_checked_server_lease"),
+    DEVELOPMENT_GPU_REQUEST: ("local_development_only", "development-gpu-execution-v1",
+                              "explicit_local_development_digest"),
+    JOB_GPU_REQUEST: ("server_job_lease", "agent-job-gpu-execution-v1", "agent_checked_server_lease"),
 }
+# accelerator backend -> (llama.cpp device name prefix, the only OS its release build runs on)
+GPU_BACKENDS = {"metal": ("MTL", "macos"), "cuda": ("CUDA", "linux"), "vulkan": ("Vulkan", "linux")}
+MAX_RUNTIME_EXTRAS = 4
 
 
 def _object(properties):
@@ -38,13 +54,28 @@ def _object(properties):
             "required": list(properties), "properties": properties}
 
 
-def request_schema():
+def accelerator_schema():
+    """The runtime-profiles-v2 ``accelerator`` object (non-null form)."""
+    return _object({
+        "backend": {"enum": list(GPU_BACKENDS)},
+        "vendors": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": True,
+                    "items": {"enum": ["apple", "nvidia", "amd", "intel"]}},
+        "execution_contexts": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": True,
+                               "items": {"enum": ["native_host", "wsl", "vm", "container"]}},
+        "min_driver_version": {"anyOf": [{"type": "null"},
+                                         {"type": "string", "pattern": "^[0-9]{1,6}(\\.[0-9]{1,6}){1,3}$"}]},
+        "device": {"type": "string", "pattern": "^(MTL|CUDA|Vulkan)[0-9]{1,2}$"},
+    })
+
+
+def request_schema(gpu=False):
     """Reuse the packaged HW-03 artifact definitions instead of copying them."""
     definitions = load_json(CONTRACTS / "request.json")["$defs"]
-    schema = _object({
-        "schema_version": {"enum": list(REQUEST_KINDS)},
-        "scope": {"enum": [kind[0] for kind in REQUEST_KINDS.values()]},
-        "adapter": {"const": ADAPTER},
+    kinds = [kind for kind in REQUEST_KINDS if (kind in GPU_REQUESTS) == gpu]
+    properties = {
+        "schema_version": {"enum": kinds},
+        "scope": {"enum": sorted({REQUEST_KINDS[kind][0] for kind in kinds})},
+        "adapter": {"const": GPU_ADAPTER if gpu else ADAPTER},
         "runtime_artifact": {"allOf": [
             {"$ref": "#/$defs/artifact"},
             {"properties": {"role": {"const": "runtime"}, "kind": {"const": "package"},
@@ -52,6 +83,17 @@ def request_schema():
                             "format": {"const": "archive"}, "gated": {"const": False},
                             "access_conditions": {"type": "null"},
                             "requires": {"maxItems": 0}}}]},
+    }
+    if gpu:
+        properties["accelerator"] = accelerator_schema()
+        properties["runtime_extras"] = {"type": "array", "maxItems": MAX_RUNTIME_EXTRAS, "items": {"allOf": [
+            {"$ref": "#/$defs/artifact"},
+            {"properties": {"role": {"const": "dependency"}, "kind": {"const": "package"},
+                            "name": {"const": "cuda-runtime"}, "version": {"const": "b12110"},
+                            "format": {"const": "archive"}, "gated": {"const": False},
+                            "access_conditions": {"type": "null"},
+                            "requires": {"maxItems": 0}}}]}}
+    properties.update({
         "model_artifact": {"allOf": [
             {"$ref": "#/$defs/artifact"},
             {"properties": {"role": {"const": "model"}, "kind": {"const": "model"},
@@ -84,29 +126,46 @@ def request_schema():
             "log_limit_bytes": {"type": "integer", "minimum": 1024, "maximum": 64 * 1024 ** 2},
         }),
     })
+    schema = _object(properties)
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$defs"] = definitions
     return schema
 
 
+def is_gpu_request(spec):
+    return isinstance(spec, dict) and spec.get("schema_version") in GPU_REQUESTS
+
+
+def runtime_archives(spec):
+    """The main runtime archive followed by every extra archive extracted beside it."""
+    return [spec["runtime_artifact"], *spec.get("runtime_extras", ())]
+
+
 def validate_request(spec):
     """Return a digest binding every parameter, byte pin and provenance claim."""
     digest = canonical_digest(spec)
-    error = next(StrictValidator(request_schema(), format_checker=FormatChecker())
+    gpu = is_gpu_request(spec)
+    error = next(StrictValidator(request_schema(gpu), format_checker=FormatChecker())
                  .iter_errors(spec), None)
     if error is not None or REQUEST_KINDS[spec["schema_version"]][0] != spec["scope"]:
         raise PlanError("invalid_runner_request")
-    runtime, model = spec["runtime_artifact"], spec["model_artifact"]
-    if runtime["id"] == model["id"]:
+    archives, model = runtime_archives(spec), spec["model_artifact"]
+    if len({artifact["id"] for artifact in (*archives, model)}) != len(archives) + 1:
         raise PlanError("duplicate_artifact_id")
-    if (runtime["os"], runtime["architecture"]) != (model["os"], model["architecture"]):
+    if any((item["os"], item["architecture"]) != (model["os"], model["architecture"])
+           for item in archives):
         raise PlanError("artifact_platform_mismatch")
-    for artifact in (runtime, model):
+    if gpu:
+        prefix, os_name = GPU_BACKENDS[spec["accelerator"]["backend"]]
+        if not spec["accelerator"]["device"].startswith(prefix) or model["os"] != os_name:
+            raise PlanError("invalid_runner_accelerator")
+    for artifact in (*archives, model):
         if not 0 < artifact["installed_bytes"] <= MAX_ARTIFACT_BYTES:
             raise PlanError("artifact_size_limit")
         if artifact["download_bytes"] > MAX_ARTIFACT_BYTES:
             raise PlanError("artifact_size_limit")
-    for source in (runtime["source"], model["source"], spec["build"]["provenance_url"]):
+    for source in (*(item["source"] for item in archives), model["source"],
+                   spec["build"]["provenance_url"]):
         try:
             url = urlsplit(source)
             valid = (url.scheme == "https" and url.hostname and not url.username

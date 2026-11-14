@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force artifacts/hardware
 agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.json
 ```
 
-`memory` extra는 `psutil==7.2.2`를 설치합니다. NVIDIA 상세 조회가 필요하면 운영자가 `pip install -e './agent[memory,nvidia]'`로 `nvidia-ml-py==13.615.71`도 선택합니다. NVML 드라이버 라이브러리는 별도 전제이며, AMD SMI는 해당 OS/장치에 맞는 설치를 사용합니다. Apple Metal은 OS API입니다. 라이브러리 부재·API 미지원은 unknown으로 남기며 감지기가 설치를 수행하지 않습니다.
+`memory` extra는 `psutil==7.2.2`를 설치합니다. NVIDIA는 드라이버와 함께 설치되는 `nvidia-smi`(PATH, WSL2는 `/usr/lib/wsl/lib/nvidia-smi`)로 조회하며, `nvidia-smi`가 없을 때만 선택 설치한 `nvidia-ml-py==13.615.71`(`pip install -e './agent[memory,nvidia]'`)의 NVML로 대체합니다. AMD SMI는 해당 OS/장치에 맞는 설치를 사용합니다. Apple Metal은 OS API입니다. Linux 실행 환경은 `systemd-detect-virt`가 `none`이라고 답할 때만 `native_host`로 관측합니다. 라이브러리 부재·API 미지원은 unknown으로 남기며 감지기가 설치를 수행하지 않습니다.
 
 `python -m compass_agent detect ...`로도 실행할 수 있습니다. `--inventory-only`는 보강 probe 없이 기존 Fastfetch 수집만 수행합니다. `--fastfetch`로 설치된 실행 파일을 지정하고 `--timeout 10`으로 **각 하위 프로세스**의 제한 시간을 정합니다. 전체 제한 시간이 아니므로 최악 대기 시간은 해당 환경에서 실행하는 probe 수에 비례합니다. 기존 파일은 덮어쓰지 않으며 의도적으로 교체할 때만 `--force`를 사용합니다. 출력 디렉터리는 먼저 만들어야 합니다.
 
@@ -124,7 +124,7 @@ agent/.venv/bin/llm-compass-agent connect \
   --job-workspace "$JOB_WORKSPACE" [--job-timeout 600] [--job-download-timeout 600] [--job-threads N]
 ```
 
-`--job-workspace`는 이미 존재하는 사용자 소유 디렉터리여야 하며 지정하지 않으면 작업을 claim하지 않습니다(기존 진단 전용 동작). `cache/`에 검증된 runtime archive·GGUF를 작업 간 재사용하고 `jobs/cpu-run-*`에 작업별 private 실행 디렉터리를 만듭니다. `agent[plan]` 의존성이 없으면 `job_dependencies_missing`으로 enrollment 전에 종료합니다. `--once`에서는 작업을 claim하지 않습니다.
+`--job-workspace`는 이미 존재하는 사용자 소유 디렉터리여야 하며 지정하지 않으면 작업을 claim하지 않습니다(기존 진단 전용 동작). `cache/`에 검증된 runtime archive(GPU 추가 압축 파일 포함)·GGUF를 작업 간 재사용하고 `jobs/cpu-run-*` 또는 `jobs/gpu-run-*`에 작업별 private 실행 디렉터리를 만듭니다. `agent[plan]` 의존성이 없으면 `job_dependencies_missing`으로 enrollment 전에 종료합니다. `--once`에서는 작업을 claim하지 않습니다.
 
 **주기와 스레드.** heartbeat가 `active`이고 실행 중인 작업이 없을 때만 주기마다 최대 한 번 `POST /api/v1/runners/{runner_id}/jobs/claim` `{}`을 보냅니다. 작업은 별도 worker 스레드에서 실행되어 heartbeat는 원래 주기를 유지하고, lease 갱신 스레드는 `min(heartbeat 주기, 남은 lease/2)`마다 `POST /api/v1/jobs/{job_id}/lease` `{"lease_id"}`를 보내 `expires_at` 전에 갱신합니다. claim 응답이 비정상이거나 실패하면 진단 목록 실패처럼 세션을 끝냅니다.
 
@@ -134,17 +134,20 @@ agent/.venv/bin/llm-compass-agent connect \
 | --- | --- |
 | `job.configuration.workload == "inference"` | `JOB_WORKLOAD_UNSUPPORTED` |
 | `job.configuration.backend == "llama.cpp"` | `JOB_BACKEND_UNSUPPORTED` |
-| 이 장비의 HW-01 os/architecture에 정확히 맞는 패키지 내 runtime profile 존재 | `RUNTIME_PLATFORM_UNSUPPORTED` |
-| `lease.runtime`이 그 profile에서 만든 값과 **정확히** 같음(`license`=profile `license.spdx_id`, true≠1 구분) | `RUNTIME_PROFILE_MISMATCH` |
+| 이 장비의 HW-01 os/architecture에 맞는 패키지 내 runtime profile(CPU·GPU)이 하나 이상 존재 | `RUNTIME_PLATFORM_UNSUPPORTED` |
+| `lease.runtime.profile_id`가 이 플랫폼의 profile이고, `lease.runtime`이 그 profile에서 만든 v2 값과 **정확히** 같음(`license`=profile `license.spdx_id`, `accelerator`·`extra_artifacts` 포함, true≠1 구분) | `RUNTIME_PROFILE_MISMATCH` |
 | `lease.model`: 정확한 8개 필드, `format=gguf`, `gated=false`, sha256 checksum, 40/64-hex revision, https source(query·userinfo·fragment 없음), configuration의 model_id/revision 일치 | `MODEL_NOT_ALLOWED` |
 | `model.size_bytes` ≤ 실행기 artifact 절대 상한(48 GiB, [크기 상한과 디스크 여유 공간](#크기-상한과-디스크-여유-공간)) | `MODEL_TOO_LARGE` |
 | `job.input`: prompt 1..4096자(NUL 없음), max_tokens 1..1024, dataset=null | `JOB_INPUT_INVALID` |
 | `configuration.context_length`: 256..32768, 256 배수, max_tokens보다 큼 | `JOB_CONTEXT_UNSUPPORTED` |
 | 위 값으로 만든 실행 요청이 실행기 schema 검사를 통과 | `JOB_REQUEST_INVALID` |
+| GPU profile이면 다운로드 전 agent 자체 재검사: 관측 vendor ∈ `accelerator.vendors`(Apple=Metal 장치, NVIDIA=`nvidia-smi`, AMD/Intel=`/sys/class/drm/card*/device/vendor`), 실행 환경 ∈ `execution_contexts`(WSL 커널 표식·컨테이너/VM 표식·`systemd-detect-virt`; unknown은 macOS/Apple만 native_host로 취급), `min_driver_version` 이상(점으로 나눈 정수 비교) | `GPU_UNAVAILABLE` |
 
 runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사본을 패키지(`plan_contracts/runtime-profiles.json`)에 넣어 사용하며 테스트가 동일성을 확인합니다. `backend_version`·`batch_size`·`quantization`은 실행 매개변수로 쓰지 않습니다(batch는 실행기가 context와 512 중 작은 값으로 고정).
 
-**실행.** 검사한 lease를 실행기의 `agent-job-cpu-run-v1` 요청(scope `server_job_lease`)으로 변환해 기존 경로를 그대로 사용합니다. `development-cpu-run-v1`의 `local_development_only`·개발 digest 승인 의미를 서버 작업에 붙이지 않기 위한 형제 요청 종류이며, schema·artifact 검사·실행 argv·timeout·출력 한도·정리 규칙은 동일합니다. manifest에는 `agent-job-cpu-execution-v1`, `authorization=agent_checked_server_lease`, `server_consent_verified=false`가 기록됩니다. `llm-compass-runner`(개발 CLI)는 이 요청 종류를 `development_request_required`로 거부합니다.
+**실행.** 검사한 lease를 실행기의 `agent-job-cpu-run-v1`(CPU profile) 또는 `agent-job-gpu-run-v1`(GPU profile) 요청(scope `server_job_lease`)으로 변환해 기존 경로를 그대로 사용합니다. `development-*-run-v1`의 `local_development_only`·개발 digest 승인 의미를 서버 작업에 붙이지 않기 위한 형제 요청 종류이며, schema·artifact 검사·timeout·출력 한도·정리 규칙은 동일합니다. manifest에는 `agent-job-cpu-execution-v1`/`agent-job-gpu-execution-v1`, `authorization=agent_checked_server_lease`, `server_consent_verified=false`가 기록됩니다. `llm-compass-runner`(개발 CLI)는 이 요청 종류를 `development_request_required`로 거부합니다.
+
+**GPU 실행.** CPU는 이전과 같이 `--device none --gpu-layers 0 --no-op-offload`로 실행합니다. GPU 요청은 `--device <accelerator.device> --gpu-layers 999`(op offload 허용)로 실행하고, `extra_artifacts`(CUDA runtime 라이브러리)를 runtime archive와 같은 `runtime/`에 풀어(서로 덮어쓰면 `archive_path_collision`) Linux에서는 entrypoint 디렉터리와 추가 압축 파일의 라이브러리 디렉터리만 `LD_LIBRARY_PATH`로 줍니다. 추가 압축 파일의 모든 파일은 대상 os/architecture의 공유 라이브러리 헤더여야 합니다. 성공은 llama 로그에서 요청 device의 `using device <device> (`와 마지막 `offloaded N/N layers to GPU`(N>0)를 모두 확인한 경우만입니다. GPU 작업 안에서 CPU로 대체 실행하지 않습니다.
 
 1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 `llama-completion` 실행 → 50%. 캐시에 완성본이 없는 artifact는 받기 전에 `<workspace>/cache` volume의 여유 공간이 `크기 + max(1 GiB, 10%)` 이상인지 확인합니다.
 2. 실행 기본값: threads=논리 CPU 수(최대 256), seed=1, 실행 timeout 600초(`--job-timeout`, 최대 3600), 출력 로그 합계 1 MiB, 다운로드 기한 600초.
@@ -158,6 +161,9 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 | 출력 한도 초과 | `failed` / `FAILED` / `OUTPUT_LIMIT` |
 | 비정상 종료 코드 | `failed` / `FAILED` / `RUNNER_EXIT_FAILED` |
 | 요청/관측 context 불일치 | `failed` / `FAILED` / `RUNTIME_CONFIGURATION_MISMATCH` |
+| GPU 작업: 요청 device·offload 줄 없음(장치 없음, backend·드라이버 라이브러리 로드 실패, `invalid device`) | `failed` / `FAILED` / `GPU_UNAVAILABLE` |
+| GPU 작업: 일부 layer만 offload(`offloaded M/N`, M<N) | `failed` / `FAILED` / `GPU_OFFLOAD_INCOMPLETE` |
+| GPU 작업: 다운로드 전 agent 재검사 불일치 | `failed` / `NOT_TESTED` / `GPU_UNAVAILABLE` |
 | 다운로드 기한 초과 / 실패 | `failed` / `NOT_TESTED` / `ARTIFACT_DOWNLOAD_TIMEOUT` / `ARTIFACT_DOWNLOAD_FAILED` |
 | 크기·SHA-256 불일치, 작업에 연결된 모델이 검증 후 변경됨(`artifact_changed`) | `failed` / `NOT_TESTED` / `ARTIFACT_VERIFICATION_FAILED` |
 | 실행 중 연결된 모델 변경(`staged_model_modified`, 종료 후 확인) | `failed` / `FAILED` / `ARTIFACT_VERIFICATION_FAILED` |
@@ -207,7 +213,8 @@ stdout에는 `agent-job-v1` 줄이 추가됩니다: `claimed`, `running`(progres
 | 경로 | 직접 확인하는 값 | 보존하는 한계 |
 | --- | --- | --- |
 | CPU/OS 메모리 | psutil 7.x의 total, macOS/Windows `available`; Linux kernel `MemAvailable` | OS 가용량 추정은 할당 보장이 아님. Linux cgroup v2의 경계·모든 상위 한도를 확인할 수 있을 때만 기록; 유한 한도·v1/hybrid·숨겨진 경계·container는 `virtualization_boundary` |
-| NVIDIA/NVML | 일치하는 장치의 total/free bytes·driver | API 메모리 영역을 `kind=unknown`, `scope=device`로 기록. Spark/NUMA/WDDM을 전용 VRAM으로 단정하거나 환경 RAM과 합산하지 않음 |
+| NVIDIA/`nvidia-smi` | `--query-gpu=index,name,driver_version,memory.total,memory.free --format=csv,noheader,nounits`(MiB×1048576)와 별도 `--query-gpu=index,addressing_mode` | 숫자 `memory.total`이고 `addressing_mode`가 ATS가 아니면 GPU별 `dedicated_vram` pool(`<gpu-id>-vram`, `scope=device`, total/free 관측). `memory.total`이 `[N/A]`/`[Not Supported]`이고 ATS면(GB10/DGX Spark처럼 framebuffer 없이 시스템 RAM 사용) 기존 `environment-ram`을 `shared_system`으로 연결(Apple과 같음, WSL·VM·container 경계에서는 연결 안 함). 숫자 total+ATS(Grace Hopper 등)는 `kind=unknown`, 그 밖의 조합은 unknown. driver는 관측 문자열 그대로 |
+| NVIDIA/NVML(대체) | `nvidia-smi`가 없을 때만 일치 장치의 total/free bytes·driver | API 메모리 영역을 `kind=unknown`, `scope=device`로 기록. Spark/NUMA/WDDM을 전용 VRAM으로 단정하거나 환경 RAM과 합산하지 않음 |
 | AMD/AMD SMI | `amdsmi_get_gpu_memory_total(VRAM)`의 bytes·driver | VRAM API 영역의 topology는 unknown. 가용량·APU 공유 연결을 추정하지 않으며 `total-used`를 계산하지 않음. WSL 도구/API 미지원은 unknown |
 | Apple/Metal | `hasUnifiedMemory`가 확인된 장치와 기존 `environment-ram`의 공유 연결 | CPU/GPU가 같은 pool ID를 사용해 중복 합산하지 않음. 권장 working set·최대 buffer 크기를 용량/가용량/할당 한도로 복사하지 않음 |
 | runtime 설치 정보 | 격리된 현재 Python의 distribution metadata, 해당 환경 PATH의 버전 명령 | 다른 venv·사용자 site·`PYTHONPATH`까지 조사한 결과가 아님. 프레임워크를 import하지 않고 장치 접근·추론·LoRA·QLoRA는 모두 `NOT_TESTED` |
@@ -395,7 +402,7 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 | 이미 완성된 캐시 | 크기·SHA-256 재검증에 통과한 entry는 새 공간이 필요 없으므로 여유 공간을 확인하지 않음 | — |
 | 받는 중 디스크 부족 | 쓰기·fsync의 `ENOSPC`/`EDQUOT`도 같은 코드로 보고하고 재시도하지 않음. 자신의 `.partial-*` staging은 삭제 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
 | 메모리 | 다운로드·hash·캐시 재검증·작업 snapshot 모두 1 MiB 단위 스트리밍. 파일 전체를 메모리에 올리지 않음 | — |
-| 작업 디렉터리 | `CpuRunner.start()`는 snapshot·추출 전에 `runtime download+installed bytes + 로그 한도 + 1 MiB`를 확인. 모델은 hard link면 새 공간이 필요 없음. link가 불가능해 복사할 때만(EXDEV·EPERM·EACCES·EMLINK·미지원) 복사 직전 작업 volume에 `모델 크기 + max(1 GiB, 10%)`를 다시 확인하고, 복사 중 `ENOSPC`도 같은 코드 | `insufficient_workspace` / `INSUFFICIENT_WORKSPACE` |
+| 작업 디렉터리 | `LlamaRunner.start()`는 snapshot·추출 전에 `runtime(+추가 압축 파일) download+installed bytes + 로그 한도 + 1 MiB`를 확인. 모델은 hard link면 새 공간이 필요 없음. link가 불가능해 복사할 때만(EXDEV·EPERM·EACCES·EMLINK·미지원) 복사 직전 작업 volume에 `모델 크기 + max(1 GiB, 10%)`를 다시 확인하고, 복사 중 `ENOSPC`도 같은 코드 | `insufficient_workspace` / `INSUFFICIENT_WORKSPACE` |
 | 작업용 모델 공간(작업 경로 사전 확인) | `connect --job-workspace`는 `jobs/`가 `cache/`와 다른 filesystem이면 복사가 확실하므로 다운로드 전에 `jobs/` volume의 `모델 크기 + max(1 GiB, 10%)`를 확인. 같은 filesystem은 캐시 공개가 이미 hard link를 요구하므로 link를 전제로 캐시 공간만 확인 | `insufficient_workspace` / `INSUFFICIENT_WORKSPACE` |
 
 - 48 GiB는 70B Q4_K_M급(약 40 GiB) 단일 파일 GGUF까지 수용하면서, 작업 snapshot의 고정 읽기 budget(모델 2회 + runtime archive 10회, 128 GiB)을 runtime archive 3 GiB 미만에서 넓히지 않고 유지하도록 정했습니다. 이 상한은 해당 모델이 이 장비의 메모리에서 실행 가능하다는 뜻이 아니며, 메모리 적합성은 추천 단계에서 판단합니다.
@@ -410,7 +417,7 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 
 | API/상태 | 의미 |
 | --- | --- |
-| `CpuRunner.start()` | 한 번만 시작. 승인·host/architecture·디스크 확인 후 runtime private snapshot 검증·추출과 모델 link(또는 복사)·재해시, 실행 직전 모델 identity 확인 후 고정 argv로 실행 |
+| `LlamaRunner.start()` | 한 번만 시작. 승인·host/architecture·디스크 확인 후 runtime(+GPU 추가 압축 파일) private snapshot 검증·추출과 모델 link(또는 복사)·재해시, 실행 직전 모델 identity 확인 후 고정 argv로 실행 |
 | `wait()` | `succeeded/failed/timed_out/stopped/cancelled/output_limit` 결과와 manifest 반환. 종료·자식 정리까지 기다림 |
 | `stop()` / `cancel()` | 정지/취소 요청. 실행 전 호출하면 프로세스를 시작하지 않음. 완료 후 호출해도 결과를 바꾸지 않음 |
 | `logs()` | private stdout/stderr 파일 경로. 사용자 프롬프트·모델 출력·로컬 경로가 있을 수 있어 원문 외부 공유 금지 |
@@ -420,7 +427,7 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 - 새 `cpu-run-*` 디렉터리를 작업마다 만듭니다. 입력 파일과 전역 Python/driver를 변경하지 않습니다(hard link도 원본의 bytes·권한을 바꾸지 않음). 성공 시 runtime을 보존하고, 실패·취소 시 작업 쪽 사본/link를 정리합니다. 재실행은 새 디렉터리를 사용합니다.
 - runtime archive는 private snapshot으로 복사한 후 SHA-256·크기·압축 내용·바이너리 platform을 검사하고 **그 snapshot**만 추출합니다. `extractall`, shell, 임의 명령/추가 argv를 사용하지 않습니다. 내부 라이브러리 alias 외 경로 이탈·특수 파일·링크는 거부합니다.
 - 모델은 같은 filesystem이면 hard link, 아니면 0400 private 복사본입니다. link는 원본과 inode를 공유하므로 복사본처럼 이후 원본 변경에서 격리되지 않습니다. 대신 (1) link 직후 (device, inode, size, mtime_ns)를 고정하고 그 파일 전체를 SHA-256으로 재계산하며(읽는 동안의 변경은 기존 `open_regular` identity 검사가 거부), (2) 이름 변경 후·프로세스 시작 직전·종료 후에 같은 identity를 다시 비교합니다. 시작 전 변경은 실행하지 않고 `staged_model_modified`, 종료 후 확인된 변경은 성공을 `failed`/`staged_model_modified`로 바꿉니다. ctime·link 수는 다른 작업의 link/cleanup으로도 바뀌므로 비교하지 않습니다. 크기·mtime을 그대로 둔 같은 사용자의 의도적 덮어쓰기는 이 stat 비교로 잡지 못하며, 이 실행기는 그런 프로세스를 막는 sandbox가 아닙니다.
-- 지원 profile은 고정 llama.cpp **b12110 / `llama-completion`**입니다. `--device none`, GPU layers 0, op-offload 해제, fit 해제, offline 모드를 강제합니다. HOME/TMP/cache를 작업 안에 두고 토큰·proxy·loader injection·사용자 LLAMA 옵션 환경 변수를 전달하지 않습니다.
+- 지원 profile은 고정 llama.cpp **b12110 / `llama-completion`**입니다. CPU 요청은 `--device none`, GPU layers 0, op-offload 해제를, GPU 요청은 profile의 device와 GPU layers 999를 강제하고 로그로 전체 offload를 확인합니다. 둘 다 fit 해제, offline 모드입니다. HOME/TMP/cache를 작업 안에 두고 토큰·proxy·loader injection·사용자 LLAMA 옵션 환경 변수를 전달하지 않습니다(Linux GPU의 `LD_LIBRARY_PATH`는 이 작업이 푼 디렉터리만).
 - context는 이 profile에서 256 이상·256 배수로 제한합니다. 요청한 context와 실제 `generate: n_ctx` 로그가 다르거나 확인되지 않으면 성공으로 기록하지 않습니다. batch/ubatch도 context와 512 중 작은 값으로 고정합니다.
 - 토큰·thread·context·실행 timeout·합산 로그 크기는 요청에 묶이고 상한이 있습니다. timeout은 모델 subprocess 실행 구간이며 snapshot/추출은 별도 byte budget으로 제한합니다. OS 전체 메모리·CPU quota를 제공하는 sandbox는 아닙니다.
 - Linux/macOS의 소유 process group에 TERM 후 KILL을 보내고 leader를 마지막에 회수합니다. 일부러 `setsid/setpgid`로 탈출하는 프로그램, 외부 SIGCHLD reaper, 악성 바이너리는 지원하지 않습니다. 실행 전 checksum 일치는 신뢰할 수 있는 배포 출처·라이선스 확인을 대신하지 않습니다.
@@ -457,6 +464,21 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 - 세 장비(M5·Spark·WSL2) 모두 같은 seed에서 같은 16-token 문장을 생성했습니다. CI 전용 260K 모델의 동작 확인이며 품질·성능 benchmark가 아닙니다.
 - 의존성은 임시 venv에만 설치했고 검증 후 임시 디렉터리를 삭제했습니다. 드라이버·시스템 패키지·전역 Python은 변경하지 않았습니다.
 - 이 결과는 CPU 경로만 해당합니다. Spark의 CUDA, WSL의 AMD ROCm/Vulkan, 학습, gated 모델, 서버 동의 연동은 실행하지 않았고 `server_consent_verified=false`를 유지합니다.
+
+### GPU 실행 (Metal · CUDA · Vulkan)
+
+GPU profile은 `development-gpu-run-v1` 요청(`agent/examples/gpu-smoke-b12110-*.json`, 모델 Qwen3-0.6B Q8_0)으로 같은 개발 CLI에서 실행합니다. CUDA 요청은 `runtime_extras`(cudart·cuBLAS 압축 파일)마다 `--runtime-extra <archive>`를 순서대로 줍니다.
+
+```sh
+agent/.venv/bin/llm-compass-runner fetch-model --request agent/examples/gpu-smoke-b12110-macos-arm64-metal.json \
+  --cache artifacts/models --approve-development-digest "$REVIEWED_DIGEST" --timeout 900
+agent/.venv/bin/llm-compass-runner run --request agent/examples/gpu-smoke-b12110-macos-arm64-metal.json \
+  --runtime "$RUNTIME_ARCHIVE" --model "$MODEL_GGUF" --workspace artifacts/runner \
+  --approve-development-digest "$REVIEWED_DIGEST"
+# CUDA: ... --runtime "$CUDA_ARCHIVE" --runtime-extra "$CUDART_ARCHIVE" ...
+```
+
+2026-11-14 M5 Max 실측([정제된 기록](../docs/evidence/hw04/GPU_M5_MAX_METAL.json)): Metal profile 개발 실행과 실제 `JobWorker` 경로(v2 lease → 자체 Metal 재검사 → HTTPS·SHA-256 캐시 취득 → `gpu-run-*` 실행 → 결과 업로드 → 정리) 모두 `using device MTL0 (Apple M5 Max)`, `offloaded 29/29 layers to GPU`, context 1024, exit 0 `succeeded`. 같은 프롬프트·seed·256 token에서 생성 속도는 Metal 394.27 tok/s(job 경로 317.11), CPU runner(18 threads) 57.97 tok/s로 약 6.8배였습니다. CPU 측정 중 다른 장기 CPU 측정이 같은 장비에서 돌고 있었으므로 CPU 값은 경합 상태이며, 각 1회 측정이라 benchmark가 아닙니다. CUDA·Vulkan profile은 이 장비에서 실행할 수 없어 실제 GPU 실행은 미검증이고 `verified`는 비어 있습니다(압축 파일 다운로드·SHA-256·안전 추출·entrypoint·라이브러리 헤더 검사는 실측).
 
 REC-06 catalog/license 정책, 제품 plan/동일 hash·명시적 동의 결합, runtime·분할 모델 다운로드·gated secret·학습 dataset, MLX/CUDA/AMD adapter, native Windows 실행, REC-08 선택 및 HW-05 통합은 남아 있습니다. HW-04 전체 완료 체크와 #15 종료는 하지 않습니다. build source revision은 고정했지만 upstream 사전 빌드의 전체 CMake 옵션은 확인하지 못해 `build.options=null`로 보존합니다.
 

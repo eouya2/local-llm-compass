@@ -1,0 +1,264 @@
+{
+  "schema_version": "hw04-gpu-smoke-evidence-v1",
+  "recorded_at": "2026-11-14T12:34:21.432190Z",
+  "machine": {
+    "os": "macos",
+    "architecture": "aarch64",
+    "gpu_model": "Apple M5 Max",
+    "gpu_vendor": "apple",
+    "cpu_cores": {
+      "performance_level0": 6,
+      "performance_level1": 12,
+      "logical": 18
+    },
+    "detection": "agent collect(): Apple M5 Max linked to environment-ram (shared_system); accelerator_available(metal profile) == true"
+  },
+  "runs": {
+    "metal_development": {
+      "request": "agent/examples/gpu-smoke-b12110-macos-arm64-metal.json",
+      "development_approval_digest": "sha256:4cda7e36c1fc2277485e90ccb05b7b9a37b52ca1a1c920371d82ea999a51e046",
+      "request_kind": "development-gpu-run-v1",
+      "manifest_schema_version": "development-gpu-execution-v1",
+      "adapter": "llama-completion-gpu-b12110",
+      "authorization": "explicit_local_development_digest",
+      "server_consent_verified": false,
+      "target": {
+        "os": "macos",
+        "architecture": "aarch64",
+        "backend": "metal"
+      },
+      "runtime_artifact": {
+        "checksum": "sha256:4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+        "download_bytes": 16650691,
+        "installed_bytes": 42092502
+      },
+      "model": {
+        "name": "Qwen3-0.6B-Q8_0",
+        "revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+        "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+        "size_bytes": 804753632
+      },
+      "parameters": {
+        "max_tokens": 256,
+        "context_tokens": 1024,
+        "threads": 4,
+        "seed": 1
+      },
+      "process": {
+        "state": "succeeded",
+        "returncode": 0,
+        "stdout_bytes": 1346,
+        "stderr_bytes": 16651
+      },
+      "observed_context_tokens": 1024,
+      "gpu_offload": {
+        "device": "MTL0",
+        "offloaded_layers": 29,
+        "total_layers": 29
+      },
+      "staging": {
+        "model_staging": "hard_link"
+      },
+      "runtime_inspection_checks": [
+        "artifact_sha256_verified",
+        "artifact_download_size_verified",
+        "archive_inventory_safe",
+        "artifact_installed_size_verified",
+        "same_directory_file_symlinks_verified",
+        "runtime_binary_platform_header_verified"
+      ],
+      "throughput": {
+        "load_ms": 161.65,
+        "prompt_eval_ms": 161.4,
+        "prompt_eval_tokens": 14,
+        "prompt_eval_tokens_per_second": 86.74,
+        "eval_ms": 646.76,
+        "eval_tokens": 255,
+        "eval_tokens_per_second": 394.27,
+        "total_ms": 826.24,
+        "total_tokens": 269
+      },
+      "llama_log_lines": [
+        "ggml_metal_device_init: GPU name:   MTL0 (Apple M5 Max)",
+        "ggml_metal_device_init: has unified memory    = true",
+        "llama_prepare_model_devices: using device MTL0 (Apple M5 Max) (unknown id) - 110100 MiB free",
+        "load_tensors: offloaded 29/29 layers to GPU",
+        "system_info: n_threads = 4 (n_threads_batch = 4) / 18 | MTL : EMBED_LIBRARY = 1 | CPU : NEON = 1 | ARM_FMA = 1 | DOTPROD = 1 | LLAMAFILE = 1 | ACCELERATE = 1 | REPACK = 1 | ",
+        "generate: n_ctx = 1024, n_batch = 512, n_predict = 256, n_keep = 0"
+      ],
+      "output_sha256": "sha256:75a1af35330b9553fd7f42eb7976fcde498191fdea9d9671f5d63e12a149eba2",
+      "output_bytes": 1346
+    },
+    "cpu_comparison": {
+      "request": "agent/examples/cpu-compare-b12110-macos-arm64-qwen3.json",
+      "development_approval_digest": "sha256:cd8d9624e6ed5d94057d4a6b7ec216224f710d0dca8de09e42a6bf879d203d09",
+      "request_kind": "development-cpu-run-v1",
+      "manifest_schema_version": "development-cpu-execution-v1",
+      "adapter": "llama-completion-cpu-b12110",
+      "authorization": "explicit_local_development_digest",
+      "server_consent_verified": false,
+      "target": {
+        "os": "macos",
+        "architecture": "aarch64",
+        "backend": "cpu"
+      },
+      "runtime_artifact": {
+        "checksum": "sha256:4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+        "download_bytes": 16650691,
+        "installed_bytes": 42092502
+      },
+      "model": {
+        "name": "Qwen3-0.6B-Q8_0",
+        "revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+        "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+        "size_bytes": 804753632
+      },
+      "parameters": {
+        "max_tokens": 256,
+        "context_tokens": 1024,
+        "threads": 18,
+        "seed": 1
+      },
+      "process": {
+        "state": "succeeded",
+        "returncode": 0,
+        "stdout_bytes": 1306,
+        "stderr_bytes": 22230
+      },
+      "observed_context_tokens": 1024,
+      "staging": {
+        "model_staging": "hard_link"
+      },
+      "runtime_inspection_checks": [
+        "artifact_sha256_verified",
+        "artifact_download_size_verified",
+        "archive_inventory_safe",
+        "artifact_installed_size_verified",
+        "same_directory_file_symlinks_verified",
+        "runtime_binary_platform_header_verified"
+      ],
+      "throughput": {
+        "load_ms": 12.43,
+        "prompt_eval_ms": 12.28,
+        "prompt_eval_tokens": 14,
+        "prompt_eval_tokens_per_second": 1140.53,
+        "eval_ms": 4398.93,
+        "eval_tokens": 255,
+        "eval_tokens_per_second": 57.97,
+        "total_ms": 4432.95,
+        "total_tokens": 269
+      },
+      "llama_log_lines": [
+        "ggml_metal_device_init: GPU name:   MTL0 (Apple M5 Max)",
+        "ggml_metal_device_init: has unified memory    = true",
+        "load_tensors: offloaded 0/29 layers to GPU",
+        "system_info: n_threads = 18 (n_threads_batch = 18) / 18 | MTL : EMBED_LIBRARY = 1 | CPU : NEON = 1 | ARM_FMA = 1 | DOTPROD = 1 | LLAMAFILE = 1 | ACCELERATE = 1 | REPACK = 1 | ",
+        "generate: n_ctx = 1024, n_batch = 512, n_predict = 256, n_keep = 0"
+      ],
+      "output_sha256": "sha256:c38698d8cdf5e7a9a765bbc825ad29c2b609f2652734bfbeab8dd387ce734766",
+      "output_bytes": 1306
+    },
+    "metal_job_worker": {
+      "profile_id": "llama-cpp-b12110-metal-macos-aarch64",
+      "path": "JobWorker.start(lease) with an in-process lease client: authorize (lease.runtime v2 == packaged profile) -> accelerator_available (own detection) -> LocalExecutor HTTPS+SHA-256 cache acquisition of runtime archive and model -> LlamaRunner -> log/result upload -> cleanup",
+      "settings_threads": 18,
+      "accelerator_recheck": [
+        {
+          "backend": "metal",
+          "platform": [
+            "macos",
+            "aarch64"
+          ],
+          "available": true
+        }
+      ],
+      "agent_events": [
+        "claimed",
+        "running",
+        "running",
+        "running",
+        "running",
+        "succeeded"
+      ],
+      "progress_messages": [
+        "Agent checks passed; preparing pinned runtime and model",
+        "Pinned runtime archive verified",
+        "Pinned model file verified",
+        "GPU inference started (metal, MTL0)"
+      ],
+      "uploaded_log_messages": [
+        "GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-metal-macos-aarch64, model qwen3-0-6b-q8-0@afe8ad3577aa22500b3cd1c880f153b3b0e1cae8, context 1024 tokens, max_tokens 256, threads 18, exit code 0, duration 7.9 s, output 1346 bytes",
+        "GPU offload: device MTL0, 29/29 layers"
+      ],
+      "result": {
+        "status": "succeeded",
+        "execution_validation": "PASSED",
+        "failure_code": null
+      },
+      "result_artifact_kinds": [
+        "output"
+      ],
+      "manifest": {
+        "schema_version": "agent-job-gpu-execution-v1",
+        "adapter": "llama-completion-gpu-b12110",
+        "scope": "server_job_lease",
+        "authorization": "agent_checked_server_lease",
+        "target": {
+          "os": "macos",
+          "architecture": "aarch64",
+          "backend": "metal"
+        },
+        "state": "succeeded",
+        "error": null,
+        "gpu_offload": {
+          "device": "MTL0",
+          "offloaded_layers": 29,
+          "total_layers": 29
+        },
+        "observed_context_tokens": 1024,
+        "process": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 1346,
+          "stderr_bytes": 16663
+        },
+        "runtime_retained": false
+      },
+      "runtime_inspection_checks": [
+        "artifact_sha256_verified",
+        "artifact_download_size_verified",
+        "archive_inventory_safe",
+        "artifact_installed_size_verified",
+        "same_directory_file_symlinks_verified",
+        "runtime_binary_platform_header_verified"
+      ],
+      "model_staging": "hard_link",
+      "throughput": {
+        "prompt eval": 839.63,
+        "eval": 317.11
+      },
+      "llama_device_lines": [
+        "MTL0 (Apple M5 Max)"
+      ],
+      "llama_offload_lines": [
+        "offloaded 29/29 layers to GPU"
+      ]
+    }
+  },
+  "comparison": {
+    "model": "Qwen3-0.6B Q8_0 (ggml-org/Qwen3-0.6B-GGUF @ afe8ad35), same prompt, seed 1, 256 new tokens, ctx 1024",
+    "generation_tokens_per_second": {
+      "metal_development": 394.27,
+      "cpu_comparison": 57.97,
+      "metal_job_worker": 317.11
+    },
+    "metal_over_cpu_generation_speedup": 6.8,
+    "caveats": [
+      "One run each on one machine; not a benchmark.",
+      "Another long CPU measurement process was running on this machine during the CPU comparison, so the CPU figure is contended and lower than an idle machine would show.",
+      "--no-warmup: the first Metal prompt batch includes one-time pipeline setup, so Metal prompt-eval throughput on a 14-token prompt is not representative.",
+      "The CPU comparison uses the CPU runner (--device none --gpu-layers 0 --no-op-offload) with 18 threads, the agent's default thread count on this machine."
+    ]
+  },
+  "privacy": "No hostnames, user names, local paths, tokens or prompts beyond the committed example request."
+}

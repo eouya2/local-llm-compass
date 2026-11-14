@@ -1,8 +1,10 @@
-"""A trusted, local CPU adapter for developer runs and agent-checked job leases; not a sandbox."""
+"""A trusted, local llama.cpp adapter (CPU or one GPU) for developer runs and agent-checked job leases; not a sandbox."""
 
 import json
 import os
+import re
 import shutil
+import sys
 import tempfile
 import threading
 from datetime import datetime, timezone
@@ -11,8 +13,16 @@ from pathlib import Path
 from .cli import write_report
 from .planning_validation import PlanError
 from .runner_artifacts import model_identity, stage_artifacts
-from .runner_contract import ADAPTER, REQUEST_KINDS, check_native_target, validate_request
+from .runner_contract import (
+    ADAPTER, GPU_ADAPTER, GPU_REQUESTS, REQUEST_KINDS, check_native_target, is_gpu_request,
+    runtime_archives, validate_request,
+)
 from .runner_process import ProcessRunner
+
+# llama.cpp b12110 log lines (stderr, --log-verbosity 4) that prove where the model ran.
+_DEVICE_LINE = re.compile(r"using device (\S+) \(")
+_OFFLOAD_LINE = re.compile(r"offloaded ([0-9]+)/([0-9]+) layers to GPU")
+_JOB_PREFIXES = ("cpu-run-", "gpu-run-")
 
 
 def _stamp():
@@ -25,8 +35,28 @@ def _private_text(path, content):
         handle.write(content)
 
 
-class CpuRunner:
-    """start/wait/stop/cancel/logs contract shared by future concrete adapters.
+def gpu_offload(log, device):
+    """(error or None, observed facts) for a GPU run's llama.cpp log.
+
+    Success requires the requested device among ``using device`` lines and the
+    last ``offloaded N/M layers to GPU`` with N == M > 0. A missing device or
+    offload line means the GPU backend never initialized (``gpu_unavailable``);
+    a partial offload is ``gpu_offload_incomplete``. There is no CPU fallback.
+    """
+    devices = _DEVICE_LINE.findall(log)
+    offloads = _OFFLOAD_LINE.findall(log)
+    layers = tuple(int(value) for value in offloads[-1]) if offloads else (None, None)
+    facts = {"device": device if device in devices else None,
+             "offloaded_layers": layers[0], "total_layers": layers[1]}
+    if facts["device"] is None or layers[0] is None:
+        return "gpu_unavailable", facts
+    if layers[1] == 0 or layers[0] != layers[1]:
+        return "gpu_offload_incomplete", facts
+    return None, facts
+
+
+class LlamaRunner:
+    """start/wait/stop/cancel/logs contract for one pinned llama-completion run.
 
     Each instance is single-use. A new run gets an independent private runtime
     copy; the model is hard-linked from its verified source when the job shares
@@ -36,16 +66,26 @@ class CpuRunner:
     through a shared link fails the run with ``staged_model_modified``. No HW-03
     preview, fixture or digest is accepted as consent; the request kind only
     records which local check authorized the run.
+
+    A CPU request runs with ``--device none --gpu-layers 0 --no-op-offload``. A
+    GPU request runs on ``accelerator.device`` with every layer offloaded; its
+    ``runtime_extras`` are extracted beside the runtime and, on Linux, every
+    extracted library directory is put on ``LD_LIBRARY_PATH``. A GPU run only
+    succeeds when the log proves a full offload to that device (``gpu_offload``).
     """
 
-    def __init__(self, spec, runtime_path, model_path, workspace, *, approved_digest):
+    def __init__(self, spec, runtime_path, model_path, workspace, *, approved_digest, extra_paths=()):
         digest = validate_request(spec)
         if approved_digest != digest:
             raise PlanError("development_approval_mismatch")
         self.spec = json.loads(json.dumps(spec))
         self.target = check_native_target(self.spec)
         self.digest = digest
+        self.gpu = is_gpu_request(self.spec)
         self.runtime_path = Path(runtime_path)
+        self.extra_paths = [Path(path) for path in extra_paths]
+        if len(self.extra_paths) != len(self.spec.get("runtime_extras", ())):
+            raise PlanError("runtime_extra_paths_mismatch")
         self.model_path = Path(model_path)
         self.workspace = Path(workspace)
         self.job_dir = None
@@ -75,6 +115,11 @@ class CpuRunner:
         if not self._model_unchanged():
             raise PlanError("staged_model_modified")
 
+    def _device_arguments(self):
+        if self.gpu:
+            return ["--device", self.spec["accelerator"]["device"], "--gpu-layers", "999"]
+        return ["--device", "none", "--gpu-layers", "0", "--no-op-offload"]
+
     def start(self):
         if self._started:
             raise PlanError("runner_already_started")
@@ -83,19 +128,21 @@ class CpuRunner:
             raise PlanError("invalid_workspace")
         # The model is linked (no new bytes) or, if linking is impossible, copied
         # only after stage_artifacts checks the job volume again for that copy.
-        runtime = self.spec["runtime_artifact"]
-        required = runtime["download_bytes"] + runtime["installed_bytes"]
+        required = sum(item["download_bytes"] + item["installed_bytes"]
+                       for item in runtime_archives(self.spec))
         required += self.spec["parameters"]["log_limit_bytes"] + 1024 * 1024
         if shutil.disk_usage(self.workspace).free < required:
             raise PlanError("insufficient_workspace")
-        self.job_dir = Path(tempfile.mkdtemp(prefix="cpu-run-", dir=self.workspace)).resolve()
+        prefix = _JOB_PREFIXES[self.gpu]
+        self.job_dir = Path(tempfile.mkdtemp(prefix=prefix, dir=self.workspace)).resolve()
         scope, schema_version, authorization = REQUEST_KINDS[self.spec["schema_version"]]
+        backend = self.spec["accelerator"]["backend"] if self.gpu else "cpu"
         self._manifest = {
-            "schema_version": schema_version, "adapter": ADAPTER,
+            "schema_version": schema_version, "adapter": GPU_ADAPTER if self.gpu else ADAPTER,
             "scope": scope, "request_digest": self.digest,
             "authorization": authorization,
             "server_consent_verified": False, "hardware_report_updated": False,
-            "target": {"os": self.target[0], "architecture": self.target[1], "backend": "cpu"},
+            "target": {"os": self.target[0], "architecture": self.target[1], "backend": backend},
             "request": self.spec, "started_at": _stamp(), "finished_at": None,
             "state": "preparing", "error": None, "process": None,
             "artifacts": None, "runtime_retained": False,
@@ -110,7 +157,8 @@ class CpuRunner:
                 self._manifest["finished_at"] = _stamp()
                 self._save()
                 return self
-            staged = stage_artifacts(self.spec, self.runtime_path, self.model_path, self.job_dir)
+            staged = stage_artifacts(self.spec, self.runtime_path, self.model_path, self.job_dir,
+                                     self.extra_paths)
             self._manifest["artifacts"] = staged["measurements"]
             self._model = staged["model"], staged["model_identity"]
             for name in ("home", "tmp"):
@@ -125,13 +173,16 @@ class CpuRunner:
                     "--ubatch-size", str(min(p["context_tokens"], 512)),
                     "--log-verbosity", "4",
                     "--threads", str(p["threads"]), "--threads-batch", str(p["threads"]),
-                    "--seed", str(p["seed"]), "--device", "none", "--gpu-layers", "0",
-                    "--no-op-offload", "--fit", "off", "--offline", "--no-conversation",
+                    "--seed", str(p["seed"]), *self._device_arguments(),
+                    "--fit", "off", "--offline", "--no-conversation",
                     "--no-display-prompt", "--simple-io", "--no-warmup", "--no-escape"]
             # No inherited credentials, proxies, loader injection or llama options.
             environment = {"PATH": os.defpath, "HOME": str(self.job_dir / "home"),
                            "TMPDIR": str(self.job_dir / "tmp"), "LANG": "C",
                            "XDG_CACHE_HOME": str(self.job_dir / "home" / ".cache")}
+            if self.gpu and sys.platform.startswith("linux"):
+                # Only this job's own extracted directories; the driver comes from the system loader.
+                environment["LD_LIBRARY_PATH"] = os.pathsep.join(str(path) for path in staged["library_dirs"])
             process = ProcessRunner(argv, self.job_dir, environment,
                                     timeout_seconds=p["timeout_seconds"],
                                     log_limit_bytes=p["log_limit_bytes"])
@@ -175,6 +226,9 @@ class CpuRunner:
             elif path.exists():
                 shutil.rmtree(path)
 
+    def _stderr(self):
+        return self.logs()["stderr"].read_text(encoding="utf-8", errors="replace")
+
     def wait(self):
         if not self._started or self.job_dir is None:
             raise PlanError("runner_not_started")
@@ -194,15 +248,24 @@ class CpuRunner:
             state = "failed"
             self._manifest["error"] = "staged_model_modified"
         elif state == "succeeded":
-            import re
-
-            log = self.logs()["stderr"].read_text(encoding="utf-8", errors="replace")
+            log = self._stderr()
             match = re.search(r"generate: n_ctx = ([0-9]+),", log)
             observed = int(match[1]) if match else None
             self._manifest["observed_context_tokens"] = observed
-            if observed != self.spec["parameters"]["context_tokens"]:
+            if self.gpu:
+                error, self._manifest["gpu_offload"] = gpu_offload(log, self.spec["accelerator"]["device"])
+                if error is not None:
+                    state = "failed"
+                    self._manifest["error"] = error
+            if state == "succeeded" and observed != self.spec["parameters"]["context_tokens"]:
                 state = "failed"
                 self._manifest["error"] = "runtime_configuration_mismatch"
+        elif state == "failed" and self.gpu:
+            # A process that exited before proving a full offload never ran on the GPU
+            # (unknown device, backend or driver library load failure).
+            error, self._manifest["gpu_offload"] = gpu_offload(self._stderr(), self.spec["accelerator"]["device"])
+            if error is not None:
+                self._manifest["error"] = error
         self._manifest.update(state=state, process=result, finished_at=_stamp())
         if state != "succeeded":
             try:
@@ -251,7 +314,7 @@ def cleanup_run(job_dir):
     job_dir = Path(job_dir)
     manifest_path = job_dir / "manifest.json"
     if (job_dir.is_symlink() or not job_dir.is_dir()
-            or not job_dir.name.startswith("cpu-run-")
+            or not job_dir.name.startswith(_JOB_PREFIXES)
             or manifest_path.is_symlink() or not manifest_path.is_file()):
         raise PlanError("invalid_job_directory")
     from .planning_validation import load_json
@@ -261,6 +324,7 @@ def cleanup_run(job_dir):
     version = request.get("schema_version") if isinstance(request, dict) else None
     kind = REQUEST_KINDS.get(version) if isinstance(version, str) else None
     if (kind is None
+            or not job_dir.name.startswith(_JOB_PREFIXES[version in GPU_REQUESTS])
             or manifest.get("schema_version") != kind[1]
             or manifest.get("scope") != kind[0]
             or manifest.get("cleanup_confirmed") is not True

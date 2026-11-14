@@ -595,13 +595,37 @@ def test_vm_observations_stay_within_guest_scope(normalize_report):
     assert_unknown(report["system"]["physical_host_os_version"], "virtualization_boundary")
 
 
-@pytest.mark.parametrize("signals", [(), ("native_host",), ("private-sentinel",)])
+@pytest.mark.parametrize("signals", [(), ("private-sentinel",)])
 def test_absence_of_positive_virtualization_signal_does_not_prove_native_host(
     normalize_report, signals
 ):
     report = normalize_report(payload(), context_signals=signals)
     assert_unknown(report["system"]["execution_context"], "virtualization_boundary")
     assert "private-sentinel" not in json.dumps(report)
+
+
+def test_systemd_detect_virt_none_is_positive_native_host_evidence(normalize_report):
+    report = normalize_report(payload(), context_signals=("native_host",))
+    context = report["system"]["execution_context"]
+    assert (context["value"], context["status"], context["evidence_id"]) == ("native_host", "observed",
+                                                                           "context-probe")
+    source = next(item for item in report["evidence"] if item["id"] == "context-probe")
+    assert "systemd-detect-virt" in source["source"] and source["scope"] == "execution_environment"
+
+
+@pytest.mark.parametrize("name,signals,expected", [
+    ("linux-x86-nvidia", ("native_host", "container"), "container"),
+    ("linux-x86-nvidia", ("native_host", "vm"), "vm"),
+    ("wsl-x86-amd-igpu", ("native_host",), "wsl"),
+])
+def test_native_host_never_overrides_a_positive_boundary(normalize_report, name, signals, expected):
+    report = normalize_report(payload(name), context_signals=signals)
+    assert report["system"]["execution_context"]["value"] == expected
+
+
+def test_native_host_signal_is_linux_only(normalize_report):
+    report = normalize_report(payload("apple-m5-max-macos"), context_signals=("native_host",))
+    assert_unknown(report["system"]["execution_context"], "virtualization_boundary")
 
 
 @pytest.mark.parametrize("name", NAMES)

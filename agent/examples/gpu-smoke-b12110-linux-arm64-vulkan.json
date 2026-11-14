@@ -1,0 +1,89 @@
+{
+  "schema_version": "development-gpu-run-v1",
+  "scope": "local_development_only",
+  "adapter": "llama-completion-gpu-b12110",
+  "accelerator": {
+    "backend": "vulkan",
+    "vendors": [
+      "amd",
+      "intel"
+    ],
+    "execution_contexts": [
+      "native_host"
+    ],
+    "min_driver_version": null,
+    "device": "Vulkan0"
+  },
+  "runtime_artifact": {
+    "id": "llama-runtime",
+    "kind": "package",
+    "role": "runtime",
+    "name": "llama.cpp",
+    "version": "b12110",
+    "format": "archive",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-vulkan-arm64.tar.gz",
+    "checksum": "sha256:1c68bf23d35230cc607e3d30f8d447d21fef500d9fa8d65e15520dfa3619ad73",
+    "download_bytes": 29168359,
+    "installed_bytes": 76864558,
+    "license": "MIT",
+    "gated": false,
+    "access_conditions": null,
+    "os": "linux",
+    "architecture": "aarch64",
+    "requires": []
+  },
+  "runtime_extras": [],
+  "model_artifact": {
+    "id": "smoke-model",
+    "kind": "model",
+    "role": "model",
+    "name": "Qwen3-0.6B-Q8_0",
+    "version": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+    "format": "file",
+    "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q8_0.gguf",
+    "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+    "download_bytes": 804753632,
+    "installed_bytes": 804753632,
+    "license": "Apache-2.0",
+    "gated": false,
+    "access_conditions": null,
+    "os": "linux",
+    "architecture": "aarch64",
+    "requires": []
+  },
+  "runtime_environment": {
+    "kind": "prebuilt_archive",
+    "prebuilt": true,
+    "entrypoint": "llama-b12110/llama-completion",
+    "system_requirements": [
+      "Linux with an AMD/Intel GPU, its Vulkan driver and the system Vulkan loader (libvulkan.so.1); every layer is offloaded to Vulkan0 and the log must prove it"
+    ]
+  },
+  "model_layout": {
+    "kind": "single_file",
+    "complete": true,
+    "files": [
+      {
+        "path": "model.gguf",
+        "role": "weights",
+        "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+        "size_bytes": 804753632
+      }
+    ],
+    "weight_map": null
+  },
+  "build": {
+    "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+    "options": null,
+    "provenance_url": "https://github.com/ggml-org/llama.cpp/releases/tag/b12110"
+  },
+  "parameters": {
+    "prompt": "Explain in three sentences why the sky looks blue during the day.",
+    "max_tokens": 256,
+    "context_tokens": 1024,
+    "threads": 4,
+    "seed": 1,
+    "timeout_seconds": 300,
+    "log_limit_bytes": 1048576
+  }
+}

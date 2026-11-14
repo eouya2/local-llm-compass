@@ -8,9 +8,9 @@ import pytest
 
 from compass_agent import runner_contract
 from compass_agent.planning_validation import PlanError
-from compass_agent.runner import CpuRunner, cleanup_run
-from compass_agent.runner_contract import ADAPTER, SOURCE_REVISION, validate_request
-from test_runner_artifacts import binary, inputs
+from compass_agent.runner import LlamaRunner, cleanup_run
+from compass_agent.runner_contract import ADAPTER, GPU_ADAPTER, SOURCE_REVISION, validate_request
+from test_runner_artifacts import binary, inputs, with_extra
 
 
 def request(tmp_path):
@@ -46,11 +46,11 @@ def test_server_preview_cannot_be_used_as_developer_consent(tmp_path):
     spec, runtime, model = request(tmp_path)
     digest = validate_request(spec)
     with pytest.raises(PlanError, match="development_approval_mismatch"):
-        CpuRunner(spec, runtime, model, tmp_path, approved_digest="sha256:" + "0" * 64)
+        LlamaRunner(spec, runtime, model, tmp_path, approved_digest="sha256:" + "0" * 64)
     altered = copy.deepcopy(spec)
     altered["parameters"]["prompt"] = "Changed after review"
     with pytest.raises(PlanError, match="development_approval_mismatch"):
-        CpuRunner(altered, runtime, model, tmp_path, approved_digest=digest)
+        LlamaRunner(altered, runtime, model, tmp_path, approved_digest=digest)
     spec["scope"] = "server_approved"
     with pytest.raises(PlanError, match="invalid_runner_request"):
         validate_request(spec)
@@ -86,7 +86,7 @@ def test_windows_is_rejected_before_staging(tmp_path, monkeypatch):
     monkeypatch.setattr(runner_contract.platform, "system", lambda: "Windows")
     monkeypatch.setattr(runner_contract.platform, "machine", lambda: "AMD64")
     with pytest.raises(PlanError, match="unsupported_process_platform"):
-        CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+        LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     assert not list(tmp_path.glob("cpu-run-*"))
 
 
@@ -97,7 +97,7 @@ def test_failed_staging_preserves_evidence_and_sources(tmp_path, monkeypatch):
     monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
     # Validation fails on pinned bytes before any native executable can launch.
     spec["runtime_artifact"]["checksum"] = "sha256:" + "0" * 64
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     original = runtime.read_bytes(), model.read_bytes()
     with pytest.raises(PlanError, match="artifact_checksum_mismatch"):
         runner.start()
@@ -124,7 +124,7 @@ def test_stop_before_start_never_reads_missing_assets(tmp_path, monkeypatch, met
     monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
     runtime.unlink()
     model.unlink()
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     getattr(runner, method)()
     runner.start()
     result = runner.wait()
@@ -154,7 +154,7 @@ def test_uncertain_process_cleanup_retains_runtime_and_blocks_deletion(tmp_path,
         raise PlanError("process_cleanup_failed")
 
     monkeypatch.setattr(ProcessRunner, "start", cleanup_failure)
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     with pytest.raises(PlanError, match="process_cleanup_failed"):
         runner.start()
     manifest = json.loads((runner.job_dir / "manifest.json").read_text())
@@ -183,7 +183,7 @@ def test_terminal_cleanup_failure_is_persisted_and_not_retried(
                       "stdout_bytes": 0, "stderr_bytes": 0}
     monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: self)
     monkeypatch.setattr(runner_module.ProcessRunner, "wait", lambda self: process_result)
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     runner.start()
     runner.logs()["stderr"].write_text(
         "" if observed_context is None else f"generate: n_ctx = {observed_context},\n")
@@ -246,7 +246,7 @@ def test_failed_terminal_manifest_write_is_retried(tmp_path, monkeypatch, proces
                       "stdout_bytes": 0, "stderr_bytes": 0}
     monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: self)
     monkeypatch.setattr(runner_module.ProcessRunner, "wait", lambda self: process_result)
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     runner.start()
     runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
     attempts = _fail_terminal_saves(monkeypatch, runner_module, failures=2)
@@ -336,7 +336,7 @@ def test_linked_model_change_before_launch_never_starts_the_process(tmp_path, mo
         return staged
 
     monkeypatch.setattr(runner_module, "stage_artifacts", stage_then_tamper)
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     with pytest.raises(PlanError, match="^staged_model_modified$"):
         runner.start()
     assert launched == []
@@ -354,7 +354,7 @@ def test_linked_model_change_during_the_run_fails_it(tmp_path, monkeypatch):
     monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
     monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
     _fake_process(monkeypatch, runner_module, on_wait=lambda: _tamper(model))
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     runner.start()
     assert (runner.job_dir / "model/model.gguf").stat().st_ino == model.stat().st_ino
     runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
@@ -374,7 +374,7 @@ def test_unchanged_linked_model_succeeds_and_cleanup_keeps_the_source(tmp_path, 
     monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
     _fake_process(monkeypatch, runner_module)
     original = model.read_bytes()
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     runner.start()
     runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
     manifest = runner.wait()
@@ -406,8 +406,164 @@ def test_workspace_check_no_longer_reserves_space_for_the_model(tmp_path, monkey
         return SimpleNamespace(total=needed, used=0, free=needed) if len(seen) == 1 else usage(path)
 
     monkeypatch.setattr(runner_module.shutil, "disk_usage", runtime_only)
-    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
     runner.start()
     assert len(seen) == 1  # linked: no second (copy) check
     runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
     assert runner.wait()["state"] == "succeeded"
+
+
+CUDA = {"backend": "cuda", "vendors": ["nvidia"], "execution_contexts": ["native_host", "wsl"],
+        "min_driver_version": "580.65.06", "device": "CUDA0"}
+GPU_LOG = ("llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 4090) (0000:01:00.0) - 23012 MiB free\n"
+           "load_tensors: offloaded 29/29 layers to GPU\ngenerate: n_ctx = 256, n_batch = 256\n")
+
+
+def gpu_request(tmp_path):
+    spec, runtime, model, unused, extra = with_extra(
+        tmp_path, {"cudart-x64/libcudart.so.13": binary()}, runtime_files={"bin/llama-completion": binary()})
+    spec["runtime_environment"]["entrypoint"] = "bin/llama-completion"
+    spec.update(schema_version="development-gpu-run-v1", scope="local_development_only",
+                adapter=GPU_ADAPTER, accelerator=dict(CUDA),
+                build={"source_revision": SOURCE_REVISION, "options": None,
+                       "provenance_url": "https://github.com/ggml-org/llama.cpp"},
+                parameters={"prompt": "Once upon a time", "max_tokens": 16,
+                            "context_tokens": 256, "threads": 2, "seed": 1,
+                            "timeout_seconds": 10, "log_limit_bytes": 65536})
+    spec["runtime_artifact"].update(name="llama.cpp", version="b12110")
+    spec["model_artifact"]["version"] = "a" * 40
+    return spec, runtime, model, extra
+
+
+def _linux(monkeypatch, runner_module):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(runner_module, "sys", SimpleNamespace(platform="linux"))
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda spec: spec["accelerator"].update(device="MTL0"), "invalid_runner_accelerator"),
+    (lambda spec: spec["accelerator"].update(backend="metal", device="MTL0"), "invalid_runner_accelerator"),
+    (lambda spec: spec["accelerator"].update(device="cuda0"), "invalid_runner_request"),
+    (lambda spec: spec.update(adapter=ADAPTER), "invalid_runner_request"),
+    (lambda spec: spec.pop("accelerator"), "invalid_runner_request"),
+    (lambda spec: spec["runtime_extras"][0].update(id="model"), "duplicate_artifact_id"),
+    (lambda spec: spec["runtime_extras"][0].update(architecture="aarch64"), "artifact_platform_mismatch"),
+    (lambda spec: spec["runtime_extras"][0].update(source="https://example.org/x?token=1"),
+     "invalid_provenance_url"),
+    (lambda spec: spec["runtime_extras"][0].update(name="anything"), "invalid_runner_request"),
+    (lambda spec: spec.update(schema_version="development-cpu-run-v1"), "invalid_runner_request"),
+])
+def test_gpu_request_contract_rejections(tmp_path, change, code):
+    spec, _, _, _ = gpu_request(tmp_path)
+    validate_request(spec)
+    change(spec)
+    with pytest.raises(PlanError) as caught:
+        validate_request(spec)
+    assert caught.value.code == code
+
+
+def test_cpu_request_cannot_carry_gpu_fields(tmp_path):
+    spec, _, _ = request(tmp_path)
+    spec["accelerator"] = dict(CUDA)
+    with pytest.raises(PlanError, match="^invalid_runner_request$"):
+        validate_request(spec)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_gpu_run_offloads_every_layer_with_only_job_library_paths(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model, extra = gpu_request(tmp_path)
+    _linux(monkeypatch, runner_module)
+    _fake_process(monkeypatch, runner_module)
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec),
+                         extra_paths=[extra])
+    runner.start()
+    assert runner.job_dir.name.startswith("gpu-run-")
+    argv, env = runner._process._argv, runner._process._env
+    assert argv[argv.index("--device") + 1] == "CUDA0" and argv[argv.index("--gpu-layers") + 1] == "999"
+    assert "--no-op-offload" not in argv and "none" not in argv
+    assert env["LD_LIBRARY_PATH"].split(os.pathsep) == [
+        str(runner.job_dir / "runtime/bin"), str(runner.job_dir / "runtime/cudart-x64")]
+    assert set(env) == {"PATH", "HOME", "TMPDIR", "LANG", "XDG_CACHE_HOME", "LD_LIBRARY_PATH"}
+    runner.logs()["stderr"].write_text(GPU_LOG)
+    manifest = runner.wait()
+    assert manifest["state"] == "succeeded" and manifest["error"] is None
+    assert manifest["schema_version"] == "development-gpu-execution-v1" and manifest["adapter"] == GPU_ADAPTER
+    assert manifest["target"]["backend"] == "cuda"
+    assert manifest["gpu_offload"] == {"device": "CUDA0", "offloaded_layers": 29, "total_layers": 29}
+    assert manifest["artifacts"]["runtime_extras"][0]["file_count"] == 1
+    cleanup_run(runner.job_dir)
+    assert not (runner.job_dir / "runtime").exists()
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+@pytest.mark.parametrize("state,log,error", [
+    ("succeeded", GPU_LOG.replace("29/29", "20/29"), "gpu_offload_incomplete"),
+    ("succeeded", GPU_LOG.replace("using device CUDA0", "using device CPU"), "gpu_unavailable"),
+    ("succeeded", GPU_LOG.replace("load_tensors: offloaded 29/29 layers to GPU\n", ""), "gpu_unavailable"),
+    ("succeeded", GPU_LOG.replace("29/29", "0/0"), "gpu_offload_incomplete"),
+    ("failed", "error while handling argument \"--device\": invalid device: CUDA0\n", "gpu_unavailable"),
+    ("failed", "libggml-cuda.so: cannot open shared object file\n", "gpu_unavailable"),
+    ("failed", GPU_LOG, None),  # proved the GPU, then exited non-zero: an ordinary process failure
+])
+def test_gpu_run_never_succeeds_without_proof_of_full_offload(tmp_path, monkeypatch, state, log, error):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model, extra = gpu_request(tmp_path)
+    _linux(monkeypatch, runner_module)
+    _fake_process(monkeypatch, runner_module, state=state)
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec),
+                         extra_paths=[extra])
+    runner.start()
+    runner.logs()["stderr"].write_text(log)
+    manifest = runner.wait()
+    assert manifest["state"] == "failed" and manifest["error"] == error
+    assert not (runner.job_dir / "runtime").exists()
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_cpu_run_keeps_cpu_only_flags_and_no_loader_path(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    _linux(monkeypatch, runner_module)
+    _fake_process(monkeypatch, runner_module)
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner.start()
+    argv, env = runner._process._argv, runner._process._env
+    index = argv.index("--device")
+    assert argv[index:index + 5] == ["--device", "none", "--gpu-layers", "0", "--no-op-offload"]
+    assert "LD_LIBRARY_PATH" not in env and runner.job_dir.name.startswith("cpu-run-")
+    runner.logs()["stderr"].write_text(GPU_LOG)  # a CPU run ignores GPU log lines entirely
+    manifest = runner.wait()
+    assert manifest["state"] == "succeeded" and "gpu_offload" not in manifest
+    runner.close()
+
+
+def test_extra_archives_are_required_for_a_gpu_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    spec, runtime, model, _ = gpu_request(tmp_path)
+    with pytest.raises(PlanError, match="^runtime_extra_paths_mismatch$"):
+        LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+
+
+@pytest.mark.parametrize("log,expected", [
+    ("using device MTL0 (Apple M5 Max) (unknown id) - 1 MiB free\noffloaded 29/29 layers to GPU\n",
+     (None, {"device": "MTL0", "offloaded_layers": 29, "total_layers": 29})),
+    ("using device MTL0 (Apple M5 Max)\noffloaded 1/2 layers to GPU\noffloaded 2/2 layers to GPU\n",
+     (None, {"device": "MTL0", "offloaded_layers": 2, "total_layers": 2})),
+    ("using device MTL1 (Other)\noffloaded 2/2 layers to GPU\n",
+     ("gpu_unavailable", {"device": None, "offloaded_layers": 2, "total_layers": 2})),
+    ("", ("gpu_unavailable", {"device": None, "offloaded_layers": None, "total_layers": None})),
+])
+def test_gpu_offload_log_proof(log, expected):
+    from compass_agent.runner import gpu_offload
+
+    assert gpu_offload(log, "MTL0") == expected
