@@ -4,13 +4,19 @@
 
 ## 시연 장비와 실측 기대값
 
-| 장비 | 감지 | 추천 1순위 (quality) | 실측 (HW-05, `docs/evidence/hw05`) |
+전제: #77–#81이 모두 병합된 스택이다(MLX 런타임, llama.cpp 추측 디코딩, 추천 입력 `8be1ace`).
+
+| 장비 | 감지 | 추천 1순위 (quality) | 실측 (HW-05, `docs/evidence/hw05/MODEL_MATRIX.ko.md`) |
 | --- | --- | --- | --- |
-| Apple M5 Max (서버 겸용) | Apple GPU, shared memory | Metal · Qwen3-14B | Metal 14B 35.8 tok/s, 0.6B 293 tok/s |
-| DGX Spark (GB10) | NVIDIA, shared memory, native_host | CUDA · Qwen3-14B | CUDA 14B 26.3 tok/s, 0.6B 296 tok/s |
+| Apple M5 Max (서버 겸용) | Apple GPU, shared memory | **MLX** · Qwen3-14B + draft 0.6B | MLX+draft 14B 76.8 tok/s (llama.cpp Metal 53.0), MLX 0.6B 458 tok/s |
+| DGX Spark (GB10) | NVIDIA, shared memory, native_host | **CUDA** · Qwen3-14B + draft 0.6B | CUDA+draft 14B 33.1 tok/s (draft 없이 26.3), 0.6B 296 tok/s |
 | WSL2 노트북 (Ryzen + AMD 780M) | GPU는 WSL에서 미지원 → CPU, RAM 약 9 GiB | CPU · Qwen3-4B | CPU 4B 22 tok/s |
 
-모델 다운로드가 가장 오래 걸린다(14B 9 GB). **리허설 때 각 장비에서 한 번씩 실행해 agent 캐시를 채워 둔다.**
+- 엔진은 같은 장비에서 측정한 속도로 정했다. Apple은 MLX가 모든 크기에서 llama.cpp Metal보다 15–46% 빠르다.
+- draft(추측 디코딩)는 측정상 빨라진 8B·14B에만 붙는다.
+- 코드처럼 예측하기 쉬운 출력에서는 효과가 더 크다. Spark 14B는 52.5 tok/s, M5 Metal 8B는 136 tok/s였다.
+
+모델 다운로드가 가장 오래 걸린다(14B MLX 8.3 GB와 draft 0.6 GB, 14B GGUF 9 GB). **리허설 때 각 장비에서 한 번씩 실행해 agent 캐시를 채워 둔다.** 대용량 다운로드의 시간 제한은 파일 크기에 비례해 늘어난다(최소 512 KiB/s 기준). 이미 시작한 작업은 동의 만료(30분) 뒤에도 끊기지 않는다.
 
 ## 1. 서버 (M5)
 
@@ -50,9 +56,10 @@ python3 -m venv /tmp/llmc-venv && /tmp/llmc-venv/bin/pip install './agent[plan]'
 진단 → 작업(inference) → 우선순위 **quality** → 추천 → 계획 확인 → 동의 → 작업 실행 순서로 진행한다.
 
 화면에서 짚을 부분:
-- 추천 후보마다 **GPU · Metal / CUDA** 또는 **CPU** 배지가 있고, GPU 후보가 먼저 나온다.
+- 추천 후보마다 **GPU · MLX / Metal / CUDA** 또는 **CPU** 배지가 있고, GPU 후보가 먼저 나온다. draft가 붙은 후보에는 추측 디코딩 행이 보인다.
+- 계획에 런타임 패키지(MLX는 Python wheel 포함), 모델, draft 모델이 나뉘어 나오고 합계 다운로드 크기가 표시된다.
 - 예상 메모리가 장비의 가용 메모리 안에 들어간다.
-- 결과 화면에 **생성 tok/s**와 **GPU offload N/N layers**가 나온다.
+- 결과 화면에 **생성 tok/s**가 나온다. llama.cpp GPU 작업은 **GPU offload N/N layers**도 나오고, draft 작업은 `speculative=draft:…`와 draft 수락률이 로그에 남는다.
 
 비교용으로 같은 장비에서 CPU 후보를 골라 실행하면 속도 차이를 보여 줄 수 있다.
 
