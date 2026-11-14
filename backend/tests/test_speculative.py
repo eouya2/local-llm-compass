@@ -34,6 +34,10 @@ def lease_fields(model_id):
     ("qwen3-8b-mlx", "smollm3-mlx", "draft_tokenizer_mismatch"),
     ("qwen3-8b", "qwen3-0-6b-mlx", "speculative_unsupported_format"),
     ("qwen3-8b-mlx", "qwen3-0-6b", "speculative_unsupported_format"),
+    # GGUF: the pinned speculative-pairs table decides, not the catalog.
+    ("qwen3-8b", "qwen3-0-6b", None), ("qwen3-14b", "qwen3-0-6b", None), ("qwen3-4b", "qwen3-0-6b", None),
+    ("qwen3-1-7b", "qwen3-0-6b", None), ("qwen3-0-6b", "qwen3-0-6b", "draft_is_target"),
+    ("smollm3", "qwen3-0-6b", "draft_not_paired"), ("qwen3-8b", "qwen3-1-7b", "draft_not_paired"),
 ])
 def test_draft_needs_identical_tokenizer_files(target, draft, reason):
     assert model_manifests.draft_problem(MODELS[target], MODELS[draft]) == reason
@@ -68,12 +72,20 @@ def test_wire_shapes_omit_absent_speculation():
              "model": target}
     assert "speculative" not in m.Lease.model_validate(lease).model_dump()
     assert m.Lease.model_validate(lease | {"speculative": speculative}).model_dump()["speculative"] == speculative
-    # Speculation needs an MLX target and runtime; a GGUF draft is never leased.
+    # The draft shares the target's format, and MLX runs only on the MLX runtime.
     with pytest.raises(ValidationError):
         m.Lease.model_validate(lease | {"runtime": EXAMPLES["LeaseRuntime"], "model": EXAMPLES["LeaseModel"],
                                         "speculative": speculative})
     with pytest.raises(ValidationError):
-        m.LeaseSpeculative.model_validate({"draft_model": EXAMPLES["LeaseModel"], "num_draft_tokens": 3})
+        m.Lease.model_validate(lease | {"runtime": EXAMPLES["LeaseRuntime"], "speculative": speculative})
+    gguf = model_manifests.speculative_lease(MODELS["qwen3-8b"], MODELS["qwen3-0-6b"], 4)
+    assert gguf == {"draft_model": lease_fields("qwen3-0-6b"), "num_draft_tokens": 4}
+    gguf_lease = lease | {"runtime": EXAMPLES["LeaseRuntime"], "model": lease_fields("qwen3-8b"), "speculative": gguf}
+    assert m.Lease.model_validate(gguf_lease).model_dump()["speculative"] == gguf
+    with pytest.raises(ValidationError):
+        m.Lease.model_validate(gguf_lease | {"runtime": runtime})
+    with pytest.raises(ValueError):
+        model_manifests.speculative_lease(MODELS["smollm3"], MODELS["qwen3-0-6b"], 4)
     candidate = EXAMPLES["Candidate"]
     assert "speculative" not in m.Candidate.model_validate(candidate).model_dump()
     granted = candidate | {"speculative": {"draft_model_id": "qwen3-0-6b-mlx", "num_draft_tokens": 3}}
@@ -138,10 +150,50 @@ def test_adapter_grants_valid_drafts_and_drops_the_rest_with_a_reason(selector, 
     assert sorted((d["model_id"], d["reason"]) for d in mlx["speculative_dropped"]) == [
         ("qwen3-0-6b-mlx", "draft_is_target"), ("qwen3-4b-mlx", "draft_model_unavailable"),
         ("smollm3-mlx", "draft_tokenizer_mismatch")]
+    # A metal (GGUF) option naming an MLX draft has no GGUF draft of that id.
     assert [(d["model_id"], d["reason"]) for d in metal["speculative_dropped"]] == [
-        ("qwen3-8b", "speculative_unsupported_runtime")]
+        ("qwen3-8b", "draft_model_unavailable")]
     # Dropped speculation keeps the candidate (its measured memory already covers the draft).
     assert len(mlx["catalog"]["candidates"]) == 5 and len(metal["catalog"]["candidates"]) == 1
+
+
+GGUF_DRAFT = {"draft_model_id": "qwen3-0-6b", "num_draft_tokens": 4}
+
+
+def test_llama_cpp_options_get_paired_gguf_drafts(selector, tmp_path):
+    report = gpu_reports.apple()
+    decision = run(selector, tmp_path, report, [
+        option("qwen3-8b", "metal", report, GGUF_DRAFT), option("smollm3", "metal", report, GGUF_DRAFT)])
+    metal, = [target for target in decision["rec08"]["targets"] if target["backend"] == "metal"]
+    by_model = {c["model"]["model_id"]: c["candidate_id"] for c in metal["catalog"]["candidates"]}
+    assert metal["speculative"] == {by_model["qwen3-8b"]: {
+        "draft_model_id": "qwen3-0-6b", "draft_model_revision": MODELS["qwen3-0-6b"]["revision"],
+        "num_draft_tokens": 4}}
+    assert metal["speculative_dropped"] == [{"candidate_id": by_model["smollm3"], "model_id": "smollm3",
+                                             "draft_model_id": "qwen3-0-6b", "reason": "draft_not_paired"}]
+
+
+@pytest.mark.parametrize("name", ["speculative-pairs.json", "speculative-pairs.schema.json"])
+def test_vendored_pairs_match_contract_and_manifest(name):
+    import hashlib
+
+    vendor = ROOT / "vendor/speculative-pairs"
+    manifest = json.loads((vendor / "manifest.json").read_text(encoding="utf-8"))
+    assert hashlib.sha256((vendor / name).read_bytes()).hexdigest() == manifest["files"][name]
+    source = ROOT.parent / "contracts" / name
+    if not source.is_file():
+        pytest.skip("contracts/ is outside the backend-only build context")
+    assert (vendor / name).read_bytes() == source.read_bytes().replace(b"\r\n", b"\n")
+
+
+def test_pair_table_is_validated():
+    table = json.loads((ROOT / "vendor/speculative-pairs/speculative-pairs.json").read_text(encoding="utf-8"))
+    assert model_manifests.load_pairs(table) == model_manifests.PAIRS
+    pair = table["pairs"][0]
+    for broken in ({"pairs": []}, {"pairs": [pair | {"tokenizer_evidence": "http://x"}]},
+                   {"pairs": [pair | {"target_checksums": [pair["draft_checksum"]]}]}, {"pairs": [pair, pair]}):
+        with pytest.raises(ValueError):
+            model_manifests.load_pairs(table | broken)
 
 
 def test_inactive_or_ambiguous_draft_is_dropped(selector, tmp_path):

@@ -23,8 +23,12 @@ MODEL_DESCRIPTIONS = {
     "gguf": "등록된 GGUF 파일의 크기와 SHA-256을 확인해 로컬 작업 공간에 저장합니다.",
     "mlx": "고정된 MLX 모델 manifest의 파일마다 크기와 SHA-256을 확인해 로컬 작업 공간의 모델 디렉터리에 저장합니다.",
 }
-DRAFT_DESCRIPTION = ("speculative decoding 초안 모델: 고정된 MLX manifest의 파일마다 크기와 SHA-256을 확인해 저장하고, "
-                     "대상 모델과 tokenizer 파일이 같을 때만 토큰 {tokens}개씩 미리 제안하는 데 사용합니다.")
+DRAFT_DESCRIPTIONS = {
+    "mlx": ("speculative decoding 초안 모델: 고정된 MLX manifest의 파일마다 크기와 SHA-256을 확인해 저장하고, "
+            "대상 모델과 tokenizer 파일이 같을 때만 토큰 {tokens}개씩 미리 제안하는 데 사용합니다."),
+    "gguf": ("speculative decoding 초안 모델: 등록된 GGUF 파일의 크기와 SHA-256을 확인해 저장하고, "
+             "고정된 speculative-pairs 표가 대상 모델과 짝지은 경우에만 토큰 {tokens}개씩 미리 제안하는 데 사용합니다."),
+}
 
 
 def report_is_fresh(report, now):
@@ -121,9 +125,9 @@ def active_record(connection, model_id, revision, model_format):
 
 
 def speculative_lease(connection, target, grant):
-    """Lease.speculative for a target row and a stored grant; ValueError when the draft is no longer
-    an active pinned MLX snapshot sharing the target's tokenizer files."""
-    draft = active_record(connection, grant["draft_model_id"], grant["draft_model_revision"], "mlx")
+    """Lease.speculative for a target row and a stored grant; ValueError when the draft is no longer an
+    active revision in the target's format that the pair rules (model_manifests.draft_problem) accept."""
+    draft = active_record(connection, grant["draft_model_id"], grant["draft_model_revision"], target["format"])
     if draft is None:
         raise ValueError("draft model revision is not active")
     return pinned_speculative(target, draft, grant["num_draft_tokens"])
@@ -382,9 +386,11 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
             version = plan_version(connection, value) + 1
             if version > 2147483647:
                 raise HTTPException(409, "No further plan version is available")
+            artifacts = [runtime, *runtime["extra_artifacts"]]
             changes = [
                 {"kind": "package", "name": runtime["name"], "version": runtime["version"],
-                 "download_bytes": runtime["download_bytes"], "privilege": "user",
+                 "download_bytes": sum(item["download_bytes"] for item in artifacts),
+                 "installed_bytes": sum(item["installed_bytes"] for item in artifacts), "privilege": "user",
                  "description": DESCRIPTIONS[runtime["profile_id"]], "runtime": runtime},
                 {"kind": "model", "name": model["model_id"], "version": model["revision"],
                  "download_bytes": model["size_bytes"], "privilege": "user",
@@ -394,7 +400,8 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
                 draft = speculative["draft_model"]
                 changes.append({"kind": "model", "name": draft["model_id"], "version": draft["revision"],
                                 "download_bytes": draft["size_bytes"], "privilege": "user",
-                                "description": DRAFT_DESCRIPTION.format(tokens=speculative["num_draft_tokens"]),
+                                "description": DRAFT_DESCRIPTIONS[draft["format"]].format(
+                                    tokens=speculative["num_draft_tokens"]),
                                 "speculative": speculative})
             plan_value = m.PlanCreate.model_validate(value | {
                 "configuration": configuration, "version": version, "changes": changes}).model_dump()

@@ -105,6 +105,11 @@ def test_mlx_candidate_leases_the_wheel_runtime_and_the_manifest_files(api):
     package, model = plan["changes"]
     assert package["kind"] == "package" and package["name"] == "mlx-lm" and package["runtime"] == expected
     assert package["description"] == runtime_profiles.DESCRIPTIONS[MLX_PROFILE]
+    # Plan totals cover the CPython archive and every wheel, not just the main archive.
+    closure = [expected, *expected["extra_artifacts"]]
+    assert package["download_bytes"] == sum(item["download_bytes"] for item in closure) > expected["download_bytes"]
+    assert package["installed_bytes"] == sum(item["installed_bytes"] for item in closure)
+    assert model["installed_bytes"] is None
     assert lease["runtime"] == expected and lease["runtime"]["accelerator"]["device"] == "gpu"
     wheels = lease["runtime"]["extra_artifacts"]
     assert wheels and all(w["role"] == "python_wheel" and w["format"] == "wheel" for w in wheels)

@@ -16,7 +16,7 @@ import catalog as c
 from capabilities import host, latest_observation, report_is_fresh, speculative_grants
 from model_manifests import dispatchable, draft_problem
 import models as m
-from recommendation_adapter import RUNNER_BACKENDS, select
+from recommendation_adapter import RUNNER_BACKENDS, SPECULATIVE_RUNTIMES, select
 from runtime_profiles import engine, select_runtimes
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
@@ -119,7 +119,7 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                   model_format):
                 raise ValueError
             grant = grants.get(choice["candidate_id"])
-            if grant is not None and (runtime["backend"] != "mlx" or draft_problem(
+            if grant is not None and (runtime["backend"] not in SPECULATIVE_RUNTIMES or draft_problem(
                     record, catalog[(grant["draft_model_id"], grant["draft_model_revision"])]) is not None):
                 raise ValueError
             candidate = m.Candidate.model_validate({

@@ -370,12 +370,13 @@ def plan_speculative(changes):
 
 
 def speculative_still_valid(connection, changes, configuration):
-    """No draft, or the consented draft is still an active pinned MLX snapshot for this target."""
+    """No draft, or the consented draft still passes the pair rules for this target (same format)."""
     granted = plan_speculative(changes)
     if granted is None:
         return True
-    target = active_record(connection, configuration["model_id"], configuration["model_revision"], "mlx")
     draft = granted["draft_model"]
+    target = active_record(connection, configuration["model_id"], configuration["model_revision"],
+                           draft["format"])
     try:
         return target is not None and speculative_lease(connection, target, {
             "draft_model_id": draft["model_id"], "draft_model_revision": draft["revision"],

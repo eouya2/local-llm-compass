@@ -12917,7 +12917,7 @@
       },
       "CandidateSpeculative": {
         "additionalProperties": false,
-        "description": "Speculative decoding the evidence measured faster for this candidate (MLX only for now).",
+        "description": "Speculative decoding the evidence measured faster for this candidate (MLX or llama.cpp).",
         "properties": {
           "draft_model_id": {
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
@@ -14756,7 +14756,7 @@
       },
       "LeaseSpeculative": {
         "additionalProperties": false,
-        "description": "Speculative decoding grant: a pinned MLX draft model sharing the target's tokenizer files.",
+        "description": "Speculative decoding grant: an MLX draft sharing the target's pinned tokenizer files, or a GGUF\ndraft the pinned speculative-pairs table lists for the target's checksum (no `files`).",
         "properties": {
           "draft_model": {
             "$ref": "#/components/schemas/LeaseModel"
@@ -15341,7 +15341,22 @@
                 "type": "null"
               }
             ],
+            "description": "Bytes this change downloads; a package change with a runtime counts the main archive plus every extra artifact (CUDA runtime, Python wheels)",
             "title": "Download Bytes"
+          },
+          "installed_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Server package changes only: installed size of the main archive plus every extra artifact",
+            "title": "Installed Bytes"
           },
           "privilege": {
             "enum": [

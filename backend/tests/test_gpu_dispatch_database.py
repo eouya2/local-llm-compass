@@ -116,7 +116,12 @@ def test_nvidia_host_leases_the_cuda_runtime_with_its_cuda_libraries(api):
     expected = next(entry["runtime"] for entry in runtime_profiles.select_runtimes(report)
                     if entry["runtime"]["backend"] == "cuda")
     assert plan["changes"][0]["runtime"] == expected
-    assert plan["changes"][0]["download_bytes"] == expected["download_bytes"]
+    # The consented size is the whole closure: main archive plus the CUDA runtime archives.
+    extras = expected["extra_artifacts"]
+    assert plan["changes"][0]["download_bytes"] == expected["download_bytes"] + sum(
+        extra["download_bytes"] for extra in extras) > expected["download_bytes"]
+    assert plan["changes"][0]["installed_bytes"] == expected["installed_bytes"] + sum(
+        extra["installed_bytes"] for extra in extras)
     assert plan["changes"][0]["description"] == runtime_profiles.DESCRIPTIONS[expected["profile_id"]]
     assert lease["runtime"]["accelerator"]["device"] == "CUDA0"
     assert lease["runtime"]["extra_artifacts"] and all(

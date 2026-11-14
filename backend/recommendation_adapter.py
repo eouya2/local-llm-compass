@@ -25,6 +25,8 @@ RUNNERS = {"cpu": "cpu-native", "metal": "metal-native", "cuda": "cuda-worker", 
 RUNNER_BACKENDS = {runner: backend for backend, runner in RUNNERS.items()}
 # MLX executes on the Apple GPU through Metal: REC-06 matches it as an apple-metal target.
 TARGET_BACKENDS = {"mlx": "metal"}
+# Runtimes with a speculative draft path: mlx-lm, and llama-server (`-md`) on every llama.cpp backend.
+SPECULATIVE_RUNTIMES = frozenset({"mlx", "cpu", "metal", "cuda", "vulkan"})
 
 
 class InputOption(m.Contract):
@@ -231,12 +233,13 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
 def speculation(option, record, models, backend):
     """(grant, None) for a valid speculative option, (None, reason) to drop it, (None, None) without one.
 
-    Only MLX drafts for now: the draft is the single active catalog revision of draft_model_id in the
-    runtime's format whose pinned manifest shares every tokenizer file with the target's.
+    The draft is the single active catalog revision of draft_model_id in the runtime's format: for MLX
+    its pinned manifest shares every tokenizer file with the target's; for GGUF (llama.cpp cpu/metal/
+    cuda/vulkan) the pinned speculative-pairs table lists it for the target's checksum.
     """
     if option.speculative is None:
         return None, None
-    if backend != "mlx":
+    if backend not in SPECULATIVE_RUNTIMES:
         return None, "speculative_unsupported_runtime"
     drafts = [item for item in models if item["model_id"] == option.speculative.draft_model_id
               and item["format"] == record["format"]]
