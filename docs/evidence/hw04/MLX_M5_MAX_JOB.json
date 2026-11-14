@@ -1,6 +1,6 @@
 {
   "schema_version": "hw04-mlx-job-evidence-v1",
-  "recorded_at": "2026-11-14T17:16:34Z",
+  "recorded_at": "2026-11-14T17:31:18Z",
   "purpose": "MLX (mlx-lm 0.32.2) inference through the agent's real job path: session -> claim -> authorize (profile mlx-lm-0-32-2-macos-aarch64, pinned MLX manifest) -> Apple GPU/macOS re-check -> HTTPS download + sha256 of CPython, 38 wheels and every model file -> staging -> offline pip install -> mlx_lm generate -> logs/result upload.",
   "stand_ins": [
     "job-control server = the agent test suite's loopback HTTP fixture (agent/tests/test_job_worker.py Backend), not the product backend; lease built from contracts/runtime-profiles.json and contracts/mlx-model-manifests.json exactly as the backend will copy them"
@@ -224,6 +224,229 @@
         "request_digest": "sha256:898dcf24632bb122b4de4caab16b35c78853841b064e5924975a053dfc8789db"
       },
       "output_preview_first_line": "Here's a concise summary of the technical note you provided:"
+    },
+    "qwen3_8b_mlx_draft_job": {
+      "exit_code": 0,
+      "wall_seconds_from_claim_session": 1136.3,
+      "job_events": [
+        [
+          "claimed",
+          null
+        ],
+        [
+          "running",
+          null
+        ],
+        [
+          "running",
+          null
+        ],
+        [
+          "running",
+          null
+        ],
+        [
+          "running",
+          null
+        ],
+        [
+          "succeeded",
+          null
+        ]
+      ],
+      "progress": [
+        [
+          0,
+          "Agent checks passed; preparing pinned runtime and model"
+        ],
+        [
+          20,
+          "Pinned Python runtime and wheel closure verified"
+        ],
+        [
+          40,
+          "Pinned model and draft model files verified"
+        ],
+        [
+          50,
+          "GPU inference started (mlx, gpu)"
+        ]
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "message": "GPU (mlx, gpu) inference succeeded: runtime mlx-lm-0-32-2-macos-aarch64, model qwen3-8b-mlx@545dc4251c05440727734bcd94334791f6ab0192, context 2048 tokens, max_tokens 128, exit code 0, duration 15.0 s, output 682 bytes"
+        },
+        {
+          "level": "info",
+          "message": "Performance: backend=mlx device=gpu offloaded_layers=unknown prompt_tokens=144 prompt_tokens_per_second=846.26 generated_tokens=92 generation_tokens_per_second=136.89 load_ms=unknown prompt_format=chat_template thinking=disabled speculative=draft:qwen3-0-6b-mlx/3"
+        },
+        {
+          "level": "info",
+          "message": "MLX peak memory: 5.620 GB"
+        }
+      ],
+      "result": {
+        "status": "succeeded",
+        "execution_validation": "PASSED",
+        "failure_code": null,
+        "artifacts": [
+          {
+            "kind": "output",
+            "checksum": "sha256:821fffc3315076fb8b89d111b7c0d5270847d009cb3cd93438c71e655a0f5ebe",
+            "size_bytes": 548,
+            "media_type": "text/plain"
+          }
+        ]
+      },
+      "manifest": {
+        "schema_version": "agent-job-mlx-execution-v1",
+        "adapter": "mlx-lm-generate-0.32.2",
+        "scope": "server_job_lease",
+        "authorization": "agent_checked_server_lease",
+        "server_consent_verified": false,
+        "target": {
+          "os": "macos",
+          "architecture": "aarch64",
+          "backend": "mlx"
+        },
+        "state": "succeeded",
+        "error": null,
+        "install": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 6893,
+          "stderr_bytes": 0
+        },
+        "process": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 682,
+          "stderr_bytes": 0
+        },
+        "performance": {
+          "load_ms": null,
+          "prompt_tokens": 144,
+          "prompt_tokens_per_second": 846.258,
+          "generated_tokens": 92,
+          "generation_tokens_per_second": 136.894,
+          "offloaded_layers": null,
+          "total_layers": null,
+          "peak_memory_gb": 5.62
+        },
+        "prompt_format": {
+          "mode": "chat_template",
+          "thinking": "disabled"
+        },
+        "context": {
+          "requested_tokens": 2048,
+          "max_kv_size": 2048,
+          "observed_tokens": null,
+          "note": "mlx-lm reports no context size: --max-kv-size bounds the KV cache to the requested context, and prompt + generated tokens are checked against it"
+        },
+        "artifacts": {
+          "runtime": {
+            "checksum": "sha256:1afd3983237c2a10277345f235be730e9cb49a123e0574ed252dbf3a841a24e4",
+            "size_bytes": 25598083,
+            "checks": [
+              "artifact_sha256_verified",
+              "artifact_download_size_verified",
+              "archive_inventory_safe",
+              "artifact_installed_size_verified",
+              "same_directory_file_symlinks_verified",
+              "runtime_binary_platform_header_verified"
+            ],
+            "file_count": 1683,
+            "internal_symlink_count": 9
+          },
+          "wheels": {
+            "count": 38,
+            "checks": [
+              "archive_inventory_safe",
+              "artifact_download_size_verified",
+              "artifact_installed_size_verified",
+              "artifact_sha256_verified",
+              "wheel_closure_verified",
+              "wheel_metadata_verified",
+              "wheel_record_verified"
+            ]
+          },
+          "model": {
+            "file_count": 9,
+            "size_bytes": 4623782544,
+            "checks": [
+              "model_file_sha256_verified",
+              "model_file_size_verified",
+              "model_manifest_checksum_verified"
+            ]
+          },
+          "draft_model": {
+            "file_count": 9,
+            "size_bytes": 649376541,
+            "checks": [
+              "model_file_sha256_verified",
+              "model_file_size_verified",
+              "model_manifest_checksum_verified",
+              "draft_tokenizer_files_match_target"
+            ]
+          },
+          "model_staging": "hard_link",
+          "read_bytes": 6288361508
+        },
+        "observed_context_tokens": null,
+        "runtime_retained": false,
+        "cleaned_at": "2026-11-14T17:31:12.443874Z",
+        "speculative": {
+          "draft_model": "qwen3-0-6b-mlx",
+          "num_draft_tokens": 3
+        }
+      },
+      "request": {
+        "schema_version": "agent-job-mlx-run-v1",
+        "runtime_artifact": {
+          "name": "cpython",
+          "version": "3.13.18",
+          "checksum": "sha256:1afd3983237c2a10277345f235be730e9cb49a123e0574ed252dbf3a841a24e4",
+          "download_bytes": 25598083,
+          "installed_bytes": 66324323
+        },
+        "wheel_count": 38,
+        "python_environment": {
+          "kind": "python_wheels",
+          "python_version": "3.13.18",
+          "abi": "cp313",
+          "platform_tag": "macosx_26_0_arm64",
+          "dependencies_complete": true
+        },
+        "accelerator": {
+          "backend": "mlx",
+          "vendors": [
+            "apple"
+          ],
+          "execution_contexts": [
+            "native_host"
+          ],
+          "min_driver_version": null,
+          "device": "gpu"
+        },
+        "model": {
+          "name": "qwen3-8b-mlx",
+          "revision": "545dc4251c05440727734bcd94334791f6ab0192",
+          "repo": "mlx-community/Qwen3-8B-4bit",
+          "checksum": "sha256:b1fefe1bd94e9c2cef28519ac9cd72dc8a149439bc00008365c519183cef19a6",
+          "size_bytes": 4623782544
+        },
+        "model_file_count": 9,
+        "parameters": {
+          "max_tokens": 128,
+          "context_tokens": 2048,
+          "seed": 1,
+          "timeout_seconds": 900,
+          "log_limit_bytes": 1048576
+        },
+        "request_digest": "sha256:4c292f82767f2db7ebb43c878cf2347f4e599e1ee66d1275920c53e00da40a23"
+      },
+      "output_preview_first_line": "In summary, running language models on personal computers involves a trade-off between model quality, inference speed, and hardware capabilities. Local inferenc"
     }
   },
   "comparison": {
@@ -240,7 +463,7 @@
         127.1,
         141.5
       ],
-      "mlx_4bit_with_draft_agent_job": null
+      "mlx_4bit_with_draft_agent_job": 136.894
     }
   }
 }
