@@ -287,3 +287,37 @@ def test_expiry_boundary_is_an_explicit_replay_input():
     assert select(raw).response.status == "ready"
     assert CatalogSnapshot.model_validate_json(json.dumps(raw["catalog"])).evidence_as_of == date(2027,1,1)
     assert raw["request"]["algorithm_revision"] == ALGORITHM_REVISION
+
+
+def gpu_fixture(platform_id, runner, backend, accelerator, target):
+    raw = data("m5")
+    raw["request"].update(device_id="gpu-0", addressable_memory_limit_bytes=8*2**30)
+    raw["catalog"]["target"].update(device_id="gpu-0", **target)
+    row = next(r for r in PLATFORMS.rows if r.platform_id == platform_id and r.workload == "inference"
+               and r.backend == backend)
+    for c, e in zip(raw["catalog"]["candidates"], raw["catalog"]["evidence"]):
+        c.update(runner=runner, backend=backend, accelerator=accelerator, platform_id=platform_id,
+                 os=target.get("os", c["os"]), platform_conditions={s: ["fixture://conditions"] for s in row.conditions})
+        e["cell"].update(runner=runner, backend=backend, accelerator=accelerator, os=c["os"])
+    return raw
+
+
+def test_llamacpp_metal_runner_is_selected_on_apple_metal():
+    target = dict(runtime_backend="metal", execution_context="native_host", gpu_vendor="apple", device_kind="soc")
+    result = select(gpu_fixture("apple-metal", "metal-native", "llama.cpp", "metal", target))
+    assert result.response.status == "ready"
+    assert {c.runner for c in (result.response.selected, *result.response.alternatives)} == {"metal-native"}
+    # The MLX row does not admit the llama.cpp Metal runner and vice versa.
+    mismatched = gpu_fixture("apple-metal", "metal-native", "llama.cpp", "metal", target)
+    for c, e in zip(mismatched["catalog"]["candidates"], mismatched["catalog"]["evidence"]):
+        c["runner"] = e["cell"]["runner"] = "mlx-native"
+    assert select(mismatched).response.status == "no_candidates"
+
+
+def test_spark_cuda_requires_verified_platform():
+    target = dict(runtime_backend="cuda", execution_context="native_host", gpu_vendor="nvidia",
+                  verified_platform="dgx-spark", os="linux", architecture="aarch64")
+    raw = gpu_fixture("nvidia-spark", "cuda-worker", "llama.cpp", "cuda", target)
+    assert select(raw).response.status == "ready"
+    raw["catalog"]["target"]["verified_platform"] = None
+    assert select(raw).response.status == "needs_information"  # target.platform_support

@@ -1,6 +1,6 @@
 {
   "schema_version": "rec-06-v0.1-draft",
-  "rec07_revision": "95f2db8237a3a9208ae43ae41116f6220e37db55",
+  "rec07_revision": "9677fc504de4ad00ea47cb298d6ef09ae43d5b8c",
   "adapter_owner": "hardware/HW-04",
   "frozen": false,
   "sources": [
@@ -875,6 +875,48 @@
       ]
     },
     {
+      "id": "apple-metal-llamacpp-inference",
+      "platform_id": "apple-metal",
+      "workload": "inference",
+      "source_ids": [
+        "llama.cpp"
+      ],
+      "backend": "llama.cpp",
+      "rec07_runner": "metal-native",
+      "requirement": "optional",
+      "formats": [
+        "gguf"
+      ],
+      "support": "conditional",
+      "support_scope": "project_path_contract",
+      "evidence": [
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
+      ],
+      "conditions": [
+        "Pinned llama.cpp macOS arm64 release build with Metal enabled; every model layer must be offloaded to the Metal device, verified from the run log.",
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
+      ],
+      "implementation": "development_only",
+      "execution_validation": "NOT_TESTED",
+      "required_inputs": [
+        "immutable model ID/revision/license reference/checksum/format",
+        "report/runtime/device/pool binding with ownership verified by BE",
+        "backend version/build configuration and target OS/architecture",
+        "explicit min_context_tokens and versioned reserved_bytes policy"
+      ],
+      "outputs": [
+        "versioned model/backend/config reference",
+        "support status and evidence references",
+        "separate execution result with report/runtime/device/model/config provenance"
+      ],
+      "limitations": [
+        "No installation, download, server consent or execution authorization.",
+        "Tool license does not license model weights or dataset.",
+        "Unknown hardware and memory topology remain unknown; shared pools are never summed twice."
+      ]
+    },
+    {
       "id": "nvidia-linux-inference",
       "platform_id": "nvidia-linux",
       "workload": "inference",
@@ -897,7 +939,7 @@
         "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
         "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
       ],
-      "implementation": "not_implemented",
+      "implementation": "development_only",
       "execution_validation": "NOT_TESTED",
       "required_inputs": [
         "immutable model ID/revision/license reference/checksum/format",
@@ -1031,7 +1073,7 @@
         "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
         "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
       ],
-      "implementation": "not_implemented",
+      "implementation": "development_only",
       "execution_validation": "NOT_TESTED",
       "required_inputs": [
         "immutable model ID/revision/license reference/checksum/format",
@@ -1289,17 +1331,18 @@
       "formats": [
         "gguf"
       ],
-      "support": "unknown",
+      "support": "conditional",
       "support_scope": "project_path_contract",
       "evidence": [
         "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/docs/build.md"
       ],
       "conditions": [
         "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.",
+        "DGX Spark only: an independent check must establish the platform (observed GPU model exactly \"NVIDIA GB10\" on Linux aarch64); results from x86_64 dGPUs are not inherited.",
         "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
         "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required."
       ],
-      "implementation": "not_implemented",
+      "implementation": "development_only",
       "execution_validation": "NOT_TESTED",
       "required_inputs": [
         "immutable model ID/revision/license reference/checksum/format",

@@ -43,6 +43,9 @@ trace에는 알고리즘 version/revision, 요청·catalog·platform fingerprint
   호스트 가용량으로 대신 채우지 않으며 scope/연결이 불명확하면 target=None 또는 null 관측으로 보류한다.
 - GPU는 REC-06의 context/vendor/device_kind 조건을 그대로 지킨다. Spark에는 별도
   verified_platform=dgx-spark 확인이 필요하다. AMD를 CUDA runner로 대체하지 않는다.
+  선택기 한 번은 대상 하나만 다룬다. 백엔드는 적용 가능한 런타임마다(GPU 먼저, 그다음 CPU)
+  Target을 하나씩 만들어 따로 호출하고 각 trace를 보존한 뒤 GPU 순위 다음에 CPU 순위를 잇는다.
+  llama.cpp Metal 후보는 runner `metal-native`, CUDA 후보는 `cuda-worker`를 쓴다.
 - REC-06의 conditional 행은 각 **정확한 condition 문구**에 대응하는 검증 참조가 모두 있어야 한다.
   플랫폼 계약 자체를 모델 지원 근거로 사용하지 않는다. REC-01 exact Cell의 유효하고
   충돌 없는 supported 근거도 별도로 필요하다. unknown 행은 이 참조로 승격할 수 없다.
