@@ -118,3 +118,13 @@ BE-01/02 PR을 develop에 병합한 것은 아니며 REC의 미수정 구현을 
 - REC07_MAPPING_PROPOSAL.md는 버전 있는 training/target/dataset/hash·context 매핑의 협의안이다. 실제DTO/DB계약을 변경하거나 rank/dataset을 버리는 adapter를 추가하지 않았다.
 - BE-02 d7945d8과 BE-03 e36a544는 각각 최신REC승인을 받았다. BE-01/03/05 frontend, BE-01/02 infrastructure와 최종 운영·연동 조건은 계속 남아 있다.
 - 새증적과한계는 REVIEW_HANDOFF_20261111.md를 따른다. HW-01 #35/develop병합·#12종료는 확인했으며 우리PR병합·Issue종료·Draft해제는 하지 않는다.
+
+## BE-04 agent 연결 우선 구현
+
+- BE-05 기반에서 기존 host·runner·credential DB를 사용해 소유자 등록, 일회용 enrollment, scoped Bearer, heartbeat와 폐기 API를 구현했다. 검증·설정은 RUNNER_LIFECYCLE.md에 기록한다.
+- 실제 사용자 신원 공급과 HTTPS·TTL·재등록 운영은 팀과 확인한다. 추천 adapter, 작업 상태 전이와 stop ACK는 BE-04 후속 범위다.
+
+## BE-04 작업 제어
+
+- 고정 작업·계획·동의·lease로 작업 조회, 진행 이벤트, 취소 요청, runner 종료 보고, 재시도, 만료 처리를 PostgreSQL에서 검증한다. API 동작과 조건은 JOB_CONTROL.md에 기록한다.
+- 실제 추천·작업 생성과 runner 배정·갱신, 만료·폐기 이후 중지 확인은 후속 작업이다.

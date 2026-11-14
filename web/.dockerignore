@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-ssr
+coverage
+test-results
+*.local
+*.log
+.vscode
+.idea
+.DS_Store
+Dockerfile
+.dockerignore
+.env
+.env.*

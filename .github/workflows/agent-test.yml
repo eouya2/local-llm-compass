@@ -7,6 +7,7 @@ on:
     paths:
       - "agent/**"
       - "contracts/**"
+      - "docs/evidence/hw04/**"
       - "tools/check_hardware_semantics.py"
       - "tests/test_hardware_contract.py"
       - ".github/workflows/agent-test.yml"
@@ -15,6 +16,7 @@ on:
     paths:
       - "agent/**"
       - "contracts/**"
+      - "docs/evidence/hw04/**"
       - "tools/check_hardware_semantics.py"
       - "tests/test_hardware_contract.py"
       - ".github/workflows/agent-test.yml"

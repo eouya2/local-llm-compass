@@ -1,3 +1,4 @@
 # Byte-accurate fixtures: do not rewrite checksummed inputs on checkout.
 backend/examples/train.jsonl -text
 backend/vendor/hw01/** -text whitespace=cr-at-eol
+backend/vendor/runtime-profiles/*.json -text whitespace=cr-at-eol

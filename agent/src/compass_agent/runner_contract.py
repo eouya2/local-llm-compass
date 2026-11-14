@@ -1,4 +1,9 @@
-"""Explicit local CPU smoke requests, never HW-03/server execution authority."""
+"""CPU run requests: explicit local developer smoke runs or agent-checked server job leases.
+
+A request never carries consent itself. A development request is authorized by
+a reviewed digest; a job request is built by the agent only after its own
+checks of a server lease (see job_worker), never from HW-03 previews.
+"""
 
 import platform
 from pathlib import PurePosixPath
@@ -13,6 +18,14 @@ from .planning_validation import (
 ADAPTER = "llama-completion-cpu-b12110"
 SOURCE_REVISION = "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
 MAX_ARTIFACT_BYTES = 1024 ** 3
+DEVELOPMENT_REQUEST = "development-cpu-run-v1"
+JOB_REQUEST = "agent-job-cpu-run-v1"
+# request schema_version -> (scope, execution manifest schema_version, authorization)
+REQUEST_KINDS = {
+    DEVELOPMENT_REQUEST: ("local_development_only", "development-cpu-execution-v1",
+                          "explicit_local_development_digest"),
+    JOB_REQUEST: ("server_job_lease", "agent-job-cpu-execution-v1", "agent_checked_server_lease"),
+}
 
 
 def _object(properties):
@@ -24,8 +37,8 @@ def request_schema():
     """Reuse the packaged HW-03 artifact definitions instead of copying them."""
     definitions = load_json(CONTRACTS / "request.json")["$defs"]
     schema = _object({
-        "schema_version": {"const": "development-cpu-run-v1"},
-        "scope": {"const": "local_development_only"},
+        "schema_version": {"enum": list(REQUEST_KINDS)},
+        "scope": {"enum": [kind[0] for kind in REQUEST_KINDS.values()]},
         "adapter": {"const": ADAPTER},
         "runtime_artifact": {"allOf": [
             {"$ref": "#/$defs/artifact"},
@@ -76,7 +89,7 @@ def validate_request(spec):
     digest = canonical_digest(spec)
     error = next(StrictValidator(request_schema(), format_checker=FormatChecker())
                  .iter_errors(spec), None)
-    if error is not None:
+    if error is not None or REQUEST_KINDS[spec["schema_version"]][0] != spec["scope"]:
         raise PlanError("invalid_runner_request")
     runtime, model = spec["runtime_artifact"], spec["model_artifact"]
     if runtime["id"] == model["id"]:

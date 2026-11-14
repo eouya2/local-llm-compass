@@ -1,4 +1,4 @@
-"""A trusted, local developer CPU adapter; not a sandbox or server executor."""
+"""A trusted, local CPU adapter for developer runs and agent-checked job leases; not a sandbox."""
 
 import json
 import os
@@ -11,7 +11,7 @@ from pathlib import Path
 from .cli import write_report
 from .planning_validation import PlanError
 from .runner_artifacts import stage_artifacts
-from .runner_contract import ADAPTER, check_native_target, validate_request
+from .runner_contract import ADAPTER, REQUEST_KINDS, check_native_target, validate_request
 from .runner_process import ProcessRunner
 
 
@@ -29,7 +29,8 @@ class CpuRunner:
     """start/wait/stop/cancel/logs contract shared by future concrete adapters.
 
     Each instance is single-use. A new run gets an independent private runtime
-    and model copy. No HW-03 preview, fixture or digest is accepted as consent.
+    and model copy. No HW-03 preview, fixture or digest is accepted as consent;
+    the request kind only records which local check authorized the run.
     """
 
     def __init__(self, spec, runtime_path, model_path, workspace, *, approved_digest):
@@ -69,10 +70,11 @@ class CpuRunner:
         if shutil.disk_usage(self.workspace).free < required:
             raise PlanError("insufficient_workspace")
         self.job_dir = Path(tempfile.mkdtemp(prefix="cpu-run-", dir=self.workspace)).resolve()
+        scope, schema_version, authorization = REQUEST_KINDS[self.spec["schema_version"]]
         self._manifest = {
-            "schema_version": "development-cpu-execution-v1", "adapter": ADAPTER,
-            "scope": "local_development_only", "request_digest": self.digest,
-            "authorization": "explicit_local_development_digest",
+            "schema_version": schema_version, "adapter": ADAPTER,
+            "scope": scope, "request_digest": self.digest,
+            "authorization": authorization,
             "server_consent_verified": False, "hardware_report_updated": False,
             "target": {"os": self.target[0], "architecture": self.target[1], "backend": "cpu"},
             "request": self.spec, "started_at": _stamp(), "finished_at": None,
@@ -231,9 +233,12 @@ def cleanup_run(job_dir):
     from .planning_validation import load_json
 
     manifest = load_json(manifest_path)
-    if (not isinstance(manifest, dict)
-            or manifest.get("schema_version") != "development-cpu-execution-v1"
-            or manifest.get("scope") != "local_development_only"
+    request = manifest.get("request") if isinstance(manifest, dict) else None
+    version = request.get("schema_version") if isinstance(request, dict) else None
+    kind = REQUEST_KINDS.get(version) if isinstance(version, str) else None
+    if (kind is None
+            or manifest.get("schema_version") != kind[1]
+            or manifest.get("scope") != kind[0]
             or manifest.get("cleanup_confirmed") is not True
             or manifest.get("state") not in {
                 "succeeded", "failed", "timed_out", "stopped", "cancelled", "output_limit"}
