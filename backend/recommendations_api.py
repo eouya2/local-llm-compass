@@ -13,10 +13,11 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
 
 import catalog as c
-from capabilities import host, latest_observation, report_is_fresh
+from capabilities import host, latest_observation, report_is_fresh, speculative_grants
+from model_manifests import dispatchable, draft_problem
 import models as m
 from recommendation_adapter import RUNNER_BACKENDS, select
-from runtime_profiles import select_runtimes
+from runtime_profiles import engine, select_runtimes
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 REVISION = TypeAdapter(m.Revision)
@@ -73,10 +74,12 @@ def check_dataset(connection, value, actor):
 
 
 def active_models(connection):
+    """Active ungated GGUF files and MLX snapshots; an MLX record without a matching pinned manifest
+    could never be leased, so it is not offered to the selector either."""
     rows = c.execute(connection, c.select_records("models") + """
-        WHERE r.active AND r.format='gguf' AND NOT r.gated ORDER BY r.model_id,r.revision
+        WHERE r.active AND r.format IN ('gguf','mlx') AND NOT r.gated ORDER BY r.model_id,r.revision
         FOR SHARE OF r""").mappings()
-    return [c.serialize_record("models", row) for row in rows]
+    return [record for record in (c.serialize_record("models", row) for row in rows) if dispatchable(record)]
 
 
 def validate_decision(decision, value, report, models, runtimes, catalog_revision, algorithm_revision):
@@ -99,6 +102,7 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
         if status != "ready" or not isinstance(decision["alternatives"], list):
             raise ValueError
         catalog = {(item["model_id"], item["revision"]): item for item in models}
+        grants = speculative_grants(decision)
         candidates = []
         seen = set()
         for choice in [decision["selected"], *decision["alternatives"]]:
@@ -106,11 +110,17 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
             # The runner names the runtime the candidate was evaluated for (GPU or CPU).
             selection = by_backend[RUNNER_BACKENDS[choice["runner"]]]
             runtime = selection["runtime"]
+            configuration_backend, model_format = engine(runtime)
             if (choice["workload"], choice["backend"], choice["backend_version"],
                 choice["license"], choice["quantization"], choice["training"], choice["execution_validation"],
-                choice["os"], choice["support"]
-            ) != ("inference", "llama.cpp", runtime["version"], record["license"],
-                  record["quantization"], None, "NOT_TESTED", report["system"]["os"]["value"], "supported"):
+                choice["os"], choice["support"], record["format"]
+            ) != ("inference", configuration_backend, runtime["version"], record["license"],
+                  record["quantization"], None, "NOT_TESTED", report["system"]["os"]["value"], "supported",
+                  model_format):
+                raise ValueError
+            grant = grants.get(choice["candidate_id"])
+            if grant is not None and (runtime["backend"] != "mlx" or draft_problem(
+                    record, catalog[(grant["draft_model_id"], grant["draft_model_revision"])]) is not None):
                 raise ValueError
             candidate = m.Candidate.model_validate({
                 "candidate_id": choice["candidate_id"],
@@ -123,6 +133,8 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                 "reasons": choice["reasons"], "execution_validation": choice["execution_validation"],
                 "runtime": {"profile_id": runtime["profile_id"], "backend": runtime["backend"],
                             "device_id": selection["device_id"]},
+                "speculative": None if grant is None else {
+                    "draft_model_id": grant["draft_model_id"], "num_draft_tokens": grant["num_draft_tokens"]},
             })
             if (candidate.candidate_id in seen or candidate.configuration.context_length < value["min_context_tokens"]
                 or not candidate.reasons or candidate.estimated_memory_bytes is None

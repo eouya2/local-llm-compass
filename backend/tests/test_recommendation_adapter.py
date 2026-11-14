@@ -28,19 +28,21 @@ def selector(monkeypatch):
     return rec08_selector
 
 
-def model(name):
+def model(name, model_format="gguf", quantization="Q4_K_M"):
     return {"model_id": name, "revision": "a" * 40, "checksum": "sha256:" + "b" * 64, "license": "MIT",
-            "quantization": "Q4_K_M", "format": "gguf"}
+            "quantization": quantization, "format": model_format}
 
 
-MODELS = [model("small-model"), model("large-model")]
+# GGUF files for llama.cpp targets and one MLX snapshot for the MLX target.
+MODELS = [model("small-model"), model("large-model"), model("small-mlx", "mlx", "4bit")]
 
 
 def option(name, platform_id, report, backend="cpu", memory=2 * GIB):
     from rec06_contract import load_catalog
 
     platforms = load_catalog(REC / "contracts/rec06/catalog.json")
-    row = next(r for r in platforms.rows if r.id == PLATFORM_ROWS[platform_id])
+    row_id = "apple-metal-inference" if backend == "mlx" else PLATFORM_ROWS[platform_id]
+    row = next(r for r in platforms.rows if r.id == row_id)
     runtime = next(e["runtime"] for e in select_runtimes(report) if e["runtime"]["backend"] == backend)
     value = {"model_id": name, "model_revision": "a" * 40, "model_checksum": "sha256:" + "b" * 64,
              "runtime_checksum": runtime["checksum"], "platform_id": platform_id, "context_tokens": 4096,
@@ -78,7 +80,10 @@ def test_apple_metal_candidates_come_first(selector, tmp_path):
     assert decision["status"] == "ready"
     assert ranked(decision) == [("small-model", "metal-native"), ("large-model", "metal-native"),
                                 ("small-model", "cpu-native"), ("large-model", "cpu-native")]
-    metal, cpu = decision["rec08"]["targets"]
+    mlx, metal, cpu = decision["rec08"]["targets"]
+    # No MLX evidence: the MLX target is skipped with a reason and never blocks Metal or CPU.
+    assert (mlx["runtime_id"], mlx["status"], mlx["reason"]) == (
+        "mlx-lm-0-32-2-macos-aarch64", "skipped", "no_option_evidence")
     assert (metal["runtime_id"], metal["status"], metal["device_id"]) == (
         "llama-cpp-b12110-metal-macos-aarch64", "selected", "gpu-0")
     # Shared unified memory: the GPU budget is the shared pool minus the reservation, counted once.
@@ -90,6 +95,48 @@ def test_apple_metal_candidates_come_first(selector, tmp_path):
     assert metal["request"]["addressable_memory_limit_bytes"] == 64 * GIB
     assert metal["addressable_limit_source"] == "memory_pool"
     assert cpu["request"]["addressable_memory_limit_bytes"] is None
+
+
+def test_apple_mlx_candidates_come_before_metal_and_cpu(selector, tmp_path):
+    report = gpu_reports.apple()
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "cpu-apple", report), option("small-model", "apple-metal", report, "metal"),
+        option("small-mlx", "apple-metal", report, "mlx")])
+    assert decision["status"] == "ready"
+    assert ranked(decision) == [("small-mlx", "mlx-native"), ("small-model", "metal-native"),
+                                ("small-model", "cpu-native")]
+    assert [(c["backend"], c["backend_version"], c["quantization"]) for c in
+            (decision["selected"], *decision["alternatives"])] == [
+        ("mlx", "0.32.2", "4bit"), ("llama.cpp", "b12110", "Q4_K_M"), ("llama.cpp", "b12110", "Q4_K_M")]
+    mlx, metal, cpu = decision["rec08"]["targets"]
+    assert (mlx["runtime_id"], mlx["backend"], mlx["status"], mlx["device_id"]) == (
+        "mlx-lm-0-32-2-macos-aarch64", "mlx", "selected", "gpu-0")
+    # MLX runs on the Apple GPU through Metal: REC-06 apple-metal, REC-07 runner mlx-native.
+    target = mlx["catalog"]["target"]
+    assert (target["runtime_backend"], target["gpu_vendor"], target["device_kind"]) == ("metal", "apple", "soc")
+    candidate, = mlx["catalog"]["candidates"]
+    assert (candidate["runner"], candidate["accelerator"], candidate["backend"], candidate["platform_id"]) == (
+        "mlx-native", "metal", "mlx", "apple-metal")
+    assert mlx["memory_pool_id"] == metal["memory_pool_id"] == cpu["memory_pool_id"] == "environment-ram"
+
+
+def test_runtime_targets_only_consider_their_own_model_format(selector, tmp_path):
+    report = gpu_reports.apple()
+    # A GGUF file offered to MLX and an MLX snapshot offered to llama.cpp Metal/CPU are never candidates.
+    decision = run(selector, tmp_path, report, [
+        option("small-model", "apple-metal", report, "mlx"), option("small-mlx", "apple-metal", report, "metal"),
+        option("small-mlx", "cpu-apple", report), option("small-model", "cpu-apple", report)])
+    assert ranked(decision) == [("small-model", "cpu-native")]
+    assert targets(decision)[:2] == [("mlx-lm-0-32-2-macos-aarch64", "skipped", "no_option_evidence"),
+                                     ("llama-cpp-b12110-metal-macos-aarch64", "skipped", "no_option_evidence")]
+
+
+def test_mlx_needs_the_apple_gpu(selector, tmp_path):
+    report = gpu_reports.build(os_name="macos", architecture="aarch64", context=None, cpu_model="Apple M5 Max",
+                               ram=(128 * GIB, 64 * GIB))
+    assert [entry["runtime"]["backend"] for entry in select_runtimes(report)] == ["cpu"]
+    decision = run(selector, tmp_path, report, [option("small-model", "cpu-apple", report)])
+    assert ranked(decision) == [("small-model", "cpu-native")]
 
 
 @pytest.mark.parametrize("driver,profile", [
@@ -189,7 +236,7 @@ def test_gpu_ready_wins_over_cpu_missing_evidence(selector, tmp_path):
     report = gpu_reports.apple()
     decision = run(selector, tmp_path, report, [option("small-model", "apple-metal", report, "metal")])
     assert ranked(decision) == [("small-model", "metal-native")]
-    assert decision["rec08"]["targets"][1]["status"] == "needs_information"
+    assert [t["status"] for t in decision["rec08"]["targets"]] == ["skipped", "selected", "needs_information"]
     decision = run(selector, tmp_path, report, [])
     assert decision["status"] == "needs_information"
     assert decision["missing_fields"] == ["exact_cpu_model_evidence"]
