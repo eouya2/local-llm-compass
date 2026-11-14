@@ -591,8 +591,18 @@ def _checked_request(spec, approved_digest, timeout_seconds, max_attempts):
     return snapshot, finite_timeout
 
 
+# Slowest sustained link still served: a large artifact gets at least size / this rate seconds,
+# so a 9 GB model on a slow home link is not cut off by a fixed per-artifact budget.
+MIN_DOWNLOAD_BYTES_PER_SECOND = 512 * 1024
+
+
+def download_budget(timeout, size):
+    """Seconds allowed for one artifact: the configured timeout or the size at the minimum rate."""
+    return max(timeout, size / MIN_DOWNLOAD_BYTES_PER_SECOND) if isinstance(size, int) and size > 0 else timeout
+
+
 def _acquire_checked(artifact, name, path_key, size, cache_root, timeout, cancel_event, max_attempts):
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + download_budget(timeout, size)
     try:
         return _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event, max_attempts)
     except (OSError, TypeError, ValueError) as error:

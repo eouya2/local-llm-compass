@@ -695,3 +695,12 @@ def test_artifact_size_ceiling_boundary(tmp_path, key):
     with pytest.raises(PlanError) as error:
         validate_request(sized(MAX_ARTIFACT_BYTES + 1))
     assert error.value.code == "artifact_size_limit"
+
+
+@pytest.mark.parametrize(("timeout", "size", "expected"), [
+    (600.0, 1024, 600.0),                         # small file: the configured budget
+    (600.0, 9001753376, 9001753376 / (512 * 1024)),  # 9 GB at the 512 KiB/s floor: ~4.8 h
+    (600.0, None, 600.0),
+])
+def test_download_budget_grows_with_artifact_size(timeout, size, expected):
+    assert model_cache.download_budget(timeout, size) == expected
