@@ -160,6 +160,8 @@ def test_real_rec08_persists_choice_and_runs_backend_dispatch_flow(backend, monk
     capabilities = f"/hosts/{item.host}/capabilities?response=receipt"
     for pool in observation["memory"]["pools"]:
         pool["available_bytes"] = pool["total_bytes"] | {"value": 8 * 2**30}
+        if pool["id"] in observation["cpu"]["memory_pool_ids"]:
+            pool["kind"] = "shared_system"  # Apple Silicon once Metal confirms unified memory
     stored = call(backend, "POST", capabilities, upload, token=item.runner)
     assert stored.status_code == 201, stored.text
 
@@ -188,7 +190,8 @@ def test_real_rec08_persists_choice_and_runs_backend_dispatch_flow(backend, monk
     unmatched = call(backend, "POST", "/recommendations", value)
     assert unmatched.status_code == 201
     assert unmatched.json()["missing_fields"] == ["exact_cpu_model_evidence"]
-    inputs.write_text(json.dumps(policy_data | {"options": [model]}), encoding="utf-8")
+    generic = {key: value for key, value in model.items() if key != "cpu_model"}
+    inputs.write_text(json.dumps(policy_data | {"options": [generic]}), encoding="utf-8")
 
     key = uuid4().hex
     created = call(backend, "POST", "/recommendations", value, key=key)
