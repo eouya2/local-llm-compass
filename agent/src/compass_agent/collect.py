@@ -14,7 +14,9 @@ from pathlib import Path
 from .normalize import error_code, normalize, now
 from .gpu_probe import enrich_gpu
 from .memory_probe import enrich_memory
+from .platform_probe import fallback_inventory
 from .runtime_probe import enrich_runtimes
+from .storage_probe import enrich_storage
 
 
 CONFIG = {
@@ -56,33 +58,39 @@ def context_signals(root=Path("/")):
     return tuple(signals)
 
 
-# systemd-detect-virt container identifiers (systemd.io/CONTAINER_INTERFACE); any other
-# identifier it prints with exit status 0 is a VM.
-_CONTAINER_TECHNOLOGIES = frozenset({
-    "docker", "podman", "lxc", "lxc-libvirt", "systemd-nspawn", "rkt", "openvz", "proot", "pouch",
-    "container-other",
-})
+# systemd-detect-virt identifiers; "wsl" is left to the WSL kernel check.
+_DETECT_VIRT = {
+    "vm": {"kvm", "amazon", "qemu", "bochs", "xen", "uml", "vmware", "oracle", "microsoft",
+           "zvm", "parallels", "bhyve", "qnx", "acrn", "powervm", "apple", "sre", "google", "vm-other"},
+    "container": {"openvz", "lxc", "lxc-libvirt", "systemd-nspawn", "docker", "podman",
+                  "rkt", "proot", "pouch", "container-other"},
+}
 
 
-def detect_virt_signals(run=None, timeout=10.0):
-    """Linux ``systemd-detect-virt``: its ``none`` answer is positive evidence of a native host.
+def host_signal(run, timeout, platform=sys.platform):
+    """The OS's own virtualization statement: native_host, vm, container or None.
 
-    Returns ("native_host",), ("container",), ("vm",) or () when absent/failed or
-    WSL (which the kernel release already identifies). Output is reduced to one
-    allowlisted token; nothing else is kept.
+    Only explicit answers count: macOS kern.hv_vmm_present and systemd-detect-virt.
+    A missing tool, a failure or an unrecognised answer proves nothing.
     """
-    if not sys.platform.startswith("linux"):
-        return ()
+    if platform == "darwin":
+        command, arguments = "/usr/sbin/sysctl", ["-n", "kern.hv_vmm_present"]
+    elif platform.startswith("linux"):
+        command, arguments = "systemd-detect-virt", []
+    else:
+        return None
     try:
-        result = (run or _run)("systemd-detect-virt", [], timeout)
+        result = run(command, arguments, timeout)
     except (OSError, subprocess.TimeoutExpired, ValueError):
-        return ()
-    token = result.stdout.strip() if isinstance(result.stdout, str) else ""
-    if token == "none":
-        return ("native_host",)
-    if result.returncode or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", token) or token == "wsl":
-        return ()
-    return ("container",) if token in _CONTAINER_TECHNOLOGIES else ("vm",)
+        return None
+    answer = result.stdout.strip() if isinstance(result.stdout, str) else ""
+    if platform == "darwin":
+        return {"0": "native_host", "1": "vm"}.get(answer) if result.returncode == 0 else None
+    if answer == "none" and result.returncode == 1:  # systemd's documented "not virtualized"
+        return "native_host"
+    if result.returncode == 0:
+        return next((kind for kind, names in _DETECT_VIRT.items() if answer in names), None)
+    return None
 
 
 def _run(executable, arguments, timeout, *, config=None):
@@ -158,10 +166,15 @@ def collect(executable="fastfetch", timeout=10.0, *, inventory_only=False):
     Timeout applies independently to each command. Neither raw output nor raw
     exception/diagnostic messages are included in a saved report. Optional probes
     only inspect installed components; inventory_only selects Fastfetch alone.
+    When Fastfetch cannot run, a standard-library/psutil fallback still reports
+    OS, CPU and RAM so the CPU path stays usable; GPUs stay unknown.
     """
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and positive")
-    signals = context_signals() + detect_virt_signals(timeout=timeout)
+    signals = context_signals()
+    if not inventory_only:
+        host = host_signal(_run, timeout)
+        signals = (*signals, host) if host else signals
     version = "unknown"
     try:
         result = _run(executable, ["--version-raw"], timeout)
@@ -192,15 +205,21 @@ def collect(executable="fastfetch", timeout=10.0, *, inventory_only=False):
         failure = "parse_error"
     except OSError:
         failure = "not_collected"
+    source = "fastfetch"
+    if failure is not None and not inventory_only:
+        fallback = fallback_inventory(_run, timeout)
+        if fallback is not None:
+            payload, source = fallback, "platform"
     report = normalize(payload, version=version, observed_at=now(),
-                       context_signals=signals, failure=failure)
-    if version == "unknown":
+                       context_signals=signals, failure=failure, source=source)
+    if version == "unknown" and source == "fastfetch":
         report["errors"].append(dict(
             code="version_not_checked", field_paths=["/evidence"],
             message="Fastfetch version could not be checked; parsed fields require review.",
         ))
     if not inventory_only:
         enrich_memory(report, run=_run, timeout=timeout)
+        enrich_storage(report, run=_run, timeout=timeout)
         enrich_gpu(report, run=_run, timeout=timeout)
         enrich_runtimes(report, run=_run, timeout=timeout)
         report["created_at"] = now()

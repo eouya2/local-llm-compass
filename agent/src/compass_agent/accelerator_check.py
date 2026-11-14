@@ -15,7 +15,7 @@ import re
 import sys
 from pathlib import Path
 
-from .collect import _run, context_signals, detect_virt_signals
+from .collect import _run, context_signals, host_signal
 from .gpu_probe import _SCRIPTS, query_nvidia_smi
 from .probe import parse_json, run_probe
 
@@ -40,15 +40,26 @@ def driver_at_least(observed, minimum):
 
 
 def execution_context(*, run=_run, timeout=10.0, root=Path("/")):
-    """This process's HW-01 execution_context using the report's own rules, or None (unknown)."""
-    if not sys.platform.startswith("linux"):
+    """This process's HW-01 execution_context using the report's own rules, or None (unknown).
+
+    Same evidence and precedence as collect()/normalize(): the WSL kernel marker,
+    positive container/VM markers, then the OS's own statement (host_signal).
+    """
+    platform = sys.platform
+    if not (platform == "darwin" or platform.startswith("linux")):
         return None
-    try:
-        release = (root / "proc/sys/kernel/osrelease").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        release = ""
-    wsl = "microsoft" in release.lower()
-    signals = set(context_signals(root)) | set(detect_virt_signals(run, timeout))
+    wsl = False
+    signals = set()
+    if platform.startswith("linux"):
+        try:
+            release = (root / "proc/sys/kernel/osrelease").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            release = ""
+        wsl = "microsoft" in release.lower()
+        signals |= set(context_signals(root))
+    host = host_signal(run, timeout, platform=platform)
+    if host:
+        signals.add(host)
     if "container" in signals:
         return "container"
     if wsl:

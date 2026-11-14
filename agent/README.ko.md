@@ -1,16 +1,16 @@
 # 로컬 하드웨어 감지·agent 연결·설치 계획·개발용 CPU 실행기
 
-`detect`는 **Fastfetch JSON + 선택형 메모리/GPU/runtime probe → HW-01 v0.1.0 JSON 파일**을 만듭니다. `doctor`는 로컬 준비 상태를 점검하고 `connect`는 BE 계약의 enrollment/heartbeat 클라이언트이며 연결 중 서버가 요청한 진단을 실행해 보고서를 업로드합니다. `--job-workspace`를 지정하면 서버가 배정한 CPU 추론 작업(lease)을 agent 자체 검사 후 실행하고 결과를 보고합니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 별도 `llm-compass-runner`는 명시적 개발용 승인에 한해 로컬 CPU 추론을 실행합니다.
+`detect`는 **Fastfetch JSON + 메모리/저장 공간/GPU/runtime probe → HW-01 v0.2.0 JSON 파일**을 만듭니다. `doctor`는 로컬 준비 상태를 점검하고 `connect`는 BE 계약의 enrollment/heartbeat 클라이언트이며 연결 중 서버가 요청한 진단을 실행해 보고서를 업로드합니다. `--job-workspace`를 지정하면 서버가 배정한 CPU 추론 작업(lease)을 agent 자체 검사 후 실행하고 결과를 보고합니다. `plan`은 고정 계약과 카탈로그 metadata로 **설치하지 않는 HW-03 로컬 계획**을 생성하고, `preflight`는 이미 확보한 파일과 로컬 작업 디스크를 읽기 전용으로 검사합니다. 별도 `llm-compass-runner`는 명시적 개발용 승인에 한해 로컬 CPU 추론을 실행합니다.
 
 ## 실행
 
-Python 3.9 이상과 PATH에 있는 Fastfetch가 필요합니다. 현재 실제 검증 버전은 **Fastfetch 2.61.0**입니다. 감지기가 도구·드라이버를 자동 설치하거나 관리자 권한을 요청하지 않습니다. 다른 Fastfetch 버전의 출력은 필드 검사를 거쳐 처리하지만 장비별 지원이 검증된 것으로 간주하지 않습니다.
+Python 3.9 이상이 필요하며 `psutil==7.2.2`는 agent와 함께 설치됩니다. PATH의 Fastfetch(실제 검증 버전 **2.61.0**)가 있으면 GPU 목록까지 수집하고, 없으면 OS·CPU·RAM·저장 공간(용량·SSD/HDD)만 수집하여 CPU 실행 경로를 유지합니다. 감지기가 도구·드라이버를 자동 설치하거나 관리자 권한을 요청하지 않습니다. 다른 Fastfetch 버전의 출력은 필드 검사를 거쳐 처리하지만 장비별 지원이 검증된 것으로 간주하지 않습니다.
 
 저장소 루트에서 macOS/Linux:
 
 ```sh
 python3 -m venv agent/.venv
-agent/.venv/bin/python -m pip install -e './agent[memory]'
+agent/.venv/bin/python -m pip install -e ./agent
 mkdir -p artifacts/hardware
 agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
 ```
@@ -19,12 +19,12 @@ Windows PowerShell:
 
 ```powershell
 py -m venv agent/.venv
-agent/.venv/Scripts/python -m pip install -e './agent[memory]'
+agent/.venv/Scripts/python -m pip install -e ./agent
 New-Item -ItemType Directory -Force artifacts/hardware
 agent/.venv/Scripts/llm-compass-agent detect --output artifacts/hardware/report.json
 ```
 
-`memory` extra는 `psutil==7.2.2`를 설치합니다. NVIDIA는 드라이버와 함께 설치되는 `nvidia-smi`(PATH, WSL2는 `/usr/lib/wsl/lib/nvidia-smi`)로 조회하며, `nvidia-smi`가 없을 때만 선택 설치한 `nvidia-ml-py==13.615.71`(`pip install -e './agent[memory,nvidia]'`)의 NVML로 대체합니다. AMD SMI는 해당 OS/장치에 맞는 설치를 사용합니다. Apple Metal은 OS API입니다. Linux 실행 환경은 `systemd-detect-virt`가 `none`이라고 답할 때만 `native_host`로 관측합니다. 라이브러리 부재·API 미지원은 unknown으로 남기며 감지기가 설치를 수행하지 않습니다.
+기존 `memory` extra는 호환을 위해 남겨 두었고 같은 psutil을 가리킵니다. NVIDIA는 드라이버와 함께 설치되는 `nvidia-smi`(PATH, WSL2는 `/usr/lib/wsl/lib/nvidia-smi`)로 조회하며, `nvidia-smi`가 없을 때만 운영자가 선택 설치한 `nvidia-ml-py==13.615.71`(`pip install -e './agent[nvidia]'`)의 NVML로 대체합니다. AMD SMI는 해당 OS/장치에 맞는 설치를 사용합니다. Apple Metal은 OS API입니다. 라이브러리 부재·API 미지원은 unknown으로 남기며 감지기가 설치를 수행하지 않습니다.
 
 `python -m compass_agent detect ...`로도 실행할 수 있습니다. `--inventory-only`는 보강 probe 없이 기존 Fastfetch 수집만 수행합니다. `--fastfetch`로 설치된 실행 파일을 지정하고 `--timeout 10`으로 **각 하위 프로세스**의 제한 시간을 정합니다. 전체 제한 시간이 아니므로 최악 대기 시간은 해당 환경에서 실행하는 probe 수에 비례합니다. 기존 파일은 덮어쓰지 않으며 의도적으로 교체할 때만 `--force`를 사용합니다. 출력 디렉터리는 먼저 만들어야 합니다.
 
@@ -56,11 +56,11 @@ agent/.venv/bin/llm-compass-agent doctor --output artifacts/hardware/readiness.j
 | `checks[]` | `id`, `required`, `status`, `version`, 정제된 `reason` |
 | check `status` | `version_match`, `version_mismatch`, `missing`, `failed` |
 | `readiness=ready` | Fastfetch 2.61.0·psutil 7.2.2 조회 일치. inventory/서버/GPU 검증은 아님 |
-| `readiness=needs_attention` | 버전 불일치 또는 선택 psutil 부재/실패. 가능한 기본 inventory는 유지 |
-| `readiness=blocked` | 필수 Fastfetch 부재/조회 실패 |
+| `readiness=needs_attention` | 버전 불일치 또는 Fastfetch 부재/실패. OS·CPU·RAM·저장 공간(매체 포함)은 수집되지만 GPU 목록은 unknown |
+| `readiness=blocked` | 필수 psutil 부재/조회 실패. 가용 RAM을 알 수 없어 메모리 예산을 계산할 수 없음 |
 | `connection`, `execution_authorized` | 항상 `not_checked`, `false` |
 
-Fastfetch는 기본 inventory의 필수 도구, psutil은 현재 선택형 메모리 보강입니다. 모든 vendor 도구를 설치해야 `ready`가 되는 구조가 아닙니다. 원본 경로·stderr·예외 문자열은 출력하지 않습니다. stdout JSON 또는 `--output` 원자적 파일 저장을 사용하며, 기존 파일은 `--force` 없이 보존합니다. exit 0은 ready/needs_attention, 2는 blocked, 1은 파일/점검 입출력 실패입니다. UI는 exit 0만으로 모든 준비가 끝났다고 판단하지 않고 `readiness`와 각 check를 표시해야 합니다.
+psutil은 가용 RAM 관측에 필요한 필수 항목(`required=true`), Fastfetch는 GPU inventory를 더하는 항목(`required=false`)입니다. 모든 vendor 도구를 설치해야 `ready`가 되는 구조가 아닙니다. 원본 경로·stderr·예외 문자열은 출력하지 않습니다. stdout JSON 또는 `--output` 원자적 파일 저장을 사용하며, 기존 파일은 `--force` 없이 보존합니다. exit 0은 ready/needs_attention, 2는 blocked, 1은 파일/점검 입출력 실패입니다. UI는 exit 0만으로 모든 준비가 끝났다고 판단하지 않고 `readiness`와 각 check를 표시해야 합니다.
 
 ## 인증된 foreground 연결
 
@@ -141,7 +141,7 @@ agent/.venv/bin/llm-compass-agent connect \
 | `job.input`: prompt 1..4096자(NUL 없음), max_tokens 1..1024, dataset=null | `JOB_INPUT_INVALID` |
 | `configuration.context_length`: 256..32768, 256 배수, max_tokens보다 큼 | `JOB_CONTEXT_UNSUPPORTED` |
 | 위 값으로 만든 실행 요청이 실행기 schema 검사를 통과 | `JOB_REQUEST_INVALID` |
-| GPU profile이면 다운로드 전 agent 자체 재검사: 관측 vendor ∈ `accelerator.vendors`(Apple=Metal 장치, NVIDIA=`nvidia-smi`, AMD/Intel=`/sys/class/drm/card*/device/vendor`), 실행 환경 ∈ `execution_contexts`(WSL 커널 표식·컨테이너/VM 표식·`systemd-detect-virt`; unknown은 macOS/Apple만 native_host로 취급), `min_driver_version` 이상(점으로 나눈 정수 비교) | `GPU_UNAVAILABLE` |
+| GPU profile이면 다운로드 전 agent 자체 재검사: 관측 vendor ∈ `accelerator.vendors`(Apple=Metal 장치, NVIDIA=`nvidia-smi`, AMD/Intel=`/sys/class/drm/card*/device/vendor`), 실행 환경 ∈ `execution_contexts`(보고서와 같은 규칙: WSL 커널 표식·컨테이너/VM 표식·OS 가상화 응답 macOS `kern.hv_vmm_present`/Linux `systemd-detect-virt`; unknown은 macOS/Apple만 native_host로 취급), `min_driver_version` 이상(점으로 나눈 정수 비교) | `GPU_UNAVAILABLE` |
 
 runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사본을 패키지(`plan_contracts/runtime-profiles.json`)에 넣어 사용하며 테스트가 동일성을 확인합니다. `backend_version`·`batch_size`·`quantization`은 실행 매개변수로 쓰지 않습니다(batch는 실행기가 context와 512 중 작은 값으로 고정).
 
@@ -207,12 +207,15 @@ stdout에는 `agent-job-v1` 줄이 추가됩니다: `claimed`, `running`(progres
 | GPU `type`, `memory` | 현재 보수적으로 미확인 | heuristic 유형·전용/공유 budget을 물리 VRAM으로 승격하지 않음 |
 | WSL kernel marker | `execution_context=wsl`; 명시적 WSL2 marker일 때만 세대 2 | container 신호가 있으면 현재 경계는 container, WSL kernel 정보는 유지 |
 | `.dockerenv` / `.containerenv`, 알려진 DMI VM 신호 | container/VM 관찰 | 양성 신호만 사용. 부재로 native host를 단정하지 않으며 원본 DMI 문자열은 폐기 |
+| OS의 가상화 응답: macOS `sysctl kern.hv_vmm_present`, Linux `systemd-detect-virt` | `0`/`none`이면 `execution_context=native_host`, 가상화 응답이면 vm/container | OS가 명시적으로 답한 경우만 사용. 도구 없음·실패·모르는 값은 unknown 유지, VM/container 표식이 하나라도 있으면 그쪽이 우선. Windows는 미구현(unknown). `--inventory-only`에서는 실행하지 않음 |
 
-### 선택형 보강 probe
+### 보강 probe
 
 | 경로 | 직접 확인하는 값 | 보존하는 한계 |
 | --- | --- | --- |
 | CPU/OS 메모리 | psutil 7.x의 total, macOS/Windows `available`; Linux kernel `MemAvailable` | OS 가용량 추정은 할당 보장이 아님. Linux cgroup v2의 경계·모든 상위 한도를 확인할 수 있을 때만 기록; 유한 한도·v1/hybrid·숨겨진 경계·container는 `virtualization_boundary` |
+| 저장 공간 | 사용자 홈 볼륨의 전체/여유 bytes(`shutil.disk_usage`)와 그 볼륨 장치의 매체, 홈과 다른 장치일 때의 시스템 볼륨 | 경로·파일 시스템·장치 번호는 저장하지 않음. 여유 공간은 예약이 아님. 매체는 Linux sysfs `rotational`(파티션·device-mapper·md 추적), macOS `diskutil` `SolidState`, Windows 볼륨 GUID의 seek-penalty 조회(드라이브 문자가 아닌, 폴더 마운트까지 반영한 홈 경로의 볼륨)로 홈 볼륨의 장치에서만 읽음. 대응 불가(네트워크·overlay·혼합 볼륨)와 WSL/VM/container는 unknown |
+| Fastfetch 대체 수집 | Fastfetch를 실행하지 못할 때의 OS·아키텍처·CPU 모델·코어 수·RAM (`platform`/psutil) | GPU는 추측하지 않고 Fastfetch 실패 코드로 unknown 유지. `--inventory-only`에서는 실행하지 않음 |
 | NVIDIA/`nvidia-smi` | `--query-gpu=index,name,driver_version,memory.total,memory.free --format=csv,noheader,nounits`(MiB×1048576)와 별도 `--query-gpu=index,addressing_mode` | 숫자 `memory.total`이고 `addressing_mode`가 ATS가 아니면 GPU별 `dedicated_vram` pool(`<gpu-id>-vram`, `scope=device`, total/free 관측). `memory.total`이 `[N/A]`/`[Not Supported]`이고 ATS면(GB10/DGX Spark처럼 framebuffer 없이 시스템 RAM 사용) 기존 `environment-ram`을 `shared_system`으로 연결(Apple과 같음, WSL·VM·container 경계에서는 연결 안 함). 숫자 total+ATS(Grace Hopper 등)는 `kind=unknown`, 그 밖의 조합은 unknown. driver는 관측 문자열 그대로 |
 | NVIDIA/NVML(대체) | `nvidia-smi`가 없을 때만 일치 장치의 total/free bytes·driver | API 메모리 영역을 `kind=unknown`, `scope=device`로 기록. Spark/NUMA/WDDM을 전용 VRAM으로 단정하거나 환경 RAM과 합산하지 않음 |
 | AMD/AMD SMI | `amdsmi_get_gpu_memory_total(VRAM)`의 bytes·driver | VRAM API 영역의 topology는 unknown. 가용량·APU 공유 연결을 추정하지 않으며 `total-used`를 계산하지 않음. WSL 도구/API 미지원은 unknown |
@@ -491,7 +494,7 @@ agent/.venv/bin/python -m ruff check agent/src agent/tests
 agent/.venv/bin/python tools/check_hardware_semantics.py artifacts/hardware/report.json
 ```
 
-테스트는 플랫폼별 Fastfetch/API fixture와 실제 child extractor 코드의 격리 실행으로 Draft 2020-12 스키마(날짜·URI format 포함), 의미 검사, cgroup 경계, 동명 GPU 매칭 거부, 메모리 타입/단위, runtime 부재와 실패의 구분, 원자적 저장과 개인정보 제외를 검사합니다. 기본 감지 설치는 표준 라이브러리만 사용하며 memory/nvidia/plan extra는 별도 선택입니다. pytest·jsonschema·packaging·Ruff는 테스트 의존성으로 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
+테스트는 플랫폼별 Fastfetch/API fixture와 실제 child extractor 코드의 격리 실행으로 Draft 2020-12 스키마(날짜·URI format 포함), 의미 검사, cgroup 경계, 동명 GPU 매칭 거부, 메모리 타입/단위, runtime 부재와 실패의 구분, 원자적 저장과 개인정보 제외를 검사합니다. 기본 설치의 외부 의존성은 psutil 하나이며 nvidia/plan extra는 별도 선택입니다. pytest·jsonschema·packaging·Ruff는 테스트 의존성으로 `requirements-test.txt`에 Python/OS marker와 함께 고정했습니다.
 
 플랫폼 fixture는 Apple, Linux/Windows NVIDIA, ARM64 Spark, WSL AMD iGPU, Linux AMD dGPU, Intel, CPU-only 입력을 포함합니다. **fixture 성공은 실제 GPU/드라이버 검증이 아닙니다.** [M5 Max 기록](../docs/evidence/hw02/M5_MAX.ko.md)과 [Spark·WSL2 기록](../docs/evidence/hw02/REMOTE.ko.md)에 revision별 결과를 분리했습니다. 2026-11-11 KST에는 두 원격 장비에서 가용 RAM, 실제 CLI 3회, 네 종류 오류 smoke 및 각각 583개 테스트를 확인했습니다. Spark의 NVML 메모리 API는 NotSupported, WSL의 AMD SMI는 미설치였으므로 GPU 메모리 조회 성공으로 기록하지 않습니다.
 

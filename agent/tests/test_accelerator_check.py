@@ -1,13 +1,13 @@
-"""Pre-run GPU re-check and systemd-detect-virt context evidence; synthetic probe answers only."""
+"""Pre-run GPU re-check against the agent's own detection; synthetic probe answers only."""
 import json
 import subprocess
 from types import SimpleNamespace
 
 import pytest
 
-from compass_agent import accelerator_check, collect, gpu_probe
+from compass_agent import accelerator_check, gpu_probe
 from compass_agent.accelerator_check import accelerator_available, driver_at_least, execution_context
-from compass_agent.collect import detect_virt_signals
+from compass_agent.collect import host_signal
 
 CUDA = {"backend": "cuda", "vendors": ["nvidia"], "execution_contexts": ["native_host", "wsl"],
         "min_driver_version": "580.65.06", "device": "CUDA0"}
@@ -23,7 +23,6 @@ def done(stdout="", returncode=0, stderr=""):
 
 @pytest.fixture
 def linux(monkeypatch, tmp_path):
-    monkeypatch.setattr(collect, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(accelerator_check, "sys", SimpleNamespace(platform="linux", executable="python"))
     monkeypatch.setattr(gpu_probe, "WSL_NVIDIA_SMI", str(tmp_path / "absent"))
     root = tmp_path / "root"
@@ -76,22 +75,12 @@ def test_execution_context_uses_the_report_rules(linux, virt, release, marker, e
 def test_missing_systemd_detect_virt_is_unknown_not_native(linux):
     def run(executable, arguments, timeout):
         raise FileNotFoundError(executable)
-    assert detect_virt_signals(run, 3) == ()
     assert execution_context(run=run, timeout=3, root=linux) is None
 
 
-@pytest.mark.parametrize("stdout,returncode,expected", [
-    ("none\n", 1, ("native_host",)), ("kvm\n", 0, ("vm",)), ("podman\n", 0, ("container",)),
-    ("wsl\n", 0, ()), ("KVM; rm -rf\n", 0, ()), ("", 1, ()), ("kvm\n", 1, ()),
-])
-def test_detect_virt_keeps_one_allowlisted_token(monkeypatch, stdout, returncode, expected):
-    monkeypatch.setattr(collect, "sys", SimpleNamespace(platform="linux"))
-    assert detect_virt_signals(lambda *args: done(stdout, returncode), 3) == expected
-
-
-def test_detect_virt_is_not_run_outside_linux(monkeypatch):
-    monkeypatch.setattr(collect, "sys", SimpleNamespace(platform="darwin"))
-    assert detect_virt_signals(lambda *args: pytest.fail("must not run"), 3) == ()
+@pytest.mark.parametrize("answer,expected", [("container-other", "container"), ("vm-other", "vm")])
+def test_systemd_generic_virtualization_identifiers_are_boundaries(answer, expected):
+    assert host_signal(lambda *args: done(answer + "\n", 0), 3, platform="linux") == expected
 
 
 def test_nvidia_profile_requires_driver_floor_and_allowed_context(linux):
@@ -121,11 +110,17 @@ def test_vulkan_profile_needs_an_amd_or_intel_drm_device(linux):
     assert accelerator_available(VULKAN, platform, run=machine(), timeout=3, root=linux)
 
 
-def test_metal_profile_needs_an_apple_unified_gpu(monkeypatch, tmp_path):
+@pytest.mark.parametrize("hv_vmm_present", ["0", None])  # None: sysctl absent, unknown context
+def test_metal_profile_needs_an_apple_unified_gpu(monkeypatch, tmp_path, hv_vmm_present):
     monkeypatch.setattr(accelerator_check, "sys", SimpleNamespace(platform="darwin", executable="python"))
     rows = {"devices": [{"vendor": "apple", "name": "Apple M5 Max", "unified": True}]}
 
     def run(executable, arguments, timeout):
+        if executable == "/usr/sbin/sysctl":
+            assert arguments == ["-n", "kern.hv_vmm_present"]
+            if hv_vmm_present is None:
+                raise FileNotFoundError(executable)
+            return done(hv_vmm_present + "\n")
         assert executable == "python" and arguments[:2] == ["-I", "-c"]
         assert arguments[2] == gpu_probe._SCRIPTS["apple"]
         return done(json.dumps(rows))
@@ -136,3 +131,14 @@ def test_metal_profile_needs_an_apple_unified_gpu(monkeypatch, tmp_path):
     rows["devices"][0].update(unified=True, vendor="other")
     assert not accelerator_available(METAL, platform, run=run, timeout=3, root=tmp_path)
     assert not accelerator_available(METAL, ("linux", "aarch64"), run=run, timeout=3, root=tmp_path)
+
+
+def test_metal_profile_is_refused_inside_a_macos_vm(monkeypatch, tmp_path):
+    monkeypatch.setattr(accelerator_check, "sys", SimpleNamespace(platform="darwin", executable="python"))
+
+    def run(executable, arguments, timeout):
+        if executable == "/usr/sbin/sysctl":
+            return done("1\n")
+        return done(json.dumps({"devices": [{"vendor": "apple", "name": "Apple M5 Max", "unified": True}]}))
+    assert execution_context(run=run, timeout=3, root=tmp_path) == "vm"
+    assert not accelerator_available(METAL, ("macos", "aarch64"), run=run, timeout=3, root=tmp_path)

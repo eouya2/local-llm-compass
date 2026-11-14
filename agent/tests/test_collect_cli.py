@@ -11,16 +11,10 @@ from pathlib import Path
 import pytest
 
 from compass_agent import cli
-from compass_agent.collect import OutputLimitExceeded, _run, context_signals
+from compass_agent.collect import OutputLimitExceeded, _run, context_signals, host_signal
 from compass_agent.normalize import normalize
 
 collector = importlib.import_module("compass_agent.collect")
-
-
-@pytest.fixture(autouse=True)
-def no_detect_virt(monkeypatch):
-    # Scripted _run answers below cover Fastfetch only; systemd-detect-virt has its own tests.
-    monkeypatch.setattr(collector, "detect_virt_signals", lambda *args, **kwargs: ())
 
 
 def result(stdout="[]", stderr="", returncode=0):
@@ -102,6 +96,37 @@ def test_positive_context_markers_only(tmp_path):
     assert context_signals(tmp_path) == ("container", "vm")
 
 
+@pytest.mark.parametrize("platform,probe,expected", [
+    ("darwin", result("0\n"), "native_host"),
+    ("darwin", result("1\n"), "vm"),
+    ("darwin", result("", "unknown oid", 1), None),
+    ("darwin", result("2\n"), None),
+    ("linux", result("none\n", returncode=1), "native_host"),
+    ("linux", result("none\n", returncode=0), None),  # contradicts systemd's exit status
+    ("linux", result("kvm\n"), "vm"),
+    ("linux", result("microsoft\n"), "vm"),
+    ("linux", result("docker\n"), "container"),
+    ("linux", result("wsl\n"), None),  # left to the WSL kernel check
+    ("linux", result("private-sentinel\n"), None),
+    ("linux", FileNotFoundError("/private-sentinel"), None),
+    ("linux", subprocess.TimeoutExpired("systemd-detect-virt", 1), None),
+    ("linux", OutputLimitExceeded("private-sentinel"), None),
+    ("win32", result("0\n"), None),
+])
+def test_host_signal_requires_an_explicit_os_answer(platform, probe, expected):
+    calls = []
+
+    def run(executable, arguments, timeout):
+        calls.append((executable, arguments))
+        if isinstance(probe, BaseException):
+            raise probe
+        return probe
+
+    assert host_signal(run, 1, platform=platform) == expected
+    assert calls == ({"darwin": [("/usr/sbin/sysctl", ["-n", "kern.hv_vmm_present"])],
+                      "linux": [("systemd-detect-virt", [])]}.get(platform, []))
+
+
 def test_atomic_output_does_not_clobber_existing_file(tmp_path):
     path = tmp_path / "report.json"
     cli.write_report({"a": 1}, path)
@@ -143,7 +168,7 @@ def test_cli_failure_saves_json_and_returns_two(tmp_path, capsys):
     output = tmp_path / "report.json"
     assert cli.main(["detect", "--inventory-only", "--output", str(output), "--fastfetch", str(tmp_path / "missing")]) == 2
     report = json.loads(output.read_text())
-    assert report["schema_version"] == "0.1.0"
+    assert report["schema_version"] == "0.2.0"
     assert "command_unavailable" in {x["code"] for x in report["errors"]}
     assert str(tmp_path) not in json.dumps(report)
 
