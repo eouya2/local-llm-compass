@@ -16,12 +16,17 @@ python3 tools/build_rec08_cpu_inputs.py \
 
 option은 **CPU 모델이 아니라 실행 플랫폼 단위**입니다(`cpu_model` 없음). 지원 플랫폼의 어떤 장비든 보고서의 관측 가용 메모리에서 `reserved_bytes`를 뺀 예산 안에 들어가는 모델이 후보가 됩니다. 메모리가 많은 장비일수록 큰 모델을 받습니다.
 
-| REC-06 플랫폼 | 대상 | 런타임 |
+| REC-06 플랫폼 | 대상 | 런타임 (option `backend`) |
 | --- | --- | --- |
+| `apple-metal` | macOS arm64 Apple GPU | mlx-lm 0.32.2 (`mlx`), llama.cpp b12110 Metal (`metal`) |
+| `nvidia-spark` | Linux arm64 NVIDIA GB10 (통합 메모리) | llama.cpp b12110 CUDA 13 arm64 (`cuda`) |
+| `nvidia-linux` / `nvidia-wsl` | Linux·WSL2 x86_64 NVIDIA 외장 GPU | llama.cpp b12110 CUDA 13/12 x64 (`cuda`) |
 | `cpu-apple` | macOS arm64 (Apple Silicon) | llama.cpp b12110 macOS arm64 |
 | `cpu-linux-aarch64` | Linux arm64 (예: DGX Spark) | b12110 Ubuntu arm64 |
 | `cpu-linux` | Linux x86_64 | b12110 Ubuntu x64 |
 | `cpu-wsl` | Windows의 WSL2 (x86_64) | b12110 Ubuntu x64 |
+
+서버는 GPU 대상(MLX → Metal → CUDA)을 먼저, CPU 대상을 마지막에 평가합니다. 같은 장비에서 측정한 속도 순서(`docs/evidence/hw05/MODEL_MATRIX.ko.md`의 엔진 선택 표)와 같습니다.
 
 Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습니다(REC-06 `cpu-windows` 조건). Windows 사용자는 WSL2에서 agent를 실행합니다. 컨테이너 안의 agent는 어댑터가 막습니다.
 
@@ -30,13 +35,14 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 | 값 | 출처 |
 | --- | --- |
 | 포함 조건 | 모든 표본이 종료 코드 0이고, llama가 보고한 `n_ctx`가 요청 문맥과 같고, 토큰을 생성한 측정만 사용 |
-| `memory_bytes` | 같은 아키텍처에서 측정한 최대 피크 RSS × 1.2를 0.5 GiB 단위로 올림(**휴리스틱**). 같은 아키텍처 측정이 없으면 다른 아키텍처의 최댓값을 쓰고 `memory_confidence: low` |
+| `memory_bytes` | 같은 아키텍처에서 측정한 최대 필요량 × 1.2를 0.5 GiB 단위로 올림(**휴리스틱**). 필요량은 CPU는 피크 RSS, 통합 메모리 GPU는 RSS(MLX는 RSS와 MLX 피크 중 큰 값) + GPU 장치 버퍼, 외장 GPU는 CUDA 장치 버퍼 + 512 MiB. mlx-lm은 KV를 처리한 토큰만큼만 잡으므로 MLX는 문맥 전체의 KV(모델별 토큰당 바이트 × 문맥)를 더함. 같은 아키텍처·메모리 모델 측정이 없으면 다른 장비 값을 쓰고 `memory_confidence: low` |
 | `model_*` | 측정 파일 sha256과 `backend/examples/demo-models.json`의 `checksum` 대조 |
-| `runtime_checksum` | `contracts/runtime-profiles.json`의 플랫폼 CPU 프로필. 측정에 쓴 런타임이 프로필과 다르면 생성 실패 |
+| `runtime_checksum` | `contracts/runtime-profiles.json`에서 그 플랫폼·`backend`의 프로필. 측정에 쓴 런타임이 프로필과 다르면 생성 실패 |
 | `max_context_tokens` | 그 모델로 측정한 가장 큰 문맥(모델의 학습 문맥이 아님) |
 | `quality_rank` / `speed_rank` | 파일이 큰 순 / 작은 순 |
 | `platform_conditions` | REC-06 `<플랫폼>-inference` 행의 조건 전부. 근거는 런타임 실행 증적(HW-04), 작업 E2E, 런타임 프로필, 해당 측정 |
 | `collected` / `expires` | 측정 기록 시각의 UTC 날짜 / `valid_days` 이후 |
 | `reserved_bytes` | 모든 host에 같은 값 적용(OS·다른 앱 여유) |
+| `speculative` | 같은 모델·문맥을 draft 있음/없음으로 모두 측정했고 draft 쪽 생성 속도가 더 빠를 때만 붙음. 메모리는 draft를 포함한 측정값. 현재는 MLX·CUDA의 Qwen3 8B/14B(draft Qwen3-0.6B)만 해당 |
 
 측정 장비: [`docs/evidence/hw05/MODEL_MATRIX.ko.md`](../docs/evidence/hw05/MODEL_MATRIX.ko.md).
