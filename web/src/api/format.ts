@@ -1,4 +1,4 @@
-import type { CandidateRuntime, Fact, HardwareReport, LogEntry, RuntimeBackend } from './types'
+import type { CandidateRuntime, Fact, HardwareReport, LeaseModel, LeaseRuntime, LogEntry, RuntimeBackend } from './types'
 
 const GIB = 1024 ** 3
 const MIB = 1024 ** 2
@@ -15,7 +15,7 @@ export function formatTime(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ko-KR')
 }
 
-export const backendLabels: Record<RuntimeBackend, string> = { metal: 'Metal', cuda: 'CUDA', vulkan: 'Vulkan', cpu: 'CPU' }
+export const backendLabels: Record<RuntimeBackend, string> = { mlx: 'MLX', metal: 'Metal', cuda: 'CUDA', vulkan: 'Vulkan', cpu: 'CPU' }
 
 export function runtimeLabel(runtime: Pick<CandidateRuntime, 'backend'>) {
   return runtime.backend === 'cpu' ? 'CPU' : `GPU · ${backendLabels[runtime.backend]}`
@@ -23,6 +23,32 @@ export function runtimeLabel(runtime: Pick<CandidateRuntime, 'backend'>) {
 
 export function deviceLabel(runtime: CandidateRuntime) {
   return runtime.backend === 'cpu' ? 'CPU' : `${backendLabels[runtime.backend]} · 장치 ${runtime.device_id}`
+}
+
+export type RuntimeFootprint = { downloadBytes: number; installedBytes: number; wheels: { count: number; bytes: number } }
+
+/** Download/installed bytes of a lease runtime: its main artifact plus every extra artifact
+ * (CUDA runtime archive, the MLX profile's Python wheels). Wheels install unpacked at their size. */
+export function runtimeFootprint(runtime: LeaseRuntime): RuntimeFootprint {
+  let downloadBytes = runtime.download_bytes
+  let installedBytes = runtime.installed_bytes
+  const wheels = { count: 0, bytes: 0 }
+  for (const artifact of runtime.extra_artifacts) {
+    const download = artifact.download_bytes ?? 0
+    downloadBytes += download
+    installedBytes += artifact.installed_bytes ?? download
+    if (artifact.role === 'python_wheel' || artifact.format === 'wheel') {
+      wheels.count += 1
+      wheels.bytes += download
+    }
+  }
+  return { downloadBytes, installedBytes, wheels }
+}
+
+/** Count and total size of a model's files: the MLX manifest's file list, else the single GGUF file. */
+export function modelFiles(model: LeaseModel) {
+  if (!model.files?.length) return { count: 1, bytes: model.size_bytes }
+  return { count: model.files.length, bytes: model.files.reduce((sum, file) => sum + file.size_bytes, 0) }
 }
 
 /** The value of an observed (or user-reported) fact; null for unknown/not applicable facts. */
@@ -89,11 +115,14 @@ export function summarizeReport(report: HardwareReport): HardwareSummary {
 export type Performance = Record<string, string>
 export type Offload = { device: string; offloaded: string; total: string }
 
-// Agent log lines (compass_agent job_worker): one "Performance: key=value ..." line from llama.cpp's
-// own counters, "GPU offload: device MTL0, 29/29 layers" and an "Output preview (...):\n<text>" entry.
+// Agent log lines (compass_agent job_worker): one "Performance: key=value ..." line (llama.cpp's or
+// mlx_lm's own counters; a value the runtime does not report, e.g. MLX load_ms/offloaded_layers, is
+// "unknown"), "GPU offload: device MTL0, 29/29 layers" (llama.cpp GPU only), "MLX peak memory: 0.689 GB"
+// (mlx_lm's own figure) and an "Output preview (...):\n<text>" entry.
 const PERFORMANCE = /^Performance: (.+)$/m
 const OFFLOAD = /GPU offload: device (\S+), (\w+)\/(\w+) layers/
 const PREVIEW = /^Output preview \(([^)]*)\):\n([\s\S]*)$/
+const PEAK_MEMORY = /^MLX peak memory: (\S+) GB$/m
 
 export function parsePerformance(logs: LogEntry[]): Performance | null {
   for (const entry of logs) {
@@ -108,6 +137,15 @@ export function parseOffload(logs: LogEntry[]): Offload | null {
   for (const entry of logs) {
     const match = OFFLOAD.exec(entry.message)
     if (match) return { device: match[1], offloaded: match[2], total: match[3] }
+  }
+  return null
+}
+
+/** mlx_lm's reported peak memory in GB (10^9 bytes), verbatim; null when no such line was logged. */
+export function parsePeakMemory(logs: LogEntry[]): string | null {
+  for (const entry of logs) {
+    const match = PEAK_MEMORY.exec(entry.message)
+    if (match) return match[1]
   }
   return null
 }

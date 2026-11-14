@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, fetchLogsAfter, poll, timing } from '../api/client'
 import { needsFreshReport } from '../api/errors'
-import { backendLabels, deviceLabel, formatBytes, formatTime, parseOffload, parseOutputPreview, parsePerformance } from '../api/format'
+import { backendLabels, deviceLabel, formatBytes, formatTime, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance } from '../api/format'
 import type { Candidate, Consent, Job, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
@@ -99,7 +99,10 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const performance = parsePerformance(logs)
   const offload = parseOffload(logs)
   const preview = parseOutputPreview(logs)
+  const peakMemory = parsePeakMemory(logs)
   const gpu = candidate.runtime.backend !== 'cpu'
+  // mlx_lm runs the whole model on the Apple GPU over unified memory: there are no layers to offload.
+  const mlx = candidate.runtime.backend === 'mlx'
   const fullOffload = offload !== null && offload.offloaded === offload.total && /^\d+$/.test(offload.offloaded)
   return <section className="job-page">
     <p className="page-description">동의한 설치 계획으로 이 PC에서 추론 작업을 실행합니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.</p>
@@ -148,9 +151,10 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
         <Metric label="모델 로드" value={performance?.load_ms} unit="ms" />
       </div>
       {performance && <div className="info-row"><span>실행 백엔드</span><strong>{backendLabels[performance.backend as keyof typeof backendLabels] ?? performance.backend}{performance.device && performance.device !== 'none' ? ` · ${performance.device}` : ''}</strong></div>}
-      <div className="info-row"><span>GPU 오프로드</span><strong className={gpu && !fullOffload ? 'unknown' : undefined}>
-        {offload ? `${offload.device} · ${offload.offloaded}/${offload.total} 레이어${fullOffload ? ' (전체 GPU 처리)' : ''}` : gpu ? '확인되지 않음' : 'CPU 실행 (GPU 미사용)'}
+      <div className="info-row"><span>GPU 오프로드</span><strong className={gpu && !mlx && !fullOffload ? 'unknown' : undefined}>
+        {offload ? `${offload.device} · ${offload.offloaded}/${offload.total} 레이어${fullOffload ? ' (전체 GPU 처리)' : ''}` : mlx ? '해당 없음 (MLX는 통합 메모리에서 전체 모델을 GPU로 실행)' : gpu ? '확인되지 않음' : 'CPU 실행 (GPU 미사용)'}
       </strong></div>
+      {peakMemory !== null && <div className="info-row"><span>MLX 최대 메모리</span><strong>{peakMemory} GB <small>(mlx_lm 보고값)</small></strong></div>}
       {!performance && <p className="field-help">에이전트가 성능 수치(Performance 로그)를 보고하지 않았습니다.</p>}
       {result.artifacts.filter(item => item.kind === 'output').map(item => <div className="info-row" key={item.artifact_id}><span>출력 파일</span><strong>{formatBytes(item.size_bytes)} · {item.checksum.slice(0, 19)}…</strong></div>)}
       <h4 className="section-heading">출력 미리보기</h4>

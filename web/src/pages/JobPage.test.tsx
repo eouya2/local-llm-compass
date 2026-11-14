@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import JobPage from './JobPage'
 import { timing } from '../api/client'
 import { apiError, mockApi, sequence } from '../test/mockApi'
-import { consent, cpuCandidate, failedResult, logs, metalCandidate, plan, queuedJob, readyRecommendation, runningJob, succeededJob, succeededResult } from '../test/fixtures'
+import { consent, cpuCandidate, failedResult, logs, metalCandidate, mlxCandidate, mlxLogs, mlxPlan, plan, queuedJob, readyRecommendation, runningJob, succeededJob, succeededResult } from '../test/fixtures'
 
 beforeEach(() => { timing.pollMs = 1 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -53,6 +53,43 @@ it('실패한 작업은 실패 코드와 미확인 성능을 보여 준다', asy
   expect(result.textContent).toContain('실패 · 실행 미검증 · RUNNER_START_FAILED')
   expect(result.textContent).toContain('CPU 실행 (GPU 미사용)')
   expect(result.textContent).toContain('Performance 로그')
+})
+
+it('MLX 작업은 미보고 load_ms·offloaded_layers를 확인되지 않음/해당 없음으로, MLX 최대 메모리를 그대로 보여 준다', async () => {
+  mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: { ...queuedJob, candidate_id: 'cand_mlx' } } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: { body: { ...succeededJob, candidate_id: 'cand_mlx' } } },
+    { method: 'GET', path: /\/logs\?limit=100&after_sequence=0$/, reply: { body: mlxLogs } },
+    { method: 'GET', path: /\/logs\?limit=100&after_sequence=4$/, reply: { body: [] } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
+  ])
+  render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={mlxCandidate} plan={mlxPlan} consent={consent} onChangeCandidate={() => {}} onRediagnose={() => {}} />)
+  expect(screen.getByText('GPU · MLX')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  const result = await screen.findByRole('region', { name: '실행 결과' })
+  await waitFor(() => expect(result.textContent).toContain('행렬 곱을 빠르게'))
+  const metrics = within(result).getByLabelText('성능')
+  for (const text of ['생성 속도450.20 tok/s', '프롬프트 처리 속도1204.55 tok/s', '생성 토큰96 개', '모델 로드확인되지 않음']) expect(metrics.textContent).toContain(text)
+  for (const text of ['실행 백엔드MLX · gpu', 'GPU 오프로드해당 없음 (MLX는 통합 메모리에서 전체 모델을 GPU로 실행)', 'MLX 최대 메모리0.689 GB (mlx_lm 보고값)']) {
+    expect(result.textContent).toContain(text)
+  }
+  expect(result.textContent).not.toContain('unknown')
+  expect(result.querySelector('.info-row strong.unknown')).toBeNull()
+})
+
+it('llama.cpp 작업에는 MLX 최대 메모리 줄이 없다', async () => {
+  mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: queuedJob } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: { body: succeededJob } },
+    { method: 'GET', path: /\/logs\?limit=100&after_sequence=0$/, reply: { body: logs } },
+    { method: 'GET', path: /\/logs\?limit=100&after_sequence=4$/, reply: { body: [] } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
+  ])
+  renderJob()
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  const result = await screen.findByRole('region', { name: '실행 결과' })
+  await waitFor(() => expect(result.textContent).toContain('행렬 곱을 빠르게'))
+  expect(result.textContent).not.toContain('MLX 최대 메모리')
 })
 
 it('작업 생성 409를 세부 코드와 함께 보여 준다', async () => {

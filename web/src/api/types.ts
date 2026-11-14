@@ -5,7 +5,7 @@ export type Workload = 'inference' | 'lora' | 'qlora'
 export type Priority = 'quality' | 'speed' | 'memory'
 export type Confidence = 'high' | 'medium' | 'low' | 'unknown'
 export type ExecutionValidation = 'PASSED' | 'FAILED' | 'NOT_TESTED'
-export type RuntimeBackend = 'cpu' | 'metal' | 'cuda' | 'vulkan'
+export type RuntimeBackend = 'cpu' | 'mlx' | 'metal' | 'cuda' | 'vulkan'
 
 // Error, ErrorDetail
 export type ErrorDetail = { field: string; code: string }
@@ -140,7 +140,9 @@ export type Recommendation = {
   catalog_revision: string
 }
 
-// Plan, PlanChange, LeaseModel, LeaseRuntime, Consent
+// Plan, PlanChange, LeaseModel, LeaseModelFile, LeaseRuntime, LeaseExtraArtifact, Consent
+// MLX model revisions are a pinned file set (mlx-model-manifests-v1); GGUF models carry no `files`.
+export type LeaseModelFile = { path: string; source: string; checksum: string; size_bytes: number }
 export type LeaseModel = {
   model_id: string
   revision: string
@@ -150,6 +152,7 @@ export type LeaseModel = {
   format: string
   license: string
   gated: boolean
+  files?: LeaseModelFile[] | null
 }
 export type LeaseRuntime = {
   profile_id: string
@@ -165,7 +168,17 @@ export type LeaseRuntime = {
   source_revision: string
   license: string
   accelerator: { backend: RuntimeBackend; vendors?: string[]; device?: string; [key: string]: unknown } | null
-  extra_artifacts: { download_bytes?: number; [key: string]: unknown }[]
+  extra_artifacts: LeaseExtraArtifact[]
+}
+// role: e.g. "cuda_runtime" (llama.cpp CUDA), "python_wheel" (mlx-lm profile, format "wheel").
+export type LeaseExtraArtifact = {
+  role?: string
+  source?: string
+  checksum?: string
+  download_bytes?: number
+  installed_bytes?: number
+  format?: string
+  [key: string]: unknown
 }
 export type PlanChange = {
   kind: 'package' | 'image' | 'model' | 'configuration'
