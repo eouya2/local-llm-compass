@@ -1,12 +1,19 @@
-"""Build the REC-08 `rec08-cpu-inputs-v1` file from HW-05 model matrix evidence.
+"""Build the REC-08 inputs file (`rec08-cpu-inputs-v1`) from HW-05 model matrix evidence.
 
-Options are per REC-06 CPU platform (OS + architecture + execution context), not per
-CPU model: any machine on a supported platform gets every model whose memory need fits
-its own observed available memory. For each model and context the memory value is the
-largest peak RSS measured on that architecture, x 1.2, rounded up to 0.5 GiB
-(confidence "medium"). Without a same-architecture measurement the largest value from
-any architecture is used instead (confidence "low"). Only samples that exited 0, ran at
-the requested n_ctx and generated tokens count (tools/measure_models.py).
+Options are per REC-06 platform and runtime backend, never per CPU or GPU model: any
+machine on a supported platform gets every model whose memory need fits its own
+observed budget (the backend adapter picks the budget pool: system RAM, a unified
+GPU pool or dedicated VRAM).
+
+Memory need per model and context, from runs where every sample exited 0, ran at the
+requested n_ctx, generated tokens and (GPU) offloaded every layer (tools/measure_models.py):
+- system (CPU): peak RSS.
+- unified (Apple Metal, DGX Spark CUDA): peak RSS + the GPU device buffers that are not
+  file mappings (KV, compute, copied weights), since both come out of the same pool.
+- discrete (NVIDIA VRAM): the CUDA device buffers + DISCRETE_OVERHEAD for the CUDA context.
+The largest such value x 1.2, rounded up to 0.5 GiB, is the option's memory_bytes. Same
+architecture and memory model as the platform gives confidence "medium"; anything else
+(e.g. discrete VRAM derived from a unified-memory CUDA run) is "low".
 
 Usage:
   python tools/build_rec08_cpu_inputs.py --spec docs/evidence/hw05/rec08-targets.json \
@@ -21,35 +28,44 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "rec08-cpu-inputs-v1"
-HALF_GIB = 512 * 1024 ** 2
+MIB = 1024 ** 2
+HALF_GIB = 512 * MIB
 MARGIN = 1.2
+DISCRETE_OVERHEAD = 512 * MIB  # CUDA context + cuBLAS workspace, not reported as a llama buffer
 REPOSITORY = "https://github.com/eouya2/local-llm-compass/blob/"
 
 
-def candidate_bytes(peak_rss):
-    return math.ceil(peak_rss * MARGIN / HALF_GIB) * HALF_GIB
+def candidate_bytes(need):
+    return math.ceil(need * MARGIN / HALF_GIB) * HALF_GIB
 
 
 def load(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def runtime_checksum(profiles, os_name, architecture):
-    found = [p["artifact"]["checksum"] for p in profiles["profiles"]
-             if p["platform"] == {"os": os_name, "architecture": architecture}
-             and p["runtime"]["backend"] == "cpu"]
-    if len(found) != 1:
-        raise ValueError(f"expected one CPU runtime profile for {os_name}/{architecture}, found {len(found)}")
+def gpu_buffers(device_buffers):
+    """MiB on GPU devices: not CPU*, not pinned host staging (*_Host), not file mappings (*_Mapped)."""
+    return sum(mib for device, mib in (device_buffers or {}).items()
+               if not device.startswith("CPU") and not device.endswith(("_Host", "_Mapped")))
+
+
+def profile_for(profiles, matrix, path):
+    runtime, host = matrix["runtime"], matrix["host"]
+    if "profile_id" in runtime:
+        found = [p for p in profiles["profiles"] if p["id"] == runtime["profile_id"]]
+    else:  # matrices recorded before profile ids: the CPU profile of the platform
+        found = [p for p in profiles["profiles"] if p["runtime"]["backend"] == "cpu"
+                 and p["platform"] == {"os": host["os"], "architecture": host["architecture"]}]
+    if len(found) != 1 or found[0]["artifact"]["checksum"] != "sha256:" + runtime["sha256"]:
+        raise ValueError(f"{path}: measured runtime is not the pinned profile artifact")
     return found[0]
 
 
 def measurements(path, matrix, catalog, profiles):
-    """Yield (architecture, model record, context, peak RSS, eval tok/s, date) per valid run."""
+    """Yield one dict per valid (model, context) run."""
     if matrix.get("schema_version") != "hw05-model-matrix-v1":
         raise ValueError(f"{path}: unsupported matrix schema")
-    host = matrix["host"]
-    if "sha256:" + matrix["runtime"]["sha256"] != runtime_checksum(profiles, host["os"], host["architecture"]):
-        raise ValueError(f"{path}: measured runtime is not the pinned profile artifact")
+    profile = profile_for(profiles, matrix, path)
     by_sha = {record["checksum"]: record for record in catalog}
     files = {model["id"]: model for model in matrix["models"]}
     collected = dt.date.fromisoformat(matrix["recorded_at"][:10])
@@ -61,50 +77,76 @@ def measurements(path, matrix, catalog, profiles):
             raise ValueError(f"{path}: {result['model']} is not in the catalog")
         for run in result["runs"]:
             summary, context = run["summary"], run["context_tokens"]
-            # Every sample must have run at the requested context and generated output.
             if (summary["samples"] == 0 or summary["succeeded"] != summary["samples"]
                     or summary.get("observed_context_tokens") != context):
                 continue
-            yield (host["architecture"], record, context, summary["peak_rss_bytes_max"],
-                   summary["eval_tokens_per_second_median"], collected, path)
+            layers = summary.get("offloaded_layers")
+            if profile["runtime"]["backend"] != "cpu" and (not layers or layers[0] != layers[1]):
+                continue
+            yield {"arch": matrix["host"]["architecture"], "backend": profile["runtime"]["backend"],
+                   "record": record, "context": context, "rss": summary["peak_rss_bytes_max"],
+                   "gpu_mib": gpu_buffers(summary.get("device_buffers_mib")),
+                   "collected": collected, "path": path}
+
+
+def need_bytes(run, memory):
+    if memory == "system":
+        return run["rss"]
+    if memory == "unified":
+        return run["rss"] + int(run["gpu_mib"] * MIB)
+    if memory == "discrete":
+        return int(run["gpu_mib"] * MIB) + DISCRETE_OVERHEAD
+    raise ValueError(f"unknown memory model {memory}")
 
 
 def build(spec, root=ROOT):
     catalog = load(root / "backend/examples/demo-models.json")
     profiles = load(root / "contracts/runtime-profiles.json")
+    by_id = {profile["id"]: profile for profile in profiles["profiles"]}
     rows = {row["id"]: row for row in load(root / "recommendation/contracts/rec06/catalog.json")["rows"]}
-    runs = [item for path in spec["matrices"]
-            for item in measurements(path, load(root / path), catalog, profiles)]
+    runs = [item for path in spec["matrices"] for item in measurements(path, load(root / path), catalog, profiles)]
     commit = spec["evidence_commit"]
-    sizes = sorted({(record["size_bytes"], record["model_id"]) for _, record, *_ in runs}, reverse=True)
+    sizes = sorted({(run["record"]["size_bytes"], run["record"]["model_id"]) for run in runs}, reverse=True)
     quality_rank = {model_id: index for index, (_, model_id) in enumerate(sizes, 1)}
     speed_rank = {model_id: len(sizes) + 1 - rank for model_id, rank in quality_rank.items()}
-    keys = sorted({(record["model_id"], context) for _, record, context, *_ in runs})
     options = []
     for platform in spec["platforms"]:
-        row = rows[platform["platform_id"] + "-inference"]
-        checksum = runtime_checksum(profiles, platform["os"], platform["architecture"])
+        backend, memory = platform.get("backend", "cpu"), platform.get("memory", "system")
+        row = rows[platform["row"]]
         references = [REPOSITORY + commit + "/" + path for path in platform["condition_evidence"]]
-        for model_id, context in keys:
-            matching = [item for item in runs if item[1]["model_id"] == model_id and item[2] == context]
-            same_arch = [item for item in matching if item[0] == platform["architecture"]]
-            chosen = max(same_arch or matching, key=lambda item: item[3])
-            _, record, _, rss, _, collected, path = chosen
-            evidence = REPOSITORY + commit + "/" + path
-            measured_max = max(item[2] for item in runs if item[1]["model_id"] == model_id)
-            options.append({
-                "model_id": record["model_id"], "model_revision": record["revision"],
-                "model_checksum": record["checksum"], "runtime_checksum": checksum,
-                "platform_id": platform["platform_id"],
-                "context_tokens": context, "max_context_tokens": measured_max, "batch_size": min(context, 512),
-                "memory_bytes": candidate_bytes(rss),
-                "memory_confidence": "medium" if same_arch else "low",
-                "memory_reference": evidence, "support_reference": evidence,
-                "collected": collected.isoformat(),
-                "expires": (collected + dt.timedelta(days=spec["valid_days"])).isoformat(),
-                "platform_conditions": {condition: references + [evidence] for condition in row["conditions"]},
-                "quality_rank": quality_rank[model_id], "speed_rank": speed_rank[model_id],
-            })
+        usable = [run for run in runs if run["backend"] == backend]
+        keys = sorted({(run["record"]["model_id"], run["context"]) for run in usable})
+        for profile_id in platform["profile_ids"]:
+            profile = by_id[profile_id]
+            if (profile["runtime"]["backend"] != backend
+                    or profile["platform"] != {"os": platform["os"], "architecture": platform["architecture"]}):
+                raise ValueError(f"{profile_id} does not run {backend} on {platform['platform_id']}")
+            for model_id, context in keys:
+                matching = [run for run in usable if run["record"]["model_id"] == model_id
+                            and run["context"] == context]
+                # Same architecture measured with the same memory model as this platform.
+                exact = [run for run in matching if run["arch"] == platform["architecture"]
+                         and memory in ("system", "unified")]
+                chosen = max(exact or matching, key=lambda run: need_bytes(run, memory))
+                evidence = REPOSITORY + commit + "/" + chosen["path"]
+                measured_max = max(run["context"] for run in usable if run["record"]["model_id"] == model_id)
+                record = chosen["record"]
+                options.append({
+                    "model_id": record["model_id"], "model_revision": record["revision"],
+                    "model_checksum": record["checksum"], "runtime_checksum": profile["artifact"]["checksum"],
+                    "platform_id": platform["platform_id"], "backend": backend,
+                    "context_tokens": context, "max_context_tokens": measured_max, "batch_size": min(context, 512),
+                    "memory_bytes": candidate_bytes(need_bytes(chosen, memory)),
+                    "memory_confidence": "medium" if exact else "low",
+                    "memory_reference": evidence, "support_reference": evidence,
+                    "collected": chosen["collected"].isoformat(),
+                    "expires": (chosen["collected"] + dt.timedelta(days=spec["valid_days"])).isoformat(),
+                    "platform_conditions": {condition: references + [evidence] for condition in row["conditions"]},
+                    "quality_rank": quality_rank[model_id], "speed_rank": speed_rank[model_id],
+                })
+    keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"]) for o in options]
+    if len(set(keys)) != len(keys):
+        raise ValueError("duplicate platform/runtime/model/context option")
     return {"schema_version": SCHEMA, "reserved_bytes": spec["reserved_bytes"], "options": options}
 
 
