@@ -129,7 +129,7 @@ export default function ConnectPage({ host, onConnected, onNext }: Props) {
       <p className="notice" role="note"><strong>아래 등록 비밀값은 지금 한 번만 표시됩니다.</strong> 저장되지 않으며, 이 화면을 벗어나면 다시 볼 수 없습니다. {formatTime(registration.expiresAt)}까지 한 번 사용할 수 있습니다.</p>
       <ol className="agent-steps">
         <li>작업 폴더를 만듭니다: <code>mkdir -p -m 700 {WORKSPACE}</code></li>
-        <li>에이전트를 설치한 Python 환경의 터미널에서 다음 명령을 실행합니다.
+        <li>에이전트를 설치한 Python 환경(<code>pip install './agent[plan]'</code>)의 터미널에서 다음 명령을 실행합니다.
           <pre className="command-block">{command}</pre>
           <CopyButton text={command} label="명령 복사" />
         </li>

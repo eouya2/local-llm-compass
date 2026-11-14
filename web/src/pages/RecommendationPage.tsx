@@ -18,6 +18,7 @@ const fieldLabels: Record<string, string> = {
   dataset: '학습 데이터셋', dataset_revision: '학습 데이터 버전', model_revision: '모델 고정 버전', license: '라이선스',
   addressable_memory_limit_bytes: 'GPU 메모리 할당 한도', runtime_id: '실행 환경', device_id: '실행 장치', memory_pool_id: '메모리 영역',
   platform: '플랫폼 정보', cpu_model: 'CPU 모델', report_id: '하드웨어 진단 결과',
+  quality_rank: '후보별 품질 순위 근거', speed_rank: '후보별 속도 순위 근거',
 }
 
 function Values({ rows }: { rows: (string | number)[][] }) {
@@ -53,10 +54,12 @@ function Alternatives({ candidates, onChoose }: { candidates: Candidate[]; onCho
 
 function RecommendationResult({ recommendation, onChoose, onRediagnose }: { recommendation: Recommendation; onChoose: (candidate: Candidate) => void; onRediagnose: () => void }) {
   const [best, ...rest] = recommendation.candidates
+  // Per-candidate paths (candidates.<id>.quality_rank) collapse to the field they name.
+  const missing = [...new Set(recommendation.missing_fields.map(field => field.split('.').at(-1) ?? field))]
   return <div className="recommendation-result" aria-live="polite">
     <h2 className={recommendation.status === 'ready' ? 'result-status' : 'result-title'}>{labels[recommendation.status]}</h2>
     {recommendation.status === 'ready' && best && <><Best candidate={best} onChoose={onChoose} /><Alternatives candidates={rest} onChoose={onChoose} /></>}
-    {recommendation.status === 'needs_information' && <section className="result-message"><h3>확인할 정보</h3><p>추천에 필요한 정보가 부족합니다. 아래 항목을 확인할 수 없었습니다.</p><ul>{recommendation.missing_fields.map(field => <li key={field}>{fieldLabels[field] ?? '추가 입력 항목'} <code>{field}</code></li>)}</ul><p className="field-help">미확인은 미지원 판정이 아닙니다. 하드웨어를 다시 진단하거나 작업 유형을 바꿔 보세요.</p><button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button></section>}
+    {recommendation.status === 'needs_information' && <section className="result-message"><h3>확인할 정보</h3><p>추천에 필요한 정보가 부족합니다. 아래 항목을 확인할 수 없었습니다.</p><ul>{missing.map(field => <li key={field}>{fieldLabels[field] ?? '추가 입력 항목'} <code>{field}</code></li>)}</ul><p className="field-help">미확인은 미지원 판정이 아닙니다. 하드웨어를 다시 진단하거나 작업 유형을 바꿔 보세요.</p><button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button></section>}
     {recommendation.status === 'no_candidates' && <section className="result-message"><h3>조건에 맞는 후보가 없습니다</h3><p>이 PC의 진단 결과와 선택한 조건(최소 문맥 {MIN_CONTEXT_TOKENS.toLocaleString('ko-KR')} 토큰)을 모두 만족하는 모델이 없습니다.</p><p className="field-help">모든 하드웨어가 미지원이라는 뜻은 아닙니다. 우선순위나 작업 유형을 바꾸거나, 메모리를 확보한 뒤 다시 진단해 보세요.</p><button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button></section>}
     <details className="rec-notes"><summary>결과를 해석할 때 알아둘 점</summary><p>GPU 후보가 먼저, CPU 후보가 그다음에 표시됩니다. 같은 모델이라도 GPU(Metal·CUDA·Vulkan)와 CPU 실행은 별도 후보입니다.</p><p>예상 메모리는 근거 자료에 기반한 추정치이며, 실행 검증은 실제 실행으로 확인했는지를 나타냅니다.</p></details>
     {import.meta.env.DEV && <details className="developer-tools"><summary>개발 정보 · 추천 재현 정보</summary><Values rows={[

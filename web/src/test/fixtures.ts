@@ -39,11 +39,11 @@ const configuration = {
 } as const
 export const metalCandidate: Candidate = {
   candidate_id: 'cand_metal', configuration, estimated_memory_bytes: 2 * GIB, confidence: 'low', reasons: ['GPU 메모리 예산 안에서 실행 가능'],
-  execution_validation: 'NOT_TESTED', runtime: { profile_id: 'llama-cpp-b12110-macos-arm64-metal', backend: 'metal', device_id: 'gpu-0' },
+  execution_validation: 'NOT_TESTED', runtime: { profile_id: 'llama-cpp-b12110-metal-macos-aarch64', backend: 'metal', device_id: 'gpu-0' },
 }
 export const cpuCandidate: Candidate = {
   ...metalCandidate, candidate_id: 'cand_cpu', reasons: ['CPU 메모리 예산 안에서 실행 가능'],
-  runtime: { profile_id: 'llama-cpp-b12110-macos-arm64-cpu', backend: 'cpu', device_id: 'cpu' },
+  runtime: { profile_id: 'llama-cpp-b12110-cpu-macos-aarch64', backend: 'cpu', device_id: 'cpu' },
 }
 const recommendationBase = {
   recommendation_id: 'rec_1', input: { host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', min_context_tokens: 4096 },
@@ -58,7 +58,7 @@ export const plan: Plan = {
   expires_at: '2026-11-14T10:30:00Z',
   changes: [
     { kind: 'package', name: 'llama.cpp', version: 'b12110', download_bytes: 9 * 1024 ** 2, privilege: 'user', description: 'Pinned llama.cpp runtime',
-      runtime: { profile_id: 'llama-cpp-b12110-macos-arm64-metal', name: 'llama.cpp', version: 'b12110', backend: 'metal', source: 'https://example.com/llama.zip',
+      runtime: { profile_id: 'llama-cpp-b12110-metal-macos-aarch64', name: 'llama.cpp', version: 'b12110', backend: 'metal', source: 'https://example.com/llama.zip',
         checksum: DIGEST, download_bytes: 9 * 1024 ** 2, installed_bytes: 30 * 1024 ** 2, format: 'zip', entrypoint: 'llama-completion', source_revision: 'd'.repeat(40),
         license: 'MIT', accelerator: { backend: 'metal', vendors: ['apple'], device: 'gpu-0' }, extra_artifacts: [] } },
     { kind: 'model', name: 'qwen3-0-6b', version: REV, download_bytes: 804753632, privilege: 'user', description: 'Pinned GGUF model',
@@ -78,7 +78,7 @@ function log(sequence: number, message: string, level: LogEntry['level'] = 'info
   return { log_id: `log_${sequence}`, sequence, recorded_at: '2026-11-14T10:01:00Z', level, message }
 }
 export const logs: LogEntry[] = [
-  log(1, 'GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-macos-arm64-metal, model qwen3-0-6b'),
+  log(1, 'GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-metal-macos-aarch64, model qwen3-0-6b'),
   log(2, 'GPU offload: device MTL0, 29/29 layers'),
   log(3, 'Performance: backend=metal device=MTL0 offloaded_layers=29/29 prompt_tokens=31 prompt_tokens_per_second=812.40 generated_tokens=96 generation_tokens_per_second=143.27 load_ms=412.00 prompt_format=chat thinking=off'),
   log(4, 'Output preview (52 characters of 52 bytes):\nGPU는 수천 개의 연산을 동시에 처리해 행렬 곱을 빠르게 수행합니다.'),

@@ -29,7 +29,7 @@ it('ready 추천은 GPU(Metal) 후보를 먼저, CPU 후보를 대안으로 보�
   expect(within(best).getByText('GPU · Metal')).toBeTruthy()
   expect(best.textContent).toContain('qwen3-0-6b')
   expect(best.textContent).toContain('Metal · 장치 gpu-0')
-  expect(best.textContent).toContain('llama-cpp-b12110-macos-arm64-metal')
+  expect(best.textContent).toContain('llama-cpp-b12110-metal-macos-aarch64')
   expect(best.textContent).toContain('2.0 GiB')
   const alternatives = screen.getByRole('table')
   expect(alternatives.querySelector('.runtime-badge')?.textContent).toBe('CPU')
@@ -49,6 +49,12 @@ it('needs_information은 부족한 항목과 다시 진단을 안내한다', asy
   expect(screen.getByText('메모리 예약 정책')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '하드웨어 다시 진단' }))
   expect(onRediagnose).toHaveBeenCalled()
+})
+
+it('후보별 순위 근거 누락은 필드 이름 하나로 모아 보여 준다', async () => {
+  withReply({ status: 201, body: { ...needsInformation, missing_fields: ['candidates.rec08-a.quality_rank', 'candidates.rec08-b.quality_rank'] } })
+  render(<Harness />)
+  expect(await screen.findAllByText('후보별 품질 순위 근거')).toHaveLength(1)
 })
 
 it('no_candidates는 후보 없음과 조건 변경 안내를 보여 준다', async () => {
