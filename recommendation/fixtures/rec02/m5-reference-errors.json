@@ -1,7 +1,8 @@
 {
   "source_commit": "77552e76ea0c0167734de57852919803d9f42785",
   "source_path": "docs/evidence/hw05/MODEL_MATRIX_M5.json",
-  "source_sha256": "315acb9b858de2be3987e1d4a7c0cd291e3898ea9f5ed18849b531dcefdaa4e9",
+  "source_sha256": "f7085f25a5c0ad28efc334865825a63a3366fbc0fbfab9d7f72b3e00730dd568",
+  "source_byte_format": "UTF-8 with LF line endings; pinned by .gitattributes",
   "machine_label": "apple-m5-max-128gb",
   "host": {
     "os": "macos",

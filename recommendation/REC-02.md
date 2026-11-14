@@ -65,7 +65,9 @@ HW report/runtime/device와 근거 평가일·참조를 보존한다. 모든 가
 ## fixture와 오차 검증
 
 fixtures/rec02의 CPU/MLX/CUDA 입력은 작은 합성 회계 예제다. 실제 장비 측정이 아니다.
-`MODEL_MATRIX_M5.source.json`은 팀 HW-05/#68 head 77552e7의 원본 자료를 그대로 보존했다.
+`MODEL_MATRIX_M5.source.json`은 팀 HW-05/#68 head 77552e7의 원본 자료를 LF 줄바꿈으로 보존한다.
+`.gitattributes`의 `text eol=lf`로 Windows/Linux checkout byte를 고정하며,
+SHA-256은 저장된 LF 파일 전체를 그대로 해시한다. 테스트에서 JSON 재직렬화나 줄바꿈 정규화로 차이를 숨기지 않는다.
 `m5-reference-errors.json`은 원본 파일 SHA-256과 모델 revision/checksum/context별 12개 RSS를 묶고,
 기존 HW 제안 `ceil(RSS * 1.2, 0.5 GiB)`와의 signed error(ppm)를 고정한다.
 

@@ -1,5 +1,28 @@
 # REC-02 검증 기록
 
+## PR #71 CI 줄바꿈 수정 — 2026-11-14 KST
+
+사용자 제공 CI 로그: Linux/Python 3.13.18/pytest 9.2.0, 1 failed / 88 passed.
+실패 검사는 test_measured_source_bytes_and_model_context_binding의 원본 SHA-256 대조다.
+기록한 Windows CRLF 해시 315acb9b858de2be3987e1d4a7c0cd291e3898ea9f5ed18849b531dcefdaa4e9와
+Git이 LF로 변환한 f7085f25a5c0ad28efc334865825a63a3366fbc0fbfab9d7f72b3e00730dd568이 달랐다.
+기존 원본 bytes에서 CRLF만 LF로 변환하면 CI 해시와 정확히 일치함을 재현했다.
+
+수정: 원본 자료 파일을 LF로 저장하고, .gitattributes에서 해당 파일에만 text eol=lf를 적용한다.
+source_sha256도 LF 파일 bytes에 맞추고 byte 형식을 metadata에 명시한다.
+테스트의 read_bytes()/SHA-256 대조는 변경하지 않았고 JSON 재직렬화/해시 우회/skip은 없다.
+
+```text
+python -m pytest tests -q
+89 passed in 3.20s
+python -m ruff check rec02_memory.py tests/test_rec02_memory.py
+All checks passed!
+```
+
+별도 임시 Git 저장소에서 CRLF 입력을 add하고 core.autocrlf=true/false 각각 checkout-index로
+내보낸 결과, 두 경우 모두 LF bytes와 f7085f25a5c0ad28efc334865825a63a3366fbc0fbfab9d7f72b3e00730dd568을 확인했다.
+이 검사는 로컬 Git의 줄바꿈 변환 회귀이며 수정 후 원격 CI 성공은 push 뒤 확인해야 한다.
+
 2026-11-14 KST, 기준 develop 9cbb6fc3ff2292931a986e60838f911f9bccfe57.
 별도 Git archive 작업 폴더에서 구현했으며 아직 사용자 브랜치에 커밋하지 않았다.
 Windows / Python 3.13.4 / pytest 8.4.2 / Pydantic 2.14.3 / jsonschema 4.26.0 / Ruff 0.14.4.
