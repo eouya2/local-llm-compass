@@ -142,7 +142,14 @@ def runtime_archives(spec):
 
 
 def validate_request(spec):
-    """Return a digest binding every parameter, byte pin and provenance claim."""
+    """Return a digest binding every parameter, byte pin and provenance claim.
+
+    MLX job requests (``agent-job-mlx-run-v1``) are validated by mlx_contract.
+    """
+    if isinstance(spec, dict) and spec.get("schema_version") == "agent-job-mlx-run-v1":
+        from .mlx_contract import validate_mlx_request
+
+        return validate_mlx_request(spec)
     digest = canonical_digest(spec)
     gpu = is_gpu_request(spec)
     error = next(StrictValidator(request_schema(gpu), format_checker=FormatChecker())

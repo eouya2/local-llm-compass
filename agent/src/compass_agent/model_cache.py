@@ -1,4 +1,4 @@
-"""Explicit acquisition of a request's pinned public single-file model or runtime archive.
+"""Explicit acquisition of a request's pinned public model files (one GGUF or an MLX file set) or runtime archive.
 
 A caller-supplied digest is not server consent, a signature, or a sandbox. HTTPS
 and SHA-256 provide transport/content integrity, not model safety or publisher
@@ -543,6 +543,35 @@ def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
     _https_url(artifact["source"])
     return _acquire_checked(artifact, "runtime.archive", "runtime_path", artifact["download_bytes"],
                             cache_root, finite_timeout, cancel_event, max_attempts)
+
+
+def acquire_model_files(spec, cache_root, *, approved_digest, cancel_event=None,
+                        timeout_seconds=60, max_attempts=3, draft=False):
+    """Acquire every pinned file of an MLX request's model under acquire_model's rules.
+
+    The request (whose validation already recomputed the model's canonical
+    manifest digest from these files) is approved as a whole; each file then
+    gets its own cache entry keyed by that file's pin, its own deadline of
+    ``timeout_seconds`` and the same free-space, retry, rehash-on-hit and
+    publication rules. Returns ``model_paths`` (one Path per file, in request
+    order) and ``cache_hits`` (how many were already cached and re-verified).
+    ``draft`` selects the speculative draft model instead; a file pinned
+    identically for both (or for an earlier job's target) shares one cache entry.
+    """
+    snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+    model = (snapshot.get("speculative") or {}).get("draft") if draft else snapshot.get("model")
+    files = (model or {}).get("files")
+    if not isinstance(files, list) or not files:
+        raise PlanError("invalid_runner_request")
+    paths, hits = [], 0
+    for item in files:
+        _https_url(item["source"])
+        result = _acquire_checked(item, "model.file", "model_path", item["size_bytes"], cache_root,
+                                  finite_timeout, cancel_event, max_attempts)
+        paths.append(result["model_path"])
+        hits += result["cache_hit"]
+    return {"model_paths": paths, "cache_hits": hits, "checksum": model["checksum"],
+            "size_bytes": model["size_bytes"], "server_consent_verified": False}
 
 
 def _checked_request(spec, approved_digest, timeout_seconds, max_attempts):

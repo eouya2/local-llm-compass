@@ -102,12 +102,14 @@ def test_performance_log_line_format():
     assert performance_line(accelerator, manifest) == (
         "Performance: backend=metal device=MTL0 offloaded_layers=29/29 prompt_tokens=30 "
         "prompt_tokens_per_second=1485.44 generated_tokens=64 generation_tokens_per_second=371.08 "
-        "load_ms=21.81 prompt_format=chat_template thinking=disabled")
+        "load_ms=21.81 prompt_format=chat_template thinking=disabled speculative=none")
     cpu = {"performance": performance(""), "prompt_format": {"mode": "raw", "thinking": "not_applicable"}}
     assert performance_line(None, cpu) == (
         "Performance: backend=cpu device=none offloaded_layers=unknown prompt_tokens=unknown "
         "prompt_tokens_per_second=unknown generated_tokens=unknown generation_tokens_per_second=unknown "
-        "load_ms=unknown prompt_format=raw thinking=not_applicable")
+        "load_ms=unknown prompt_format=raw thinking=not_applicable speculative=none")
+    speculative = {"draft": {"name": "qwen3-0-6b-mlx"}, "num_draft_tokens": 3}
+    assert performance_line(None, cpu, speculative).endswith(" speculative=draft:qwen3-0-6b-mlx/3")
     assert performance_line(None, {}) is None
 
 

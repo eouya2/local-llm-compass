@@ -369,6 +369,10 @@ class LlamaRunner:
             raise PlanError("runner_not_started")
         return {"stdout": self.job_dir / "stdout.log", "stderr": self.job_dir / "stderr.log"}
 
+    def output_path(self):
+        """The generated text: llama-completion prints only the answer to stdout."""
+        return self.logs()["stdout"]
+
     def close(self):
         if self._process_started:
             self.cancel()

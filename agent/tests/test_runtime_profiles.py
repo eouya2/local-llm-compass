@@ -14,7 +14,7 @@ from compass_agent.runner_contract import SOURCE_REVISION, request_schema, valid
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "contracts/runtime-profiles.json"
 SCHEMA = ROOT / "contracts/runtime-profiles.schema.json"
-CPU_INDEX, METAL_INDEX, CUDA_INDEX = 2, 3, 5
+CPU_INDEX, METAL_INDEX, CUDA_INDEX, MLX_INDEX = 2, 3, 5, 9
 
 
 def table():
@@ -42,7 +42,9 @@ def select(profiles, report):
 
 def plan_change(profile):
     """Reference projection of one profile into a backend PlanChange item."""
-    return {"kind": profile["runtime"]["kind"], "name": profile["runtime"]["name"],
+    # A python-wheels runtime is still one user-level package install in a plan.
+    kind = "package" if profile["runtime"]["kind"] == "python-wheels" else profile["runtime"]["kind"]
+    return {"kind": kind, "name": profile["runtime"]["name"],
             "version": profile["runtime"]["version"],
             "download_bytes": profile["artifact"]["download_bytes"]
             + sum(item["download_bytes"] for item in profile["extra_artifacts"]),
@@ -81,6 +83,7 @@ def test_profile_indexes_used_below():
     assert profiles[CPU_INDEX]["accelerator"] is None
     assert profiles[METAL_INDEX]["accelerator"]["backend"] == "metal"
     assert profiles[CUDA_INDEX]["extra_artifacts"]
+    assert profiles[MLX_INDEX]["accelerator"]["backend"] == "mlx"
 
 
 @pytest.mark.parametrize("index, path, value", [
@@ -125,6 +128,25 @@ def test_profile_indexes_used_below():
     (CUDA_INDEX, ("extra_artifacts", 0, "source"), "https://developer.download.nvidia.com/cudart.tar.gz"),
     (CUDA_INDEX, ("extra_artifacts", 0, "installed_bytes"), 0),
     (CUDA_INDEX, ("extra_artifacts", 0, "format"), "zip"),
+    (CUDA_INDEX, ("extra_artifacts", 0), {"role": "python_wheel", "source": "https://files.pythonhosted.org/packages/"
+                                          "aa/bb/" + "c" * 60 + "/x-1.0-py3-none-any.whl",
+                                          "checksum": "sha256:" + "a" * 64, "download_bytes": 1,
+                                          "installed_bytes": 1, "format": "wheel"}),
+    (MLX_INDEX, ("platform", "os"), "linux"),
+    (MLX_INDEX, ("runtime", "kind"), "package"),
+    (MLX_INDEX, ("runtime", "name"), "llama.cpp"),
+    (MLX_INDEX, ("runtime", "version"), "b12110"),
+    (MLX_INDEX, ("accelerator", "device"), "MTL0"),
+    (MLX_INDEX, ("accelerator", "backend"), "metal"),
+    (MLX_INDEX, ("artifact", "source"),
+     "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz"),
+    (MLX_INDEX, ("extra_artifacts",), []),
+    (MLX_INDEX, ("extra_artifacts", 0, "role"), "cuda_runtime"),
+    (MLX_INDEX, ("extra_artifacts", 0, "format"), "tar.gz"),
+    (MLX_INDEX, ("extra_artifacts", 0, "source"), "https://files.pythonhosted.org/packages/source/m/mlx-lm/"
+                                                  "mlx_lm-0.32.2.tar.gz"),
+    (MLX_INDEX, ("extra_artifacts", 0, "source"), "https://example.org/mlx_lm-0.32.2-py3-none-any.whl"),
+    (MLX_INDEX, ("entrypoint",), "python/bin/pip"),
 ])
 def test_schema_rejects_invalid_profiles(index, path, value):
     document = deepcopy(table())
@@ -162,13 +184,20 @@ def test_gpu_profiles_cover_the_planned_platforms():
     assert set(gpu) == {
         "llama-cpp-b12110-metal-macos-aarch64", "llama-cpp-b12110-cuda13-linux-aarch64",
         "llama-cpp-b12110-cuda13-linux-x86-64", "llama-cpp-b12110-cuda12-linux-x86-64",
-        "llama-cpp-b12110-vulkan-linux-x86-64", "llama-cpp-b12110-vulkan-linux-aarch64"}
+        "llama-cpp-b12110-vulkan-linux-x86-64", "llama-cpp-b12110-vulkan-linux-aarch64",
+        "mlx-lm-0-32-2-macos-aarch64"}
     metal = gpu["llama-cpp-b12110-metal-macos-aarch64"]
     cpu = table()["profiles"][0]
     assert metal["artifact"] == cpu["artifact"]  # one macOS build serves CPU and Metal
     for profile in gpu.values():
-        assert bool(profile["extra_artifacts"]) == (profile["accelerator"]["backend"] == "cuda")
-        assert all("/cudart-llama-b12110-bin-" in item["source"] for item in profile["extra_artifacts"])
+        backend = profile["accelerator"]["backend"]
+        assert bool(profile["extra_artifacts"]) == (backend in ("cuda", "mlx"))
+        if backend == "cuda":
+            assert all("/cudart-llama-b12110-bin-" in item["source"] for item in profile["extra_artifacts"])
+
+
+def llama_profiles():
+    return [p for p in table()["profiles"] if p["runtime"]["kind"] == "package"]
 
 
 def examples():
@@ -187,7 +216,7 @@ def examples():
 def test_profiles_and_runner_pins_agree():
     found = examples()
     profiles = {(p["platform"]["os"], p["platform"]["architecture"], p["runtime"]["backend"],
-                 p["artifact"]["checksum"]): p for p in table()["profiles"]}
+                 p["artifact"]["checksum"]): p for p in llama_profiles()}
     assert profiles.keys() == found.keys()
     for key, profile in profiles.items():
         path, request = found[key]
@@ -224,7 +253,7 @@ def test_job_requests_built_from_every_profile_are_valid_runner_requests():
     model = {"model_id": "m", "revision": "a" * 40, "source": "https://example.org/m.gguf",
              "checksum": "sha256:" + "b" * 64, "size_bytes": 1024, "format": "gguf", "license": "MIT",
              "gated": False}
-    for profile in table()["profiles"]:
+    for profile in llama_profiles():
         platform = (profile["platform"]["os"], profile["platform"]["architecture"])
         spec = build_request(lease_runtime(profile), model, {"prompt": "hi", "max_tokens": 8}, 256, platform,
                              settings)

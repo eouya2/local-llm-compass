@@ -1,12 +1,13 @@
-"""Agent-side execution of server-leased inference jobs (CPU or one GPU), one at a time.
+"""Agent-side execution of server-leased inference jobs (CPU, one llama.cpp GPU, or MLX), one at a time.
 
 A server lease is necessary but not sufficient. Before anything is downloaded
 or executed the agent checks the job against its OWN packaged runtime profiles
 for this machine and the runner's limits; otherwise it reports a `failed`
-result with a fixed failure code and never executes. A GPU profile is also
-re-checked against the agent's own detection (vendor, execution context,
-driver floor) before any download; a mismatch is ``GPU_UNAVAILABLE``, never a
-silent CPU run. The job runs on a worker thread so the session's heartbeats and
+result with a fixed failure code and never executes. A GPU profile (including
+MLX) is also re-checked against the agent's own detection (vendor, execution
+context, driver floor; for MLX the macOS version its pinned wheels require)
+before any download; a mismatch is ``GPU_UNAVAILABLE``, never a silent CPU run.
+The job runs on a worker thread so the session's heartbeats and
 this module's lease renewals keep their own cadence. Uploaded progress, logs and
 results never contain local paths, the prompt, tokens or raw exception text.
 """
@@ -28,9 +29,13 @@ from urllib.parse import urlsplit
 
 from .connection import JOB_ATTEMPTS, ConnectionFailure
 from .planning_validation import CONTRACTS, PlanError, load_json
+from .mlx_contract import (
+    MAX_DRAFT_TOKENS, MIN_DRAFT_TOKENS, build_mlx_request, check_draft_tokenizer, check_model_files,
+    is_mlx_request, macos_version, model_repo,
+)
 from .runner_contract import (
     ADAPTER, GPU_ADAPTER, JOB_GPU_REQUEST, JOB_REQUEST, MAX_ARTIFACT_BYTES, REQUEST_KINDS,
-    check_native_target, is_gpu_request, native_platform, validate_request,
+    check_native_target, native_platform, validate_request,
 )
 
 PROFILES = CONTRACTS / "runtime-profiles.json"
@@ -45,6 +50,10 @@ _EMPTY_THINK = re.compile(r"\A<think>\s*</think>\s*")
 _END_OF_TEXT = re.compile(r"\s*\[end of text\]\s*\Z")
 _MODEL_KEYS = frozenset({"model_id", "revision", "source", "checksum", "size_bytes", "format",
                          "license", "gated"})
+# An MLX model is a pinned file set: the same keys plus the manifest's ``files``.
+_MLX_MODEL_KEYS = _MODEL_KEYS | {"files"}
+# configuration.backend of a job -> the runtime.backend values whose profiles may run it.
+_JOB_BACKENDS = {"llama.cpp": frozenset({"cpu", "metal", "cuda", "vulkan"}), "mlx": frozenset({"mlx"})}
 MAX_PREVIEW_CHARS = 2000
 _PREVIEW_READ_BYTES = 16 * 1024
 _MIN_CONTEXT, _MAX_CONTEXT, _CONTEXT_STEP = 256, 32768, 256
@@ -68,6 +77,8 @@ _ERROR_CODES = {
     "runner_staging_cleanup_failed": "RUNNER_CLEANUP_FAILED",
     "unsupported_process_platform": "RUNTIME_PLATFORM_UNSUPPORTED",
     "runner_io_failed": "RUNNER_IO_FAILED",
+    # The verified wheels could not be installed into the verified interpreter (offline pip).
+    "runtime_install_failed": "RUNTIME_INSTALL_FAILED",
 }
 # Manifest error of a run whose process ended -> (failure code, execution_validation).
 _RUN_ERRORS = {
@@ -77,6 +88,8 @@ _RUN_ERRORS = {
     # The GPU never initialized for this run (device missing, backend or driver library failed).
     "gpu_unavailable": ("GPU_UNAVAILABLE", "FAILED"),
     "gpu_offload_incomplete": ("GPU_OFFLOAD_INCOMPLETE", "FAILED"),
+    # mlx-lm exited 0 without printing generated text and its token statistics.
+    "generation_missing": ("RUNNER_OUTPUT_INVALID", "FAILED"),
 }
 # Runner end state -> (failure code, execution_validation) when the process ran.
 _RUNNER_STATES = {
@@ -199,17 +212,64 @@ def _https(value):
             and url.password is None and not url.query)
 
 
+def _leased_model_ok(model, mlx):
+    """Shape of a leased GGUF model, or of an MLX model with its pinned ``files`` (checked separately)."""
+    return (isinstance(model, dict) and model.keys() == (_MLX_MODEL_KEYS if mlx else _MODEL_KEYS)
+            and model["format"] == ("mlx" if mlx else "gguf") and model["gated"] is False
+            and isinstance(model["model_id"], str) and bool(_ID.fullmatch(model["model_id"]))
+            and isinstance(model["revision"], str) and bool(_REVISION.fullmatch(model["revision"]))
+            and isinstance(model["checksum"], str) and bool(_CHECKSUM.fullmatch(model["checksum"]))
+            and _https(model["source"]) and _text(model["license"])
+            and _int(model["size_bytes"]) and model["size_bytes"] > 0)
+
+
+def _mlx_files_ok(model):
+    """The leased file list is exactly the manifest behind the model's catalog checksum."""
+    repo = model_repo(model["source"], model["revision"])
+    try:
+        if repo is None:
+            raise PlanError("invalid_model_source")
+        check_model_files(repo, model["revision"], model["files"], model["size_bytes"], model["checksum"])
+    except PlanError:
+        return False
+    return True
+
+
+def _check_speculative(speculative, model, mlx):
+    """Refuse a lease's ``speculative`` block unless it is a pinned MLX draft sharing the target's tokenizer.
+
+    Shape: ``{"draft_model": <MLX lease model>, "num_draft_tokens": 1..8}``; absent/null = none.
+    Only MLX runs speculative decoding today; the pairing itself is the server's choice.
+    """
+    if not mlx:
+        raise JobRefused("SPECULATIVE_DECODING_UNSUPPORTED")
+    if (not isinstance(speculative, dict) or speculative.keys() != {"draft_model", "num_draft_tokens"}
+            or not _int(speculative["num_draft_tokens"])
+            or not MIN_DRAFT_TOKENS <= speculative["num_draft_tokens"] <= MAX_DRAFT_TOKENS):
+        raise JobRefused("SPECULATIVE_CONFIG_INVALID")
+    draft = speculative["draft_model"]
+    if (not _leased_model_ok(draft, True) or draft["size_bytes"] > MAX_ARTIFACT_BYTES
+            or not _mlx_files_ok(draft)):
+        raise JobRefused("DRAFT_MODEL_NOT_ALLOWED")
+    try:
+        check_draft_tokenizer(model["files"], draft["files"])
+    except PlanError:
+        raise JobRefused("DRAFT_TOKENIZER_MISMATCH") from None
+
+
 def authorize(lease, profiles, platform, settings):
     """Return (runner request, digest) or raise JobRefused; nothing is fetched or run here.
 
     ``profiles`` is the packaged table; the lease must name one of this exact
     platform's profiles and copy it exactly (GPU re-checks happen in JobWorker).
+    An optional ``lease["speculative"]`` adds a pinned draft model (MLX only).
     """
     job = lease["job"]
     configuration = job["configuration"]
     if configuration.get("workload") != "inference":
         raise JobRefused("JOB_WORKLOAD_UNSUPPORTED")
-    if configuration.get("backend") != "llama.cpp":
+    backends = _JOB_BACKENDS.get(configuration.get("backend"))
+    if backends is None:
         raise JobRefused("JOB_BACKEND_UNSUPPORTED")
     candidates = platform_profiles(profiles, platform)
     if not candidates:
@@ -218,18 +278,20 @@ def authorize(lease, profiles, platform, settings):
     profile = next((item for item in candidates if item["id"] == named), None)
     if profile is None or _canonical(lease["runtime"]) != _canonical(lease_runtime(profile)):
         raise JobRefused("RUNTIME_PROFILE_MISMATCH")
+    if profile["runtime"]["backend"] not in backends:
+        raise JobRefused("JOB_BACKEND_UNSUPPORTED")
+    mlx = profile["runtime"]["backend"] == "mlx"
     model = lease["model"]
-    if (model.keys() != _MODEL_KEYS or model["format"] != "gguf" or model["gated"] is not False
-            or not isinstance(model["model_id"], str) or not _ID.fullmatch(model["model_id"])
-            or not isinstance(model["revision"], str) or not _REVISION.fullmatch(model["revision"])
-            or not isinstance(model["checksum"], str) or not _CHECKSUM.fullmatch(model["checksum"])
-            or not _https(model["source"]) or not _text(model["license"])
-            or not _int(model["size_bytes"]) or model["size_bytes"] <= 0
-            or configuration.get("model_id") != model["model_id"]
+    if (not _leased_model_ok(model, mlx) or configuration.get("model_id") != model["model_id"]
             or configuration.get("model_revision") != model["revision"]):
         raise JobRefused("MODEL_NOT_ALLOWED")
     if model["size_bytes"] > MAX_ARTIFACT_BYTES:
         raise JobRefused("MODEL_TOO_LARGE")
+    if mlx and not _mlx_files_ok(model):
+        raise JobRefused("MODEL_NOT_ALLOWED")
+    speculative = lease.get("speculative")
+    if speculative is not None:
+        _check_speculative(speculative, model, mlx)
     supplied = job["input"]
     if (job["dataset"] is not None or not isinstance(supplied, dict)
             or supplied.keys() != {"prompt", "max_tokens"}
@@ -241,8 +303,12 @@ def authorize(lease, profiles, platform, settings):
     if (not _int(context) or not _MIN_CONTEXT <= context <= _MAX_CONTEXT
             or context % _CONTEXT_STEP or supplied["max_tokens"] >= context):
         raise JobRefused("JOB_CONTEXT_UNSUPPORTED")
-    spec = build_request(lease["runtime"], model, supplied, context, platform, settings)
     try:
+        if mlx:
+            spec = build_mlx_request(lease["runtime"], model, supplied, context, platform, settings,
+                                     speculative=speculative)
+        else:
+            spec = build_request(lease["runtime"], model, supplied, context, platform, settings)
         digest = validate_request(spec)
     except PlanError:
         raise JobRefused("JOB_REQUEST_INVALID") from None
@@ -307,13 +373,13 @@ def _same_device(first, second):
 
 
 class LocalExecutor:
-    """Pinned HTTPS + SHA-256 cache acquisition and the llama.cpp runner under one private workspace.
+    """Pinned HTTPS + SHA-256 cache acquisition and the llama.cpp / mlx-lm runners under one private workspace.
 
     ``<workspace>/cache`` holds verified runtime archives (including GPU extra
-    archives) and models across jobs; ``<workspace>/jobs`` holds one private
-    ``cpu-run-*`` / ``gpu-run-*`` directory per job. On one filesystem a job
-    hard-links the cached model (cache publication already requires hard
-    links), so the model needs disk space once, in the cache.
+    archives and MLX wheels) and model files across jobs; ``<workspace>/jobs``
+    holds one private ``cpu-run-*`` / ``gpu-run-*`` / ``mlx-run-*`` directory per
+    job. On one filesystem a job hard-links the cached model files (cache
+    publication already requires hard links), so a model needs disk space once.
     """
 
     def __init__(self, workspace, settings):
@@ -336,19 +402,32 @@ class LocalExecutor:
                                 extra_index=index)["runtime_path"]
                 for index in range(len(spec.get("runtime_extras", ())))]
 
-    def acquire_model(self, spec, digest, cancel_event):
-        from .model_cache import acquire_model, required_free_bytes
+    def _check_job_copy_space(self, size):
+        from .model_cache import required_free_bytes
 
         # jobs/ on another filesystem than cache/ means the job must copy the model:
         # refuse before downloading when that volume cannot hold the copy.
         self.jobs.mkdir(mode=0o700, exist_ok=True)
         cache = self.cache if self.cache.exists() else self.workspace
-        size = spec["model_artifact"]["download_bytes"]
         if (not _same_device(cache, self.jobs)
                 and shutil.disk_usage(self.jobs).free < required_free_bytes(size)):
             raise PlanError("insufficient_workspace")
+
+    def acquire_model(self, spec, digest, cancel_event):
+        from .model_cache import acquire_model
+
+        self._check_job_copy_space(spec["model_artifact"]["download_bytes"])
         return acquire_model(spec, self.cache, approved_digest=digest, cancel_event=cancel_event,
                              timeout_seconds=self.settings.download_timeout_seconds)["model_path"]
+
+    def acquire_model_files(self, spec, digest, cancel_event, draft=False):
+        from .model_cache import acquire_model_files
+
+        model = spec["speculative"]["draft"] if draft else spec["model"]
+        self._check_job_copy_space(model["size_bytes"])
+        return acquire_model_files(spec, self.cache, approved_digest=digest, cancel_event=cancel_event,
+                                   timeout_seconds=self.settings.download_timeout_seconds,
+                                   draft=draft)["model_paths"]
 
     def runner(self, spec, runtime_path, model_path, digest, extra_paths=()):
         from .runner import LlamaRunner
@@ -357,10 +436,18 @@ class LocalExecutor:
         return LlamaRunner(spec, runtime_path, model_path, self.jobs, approved_digest=digest,
                            extra_paths=extra_paths)
 
+    def mlx_runner(self, spec, runtime_path, wheel_paths, model_paths, digest, draft_paths=()):
+        from .mlx_runner import MlxRunner
+
+        self.jobs.mkdir(mode=0o700, exist_ok=True)
+        return MlxRunner(spec, runtime_path, wheel_paths, model_paths, self.jobs, approved_digest=digest,
+                         draft_paths=draft_paths)
+
     def cleanup(self, runner):
+        from .mlx_runner import JOB_PREFIX, cleanup_mlx_run
         from .runner import cleanup_run
 
-        cleanup_run(runner.job_dir)
+        (cleanup_mlx_run if runner.job_dir.name.startswith(JOB_PREFIX) else cleanup_run)(runner.job_dir)
 
     def private_paths(self):
         paths = {str(self.workspace), os.path.abspath(self.workspace), os.path.expanduser("~")}
@@ -404,7 +491,8 @@ class _Run:
         self.job_id = lease["job"]["job_id"]
         self.lease_id = lease["lease_id"]
         self.expires_at = lease["expires_at"]
-        self.grant = _canonical({"runtime": lease["runtime"], "model": lease["model"]})
+        self.grant = _canonical({"runtime": lease["runtime"], "model": lease["model"],
+                                 "speculative": lease.get("speculative")})
         self.sequence = 0
         self.log_sequence = 0
         self.lock = threading.Lock()
@@ -433,11 +521,13 @@ class JobWorker:
     lease or session stops the runner and reports nothing; a local shutdown
     stops it and reports `failed`/RUNNER_STOPPED at most once, never success.
     ``accelerator_check(accelerator, platform) -> bool`` re-checks a GPU
-    profile against this machine before anything is downloaded.
+    profile against this machine before anything is downloaded;
+    ``os_version() -> (major, minor) | None`` is this machine's macOS version,
+    compared with the floor an MLX request's pinned wheels declare.
     """
 
     def __init__(self, client, executor, settings, *, emit, stop, renew_interval,
-                 profiles=None, platform=None, accelerator_check=None):
+                 profiles=None, platform=None, accelerator_check=None, os_version=macos_version):
         if (isinstance(renew_interval, bool) or not isinstance(renew_interval, (int, float))
                 or not math.isfinite(renew_interval) or renew_interval <= 0):
             raise ValueError("invalid_renew_interval")
@@ -457,6 +547,7 @@ class JobWorker:
         if accelerator_check is None:
             from .accelerator_check import accelerator_available as accelerator_check
         self._accelerator_check = accelerator_check
+        self._os_version = os_version
         self._lock = threading.Lock()
         self._thread = None
         self._run = None
@@ -525,7 +616,8 @@ class JobWorker:
                     self._abort(run, "lease_lost")
                 # Other transport failures are retried until the lease expires.
                 return
-            if (_canonical({"runtime": lease["runtime"], "model": lease["model"]}) != run.grant
+            if (_canonical({"runtime": lease["runtime"], "model": lease["model"],
+                            "speculative": lease.get("speculative")}) != run.grant
                     or lease["job"]["status"] not in ("queued", "running")):
                 self._abort(run, "lease_lost")
                 return
@@ -603,7 +695,7 @@ class JobWorker:
             try:
                 spec, digest = authorize(run.lease, self._profiles, self._platform, self._settings)
                 refusal = None
-                if is_gpu_request(spec) and not self._gpu_ready(spec["accelerator"]):
+                if spec.get("accelerator") is not None and not self._gpu_ready(spec):
                     refusal = "GPU_UNAVAILABLE"
             except JobRefused as error:
                 spec = digest = None
@@ -638,15 +730,24 @@ class JobWorker:
             if keeper.is_alive():
                 keeper.join()
 
-    def _gpu_ready(self, accelerator):
+    def _gpu_ready(self, spec):
         try:
-            return self._accelerator_check(accelerator, self._platform) is True
+            if self._accelerator_check(spec["accelerator"], self._platform) is not True:
+                return False
+            if not is_mlx_request(spec):
+                return True
+            # The pinned mlx/mlx-metal wheels only install on the macOS their platform tag names.
+            match = re.fullmatch(r"macosx_([0-9]+)_([0-9]+)_arm64", spec["python_environment"]["platform_tag"])
+            version = self._os_version()
+            return (match is not None and isinstance(version, tuple)
+                    and version >= (int(match[1]), int(match[2])))
         except Exception:
             # A probe that cannot answer is not evidence of a usable GPU.
             return False
 
     def _inference(self, run, spec, digest):
         runner = None
+        mlx = is_mlx_request(spec)
         try:
             if run.abort.is_set():
                 return None, None, None
@@ -654,14 +755,28 @@ class JobWorker:
             extra_paths = []
             if spec.get("runtime_extras"):
                 extra_paths = self._executor.acquire_runtime_extras(spec, digest, run.abort)
-            self._progress(run, 20, "Pinned runtime archive verified" if not extra_paths
+            self._progress(run, 20, "Pinned Python runtime and wheel closure verified" if mlx
+                           else "Pinned runtime archive verified" if not extra_paths
                            else "Pinned runtime and GPU library archives verified")
-            model_path = self._executor.acquire_model(spec, digest, run.abort)
-            self._progress(run, 40, "Pinned model file verified")
-            if is_gpu_request(spec):
-                runner = self._executor.runner(spec, runtime_path, model_path, digest, extra_paths=extra_paths)
+            if mlx:
+                model_paths = self._executor.acquire_model_files(spec, digest, run.abort)
+                if spec.get("speculative"):
+                    # Same cache: a draft already used as a target (or in an earlier job) is re-verified only.
+                    draft_paths = self._executor.acquire_model_files(spec, digest, run.abort, draft=True)
+                    self._progress(run, 40, "Pinned model and draft model files verified")
+                    runner = self._executor.mlx_runner(spec, runtime_path, extra_paths, model_paths, digest,
+                                                       draft_paths=draft_paths)
+                else:
+                    self._progress(run, 40, "Pinned model files verified")
+                    runner = self._executor.mlx_runner(spec, runtime_path, extra_paths, model_paths, digest)
             else:
-                runner = self._executor.runner(spec, runtime_path, model_path, digest)
+                model_path = self._executor.acquire_model(spec, digest, run.abort)
+                self._progress(run, 40, "Pinned model file verified")
+                if spec.get("accelerator") is not None:
+                    runner = self._executor.runner(spec, runtime_path, model_path, digest,
+                                                   extra_paths=extra_paths)
+                else:
+                    runner = self._executor.runner(spec, runtime_path, model_path, digest)
             with run.lock:
                 run.runner = runner
                 pending = set(run.reasons)
@@ -676,7 +791,7 @@ class JobWorker:
             if not run.abort.is_set():
                 self._progress(run, 50, "GPU inference started ({}, {})".format(
                     spec["accelerator"]["backend"], spec["accelerator"]["device"])
-                    if is_gpu_request(spec) else "CPU inference started")
+                    if spec.get("accelerator") is not None else "CPU inference started")
             manifest = runner.wait()
             run.duration = time.monotonic() - started
             return manifest, None, runner
@@ -732,13 +847,15 @@ class JobWorker:
         parameters = spec["parameters"]
         model = run.lease["model"]
         gpu = spec.get("accelerator")
+        # MLX schedules its own GPU work: there is no thread count to report.
+        threads = ", threads {}".format(parameters["threads"]) if "threads" in parameters else ""
         summary = ("{kind} inference {state}: runtime {profile}, model {model}@{revision}, context {context} "
-                   "tokens, max_tokens {tokens}, threads {threads}, exit code {code}, duration {duration}, "
+                   "tokens, max_tokens {tokens}{threads}, exit code {code}, duration {duration}, "
                    "output {output} bytes").format(
             kind="CPU" if gpu is None else "GPU ({}, {})".format(gpu["backend"], gpu["device"]),
             state=manifest["state"], profile=run.lease["runtime"]["profile_id"], model=model["model_id"],
             revision=model["revision"], context=parameters["context_tokens"],
-            tokens=parameters["max_tokens"], threads=parameters["threads"],
+            tokens=parameters["max_tokens"], threads=threads,
             code=process.get("returncode", "unknown"),
             duration="unknown" if run.duration is None else "%.1f s" % run.duration,
             output=process.get("stdout_bytes", "unknown"))
@@ -750,12 +867,16 @@ class JobWorker:
             entries.append(self._entry(run, "info" if manifest["state"] == "succeeded" else "error",
                                        "GPU offload: device {}, {}/{} layers".format(
                                            offload.get("device") or "not initialized", *layers)))
-        line = performance_line(gpu, manifest)
+        line = performance_line(gpu, manifest, spec.get("speculative"))
         if line is not None:
             entries.append(self._entry(run, "info", line))
+        peak = (manifest.get("performance") or {}).get("peak_memory_gb")
+        if isinstance(peak, float):
+            # mlx-lm's own mx.get_peak_memory() figure, printed with its 3 decimals.
+            entries.append(self._entry(run, "info", "MLX peak memory: %.3f GB" % peak))
         try:
             checksum, size, preview, truncated = _output(
-                runner.logs()["stdout"], set(self._executor.private_paths()) | {str(runner.job_dir)})
+                runner.output_path(), set(self._executor.private_paths()) | {str(runner.job_dir)})
         except (OSError, PlanError):
             entries.append(self._entry(run, "warning", "Output log could not be read"))
             return entries
@@ -773,12 +894,13 @@ def _value(value):
     return "%.2f" % value if isinstance(value, float) else str(value)
 
 
-def performance_line(accelerator, manifest):
-    """The uploaded ``Performance:`` log line, or None when llama.cpp reported nothing.
+def performance_line(accelerator, manifest, speculative=None):
+    """The uploaded ``Performance:`` log line, or None when the runtime reported nothing.
 
     One line of space-separated ``key=value`` pairs in this fixed order; a value the
-    log did not provide is ``unknown``. Rates are llama.cpp's own common_perf_print
-    figures (2 decimals); generated_tokens is its eval run count.
+    log did not provide is ``unknown``. Rates are the runtime's own figures (2
+    decimals): llama.cpp's common_perf_print (generated_tokens = its eval run count)
+    or mlx-lm's Prompt/Generation lines (no load time, no layer offload report).
     """
     facts = manifest.get("performance")
     if not isinstance(facts, dict):
@@ -797,5 +919,7 @@ def performance_line(accelerator, manifest):
         ("load_ms", _value(facts.get("load_ms"))),
         ("prompt_format", fmt.get("mode", "unknown")),
         ("thinking", fmt.get("thinking", "unknown")),
+        ("speculative", "none" if not speculative else "draft:{}/{}".format(
+            speculative["draft"]["name"], speculative["num_draft_tokens"])),
     ]
     return "Performance: " + " ".join(key + "=" + value for key, value in pairs)
