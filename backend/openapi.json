@@ -12827,6 +12827,18 @@
           },
           "runtime": {
             "$ref": "#/components/schemas/CandidateRuntime"
+          },
+          "speculative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateSpeculative"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absent when the candidate runs without a draft model"
           }
         },
         "required": [
@@ -12901,6 +12913,29 @@
           "device_id"
         ],
         "title": "CandidateRuntime",
+        "type": "object"
+      },
+      "CandidateSpeculative": {
+        "additionalProperties": false,
+        "description": "Speculative decoding the evidence measured faster for this candidate (MLX only for now).",
+        "properties": {
+          "draft_model_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Draft Model Id",
+            "type": "string"
+          },
+          "num_draft_tokens": {
+            "maximum": 8,
+            "minimum": 1,
+            "title": "Num Draft Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draft_model_id",
+          "num_draft_tokens"
+        ],
+        "title": "CandidateSpeculative",
         "type": "object"
       },
       "Configuration": {
@@ -14226,6 +14261,18 @@
                 "type": "null"
               }
             ]
+          },
+          "speculative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaseSpeculative"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absent without speculative decoding; renewals return the same value"
           }
         },
         "required": [
@@ -14706,6 +14753,27 @@
             "extra_artifacts": []
           }
         ]
+      },
+      "LeaseSpeculative": {
+        "additionalProperties": false,
+        "description": "Speculative decoding grant: a pinned MLX draft model sharing the target's tokenizer files.",
+        "properties": {
+          "draft_model": {
+            "$ref": "#/components/schemas/LeaseModel"
+          },
+          "num_draft_tokens": {
+            "maximum": 8,
+            "minimum": 1,
+            "title": "Num Draft Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draft_model",
+          "num_draft_tokens"
+        ],
+        "title": "LeaseSpeculative",
+        "type": "object"
       },
       "LogEntry": {
         "additionalProperties": false,
@@ -15311,6 +15379,18 @@
               }
             ],
             "default": null
+          },
+          "speculative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaseSpeculative"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Server plans only: the draft model and token count leased as Lease.speculative"
           }
         },
         "required": [

@@ -73,3 +73,40 @@ def lease_model(record):
             raise ValueError("MLX model has no matching pinned manifest")
         value["files"] = files
     return m.LeaseModel.model_validate(value).model_dump()
+
+
+# Files that define the vocabulary; a draft must share every one of them with the target (agent rule).
+TOKENIZER_FILES = frozenset({"tokenizer.json", "vocab.json", "merges.txt", "tokenizer.model"})
+LEASE_FIELDS = ("model_id", "revision", "source", "checksum", "size_bytes", "format", "license", "gated")
+
+
+def tokenizer(record):
+    """{path: checksum} of the tokenizer files of a manifest-bound MLX record, or None."""
+    if record["format"] != "mlx" or files_for(record) is None:
+        return None
+    files = MANIFESTS[(record["model_id"], record["revision"])]["files"]
+    return {item["path"]: item["checksum"] for item in files if item["path"] in TOKENIZER_FILES} or None
+
+
+def draft_problem(target, draft):
+    """None when `draft` may speculate for `target` (both pinned MLX snapshots, a different model,
+    identical tokenizer files), else the fixed reason."""
+    if target["format"] != "mlx" or draft["format"] != "mlx":
+        return "speculative_unsupported_format"
+    if draft["model_id"] == target["model_id"]:
+        return "draft_is_target"
+    expected = tokenizer(target)
+    if expected is None or files_for(draft) is None:
+        return "draft_model_unavailable"
+    if tokenizer(draft) != expected:
+        return "draft_tokenizer_mismatch"
+    return None
+
+
+def speculative_lease(target, draft, num_draft_tokens):
+    """The Lease.speculative value for a validated pair; raises ValueError otherwise."""
+    if draft_problem(target, draft) is not None:
+        raise ValueError("draft model cannot speculate for this target")
+    return m.LeaseSpeculative.model_validate({
+        "draft_model": lease_model({key: draft[key] for key in LEASE_FIELDS}),
+        "num_draft_tokens": num_draft_tokens}).model_dump()

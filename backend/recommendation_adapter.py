@@ -15,6 +15,7 @@ from pydantic import Field
 from starlette.exceptions import HTTPException
 
 from contract import ROOT
+from model_manifests import draft_problem
 import models as m
 from runtime_profiles import engine
 
@@ -49,6 +50,8 @@ class InputOption(m.Contract):
     platform_conditions: dict[m.Text, list[Reference]] = Field(default_factory=dict)
     quality_rank: int | None = Field(default=None, gt=0)
     speed_rank: int | None = Field(default=None, gt=0)
+    # HW-05 measured this configuration faster with a draft model; memory_bytes then includes the draft.
+    speculative: m.CandidateSpeculative | None = None
 
 
 class Inputs(m.Contract):
@@ -162,7 +165,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     platform_ids = selector.matching_platforms(platforms, target)
     if gpu and not platform_ids:
         return entry | {"status": "skipped", "reason": "no_platform_profile"}, None
-    candidates, evidence = [], []
+    candidates, evidence, grants, dropped = [], [], {}, []
     configuration_backend, model_format = engine(runtime)
     # A runtime only runs its own model format: MLX snapshots on MLX, GGUF files on llama.cpp.
     records = {(record["model_id"], record["revision"], record["checksum"]): record for record in models
@@ -178,6 +181,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         model = selector.ModelIdentity(model_id=option.model_id, revision=option.model_revision,
             license=record["license"], active=True, accessible=True, placeholder=False,
             max_context_tokens=option.max_context_tokens)
+        grant, reason = speculation(option, record, models, backend)
         settings = selector.Option.model_validate_json(json.dumps({
             "workload": "inference", "runner": RUNNERS[backend], "os": target.os,
             "accelerator": TARGET_BACKENDS.get(backend, backend),
@@ -188,10 +192,16 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             "memory": {"bytes": option.memory_bytes, "confidence": option.memory_confidence,
                        "reference": option.memory_reference},
             "quality_rank": option.quality_rank, "speed_rank": option.speed_rank,
-            "install_items": 2 + len(runtime["extra_artifacts"]),
+            "install_items": 2 + len(runtime["extra_artifacts"]) + (grant is not None),
         }))
         candidate, = selector.expand_candidates(model, [settings])
         candidates.append(candidate)
+        if grant is not None:
+            grants[candidate.candidate_id] = grant
+        elif reason is not None:
+            # Fail closed: the candidate stays (its memory figure includes the draft) without speculation.
+            dropped.append({"candidate_id": candidate.candidate_id, "model_id": option.model_id,
+                            "draft_model_id": option.speculative.draft_model_id, "reason": reason})
         evidence.append(Evidence(candidate.cell(), EvidenceKind.DOCUMENTATION, Support.SUPPORTED,
                                  option.support_reference, option.collected, option.expires))
     if not candidates:
@@ -215,7 +225,28 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     response = result.response.model_dump(mode="json")
     return entry | {"status": "selected", "request": engine_request.model_dump(mode="json"),
                     "catalog": snapshot.model_dump(mode="json"), "trace": result.trace,
-                    "response": response}, response
+                    "speculative": grants, "speculative_dropped": dropped, "response": response}, response
+
+
+def speculation(option, record, models, backend):
+    """(grant, None) for a valid speculative option, (None, reason) to drop it, (None, None) without one.
+
+    Only MLX drafts for now: the draft is the single active catalog revision of draft_model_id in the
+    runtime's format whose pinned manifest shares every tokenizer file with the target's.
+    """
+    if option.speculative is None:
+        return None, None
+    if backend != "mlx":
+        return None, "speculative_unsupported_runtime"
+    drafts = [item for item in models if item["model_id"] == option.speculative.draft_model_id
+              and item["format"] == record["format"]]
+    if len(drafts) != 1:
+        return None, "draft_model_unavailable"
+    reason = draft_problem(record, drafts[0])
+    if reason is not None:
+        return None, reason
+    return {"draft_model_id": drafts[0]["model_id"], "draft_model_revision": drafts[0]["revision"],
+            "num_draft_tokens": option.speculative.num_draft_tokens}, None
 
 
 def merge(identity, responses):

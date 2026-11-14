@@ -225,6 +225,13 @@ class CandidateRuntime(Contract):
     device_id: ID = Field(description='"cpu" or the HW-01 gpu_inventory device id the GPU runtime binds')
 
 
+class CandidateSpeculative(Contract):
+    """Speculative decoding the evidence measured faster for this candidate (MLX only for now)."""
+    draft_model_id: ID
+    num_draft_tokens: Annotated[int, Field(ge=1, le=8)]
+
+
+
 class Candidate(Contract):
     candidate_id: ID
     configuration: Configuration
@@ -233,6 +240,15 @@ class Candidate(Contract):
     reasons: list[Text]
     execution_validation: Literal["PASSED", "FAILED", "NOT_TESTED"]
     runtime: CandidateRuntime
+    speculative: CandidateSpeculative | None = Field(
+        default=None, description="Absent when the candidate runs without a draft model")
+
+    @model_serializer(mode="wrap")
+    def omit_absent_speculative(self, handler):
+        value = handler(self)
+        if self.speculative is None:
+            value.pop("speculative", None)
+        return value
 
 
 class Recommendation(Contract):
@@ -260,6 +276,8 @@ class PlanChange(Contract):
     description: Text
     runtime: "LeaseRuntime | None" = None
     model: "LeaseModel | None" = None
+    speculative: "LeaseSpeculative | None" = Field(
+        default=None, description="Server plans only: the draft model and token count leased as Lease.speculative")
 
 
 class ServerPlanCreate(Contract):
@@ -488,12 +506,26 @@ class LeaseModel(Contract):
         return value
 
 
+class LeaseSpeculative(Contract):
+    """Speculative decoding grant: a pinned MLX draft model sharing the target's tokenizer files."""
+    draft_model: LeaseModel
+    num_draft_tokens: Annotated[int, Field(ge=1, le=8)]
+
+    @model_validator(mode="after")
+    def mlx_draft(self):
+        if self.draft_model.format != "mlx":
+            raise ValueError("only MLX draft models are leased")
+        return self
+
+
 class Lease(Contract):
     job: Job | None
     lease_id: ID | None
     expires_at: str | None = Field(json_schema_extra={"format": "date-time"})
     runtime: LeaseRuntime | None
     model: LeaseModel | None
+    speculative: LeaseSpeculative | None = Field(
+        default=None, description="Absent without speculative decoding; renewals return the same value")
 
     @model_validator(mode="after")
     def complete_lease(self):
@@ -501,7 +533,17 @@ class Lease(Contract):
                    self.runtime is not None, self.model is not None]
         if any(present) and not all(present):
             raise ValueError("A lease must be entirely present or entirely absent")
+        if self.speculative is not None and (self.model is None or self.model.format != "mlx"
+                                             or self.runtime is None or self.runtime.backend != "mlx"):
+            raise ValueError("speculative decoding needs an MLX target model and runtime")
         return self
+
+    @model_serializer(mode="wrap")
+    def omit_absent_speculative(self, handler):
+        value = handler(self)
+        if self.speculative is None:
+            value.pop("speculative", None)
+        return value
 
 
 class JobEvent(Contract):

@@ -13,8 +13,8 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
 
 import catalog as c
-from capabilities import host, latest_observation, report_is_fresh
-from model_manifests import dispatchable
+from capabilities import host, latest_observation, report_is_fresh, speculative_grants
+from model_manifests import dispatchable, draft_problem
 import models as m
 from recommendation_adapter import RUNNER_BACKENDS, select
 from runtime_profiles import engine, select_runtimes
@@ -102,6 +102,7 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
         if status != "ready" or not isinstance(decision["alternatives"], list):
             raise ValueError
         catalog = {(item["model_id"], item["revision"]): item for item in models}
+        grants = speculative_grants(decision)
         candidates = []
         seen = set()
         for choice in [decision["selected"], *decision["alternatives"]]:
@@ -117,6 +118,10 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                   record["quantization"], None, "NOT_TESTED", report["system"]["os"]["value"], "supported",
                   model_format):
                 raise ValueError
+            grant = grants.get(choice["candidate_id"])
+            if grant is not None and (runtime["backend"] != "mlx" or draft_problem(
+                    record, catalog[(grant["draft_model_id"], grant["draft_model_revision"])]) is not None):
+                raise ValueError
             candidate = m.Candidate.model_validate({
                 "candidate_id": choice["candidate_id"],
                 "configuration": {"schema_version": choice["config_version"], "backend": choice["backend"],
@@ -128,6 +133,8 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                 "reasons": choice["reasons"], "execution_validation": choice["execution_validation"],
                 "runtime": {"profile_id": runtime["profile_id"], "backend": runtime["backend"],
                             "device_id": selection["device_id"]},
+                "speculative": None if grant is None else {
+                    "draft_model_id": grant["draft_model_id"], "num_draft_tokens": grant["num_draft_tokens"]},
             })
             if (candidate.candidate_id in seen or candidate.configuration.context_length < value["min_context_tokens"]
                 or not candidate.reasons or candidate.estimated_memory_bytes is None

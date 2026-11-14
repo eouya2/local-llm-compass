@@ -16,6 +16,8 @@ llama.cpp 추론을 CPU와 GPU(Apple Metal, NVIDIA CUDA)에서, Apple Silicon에
 
 MLX option은 `backend`="mlx", `platform_id`="apple-metal"(REC-06 행 `apple-metal-inference`, runner `mlx-native`)이고 `runtime_checksum`은 MLX 프로필 artifact(standalone CPython) checksum, `memory_bytes`는 통합 메모리 요구량이다. 모델 checksum은 고정 MLX manifest의 canonical digest다.
 
+speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `speculative`(`draft_model_id`, `num_draft_tokens` 1~8)는 HW-05에서 그 플랫폼·런타임에서 더 빨랐던 설정에만 생성하며, 그 option의 `memory_bytes`는 초안 모델을 함께 올린 측정값이다(서버가 더하지 않는다). 같은 모델·설정에 speculative 있는 option과 없는 option을 함께 두지 않는다(같은 후보 ID). 서버는 초안이 MLX 런타임 대상이고, `draft_model_id`의 활성 카탈로그 revision이 같은 형식으로 정확히 하나이며, 대상과 다른 모델이고, 두 고정 manifest의 tokenizer 파일(`tokenizer.json`, `vocab.json`, `merges.txt`, `tokenizer.model`) checksum이 모두 같을 때만 허용한다. 아니면 후보는 그대로 두고 speculation만 빼며 `engine_decision.rec08.targets[].speculative_dropped`에 이유(`speculative_unsupported_runtime`, `draft_model_unavailable`, `draft_is_target`, `draft_tokenizer_mismatch`)를 남긴다. 허용된 것은 `targets[].speculative`(후보 ID → 초안 ID·revision·토큰 수)와 후보의 `speculative`(`draft_model_id`, `num_draft_tokens`)로 보인다. GGUF 초안은 아직 받지 않는다. 계획은 초안을 세 번째 변경(`kind`="model", `speculative`=lease에 실릴 값)으로 담아 동의와 digest가 초안 다운로드까지 포함한다.
+
 서버는 `runtime_profiles.select_runtimes(report)`가 고른 런타임마다 REC-08 Target을 하나씩 만들어 선택기를 따로 호출한다(MLX, llama.cpp GPU, 마지막에 CPU). 대상마다 그 런타임이 실행하는 형식의 카탈로그 모델만 후보가 된다(MLX: `mlx`, llama.cpp: `gguf`). `format`이 `mlx`인데 고정 manifest가 없거나 canonical digest·크기·source가 카탈로그와 다르면 추천·계획·배정 어디에서도 쓰지 않는다.
 
 - CPU 대상: CPU가 참조하는 실행 환경 RAM pool(`system_ram` 또는 Apple·GB10의 `shared_system`)의 관측 가용량.

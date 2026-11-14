@@ -23,6 +23,7 @@ import test_gpu_dispatch_database
 from test_gpu_dispatch_database import plan_and_claim, recommend, store_report
 import test_job_control_database
 from test_job_control_database import fixture
+from test_job_dispatch_database import call, claim, job_create
 
 pytestmark = pytest.mark.database
 # Shared pytest fixtures (disposable schema, backend client, selector inputs).
@@ -48,20 +49,21 @@ def register_mlx(api, record=None):
 
 
 def write_options(api, report, options):
-    """options: (model_id, revision, checksum, runtime backend) evidence entries for an Apple host."""
+    """options: (model_id, revision, checksum, runtime backend[, speculative]) evidence for an Apple host."""
     from rec06_contract import load_catalog
 
     catalog = load_catalog(REC / "contracts/rec06/catalog.json")
     runtimes = {entry["runtime"]["backend"]: entry["runtime"] for entry in runtime_profiles.select_runtimes(report)}
     values = []
-    for model_id, revision, checksum, backend in options:
+    for model_id, revision, checksum, backend, *speculative in options:
         row = next(r for r in catalog.rows if r.id == ROWS[backend])
         values.append({"model_id": model_id, "model_revision": revision, "model_checksum": checksum,
                        "runtime_checksum": runtimes[backend]["checksum"], "platform_id": PLATFORMS[backend],
                        "backend": backend, "context_tokens": 2048, "max_context_tokens": 4096, "batch_size": 512,
                        "memory_bytes": 3 * GIB, "memory_confidence": "low", "memory_reference": SOURCE,
                        "support_reference": SOURCE, "collected": "2020-01-01", "expires": "2099-12-31",
-                       "platform_conditions": {c: [SOURCE] for c in row.conditions}})
+                       "platform_conditions": {c: [SOURCE] for c in row.conditions}}
+                      | ({"speculative": speculative[0]} if speculative else {}))
     api.inputs.write_text(json.dumps({"schema_version": "rec08-cpu-inputs-v1", "reserved_bytes": GIB,
                                       "options": values}), encoding="utf-8")
 
@@ -173,3 +175,89 @@ def test_mlx_record_without_its_pinned_manifest_fails_closed(api, monkeypatch):
         "candidate_id": recommendation["candidates"][0]["candidate_id"]},
         headers={"Authorization": "Bearer alice", "Idempotency-Key": "mlx-manifest-gone-" + item.host})
     assert refused.status_code == 409
+
+
+DRAFT = {"draft_model_id": "qwen3-0-6b-mlx", "num_draft_tokens": 3}
+
+
+def demo(model_id):
+    return next(record for record in load_demo_models() if record["model_id"] == model_id)
+
+
+def speculative_host(api, target_id, speculative=DRAFT):
+    item = fixture(api)
+    target, draft = register_mlx(api, demo(target_id)), register_mlx(api, demo("qwen3-0-6b-mlx"))
+    report = gpu_reports.apple()
+    store_report(api, item, report)
+    write_options(api, report, [(target["model_id"], target["revision"], target["checksum"], "mlx", speculative),
+                                (item.model, REV, DIGEST, "cpu")])
+    return item, target, draft, recommend(api, item, report)
+
+
+def test_speculative_mlx_candidate_plans_and_leases_the_draft(api):
+    item, target, draft, recommendation = speculative_host(api, "qwen3-8b-mlx")
+    mlx, cpu = recommendation["candidates"]
+    assert mlx["speculative"] == DRAFT and mlx["configuration"]["backend"] == "mlx"
+    assert "speculative" not in cpu
+    plan, lease = plan_and_claim(api, item, recommendation, mlx)
+    expected = model_manifests.speculative_lease(target, draft, 3)
+    package, model, draft_change = plan["changes"]
+    assert model["model"]["model_id"] == target["model_id"] and "speculative" not in model
+    assert (draft_change["kind"], draft_change["name"], draft_change["version"], draft_change["download_bytes"]) == (
+        "model", draft["model_id"], draft["revision"], draft["size_bytes"])
+    assert draft_change["speculative"] == expected == lease["speculative"]
+    assert set(lease["speculative"]) == {"draft_model", "num_draft_tokens"}
+    assert lease["speculative"]["draft_model"]["files"] == model_manifests.MANIFESTS[
+        (draft["model_id"], draft["revision"])]["files"]
+    # Renewals return the identical grant.
+    renewed = call(api, "POST", f"/jobs/{lease['job']['job_id']}/lease", {"lease_id": lease["lease_id"]},
+                   token=item.runner)
+    assert renewed.status_code == 200 and renewed.json()["speculative"] == lease["speculative"]
+    # The plan digest covers the draft grant.
+    digest_input = {key: value for key, value in plan.items() if key not in ("digest", "plan_id", "expires_at")}
+    digest_input["changes"][2]["speculative"]["num_draft_tokens"] = 4
+    assert plan_digest(digest_input) != plan["digest"]
+
+
+def test_mismatched_tokenizer_drops_speculation_with_a_trace_reason(api):
+    item, target, _, recommendation = speculative_host(api, "smollm3-mlx")
+    mlx = recommendation["candidates"][0]
+    assert mlx["configuration"]["model_id"] == target["model_id"] and "speculative" not in mlx
+    with api.engine.connect() as connection:
+        saved = sql(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
+                    id=recommendation["recommendation_id"]).scalar_one()
+    traced = saved["engine_decision"]["rec08"]["targets"][0]
+    assert traced["speculative"] == {}
+    assert traced["speculative_dropped"] == [{"candidate_id": mlx["candidate_id"], "model_id": target["model_id"],
+                                              "draft_model_id": "qwen3-0-6b-mlx",
+                                              "reason": "draft_tokenizer_mismatch"}]
+    plan, lease = plan_and_claim(api, item, recommendation, mlx)
+    assert len(plan["changes"]) == 2 and "speculative" not in lease
+
+
+def test_draft_that_loses_its_manifest_stops_plan_and_claim(api, monkeypatch):
+    item, _, draft, recommendation = speculative_host(api, "qwen3-4b-mlx")
+    candidate = recommendation["candidates"][0]
+    assert candidate["speculative"] == DRAFT
+    pinned = dict(model_manifests.MANIFESTS)
+    monkeypatch.setattr(model_manifests, "MANIFESTS", {
+        key: value for key, value in pinned.items() if key != (draft["model_id"], draft["revision"])})
+    refused = call(api, "POST", "/installation-plans/generate", {
+        "host_id": item.host, "recommendation_id": recommendation["recommendation_id"],
+        "candidate_id": candidate["candidate_id"]})
+    assert refused.status_code == 409
+    # Planned while pinned, then unpinned before the claim: no lease is issued.
+    monkeypatch.setattr(model_manifests, "MANIFESTS", pinned)
+    selection = {"host_id": item.host, "recommendation_id": recommendation["recommendation_id"],
+                 "candidate_id": candidate["candidate_id"]}
+    plan = call(api, "POST", "/installation-plans/generate", selection).json()
+    consent = call(api, "POST", f"/installation-plans/{plan['plan_id']}/consents",
+                   {"plan_version": plan["version"], "plan_digest": plan["digest"]}).json()
+    job = call(api, "POST", "/jobs", job_create(item, plan_id=plan["plan_id"], consent_id=consent["consent_id"],
+               recommendation_id=recommendation["recommendation_id"], candidate_id=candidate["candidate_id"],
+               configuration=plan["configuration"]))
+    assert job.status_code == 202, job.text
+    monkeypatch.setattr(model_manifests, "MANIFESTS", {
+        key: value for key, value in pinned.items() if key != (draft["model_id"], draft["revision"])})
+    claimed = claim(api, item.runner)
+    assert claimed.status_code == 409 and claimed.json()["details"][0]["code"] == "JOB_REFERENCE_MISMATCH"

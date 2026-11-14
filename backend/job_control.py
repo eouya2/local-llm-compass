@@ -10,8 +10,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from starlette.exceptions import HTTPException
 
 import catalog as c
-from capabilities import (cancel_unclaimed, candidate_runtime, host, latest_observation, report_is_fresh,
-                          runtime_applies, utc)
+from capabilities import (active_record, cancel_unclaimed, candidate_runtime, host, latest_observation,
+                          report_is_fresh, runtime_applies, speculative_lease, utc)
 from contract import transition_allowed
 import model_manifests
 import models as m
@@ -345,7 +345,8 @@ def runtime_for_job(connection, job, report):
         model = lease_model(connection, job["configuration"])
         runtime = expected_runtime[0] if len(expected_runtime) == 1 else None
         if (not runtime_applies(runtime, report) or expected_model != [model]
-                or engine(runtime)[0] != job["configuration"]["backend"]):
+                or engine(runtime)[0] != job["configuration"]["backend"]
+                or not speculative_still_valid(connection, changes, job["configuration"])):
             raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
         return runtime
     snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
@@ -358,6 +359,29 @@ def runtime_for_job(connection, job, report):
         raise conflict("The candidate's runtime does not execute the configured backend",
                        "JOB_REFERENCE_MISMATCH", "/configuration")
     return runtime
+
+
+def plan_speculative(changes):
+    """The consented Lease.speculative of a server plan, else None (at most one draft change)."""
+    granted = [change["speculative"] for change in changes if change.get("speculative")]
+    if len(granted) > 1:
+        raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
+    return granted[0] if granted else None
+
+
+def speculative_still_valid(connection, changes, configuration):
+    """No draft, or the consented draft is still an active pinned MLX snapshot for this target."""
+    granted = plan_speculative(changes)
+    if granted is None:
+        return True
+    target = active_record(connection, configuration["model_id"], configuration["model_revision"], "mlx")
+    draft = granted["draft_model"]
+    try:
+        return target is not None and speculative_lease(connection, target, {
+            "draft_model_id": draft["model_id"], "draft_model_revision": draft["revision"],
+            "num_draft_tokens": granted["num_draft_tokens"]}) == granted
+    except ValueError:
+        return False
 
 
 @router.post("/jobs")
@@ -408,9 +432,12 @@ def create_job(request: Request, actor: c.Actor, value: Payload):
 
 def lease_view(connection, actor, job_id, lease_id, expires_at, runtime):
     job = job_view(connection, job_id, actor.user_id)
+    changes = c.execute(connection, "SELECT changes FROM installation_plans WHERE id=:id",
+                        id=job["plan_id"]).scalar_one()
+    # Claim checked the draft (runtime_for_job); renewals return the identical consented grant.
     return m.Lease.model_validate({"job": job, "lease_id": lease_id, "expires_at": utc(expires_at),
-                                   "runtime": runtime, "model": lease_model(connection, job["configuration"])}
-                                  ).model_dump()
+                                   "runtime": runtime, "model": lease_model(connection, job["configuration"]),
+                                   "speculative": plan_speculative(changes)}).model_dump()
 
 
 @router.post("/runners/{runner_id}/jobs/claim")

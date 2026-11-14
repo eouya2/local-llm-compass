@@ -77,9 +77,9 @@ def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=Tru
 def plan_digest(plan):
     """Hash the validated proposed consent scope, never a client-supplied digest."""
     payload = m.PlanCreate.model_validate(plan).model_dump()
-    # Legacy plans predate structured artifacts. Preserve their exact digest.
+    # Legacy plans predate structured artifacts (and speculative drafts). Preserve their exact digest.
     for change in payload["changes"]:
-        for field in ("runtime", "model"):
+        for field in ("runtime", "model", "speculative"):
             if change[field] is None:
                 del change[field]
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
