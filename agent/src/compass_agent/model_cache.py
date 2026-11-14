@@ -458,7 +458,7 @@ def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event,
 
 
 def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
-                  timeout_seconds=60, max_attempts=3):
+                  timeout_seconds=60, max_attempts=3, draft=False):
     """Acquire public pinned GGUF bytes, requiring approval even on cache hits.
 
     The full request is deep-copied and validated before any network or cache
@@ -497,8 +497,21 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
     with nothing fetched; a verified cache hit needs no space. A full disk while
     writing yields the same code and the partial file is removed. Bytes stream in
     ``CHUNK_BYTES`` pieces and are hashed as they arrive; nothing is buffered whole.
+
+    ``draft`` selects the request's speculative draft GGUF instead. Its cache entry
+    is keyed as if it were a target ``model_artifact`` (same pin, ``id`` "model"),
+    so a GGUF already cached as some job's target is only re-verified.
     """
     snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+    if draft:
+        if "speculative" not in snapshot:
+            raise PlanError("invalid_runner_request")
+        artifact = dict(snapshot["speculative"]["draft"], id="model")
+        if artifact["download_bytes"] != artifact["installed_bytes"]:
+            raise PlanError("artifact_size_mismatch")
+        _https_url(artifact["source"])
+        return _acquire_checked(artifact, "model.gguf", "model_path", artifact["installed_bytes"], cache_root,
+                                finite_timeout, cancel_event, max_attempts)
     artifact = snapshot["model_artifact"]
     model_file = snapshot["model_layout"]["files"][0]
     if (artifact["download_bytes"] != artifact["installed_bytes"]

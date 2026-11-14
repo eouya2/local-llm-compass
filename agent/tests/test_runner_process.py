@@ -339,3 +339,44 @@ def test_stdin_symlink_is_never_followed_and_bad_prefix_is_rejected(tmp_path):
         process.start()
     with pytest.raises(PlanError, match="invalid_process_arguments"):
         ProcessRunner(["true"], tmp_path, {}, timeout_seconds=5, log_limit_bytes=1, log_prefix="../x")
+
+
+SERVER_SCRIPT = """
+import signal, sys, time
+def done(signum, frame):
+    print("cleaning up before exit", flush=True)
+    sys.exit({code})
+signal.signal(signal.SIGTERM, done if {handles} else signal.SIG_IGN)
+open({ready!r}, "w").write("ready")
+while True:
+    time.sleep(0.05)
+"""
+
+
+@requires_posix
+@pytest.mark.parametrize("code,handles,state,returncode", [
+    (0, True, "succeeded", 0),  # a server that exits cleanly on SIGTERM
+    (3, True, "failed", 3),
+    (0, False, "failed", -signal.SIGKILL),  # ignores SIGTERM: killed after the grace period
+])
+def test_finish_ends_a_server_and_its_exit_status_decides(tmp_path, code, handles, state, returncode):
+    ready = tmp_path / "ready"
+    process = runner(tmp_path, SERVER_SCRIPT.format(code=code, handles=handles, ready=str(ready)))
+    process.start()
+    await_file(ready)
+    assert process.finished() is False
+    started = time.monotonic()
+    process.finish(30 if handles else 0.5)  # an exited server does not wait out its grace
+    result = process.wait()
+    assert (result["state"], result["returncode"]) == (state, returncode)
+    assert process.finished() is True and time.monotonic() - started < 3
+    process.stop()  # after completion nothing changes
+    assert process.wait()["state"] == state
+
+
+@requires_posix
+def test_finish_rejects_an_invalid_grace(tmp_path):
+    process = runner(tmp_path, "pass")
+    for grace in (0, -1, float("inf"), True, "1"):
+        with pytest.raises(PlanError, match="invalid_process_limits"):
+            process.finish(grace)

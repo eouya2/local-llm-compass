@@ -328,8 +328,116 @@ def test_mlx_argv_with_a_draft_model_adds_speculative_decoding():
     assert "--draft-model" not in measure.mlx_argv("python", "model-dir", 2048)
 
 
-@pytest.mark.parametrize("argv", [["--backend", "metal", "--draft", "qwen3-0.6b-q8_0"],
+@pytest.mark.parametrize("argv", [["--backend", "metal", "--draft", "not-a-model"],
+                                  ["--backend", "metal", "--draft", "qwen3-0.6b-q8_0", "--num-draft-tokens", "0"],
                                   ["--backend", "mlx", "--draft", "qwen3-0.6b-q8_0", "--num-draft-tokens", "9"]])
-def test_draft_needs_mlx_and_a_valid_draft_count(argv, tmp_path):
+def test_draft_needs_a_known_model_and_a_valid_draft_count(argv, tmp_path):
     with pytest.raises(measure.MeasureError):
         measure.main(["--label", "x", "--output", str(tmp_path / "o.json"), "--models", "qwen3-8b-q4_k_m", *argv])
+
+
+# llama-server b12110 lines (DGX Spark shape) for a target plus a draft model.
+SERVER_LOG = """\
+0.00.101 I llama_prepare_model_devices: using device CUDA0 (NVIDIA GB10) (000f:01:00.0) - 1 MiB free
+0.00.937 I load_tensors: offloaded 41/41 layers to GPU
+0.00.938 I load_tensors:        CUDA0 model buffer size =  8423.00 MiB
+0.00.994 I common_speculative_init_result: loading draft model 'draft.gguf'
+0.01.011 I llama_prepare_model_devices: using device CUDA0 (NVIDIA GB10) (000f:01:00.0) - 1 MiB free
+0.01.178 I load_tensors: offloaded 29/29 layers to GPU
+0.01.179 I load_tensors:        CUDA0 model buffer size =   604.00 MiB
+0.01.214 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 2048, kv_unified = 'false'
+"""
+
+
+def test_llama_server_argv_puts_target_and_draft_on_the_same_device():
+    argv = measure.llama_server_argv("llama-server", "m.gguf", "d.gguf", 2048, 8, "MTL0", 4)
+    assert argv[argv.index("--model-draft") + 1] == "d.gguf"
+    assert argv[argv.index("--spec-type") + 1] == "draft-simple" and argv[argv.index("--spec-draft-n-max") + 1] == "4"
+    index = argv.index("--device")
+    assert argv[index:index + 8] == ["--device", "MTL0", "--gpu-layers", "999", "--spec-draft-device", "MTL0",
+                                     "--spec-draft-ngl", "999"]
+    assert argv[argv.index("--host") + 1] == "127.0.0.1" and argv[argv.index("--port") + 1] == "0"
+    assert argv[argv.index("--parallel") + 1] == "1" and argv[argv.index("--ctx-size") + 1] == "2048"
+    assert "--no-webui" in argv and "--offline" in argv
+    cpu = measure.llama_server_argv("llama-server", "m.gguf", "d.gguf", 2048, 8, None, 3)
+    index = cpu.index("--device")
+    assert cpu[index:index + 9] == ["--device", "none", "--gpu-layers", "0", "--no-op-offload",
+                                    "--spec-draft-device", "none", "--spec-draft-ngl", "0"]
+
+
+def test_parse_server_log_splits_target_and_draft():
+    facts = measure.parse_server_log(SERVER_LOG)
+    assert facts["offloaded_layers"] == [41, 41] and facts["draft_offloaded_layers"] == [29, 29]
+    assert facts["observed_context_tokens"] == 2048
+    assert facts["device_buffers_mib"] == {"CUDA0": 9027.0}
+    assert measure.parse_server_log(SERVER_LOG.split("0.00.994")[0])["draft_offloaded_layers"] is None
+
+
+@pytest.mark.parametrize("draft,failure", [([29, 29], None), ([20, 29], "offload_incomplete"),
+                                           (None, "offload_incomplete")])
+def test_gpu_server_sample_needs_the_draft_fully_offloaded_too(draft, failure):
+    sample = dict(_sample(offloaded=[41, 41]), draft_offloaded_layers=draft)
+    assert measure.sample_failure(sample, 2048, gpu=True) == failure
+    assert measure.sample_failure(sample, 2048) is None
+
+
+def test_server_summary_reports_draft_acceptance_and_plain_summary_does_not():
+    samples = [dict(_judged(gen=g), draft_offloaded_layers=[29, 29], draft_acceptance=a)
+               for g, a in ((50.0, 0.4), (52.0, 0.5), (51.0, 0.45))]
+    summary = measure.summarize_samples(samples)
+    assert summary["draft_acceptance_median"] == 0.45 and summary["draft_acceptance_range"] == [0.4, 0.5]
+    assert summary["draft_offloaded_layers"] == [29, 29] and summary["eval_tokens_per_second_median"] == 51.0
+    assert "draft_acceptance_median" not in measure.summarize_samples([_judged()])
+
+
+FAKE_SERVER = r'''
+import json, signal, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+LOG = {log!r}
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def reply(self, payload):
+        data = json.dumps(payload).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        self.reply({{"status": "ok"}})
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        sys.stderr.write("request " + json.dumps(sorted(body.items())) + "\n")
+        self.reply({{"content": " generated text", "timings": {{"prompt_n": 132, "prompt_ms": 400.0,
+                    "prompt_per_second": 330.0, "predicted_n": 128, "predicted_ms": 1000.0,
+                    "predicted_per_second": 128.0, "draft_n": 160, "draft_n_accepted": 96}}}})
+server = HTTPServer(("127.0.0.1", 0), Handler)
+signal.signal(signal.SIGTERM, lambda *_: sys.exit({code}))
+sys.stderr.write(LOG + "srv  server_on_li: listening on http://127.0.0.1:%d\n" % server.server_port)
+sys.stderr.flush()
+server.serve_forever()
+'''
+
+
+@pytest.mark.parametrize("code,failure", [(0, None), (3, "exit_code")])
+def test_run_once_serves_one_request_then_ends_the_server(tmp_path, code, failure):
+    import sys
+
+    script = tmp_path / "server.py"
+    script.write_text(FAKE_SERVER.format(log=SERVER_LOG, code=code))
+    sample = measure.run_once([sys.executable, "-I", str(script)], tmp_path, 30, lambda text: text, serve=True)
+    assert sample["exit_code"] == code and sample["timed_out"] is False
+    assert (sample["eval_runs"], sample["eval_tokens_per_second"], sample["prompt_tokens"]) == (128, 128.0, 132)
+    assert (sample["draft_tokens"], sample["draft_accepted_tokens"], sample["draft_acceptance"]) == (160, 96, 0.6)
+    assert sample["output_bytes"] == len(" generated text") and sample["observed_context_tokens"] == 2048
+    assert sample["draft_offloaded_layers"] == [29, 29] and sample["load_ms"] is None
+    assert measure.sample_failure(sample, 2048, gpu=True) == failure
+    assert not (tmp_path / "stderr.txt").exists()
+
+
+def test_run_once_server_that_never_listens_is_no_generation(tmp_path):
+    import sys
+
+    sample = measure.run_once([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp_path, 1,
+                              lambda text: text, serve=True)
+    assert sample["timed_out"] is True and sample["eval_runs"] is None and sample["output_bytes"] == 0

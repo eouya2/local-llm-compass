@@ -49,7 +49,9 @@ class ProcessRunner:
     The first stop/cancel/bound wins. Stored byte counts describe the capped
     files, not discarded output. Calls after completion cannot change a result.
     wait() is repeatable and returns a fresh result dictionary. stop()/cancel()
-    request asynchronous termination; wait() is the cleanup barrier. ``stdin_path``
+    request asynchronous termination; wait() is the cleanup barrier. ``finish()``
+    ends a server-style process that has done its work: SIGTERM without a stop
+    reason, so its own exit status decides ``succeeded``/``failed``. ``stdin_path``
     (a regular file, never followed through a symlink) replaces /dev/null as stdin;
     ``log_prefix`` names the logs ``<prefix>stdout.log``/``<prefix>stderr.log``.
     """
@@ -84,6 +86,7 @@ class ProcessRunner:
         self._error = None
         self._reason = None
         self._exited = False
+        self._finish_grace = None
 
     def logs(self):
         """Paths are reserved at start(), exclusively and with mode 0600."""
@@ -143,6 +146,20 @@ class ProcessRunner:
 
     def cancel(self):
         self._request("cancelled")
+
+    def finish(self, grace_seconds):
+        """SIGTERM the group, then SIGKILL after ``grace_seconds``; the exit status decides the state."""
+        if (isinstance(grace_seconds, bool) or not isinstance(grace_seconds, (int, float))
+                or not math.isfinite(grace_seconds) or grace_seconds <= 0):
+            raise PlanError("invalid_process_limits")
+        with self._lock:
+            if self._result is None and self._error is None and not self._exited and self._finish_grace is None:
+                self._finish_grace = float(grace_seconds)
+
+    def finished(self):
+        """True once the process has exited (or can no longer run); wait() then returns promptly."""
+        with self._lock:
+            return self._exited or self._result is not None or self._error is not None
 
     def _request(self, reason):
         with self._lock:
@@ -259,11 +276,16 @@ class ProcessRunner:
                     if (self._reason is None and not self._exited
                             and now - self._started >= self._timeout):
                         self._reason = "timed_out"
-                    terminate = self._reason is not None or self._exited
+                    terminate = self._reason is not None or self._exited or self._finish_grace is not None
+                    finishing = self._reason is None and self._finish_grace is not None
+                    grace = self._finish_grace if finishing else self._GRACE_SECONDS
                 if terminate and terminate_at is None:
                     self._signal_group(signal.SIGTERM)
-                    terminate_at = now + self._GRACE_SECONDS
-                if terminate_at is not None and now >= terminate_at and drain_until is None:
+                    terminate_at = now + grace
+                # A finished server's long grace ends as soon as it has exited (its status is kept);
+                # the group KILL then only reaches leftover descendants.
+                if (terminate_at is not None and drain_until is None
+                        and (now >= terminate_at or (finishing and self._exited))):
                     self._signal_group(signal.SIGKILL)
                     drain_until = now + self._DRAIN_SECONDS
                 # The post-KILL deadline also bounds pipes inherited by a child

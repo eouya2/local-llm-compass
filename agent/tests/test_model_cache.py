@@ -704,3 +704,28 @@ def test_artifact_size_ceiling_boundary(tmp_path, key):
 ])
 def test_download_budget_grows_with_artifact_size(timeout, size, expected):
     assert model_cache.download_budget(timeout, size) == expected
+
+
+def test_draft_model_shares_the_cache_entry_of_the_same_pinned_target(tmp_path, monkeypatch):
+    from test_runner import server_request
+
+    spec, runtime, model, draft, extras = server_request(tmp_path, gpu=False)
+    data = draft.read_bytes()
+    target_use = dict(spec["speculative"]["draft"], id="model")
+    calls = []
+
+    def open_url(url, timeout, *, cancel_event=None):
+        calls.append(url)
+        return Response(data)
+
+    monkeypatch.setattr(model_cache, "_open_url", open_url)
+    root = tmp_path / "cache"
+    first = model_cache.acquire_model(spec, root, approved_digest=validate_request(spec), draft=True)
+    assert first["model_path"] == root / canonical_digest(target_use).removeprefix("sha256:") / "model.gguf"
+    assert first["model_path"].read_bytes() == data and first["cache_hit"] is False
+    again = model_cache.acquire_model(spec, root, approved_digest=validate_request(spec), draft=True)
+    assert again["cache_hit"] is True and calls == [spec["speculative"]["draft"]["source"]]
+    (tmp_path / "plain").mkdir()
+    plain, _, _ = request(tmp_path / "plain")  # a llama-completion request has no draft to acquire
+    with pytest.raises(PlanError, match="^invalid_runner_request$"):
+        model_cache.acquire_model(plain, root, approved_digest=validate_request(plain), draft=True)

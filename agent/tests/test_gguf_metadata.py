@@ -121,3 +121,40 @@ def test_preview_drops_chat_markers_but_checksums_the_raw_output(tmp_path):
     assert preview == "The sky is blue." and size == len(raw) and not truncated
     path.write_bytes(b"<think>\nreal reasoning\n</think>\nanswer")
     assert _output(path, set())[2].startswith("<think>")  # only an empty block is a marker
+
+
+def _tokenizer(model="gpt2", vocabulary=("a", "b"), merges=("a b",), extra=()):
+    pairs = [("general.architecture", 8, _string("qwen3")), *extra, ("tokenizer.ggml.model", 8, _string(model)),
+             ("tokenizer.ggml.tokens", 9, tokens(list(vocabulary)))]
+    if merges is not None:
+        pairs.append(("tokenizer.ggml.merges", 9, tokens(list(merges))))
+    return gguf(pairs)
+
+
+def test_tokenizer_identity_covers_model_vocabulary_and_merges_only(tmp_path):
+    from compass_agent.gguf_metadata import tokenizer_identity
+
+    def identity(data):
+        return tokenizer_identity(write(tmp_path, data))
+
+    base = identity(_tokenizer())
+    assert (base["model"], base["tokens"], base["merges"]) == ("gpt2", 2, 1)
+    # Other metadata (architecture, chat template, quantization) does not matter.
+    assert identity(_tokenizer(extra=[("tokenizer.chat_template", 8, _string(QWEN3_LIKE))]))["digest"] == base["digest"]
+    for changed in (_tokenizer(model="llama"), _tokenizer(vocabulary=("a", "c")), _tokenizer(vocabulary=("ab",)),
+                    _tokenizer(merges=("b a",)), _tokenizer(merges=None), _tokenizer(merges=())):
+        assert identity(changed)["digest"] != base["digest"]
+    assert identity(_tokenizer(merges=None))["merges"] is None
+
+
+@pytest.mark.parametrize("data", [
+    gguf([("tokenizer.ggml.model", 8, _string("gpt2"))]),  # no vocabulary
+    gguf([("tokenizer.ggml.tokens", 9, tokens(["a"]))]),  # no tokenizer model
+    gguf([("tokenizer.ggml.model", 4, struct.pack("<I", 1)), ("tokenizer.ggml.tokens", 9, tokens(["a"]))]),
+    gguf([("tokenizer.ggml.model", 8, _string("gpt2")), ("tokenizer.ggml.tokens", 9, struct.pack("<IQ", 4, 0))]),
+])
+def test_tokenizer_identity_rejects_missing_or_mistyped_keys(tmp_path, data):
+    from compass_agent.gguf_metadata import tokenizer_identity
+
+    with pytest.raises(ValueError):
+        tokenizer_identity(write(tmp_path, data))

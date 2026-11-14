@@ -3,6 +3,7 @@
 import copy
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -329,8 +330,8 @@ def test_linked_model_change_before_launch_never_starts_the_process(tmp_path, mo
     launched = _fake_process(monkeypatch, runner_module)
     stage = runner_module.stage_artifacts
 
-    def stage_then_tamper(*args):
-        staged = stage(*args)
+    def stage_then_tamper(*args, **options):
+        staged = stage(*args, **options)
         assert staged["measurements"]["model_staging"] == "hard_link"
         _tamper(model)  # the cache/source inode is the staged inode
         return staged
@@ -612,3 +613,279 @@ def test_gpu_offload_log_proof(log, expected):
     from compass_agent.runner import gpu_offload
 
     assert gpu_offload(log, "MTL0") == expected
+
+
+# --- one-shot llama-server runs with a draft model (speculative decoding) -------------------------
+
+TOKENIZER = [("tokenizer.ggml.model", 8, "gpt2"), ("tokenizer.ggml.tokens", 9, ["a", "b", "<|im_end|>"]),
+             ("tokenizer.ggml.merges", 9, ["a b"])]
+SERVER_LOG = ("llama_prepare_model_devices: using device CUDA0 (NVIDIA GB10) (000f:01:00.0) - 1 MiB free\n"
+              "load_tensors: offloaded 41/41 layers to GPU\nllama_context: n_ctx = 256\n"
+              "common_speculative_init_result: loading draft model 'draft.gguf'\n"
+              "llama_prepare_model_devices: using device CUDA0 (NVIDIA GB10) (000f:01:00.0) - 1 MiB free\n"
+              "load_tensors: offloaded 29/29 layers to GPU\nllama_context: n_ctx = 256\n"
+              "srv    load_model: initializing, n_slots = 1, n_ctx_slot = 256, kv_unified = 'false'\n")
+TIMINGS = {"cache_n": 0, "prompt_n": 23, "prompt_ms": 74.9, "prompt_per_second": 306.99, "predicted_n": 16,
+           "predicted_ms": 198.4, "predicted_per_second": 80.65, "draft_n": 24, "draft_n_accepted": 12}
+
+
+def _gguf_file(path, pairs):
+    from test_gguf_metadata import _string, gguf, tokens
+
+    encoded = []
+    for key, kind, value in pairs:
+        encoded.append((key, kind, _string(value) if kind == 8 else tokens(value)))
+    data = gguf(encoded)
+    path.write_bytes(data)
+    return data
+
+
+def _repin(artifact, data):
+    import hashlib
+
+    artifact.update(checksum="sha256:" + hashlib.sha256(data).hexdigest(), download_bytes=len(data),
+                    installed_bytes=len(data))
+
+
+def server_request(tmp_path, gpu=True, template=None, draft_tokenizer=TOKENIZER):
+    """A speculative (llama-server) request: target and draft GGUFs with tokenizer metadata."""
+    from compass_agent.runner_contract import GPU_SERVER_ADAPTER, SERVER_ADAPTER
+    from test_gguf_metadata import QWEN3_LIKE
+    from test_runner_artifacts import archive, artifact
+
+    if gpu:
+        spec, runtime, model, extra = gpu_request(tmp_path)
+        extras = [extra]
+    else:
+        (spec, runtime, model), extras = request(tmp_path), []
+    archive(runtime, {"bin/llama-server": binary()}, "tar.gz")
+    _repin(spec["runtime_artifact"], runtime.read_bytes())
+    spec["runtime_artifact"]["installed_bytes"] = len(binary())
+    spec["runtime_environment"]["entrypoint"] = "bin/llama-server"
+    chat = [("tokenizer.chat_template", 8, QWEN3_LIKE if template is None else template)] if template != "" else []
+    data = _gguf_file(model, [*chat, *TOKENIZER])
+    _repin(spec["model_artifact"], data)
+    spec["model_layout"]["files"][0].update(checksum=spec["model_artifact"]["checksum"], size_bytes=len(data))
+    draft = tmp_path / "input-draft.gguf"
+    _gguf_file(draft, [*chat, *draft_tokenizer])
+    draft_artifact = artifact(draft, "model", draft.stat().st_size)
+    draft_artifact.update(id="draft-model", name="draft", version="b" * 40,
+                          os=spec["model_artifact"]["os"], architecture=spec["model_artifact"]["architecture"])
+    spec.update(adapter=GPU_SERVER_ADAPTER if gpu else SERVER_ADAPTER,
+                speculative={"draft": draft_artifact, "num_draft_tokens": 4})
+    return spec, runtime, model, draft, extras
+
+
+class FakeServer:
+    """Stands in for the llama-server process: a loopback HTTP server, its log and its exit."""
+
+    def __init__(self, monkeypatch, runner_module, *, log=SERVER_LOG, reply=None, returncode=0):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        self.requests, self.finished_with, self.argv = [], [], None
+        self.done = threading.Event()
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def send(self, status, payload):
+                data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                self.send(200, {"status": "ok"})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                fake.requests.append((self.path, self.headers.get("Authorization"), body))
+                self.send(200, reply if reply is not None else {
+                    "choices": [{"message": {"role": "assistant", "content": "The sky is blue."}}],
+                    "model": "/private/path/model.gguf", "timings": TIMINGS})
+
+        def start(process):
+            fake.argv, fake.process = process._argv, process
+            fake.http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            threading.Thread(target=fake.http.serve_forever, daemon=True).start()
+            process._paths["stdout"].write_text("")
+            process._paths["stderr"].write_text(
+                log + "srv  server_on_li: listening on http://127.0.0.1:%d\n" % fake.http.server_port)
+            return process
+
+        def finish(process, grace):
+            fake.finished_with.append(grace)
+            fake.done.set()
+
+        def wait(process):
+            assert fake.done.wait(10), "the server was never asked to exit"
+            fake.http.shutdown()
+            fake.http.server_close()
+            return {"state": "succeeded" if returncode == 0 else "failed", "returncode": returncode,
+                    "stdout_bytes": 0, "stderr_bytes": 0}
+
+        monkeypatch.setattr(runner_module.ProcessRunner, "start", start)
+        monkeypatch.setattr(runner_module.ProcessRunner, "finish", finish)
+        monkeypatch.setattr(runner_module.ProcessRunner, "finished", lambda process: False)
+        monkeypatch.setattr(runner_module.ProcessRunner, "wait", wait)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_gpu_server_run_offloads_target_and_draft_and_reports_server_timings(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model, draft, extras = server_request(tmp_path)
+    _linux(monkeypatch, runner_module)
+    server = FakeServer(monkeypatch, runner_module)
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec),
+                         extra_paths=extras, draft_path=draft)
+    runner.start()
+    manifest = runner.wait()
+    argv = server.argv
+    assert argv[0] == str(runner.job_dir / "runtime/bin/llama-server")
+    assert argv[argv.index("--model") + 1] == str(runner.job_dir / "model/model.gguf")
+    assert argv[argv.index("--model-draft") + 1] == str(runner.job_dir / "model/draft.gguf")
+    pairs = {argv[index]: argv[index + 1] for index in range(len(argv) - 1) if argv[index].startswith("--")}
+    assert {key: pairs[key] for key in ("--spec-type", "--spec-draft-n-max", "--ctx-size", "--parallel",
+                                        "--device", "--gpu-layers", "--spec-draft-device", "--spec-draft-ngl",
+                                        "--host", "--port", "--seed", "--reasoning-format")} == {
+        "--spec-type": "draft-simple", "--spec-draft-n-max": "4", "--ctx-size": "256", "--parallel": "1",
+        "--device": "CUDA0", "--gpu-layers": "999", "--spec-draft-device": "CUDA0", "--spec-draft-ngl": "999",
+        "--host": "127.0.0.1", "--port": "0", "--seed": "1", "--reasoning-format": "none"}
+    assert {"--no-webui", "--no-slots", "--jinja", "--offline"} <= set(argv) and "--no-op-offload" not in argv
+    key_file = Path(pairs["--api-key-file"])
+    assert key_file.parent == runner.job_dir / "home" and key_file.stat().st_mode & 0o777 == 0o600
+    [(path, authorization, body)] = server.requests
+    assert path == "/v1/chat/completions" and authorization.startswith("Bearer ") and len(authorization) == 71
+    assert body == {"messages": [{"role": "user", "content": "Once upon a time"}], "max_tokens": 16,
+                    "temperature": 0, "seed": 1, "cache_prompt": False, "stream": False,
+                    "chat_template_kwargs": {"enable_thinking": False}}
+    assert server.finished_with == [runner_module.SERVER_EXIT_GRACE_SECONDS]
+    assert manifest["state"] == "succeeded" and manifest["error"] is None
+    assert manifest["adapter"] == "llama-server-gpu-b12110" and manifest["observed_context_tokens"] == 256
+    assert manifest["gpu_offload"] == {"device": "CUDA0", "offloaded_layers": 41, "total_layers": 41,
+                                       "draft": {"device": "CUDA0", "offloaded_layers": 29, "total_layers": 29}}
+    assert manifest["performance"] == {
+        "load_ms": None, "prompt_tokens": 23, "prompt_ms": 74.9, "prompt_tokens_per_second": 306.99,
+        "generated_tokens": 16, "generation_ms": 198.4, "generation_tokens_per_second": 80.65,
+        "offloaded_layers": 41, "total_layers": 41, "draft_tokens": 24, "draft_accepted_tokens": 12}
+    assert manifest["speculative"]["draft_model"] == "draft" and manifest["speculative"]["num_draft_tokens"] == 4
+    assert manifest["speculative"]["tokenizer"]["model"] == "gpt2"
+    assert manifest["server_request"] == {"endpoint": "/v1/chat/completions",
+                                          "thinking_control": "chat_template_kwargs"}
+    assert manifest["artifacts"]["draft_model_staging"] == "hard_link"
+    assert "draft_tokenizer_files_match_target" not in json.dumps(manifest)
+    assert runner.output_path().read_text() == "The sky is blue." and manifest["output_bytes"] == 16
+    assert "/private/path" not in (runner.job_dir / "manifest.json").read_text()
+    cleanup_run(runner.job_dir)
+    assert not (runner.job_dir / "model").exists() and draft.stat().st_nlink == 1
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_cpu_server_run_keeps_both_models_off_the_gpu(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model, draft, _ = server_request(tmp_path, gpu=False)
+    _linux(monkeypatch, runner_module)
+    server = FakeServer(monkeypatch, runner_module, log="srv    load_model: initializing, n_ctx_slot = 256,\n")
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec), draft_path=draft)
+    runner.start()
+    manifest = runner.wait()
+    index = server.argv.index("--device")
+    assert server.argv[index:index + 9] == ["--device", "none", "--gpu-layers", "0", "--no-op-offload",
+                                            "--spec-draft-device", "none", "--spec-draft-ngl", "0"]
+    assert runner.job_dir.name.startswith("cpu-run-") and "LD_LIBRARY_PATH" not in runner._process._env
+    assert manifest["state"] == "succeeded" and "gpu_offload" not in manifest
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_draft_with_another_tokenizer_never_starts_the_server(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    other = [TOKENIZER[0], ("tokenizer.ggml.tokens", 9, ["a", "c", "<|im_end|>"]), TOKENIZER[2]]
+    spec, runtime, model, draft, extras = server_request(tmp_path, draft_tokenizer=other)
+    _linux(monkeypatch, runner_module)
+    launched = _fake_process(monkeypatch, runner_module)
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec),
+                         extra_paths=extras, draft_path=draft)
+    with pytest.raises(PlanError, match="^draft_tokenizer_mismatch$"):
+        runner.start()
+    assert launched == []
+    manifest = json.loads((runner.job_dir / "manifest.json").read_text())
+    assert (manifest["state"], manifest["error"]) == ("failed", "draft_tokenizer_mismatch")
+    assert not (runner.job_dir / "model").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+@pytest.mark.parametrize("log,reply,error", [
+    (SERVER_LOG.replace("29/29", "20/29"), None, "gpu_offload_incomplete"),
+    (SERVER_LOG.split("common_speculative")[0] + "n_ctx_slot = 256\n", None, "gpu_unavailable"),
+    (SERVER_LOG, {"choices": []}, "generation_missing"),
+    (SERVER_LOG, b"not json", "generation_missing"),
+    (SERVER_LOG.replace("n_ctx_slot = 256", "n_ctx_slot = 512"), None, "runtime_configuration_mismatch"),
+])
+def test_server_run_fails_without_full_offload_an_answer_or_the_requested_context(
+        tmp_path, monkeypatch, log, reply, error):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model, draft, extras = server_request(tmp_path)
+    _linux(monkeypatch, runner_module)
+    FakeServer(monkeypatch, runner_module, log=log, reply=reply)
+    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec),
+                         extra_paths=extras, draft_path=draft)
+    runner.start()
+    manifest = runner.wait()
+    assert (manifest["state"], manifest["error"]) == ("failed", error)
+    assert not (runner.job_dir / "runtime").exists()
+    runner.close()
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda spec: spec["runtime_environment"].update(entrypoint="bin/llama-completion"), "invalid_runner_entrypoint"),
+    (lambda spec: spec.update(adapter=GPU_ADAPTER), "invalid_runner_request"),
+    (lambda spec: spec.pop("speculative"), "invalid_runner_request"),
+    (lambda spec: spec["speculative"].update(num_draft_tokens=9), "invalid_runner_request"),
+    (lambda spec: spec["speculative"]["draft"].update(id="model"), "invalid_runner_request"),
+    (lambda spec: spec["speculative"]["draft"].update(architecture="aarch64"), "artifact_platform_mismatch"),
+    (lambda spec: spec["speculative"]["draft"].update(source="https://example.org/d?token=1"),
+     "invalid_provenance_url"),
+])
+def test_server_request_contract_rejections(tmp_path, change, code):
+    spec, *_ = server_request(tmp_path)
+    validate_request(spec)
+    change(spec)
+    with pytest.raises(PlanError) as caught:
+        validate_request(spec)
+    assert caught.value.code == code
+
+
+def test_server_request_body_follows_the_prompt_rule():
+    from compass_agent.runner import prompt_format, server_answer, server_request as body_for
+
+    parameters = {"prompt": "Hi", "max_tokens": 8, "seed": 3}
+    assert body_for(prompt_format(None), None, parameters) == ("/completion", {
+        "prompt": "Hi", "n_predict": 8, "temperature": 0, "seed": 3, "cache_prompt": False, "stream": False})
+    endpoint, body = body_for(prompt_format("{{ '/no_think' }}"), "{{ '/no_think' }}", parameters)
+    assert endpoint == "/v1/chat/completions" and body["messages"][0] == {"role": "system", "content": "/no_think"}
+    assert "chat_template_kwargs" not in body
+    assert body_for(prompt_format("{{ x }}"), "{{ x }}", parameters)[1]["messages"] == [
+        {"role": "user", "content": "Hi"}]
+    assert server_answer({"content": "ok", "timings": {"predicted_n": 1}}, "/completion") == (
+        "ok", {"predicted_n": 1})
+    with pytest.raises(ValueError):
+        server_answer({"content": "ok", "timings": {}}, "/completion")
+
+
+def test_server_offload_needs_both_models_on_the_device():
+    from compass_agent.runner import server_offload
+
+    assert server_offload(SERVER_LOG, "CUDA0")[0] is None
+    assert server_offload(SERVER_LOG.replace("29/29", "28/29"), "CUDA0")[0] == "gpu_offload_incomplete"
+    assert server_offload(SERVER_LOG.replace("41/41", "0/41"), "CUDA0")[0] == "gpu_offload_incomplete"
+    assert server_offload(SERVER_LOG, "CUDA1")[0] == "gpu_unavailable"

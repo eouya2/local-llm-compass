@@ -1065,8 +1065,9 @@ def test_speculative_lease_binds_the_draft_model_into_the_request(monkeypatch):
     (lambda lease: lease["speculative"]["draft_model"].update(format="gguf"), "DRAFT_MODEL_NOT_ALLOWED"),
     (lambda lease: lease.update(speculative=speculative_lease("smollm3-mlx")["speculative"]),
      "DRAFT_TOKENIZER_MISMATCH"),
+    # A llama.cpp target takes only a GGUF draft (and an MLX target only an MLX one).
     (lambda lease: lease.update(runtime=lease_runtime(METAL), model=dict(MODEL), job=make_job()),
-     "SPECULATIVE_DECODING_UNSUPPORTED"),
+     "DRAFT_MODEL_NOT_ALLOWED"),
 ])
 def test_unusable_speculative_settings_are_refused(monkeypatch, change, code):
     macos_arm(monkeypatch)
@@ -1103,3 +1104,133 @@ def test_speculative_job_fetches_the_draft_and_reports_it(backend, tmp_path, mon
     assert len(executor.runners[0].draft_paths) == 9
     assert "Pinned model and draft model files verified" in [item["message"] for item in backend.events]
     assert backend.logs[1]["message"].endswith(" speculative=draft:qwen3-0-6b-mlx/3")
+
+
+# --- llama.cpp speculative decoding: GGUF draft model, one-shot llama-server ---------------------
+
+DRAFT = {"model_id": "qwen3-0-6b", "revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+         "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/"
+                   "Qwen3-0.6B-Q8_0.gguf",
+         "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+         "size_bytes": 804753632, "format": "gguf", "license": "apache-2.0", "gated": False}
+
+
+def llama_speculative_lease(runtime=None, tokens=4):
+    return {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+            "runtime": lease_runtime(METAL) if runtime is None else runtime, "model": dict(MODEL),
+            "speculative": {"draft_model": dict(DRAFT), "num_draft_tokens": tokens}}
+
+
+def test_llama_speculative_lease_maps_to_a_llama_server_request(monkeypatch):
+    macos_arm(monkeypatch)
+    lease = llama_speculative_lease()
+    spec, digest = authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert validate_request(spec) == digest
+    assert spec["adapter"] == "llama-server-gpu-b12110"
+    assert spec["runtime_environment"]["entrypoint"] == "llama-b12110/llama-server"
+    draft = spec["speculative"]["draft"]
+    assert (draft["id"], draft["name"], draft["version"], draft["checksum"], draft["download_bytes"]) == (
+        "draft-model", "qwen3-0-6b", DRAFT["revision"], DRAFT["checksum"], DRAFT["size_bytes"])
+    assert spec["speculative"]["num_draft_tokens"] == 4
+    # The draft is pinned exactly like a target model, so one cache entry serves both uses.
+    assert {key: value for key, value in draft.items() if key != "id"} == {
+        key: value for key, value in authorize(dict(lease, model=dict(DRAFT), speculative=None, job=make_job(
+            model_id=DRAFT["model_id"], model_revision=DRAFT["revision"])), TABLE, MACOS_ARM,
+            SETTINGS)[0]["model_artifact"].items() if key != "id"}
+    cpu = authorize(llama_speculative_lease(lease_runtime(select_profile(TABLE, MACOS_ARM))), TABLE, MACOS_ARM,
+                    SETTINGS)[0]
+    assert cpu["adapter"] == "llama-server-cpu-b12110" and "accelerator" not in cpu
+    lease["speculative"] = None
+    plain = authorize(lease, TABLE, MACOS_ARM, SETTINGS)[0]
+    assert "speculative" not in plain and plain["runtime_environment"]["entrypoint"].endswith("/llama-completion")
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda lease: lease["speculative"].update(num_draft_tokens=0), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].update(num_draft_tokens=9), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].pop("num_draft_tokens"), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"]["draft_model"].update(format="mlx"), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"]["draft_model"].update(gated=True), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"]["draft_model"].update(size_bytes=MAX_ARTIFACT_BYTES + 1),
+     "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"].update(draft_model=mlx_model()), "DRAFT_MODEL_NOT_ALLOWED"),
+])
+def test_unusable_llama_speculative_settings_are_refused(monkeypatch, change, code):
+    macos_arm(monkeypatch)
+    lease = llama_speculative_lease()
+    change(lease)
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == code
+
+
+class LlamaSpeculativeRunner(FakeRunner):
+    def wait(self):
+        manifest = super().wait()
+        if manifest["state"] == "succeeded":
+            manifest.update(
+                prompt_format={"mode": "chat_template", "thinking": "disabled"}, output_bytes=16,
+                gpu_offload={"device": "MTL0", "offloaded_layers": 37, "total_layers": 37,
+                             "draft": {"device": "MTL0", "offloaded_layers": 29, "total_layers": 29}},
+                performance={"load_ms": None, "prompt_tokens": 23, "prompt_ms": 74.9,
+                             "prompt_tokens_per_second": 306.99, "generated_tokens": 69, "generation_ms": 843.1,
+                             "generation_tokens_per_second": 80.66, "offloaded_layers": 37, "total_layers": 37,
+                             "draft_tokens": 108, "draft_accepted_tokens": 41})
+        return manifest
+
+
+class LlamaSpeculativeExecutor(FakeExecutor):
+    def __init__(self, workspace, start_error=None):
+        super().__init__(workspace)
+        self.start_error = start_error
+
+    def acquire_model(self, spec, digest, cancel_event, draft=False):
+        assert validate_request(spec) == digest
+        self.calls.append("draft" if draft else "model")
+        return self.workspace / ("draft.gguf" if draft else "model.gguf")
+
+    def runner(self, spec, runtime_path, model_path, digest, extra_paths=None, draft_path=None):
+        runner = LlamaSpeculativeRunner(self, spec)
+        runner.draft_path = draft_path
+        if self.start_error:
+            def start():
+                raise PlanError(self.start_error)
+            runner.start = start
+        self.runners.append(runner)
+        return runner
+
+
+def test_llama_speculative_job_fetches_the_draft_and_reports_acceptance(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    lease = llama_speculative_lease()
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    original = backend.view
+    backend.view = lambda: dict(original(), speculative=lease["speculative"])
+    executor = LlamaSpeculativeExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM,
+                           accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("succeeded", None)
+    assert executor.calls == ["runtime", "model", "draft"]
+    assert executor.runners[0].draft_path == tmp_path / "draft.gguf"
+    assert "Pinned model and draft model files verified" in [item["message"] for item in backend.events]
+    messages = [item["message"] for item in backend.logs]
+    assert messages[0].endswith(", output 16 bytes")
+    assert messages[1] == "GPU offload: device MTL0, 37/37 layers; draft device MTL0, 29/29 layers"
+    assert messages[2] == ("Performance: backend=metal device=MTL0 offloaded_layers=37/37 prompt_tokens=23 "
+                           "prompt_tokens_per_second=306.99 generated_tokens=69 generation_tokens_per_second=80.66 "
+                           "load_ms=unknown prompt_format=chat_template thinking=disabled "
+                           "speculative=draft:qwen3-0-6b/4")
+    assert messages[3] == "Draft acceptance: 41/108 drafted tokens accepted (38.0%)"
+
+
+def test_llama_draft_tokenizer_mismatch_is_a_fixed_code(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    lease = llama_speculative_lease()
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    original = backend.view
+    backend.view = lambda: dict(original(), speculative=lease["speculative"])
+    code, events = session(backend, LlamaSpeculativeExecutor(tmp_path, "draft_tokenizer_mismatch"),
+                           platform=MACOS_ARM, accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("failed", "DRAFT_TOKENIZER_MISMATCH")
+    [result] = backend.results
+    assert (result["execution_validation"], result["artifacts"]) == ("NOT_TESTED", [])
