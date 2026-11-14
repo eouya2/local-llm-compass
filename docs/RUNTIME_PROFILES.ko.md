@@ -85,12 +85,21 @@ extra_artifacts(=프로필 그대로, CPU는 [])
 
 | `PlanChange` | 프로필 |
 | --- | --- |
-| `kind` | `runtime.kind` |
+| `kind` | `runtime.kind` (`python-wheels`는 `package`로 투영) |
 | `name` | `runtime.name` |
 | `version` | `runtime.version` |
 | `download_bytes` | `artifact.download_bytes` + `extra_artifacts[*].download_bytes` |
 | `privilege` | `privilege` |
 | `description` | `description` |
+
+## MLX 프로필 (`mlx-lm-0-32-2-macos-aarch64`)
+
+- `runtime.kind = python-wheels`, `name = mlx-lm`, `version = 0.32.2`, `backend = mlx`, `source_revision` = ml-explore/mlx-lm 태그 v0.32.2 커밋(`93e6d4a6…`). `accelerator = {backend: mlx, vendors: [apple], execution_contexts: [native_host], min_driver_version: null, device: gpu}`.
+- `artifact`: python-build-standalone CPython 3.13.18 aarch64 `install_only` 압축 파일(25,598,083 B, 압축 해제 66,324,323 B 실측), `entrypoint = python/bin/python3.13`.
+- `extra_artifacts`: `mlx-lm==0.32.2`, `mlx==0.32.4`, `mlx-metal==0.32.4`의 의존성 전체(38개 wheel, sdist 없음)를 CPython 3.13·macOS 26 arm64 기준으로 `uv pip compile`로 고정하고 PyPI JSON의 URL·sha256·크기를 기록했습니다(`installed_bytes = download_bytes`). 모든 파일을 내려받아 sha256·크기를 확인했습니다. mlx/mlx-metal wheel이 `macosx_26_0_arm64`이므로 agent는 macOS 26 미만이면 다운로드 전에 `GPU_UNAVAILABLE`로 거절합니다.
+- agent 실행: CPython 압축 파일 검사·추출 → wheel 검사(메타데이터, 태그, RECORD 해시, 의존성 closure 완전성) → `pip install --isolated --no-index --no-deps --require-hashes`(네트워크 없음) → `python -I -m mlx_lm generate`(chat template, `enable_thinking: false`, `--temp 0`, seed, `--max-kv-size` = context, 프롬프트는 stdin). 설치 실패는 `RUNTIME_INSTALL_FAILED`입니다.
+- 모델은 `contracts/mlx-model-manifests.json`의 파일 목록으로 받으며, 카탈로그 checksum은 정렬된 파일 목록의 canonical JSON sha256입니다(스키마 설명 참고).
+- lease의 선택 필드 `speculative = {draft_model: <MLX lease model>, num_draft_tokens: 1..8}`(없음/null = 미사용)는 draft 모델을 대상 모델과 같은 규칙으로 검증·캐시하고 `--draft-model`/`--num-draft-tokens`로 넘깁니다. tokenizer 파일 checksum이 대상과 다르면 `DRAFT_TOKENIZER_MISMATCH`입니다. `Performance:` 줄 끝에는 `speculative=none|draft:<model_id>/<N>`이 붙습니다.
 
 ## `verified`의 의미와 한계
 

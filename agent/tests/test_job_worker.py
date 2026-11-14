@@ -1093,7 +1093,6 @@ def test_speculative_job_fetches_the_draft_and_reports_it(backend, tmp_path, mon
     macos_arm(monkeypatch)
     lease = speculative_lease()
     backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
-    backend.queue[-1] = backend.queue[-1]
     original = backend.view
     backend.view = lambda: dict(original(), speculative=lease["speculative"])
     executor = SpeculativeExecutor(tmp_path)
