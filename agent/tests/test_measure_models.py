@@ -139,8 +139,8 @@ def test_runtime_environment_adds_library_dirs_on_linux_only(tmp_path):
     (tmp_path / "llama-b12110" / "libggml-cuda.so").write_bytes(b"")
     (tmp_path / "cudart").mkdir()
     (tmp_path / "cudart" / "libcudart.so.13").write_bytes(b"")
-    linux = measure.runtime_environment(tmp_path, "Linux")["LD_LIBRARY_PATH"].split(":")
-    assert linux[:2] == [str(tmp_path / "cudart"), str(tmp_path / "llama-b12110")]
+    linux = measure.runtime_environment(tmp_path, "Linux")["LD_LIBRARY_PATH"]
+    assert linux.startswith(str(tmp_path / "cudart") + ":" + str(tmp_path / "llama-b12110"))
     assert measure.runtime_environment(tmp_path, "Darwin").get("LD_LIBRARY_PATH") == \
         measure.os.environ.get("LD_LIBRARY_PATH")
 

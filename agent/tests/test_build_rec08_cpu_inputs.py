@@ -87,7 +87,7 @@ def test_cpu_options_are_cpu_independent_and_prefer_same_architecture(tmp_path):
         "x86.json": matrix("linux", "x86_64", {(SMALL, 2048): {"peak_rss_bytes_max": int(1.2 * GIB)}}),
     }, [CPU_APPLE, CPU_WSL])
     got = options(build_inputs.build(spec, root=tmp_path))
-    assert all("cpu_model" not in option and option["backend"] == "cpu" for option in got.values())
+    assert all("cpu_model" not in option and "backend" not in option for option in got.values())
     assert (got[("cpu-apple", SMALL, 2048)]["memory_bytes"], got[("cpu-apple", SMALL, 2048)]["memory_confidence"]) \
         == (2 * GIB, "medium")
     wsl_small, wsl_large = got[("cpu-wsl", SMALL, 2048)], got[("cpu-wsl", LARGE, 2048)]

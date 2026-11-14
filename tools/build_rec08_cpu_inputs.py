@@ -131,10 +131,10 @@ def build(spec, root=ROOT):
                 evidence = REPOSITORY + commit + "/" + chosen["path"]
                 measured_max = max(run["context"] for run in usable if run["record"]["model_id"] == model_id)
                 record = chosen["record"]
-                options.append({
+                option = {
                     "model_id": record["model_id"], "model_revision": record["revision"],
                     "model_checksum": record["checksum"], "runtime_checksum": profile["artifact"]["checksum"],
-                    "platform_id": platform["platform_id"], "backend": backend,
+                    "platform_id": platform["platform_id"],
                     "context_tokens": context, "max_context_tokens": measured_max, "batch_size": min(context, 512),
                     "memory_bytes": candidate_bytes(need_bytes(chosen, memory)),
                     "memory_confidence": "medium" if exact else "low",
@@ -143,7 +143,12 @@ def build(spec, root=ROOT):
                     "expires": (chosen["collected"] + dt.timedelta(days=spec["valid_days"])).isoformat(),
                     "platform_conditions": {condition: references + [evidence] for condition in row["conditions"]},
                     "quality_rank": quality_rank[model_id], "speed_rank": speed_rank[model_id],
-                })
+                }
+                # The adapter's default is cpu; CPU-only inputs therefore also load on adapters
+                # that predate GPU backends.
+                if backend != "cpu":
+                    option["backend"] = backend
+                options.append(option)
     keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"]) for o in options]
     if len(set(keys)) != len(keys):
         raise ValueError("duplicate platform/runtime/model/context option")

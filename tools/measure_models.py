@@ -275,7 +275,7 @@ def runtime_environment(directory, system=None):
     if system == "Linux":
         found = sorted({str(path.parent) for path in Path(directory).rglob("*.so*") if path.is_file()})
         if found:
-            environment["LD_LIBRARY_PATH"] = os.pathsep.join(
+            environment["LD_LIBRARY_PATH"] = ":".join(
                 found + [item for item in [environment.get("LD_LIBRARY_PATH")] if item])
     return environment
 
