@@ -1,4 +1,4 @@
-"""Fixed HW-04 runtime profile table (v2): one CPU profile per platform plus GPU profiles.
+"""Fixed HW-04 runtime profile table (v2): one CPU profile per platform plus GPU and MLX profiles.
 
 A profile applies only to exact observed HW-01 values; nothing is inferred from model names.
 """
@@ -12,9 +12,16 @@ from contract import ROOT
 import models as m
 
 VENDOR = ROOT / "vendor/runtime-profiles"
-# Vendor-native GPU backends first; the CPU profile is always last.
-BACKEND_ORDER = ("metal", "cuda", "vulkan", "cpu")
+# MLX first on Apple Silicon (measured faster than llama.cpp Metal on the same models), then the
+# vendor-native llama.cpp GPU backends; the CPU profile is always last.
+BACKEND_ORDER = ("mlx", "metal", "cuda", "vulkan", "cpu")
 DRIVER = re.compile(r"[0-9]+(\.[0-9]+)*")
+
+
+def engine(runtime):
+    """(Configuration.backend, catalog model format) a Lease.runtime executes: MLX runs MLX snapshots,
+    every llama.cpp build runs GGUF files. No other pairing is recommended, planned or leased."""
+    return ("mlx", "mlx") if runtime["backend"] == "mlx" else ("llama.cpp", "gguf")
 
 
 def lease_runtime(profile):

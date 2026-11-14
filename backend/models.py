@@ -1,7 +1,7 @@
 """Proposed wire models. No persistence or token issuer is implemented here."""
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_serializer, model_validator
 
 Text = Annotated[str, StringConstraints(min_length=1, max_length=4096, pattern=r"\S")]
 ID = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$")]
@@ -12,7 +12,7 @@ JobSequence = Annotated[int, Field(gt=0, le=2**63 - 1)]
 JOB_FAILURE_PATTERN = r"^[A-Z][A-Z0-9_]{0,63}$"
 Workload = Literal["inference", "lora", "qlora"]
 Role = Literal["user", "agent", "worker"]
-RuntimeBackend = Literal["cpu", "metal", "cuda", "vulkan"]
+RuntimeBackend = Literal["cpu", "metal", "cuda", "vulkan", "mlx"]
 
 
 class Contract(BaseModel):
@@ -375,30 +375,45 @@ Source = Annotated[str, StringConstraints(max_length=4096, pattern=r"^https://[^
 
 
 class LeaseAccelerator(Contract):
-    """GPU binding of a runtime profile; the agent passes `device` to llama.cpp and offloads all layers."""
-    backend: Literal["metal", "cuda", "vulkan"]
+    """GPU binding of a runtime profile: llama.cpp gets `device` with all layers offloaded; MLX uses the
+    default Metal device ("gpu")."""
+    backend: Literal["metal", "cuda", "vulkan", "mlx"]
     vendors: Annotated[list[Literal["apple", "nvidia", "amd", "intel"]], Field(min_length=1, max_length=4)]
     execution_contexts: Annotated[list[Literal["native_host", "wsl", "vm", "container"]],
                                   Field(min_length=1, max_length=4)]
     min_driver_version: Annotated[str, StringConstraints(pattern=r"^[0-9]{1,6}(\.[0-9]{1,6}){1,3}$")] | None
-    device: Annotated[str, StringConstraints(pattern=r"^(MTL|CUDA|Vulkan)[0-9]{1,2}$")]
+    device: Annotated[str, StringConstraints(pattern=r"^((MTL|CUDA|Vulkan)[0-9]{1,2}|gpu)$")]
+
+    @model_validator(mode="after")
+    def device_binding(self):
+        if (self.backend == "mlx") != (self.device == "gpu"):
+            raise ValueError("only the MLX accelerator uses the default device")
+        return self
 
 
 class LeaseExtraArtifact(Contract):
-    """An additional archive extracted into the same runtime directory as the main artifact."""
-    role: Literal["cuda_runtime"]
+    """Extracted into the runtime directory (cuda_runtime archive) or installed offline into the runtime's
+    Python (python_wheel)."""
+    role: Literal["cuda_runtime", "python_wheel"]
     source: Source
     checksum: Digest
     download_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
     installed_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
-    format: Literal["tar.gz"]
+    format: Literal["tar.gz", "wheel"]
+
+    @model_validator(mode="after")
+    def role_format(self):
+        if (self.role == "python_wheel") != (self.format == "wheel"):
+            raise ValueError("python wheels and only python wheels use the wheel format")
+        return self
 
 
 class LeaseRuntime(Contract):
-    """Copied verbatim from the fixed runtime profile chosen for the candidate (CPU or GPU)."""
+    """Copied verbatim from the fixed runtime profile chosen for the candidate (CPU, GPU or MLX)."""
     profile_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,127}$")]
-    name: Literal["llama.cpp"]
-    version: Annotated[str, StringConstraints(pattern=r"^b[0-9]{1,8}$")]
+    name: Literal["llama.cpp", "mlx-lm"]
+    version: Annotated[str, StringConstraints(pattern=r"^(b[0-9]{1,8}|[0-9]{1,6}(\.[0-9]{1,6}){1,3})$")] = Field(
+        description="llama.cpp release tag (bNNNN) or the mlx-lm package version")
     backend: RuntimeBackend
     source: Source
     checksum: Digest
@@ -412,26 +427,65 @@ class LeaseRuntime(Contract):
     license: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$")] = Field(
         description="SPDX license identifier")
     accelerator: LeaseAccelerator | None = Field(description="null for the CPU profile")
-    extra_artifacts: Annotated[list[LeaseExtraArtifact], Field(max_length=4)]
+    extra_artifacts: Annotated[list[LeaseExtraArtifact], Field(max_length=64)]
 
     @model_validator(mode="after")
     def backend_binding(self):
         if (self.backend == "cpu") != (self.accelerator is None) or (
                 self.accelerator is not None and self.accelerator.backend != self.backend):
             raise ValueError("runtime backend and accelerator disagree")
+        mlx = self.name == "mlx-lm"
+        if mlx != (self.backend == "mlx") or mlx != (self.version[0] != "b"):
+            raise ValueError("mlx-lm runs only the MLX backend with a package version")
+        roles = {extra.role for extra in self.extra_artifacts}
+        if roles - ({"python_wheel"} if mlx else {"cuda_runtime"}) or (not mlx and len(self.extra_artifacts) > 4):
+            raise ValueError("extra artifacts do not belong to this runtime")
         return self
 
 
+class LeaseModelFile(Contract):
+    """One file of an MLX model snapshot, copied from the pinned mlx-model-manifests contract."""
+    path: Annotated[str, StringConstraints(
+        max_length=1024, pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")] = Field(
+        description="Relative POSIX path inside the model directory (no dot segments)")
+    source: Source
+    checksum: Digest
+    size_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
+
+
 class LeaseModel(Contract):
-    """The immutable catalog revision referenced by the job configuration."""
+    """The immutable catalog revision referenced by the job configuration.
+
+    gguf: one file at `source`. mlx: `files` lists every snapshot file; `checksum` is the canonical
+    manifest digest the agent recomputes. GGUF leases carry no `files` key.
+    """
     model_id: ID
     revision: Revision
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
     checksum: Digest
     size_bytes: Annotated[Bytes, Field(le=2**63 - 1)]
-    format: Literal["gguf"]
+    format: Literal["gguf", "mlx"]
     license: Text
     gated: Literal[False]
+    files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=64)] | None = Field(
+        default=None, description="Required for format mlx; absent for gguf")
+
+    @model_validator(mode="after")
+    def files_binding(self):
+        if (self.format == "mlx") != (self.files is not None):
+            raise ValueError("only MLX models carry a file list")
+        if self.files is not None and (
+                sum(item.size_bytes for item in self.files) != self.size_bytes
+                or len({item.path for item in self.files}) != len(self.files)):
+            raise ValueError("MLX file list does not add up to the model")
+        return self
+
+    @model_serializer(mode="wrap")
+    def omit_absent_files(self, handler):
+        value = handler(self)
+        if self.files is None:
+            value.pop("files", None)
+        return value
 
 
 class Lease(Contract):

@@ -2,11 +2,11 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 
 import database
 from catalog import execute, register
 from contract import ROOT
+from model_manifests import dispatchable
 from validation import validate_payload
 
 
@@ -45,6 +45,9 @@ def load_demo_models():
     models = json.loads((ROOT / "examples/demo-models.json").read_text(encoding="utf-8"))
     if not models or any(validate_payload("Model", model) for model in models):
         raise ValueError("Invalid demo model metadata")
+    # Every demo model must be leasable: MLX snapshots need their pinned manifest (canonical digest).
+    if not all(dispatchable(model) for model in models):
+        raise ValueError("Demo MLX model does not match its pinned manifest")
     return models
 
 
@@ -56,7 +59,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--deactivate", action="store_true", help="Preserve the public example revision but exclude it from active lists")
-    mode.add_argument("--demo-models", action="store_true", help="Register the six pinned GGUF model records")
+    mode.add_argument("--demo-models", action="store_true",
+                      help="Register the pinned demo model records (six GGUF files, six MLX snapshots)")
     args = parser.parse_args()
     engine = None
     try:

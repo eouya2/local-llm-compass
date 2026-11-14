@@ -76,5 +76,83 @@
     "checksum": "sha256:5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb",
     "access_conditions": null,
     "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-0-6b-mlx",
+    "revision": "11de96878523501bcaa86104e3c186de07ff9068",
+    "format": "mlx",
+    "quantization": "8bit",
+    "size_bytes": 649376541,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-0.6B-8bit/tree/11de96878523501bcaa86104e3c186de07ff9068",
+    "checksum": "sha256:33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-1-7b-mlx",
+    "revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 984013244,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/tree/3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+    "checksum": "sha256:a83a37e994ae412ea771f12f50c6f80a796c2f7ce6d50ccb2fa15eecd151b311",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "smollm3-mlx",
+    "revision": "d3a7e0594d6642dbcfb7d149bed8b0bdf49f95ce",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 1747378363,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/SmolLM3-3B-4bit/tree/d3a7e0594d6642dbcfb7d149bed8b0bdf49f95ce",
+    "checksum": "sha256:14cb340d76cce986e7807dcb4f17dd54e421f009d4888575831212a6578ddb3a",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-4b-mlx",
+    "revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 2278969756,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-4B-4bit/tree/4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "checksum": "sha256:130477bd579e850847691e40ea676a5dce389b7fbc7b8fb14d4987eed796797f",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-8b-mlx",
+    "revision": "545dc4251c05440727734bcd94334791f6ab0192",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 4623782544,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-8B-4bit/tree/545dc4251c05440727734bcd94334791f6ab0192",
+    "checksum": "sha256:b1fefe1bd94e9c2cef28519ac9cd72dc8a149439bc00008365c519183cef19a6",
+    "access_conditions": null,
+    "support_evidence": []
+  },
+  {
+    "model_id": "qwen3-14b-mlx",
+    "revision": "a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 8323868085,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-14B-4bit/tree/a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
+    "checksum": "sha256:afc69da92a41577fd7d13a467bc2103e9cfb0d42f14ef12dfd3bcfb14c05b3c9",
+    "access_conditions": null,
+    "support_evidence": []
   }
 ]

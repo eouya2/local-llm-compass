@@ -7,16 +7,16 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 import catalog as c
 from capabilities import (cancel_unclaimed, candidate_runtime, host, latest_observation, report_is_fresh,
                           runtime_applies, utc)
 from contract import transition_allowed
+import model_manifests
 import models as m
 from runner_lifecycle import Policy
-from runtime_profiles import select_runtimes
+from runtime_profiles import engine, select_runtimes
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 RUNNER_ROLES = ("agent", "worker")
@@ -313,15 +313,22 @@ def require_job_snapshot(connection, value):
         raise conflict("Job dataset does not match the recommendation snapshot", "JOB_DATASET_MISMATCH", "/dataset")
 
 
+# The model format each dispatchable Configuration.backend executes.
+FORMATS = {"llama.cpp": "gguf", "mlx": "mlx"}
+
+
 def lease_model(connection, configuration):
     row = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
         license_id AS license,gated FROM model_revisions WHERE model_id=:id AND revision=:rev""",
         id=configuration["model_id"], rev=configuration["model_revision"]).mappings().first()
     try:
-        return m.LeaseModel.model_validate(dict(row or {})).model_dump()
-    except ValidationError:
-        raise conflict("Model revision is not an ungated GGUF file", "MODEL_NOT_DISPATCHABLE",
-                       "/configuration/model_revision") from None
+        if row is None or row["format"] != FORMATS.get(configuration["backend"]):
+            raise ValueError("model format does not match the configured backend")
+        # MLX: the file list comes from the pinned manifest, which must bind the catalog checksum.
+        return model_manifests.lease_model(row)
+    except ValueError:
+        raise conflict("Model revision is not an ungated GGUF file or pinned MLX snapshot for this backend",
+                       "MODEL_NOT_DISPATCHABLE", "/configuration/model_revision") from None
 
 
 def runtime_for_job(connection, job, report):
@@ -337,7 +344,8 @@ def runtime_for_job(connection, job, report):
         expected_model = [change["model"] for change in bindings if change.get("model")]
         model = lease_model(connection, job["configuration"])
         runtime = expected_runtime[0] if len(expected_runtime) == 1 else None
-        if not runtime_applies(runtime, report) or expected_model != [model]:
+        if (not runtime_applies(runtime, report) or expected_model != [model]
+                or engine(runtime)[0] != job["configuration"]["backend"]):
             raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
         return runtime
     snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
@@ -346,6 +354,9 @@ def runtime_for_job(connection, job, report):
     if not runtime_applies(runtime, report):
         raise conflict("The candidate's runtime profile does not apply to the host's latest capability report",
                        "RUNTIME_PROFILE_UNAVAILABLE", "/candidate_id")
+    if engine(runtime)[0] != job["configuration"]["backend"]:
+        raise conflict("The candidate's runtime does not execute the configured backend",
+                       "JOB_REFERENCE_MISMATCH", "/configuration")
     return runtime
 
 
@@ -368,8 +379,8 @@ def create_job(request: Request, actor: c.Actor, value: Payload):
         def create():
             require_job_snapshot(connection, value)
             configuration = value["configuration"]
-            if configuration["workload"] != "inference" or configuration["backend"] != "llama.cpp":
-                raise conflict("Only llama.cpp inference jobs can be dispatched to a runner",
+            if configuration["workload"] != "inference" or configuration["backend"] not in FORMATS:
+                raise conflict("Only llama.cpp or MLX inference jobs can be dispatched to a runner",
                                "JOB_WORKLOAD_NOT_DISPATCHABLE", "/configuration")
             dataset = value["dataset"] or {}
             report = require_current_inputs(connection, {
@@ -423,8 +434,9 @@ def claim_job(runner_id: m.ID, request: Request, actor: c.Actor, value: Payload,
                 JOIN recommendations r ON r.id=j.recommendation_id
                 WHERE j.host_id=:host AND j.owner_id=:owner AND j.status='queued' AND NOT j.cancel_requested
                   AND j.input IS NOT NULL AND j.configuration->>'workload'='inference'
-                  AND j.configuration->>'backend'='llama.cpp'
-                  AND mr.active AND mr.format='gguf' AND NOT mr.gated
+                  AND ((j.configuration->>'backend'='llama.cpp' AND mr.format='gguf')
+                    OR (j.configuration->>'backend'='mlx' AND mr.format='mlx'))
+                  AND mr.active AND NOT mr.gated
                   AND s.status='active' AND least(s.expires_at,p.expires_at)>clock_timestamp()
                   AND r.report_id=:report
                   AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.id)

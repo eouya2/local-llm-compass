@@ -12882,7 +12882,8 @@
               "cpu",
               "metal",
               "cuda",
-              "vulkan"
+              "vulkan",
+              "mlx"
             ],
             "title": "Backend",
             "type": "string"
@@ -14288,13 +14289,14 @@
       },
       "LeaseAccelerator": {
         "additionalProperties": false,
-        "description": "GPU binding of a runtime profile; the agent passes `device` to llama.cpp and offloads all layers.",
+        "description": "GPU binding of a runtime profile: llama.cpp gets `device` with all layers offloaded; MLX uses the\ndefault Metal device (\"gpu\").",
         "properties": {
           "backend": {
             "enum": [
               "metal",
               "cuda",
-              "vulkan"
+              "vulkan",
+              "mlx"
             ],
             "title": "Backend",
             "type": "string"
@@ -14342,7 +14344,7 @@
             "title": "Min Driver Version"
           },
           "device": {
-            "pattern": "^(MTL|CUDA|Vulkan)[0-9]{1,2}$",
+            "pattern": "^((MTL|CUDA|Vulkan)[0-9]{1,2}|gpu)$",
             "title": "Device",
             "type": "string"
           }
@@ -14373,10 +14375,13 @@
       },
       "LeaseExtraArtifact": {
         "additionalProperties": false,
-        "description": "An additional archive extracted into the same runtime directory as the main artifact.",
+        "description": "Extracted into the runtime directory (cuda_runtime archive) or installed offline into the runtime's\nPython (python_wheel).",
         "properties": {
           "role": {
-            "const": "cuda_runtime",
+            "enum": [
+              "cuda_runtime",
+              "python_wheel"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -14404,7 +14409,10 @@
             "type": "integer"
           },
           "format": {
-            "const": "tar.gz",
+            "enum": [
+              "tar.gz",
+              "wheel"
+            ],
             "title": "Format",
             "type": "string"
           }
@@ -14432,7 +14440,7 @@
       },
       "LeaseModel": {
         "additionalProperties": false,
-        "description": "The immutable catalog revision referenced by the job configuration.",
+        "description": "The immutable catalog revision referenced by the job configuration.\n\ngguf: one file at `source`. mlx: `files` lists every snapshot file; `checksum` is the canonical\nmanifest digest the agent recomputes. GGUF leases carry no `files` key.",
         "properties": {
           "model_id": {
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
@@ -14461,7 +14469,10 @@
             "type": "integer"
           },
           "format": {
-            "const": "gguf",
+            "enum": [
+              "gguf",
+              "mlx"
+            ],
             "title": "Format",
             "type": "string"
           },
@@ -14476,6 +14487,24 @@
             "const": false,
             "title": "Gated",
             "type": "boolean"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeaseModelFile"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for format mlx; absent for gguf",
+            "title": "Files"
           }
         },
         "required": [
@@ -14503,9 +14532,47 @@
           }
         ]
       },
+      "LeaseModelFile": {
+        "additionalProperties": false,
+        "description": "One file of an MLX model snapshot, copied from the pinned mlx-model-manifests contract.",
+        "properties": {
+          "path": {
+            "description": "Relative POSIX path inside the model directory (no dot segments)",
+            "maxLength": 1024,
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+            "title": "Path",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 4096,
+            "pattern": "^https://[^\\s]+$",
+            "title": "Source",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "size_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "source",
+          "checksum",
+          "size_bytes"
+        ],
+        "title": "LeaseModelFile",
+        "type": "object"
+      },
       "LeaseRuntime": {
         "additionalProperties": false,
-        "description": "Copied verbatim from the fixed runtime profile chosen for the candidate (CPU or GPU).",
+        "description": "Copied verbatim from the fixed runtime profile chosen for the candidate (CPU, GPU or MLX).",
         "properties": {
           "profile_id": {
             "pattern": "^[a-z0-9][a-z0-9-]{0,127}$",
@@ -14513,12 +14580,16 @@
             "type": "string"
           },
           "name": {
-            "const": "llama.cpp",
+            "enum": [
+              "llama.cpp",
+              "mlx-lm"
+            ],
             "title": "Name",
             "type": "string"
           },
           "version": {
-            "pattern": "^b[0-9]{1,8}$",
+            "description": "llama.cpp release tag (bNNNN) or the mlx-lm package version",
+            "pattern": "^(b[0-9]{1,8}|[0-9]{1,6}(\\.[0-9]{1,6}){1,3})$",
             "title": "Version",
             "type": "string"
           },
@@ -14527,7 +14598,8 @@
               "cpu",
               "metal",
               "cuda",
-              "vulkan"
+              "vulkan",
+              "mlx"
             ],
             "title": "Backend",
             "type": "string"
@@ -14593,7 +14665,7 @@
             "items": {
               "$ref": "#/components/schemas/LeaseExtraArtifact"
             },
-            "maxItems": 4,
+            "maxItems": 64,
             "title": "Extra Artifacts",
             "type": "array"
           }

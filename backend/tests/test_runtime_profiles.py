@@ -83,9 +83,13 @@ CPU_LINUX_ARM = ("llama-cpp-b12110-cpu-linux-aarch64", "cpu")
 
 
 @pytest.mark.parametrize("value,expected", [
-    # Apple Silicon: no WSL/VM on macOS, so an unobserved context counts as native_host.
+    # Apple Silicon: no WSL/VM on macOS, so an unobserved context counts as native_host. MLX first,
+    # then llama.cpp Metal, then the CPU build.
     (report("macos", "aarch64", None, [gpu("apple", "com.apple.AGXG17X 362.5.1", "Apple M5 Max")]),
-     [("llama-cpp-b12110-metal-macos-aarch64", "gpu-0"), ("llama-cpp-b12110-cpu-macos-aarch64", "cpu")]),
+     [("mlx-lm-0-32-2-macos-aarch64", "gpu-0"), ("llama-cpp-b12110-metal-macos-aarch64", "gpu-0"),
+      ("llama-cpp-b12110-cpu-macos-aarch64", "cpu")]),
+    (report("macos", "aarch64", "vm", [gpu("apple", "com.apple.AGXG17X 362.5.1", "Apple M5 Max")]),
+     [("llama-cpp-b12110-cpu-macos-aarch64", "cpu")]),
     (report("linux", "x86_64", "native_host", [gpu("nvidia", "575.57.08")]),
      [("llama-cpp-b12110-cuda12-linux-x86-64", "gpu-0"), CPU_LINUX_X64]),
     (report("linux", "x86_64", "native_host", [gpu("nvidia", "590.48.01")]),
@@ -167,6 +171,10 @@ def mutate(change):
     lambda t: t["profiles"][0].update(accelerator=copy.deepcopy(
         next(p for p in t["profiles"] if p["accelerator"])["accelerator"])),
     lambda t: t["profiles"][0]["artifact"].update(checksum="md5:unsafe"),
+    lambda t: t["profiles"].append(copy.deepcopy(next(p for p in t["profiles"] if p["runtime"]["backend"] == "mlx"))
+                                   | {"id": "duplicate-mlx"}),
+    lambda t: next(p for p in t["profiles"] if p["runtime"]["backend"] == "mlx")["accelerator"].update(device="MTL0"),
+    lambda t: next(p for p in t["profiles"] if p["runtime"]["backend"] == "mlx")["runtime"].update(name="llama.cpp"),
     lambda t: t.update(schema_version="runtime-profiles-v1"),
 ])
 def test_invalid_or_ambiguous_table_fails_closed(change):
@@ -182,7 +190,54 @@ def test_table_shape():
         assert len(cpu) == 1
     for runtime in profiles:
         assert (runtime["accelerator"] is None) == (runtime["backend"] == "cpu")
-        assert all(extra["role"] == "cuda_runtime" for extra in runtime["extra_artifacts"])
+        role = "python_wheel" if runtime["backend"] == "mlx" else "cuda_runtime"
+        assert all(extra["role"] == role for extra in runtime["extra_artifacts"])
+
+
+def test_mlx_profile_is_copied_verbatim_with_its_wheels():
+    source = profile("mlx-lm-0-32-2-macos-aarch64")
+    entry = runtime_profiles.select_runtimes(report("macos", "aarch64", None, [gpu("apple", None, "Apple M5 Max")]))[0]
+    assert entry == {"device_id": "gpu-0", "runtime": {
+        "profile_id": source["id"], "name": "mlx-lm", "version": source["runtime"]["version"], "backend": "mlx",
+        "source": source["artifact"]["source"], "checksum": source["artifact"]["checksum"],
+        "download_bytes": source["artifact"]["download_bytes"],
+        "installed_bytes": source["artifact"]["installed_bytes"], "format": "tar.gz",
+        "entrypoint": source["entrypoint"], "source_revision": source["runtime"]["source_revision"],
+        "license": source["license"]["spdx_id"], "accelerator": source["accelerator"],
+        "extra_artifacts": source["extra_artifacts"]}}
+    assert source["runtime"]["kind"] == "python-wheels" and source["accelerator"]["device"] == "gpu"
+    wheels = entry["runtime"]["extra_artifacts"]
+    assert len(wheels) > 4 and all(w["role"] == "python_wheel" and w["format"] == "wheel"
+                                   and w["source"].startswith("https://files.pythonhosted.org/") for w in wheels)
+    assert runtime_profiles.engine(entry["runtime"]) == ("mlx", "mlx")
+    assert runtime_profiles.engine(profile_runtime("llama-cpp-b12110-metal-macos-aarch64")) == ("llama.cpp", "gguf")
+    m.LeaseRuntime.model_validate(entry["runtime"])
+
+
+def profile_runtime(profile_id):
+    return next(r for r in runtime_profiles.PROFILES if r["profile_id"] == profile_id)
+
+
+@pytest.mark.parametrize("changes", [
+    {"name": "llama.cpp"}, {"backend": "metal"}, {"version": "b12110"},
+    {"accelerator": EXAMPLES["LeaseAccelerator"]},
+    {"extra_artifacts": [{"role": "cuda_runtime", "source": "https://example.com/x.tar.gz",
+                          "checksum": "sha256:" + "0" * 64, "download_bytes": 1, "installed_bytes": 1,
+                          "format": "tar.gz"}]},
+    {"extra_artifacts": [{"role": "python_wheel", "source": "https://example.com/x.whl",
+                          "checksum": "sha256:" + "0" * 64, "download_bytes": 1, "installed_bytes": 1,
+                          "format": "tar.gz"}]},
+])
+def test_mlx_lease_runtime_binds_name_backend_and_wheels(changes):
+    mlx = profile_runtime("mlx-lm-0-32-2-macos-aarch64")
+    with pytest.raises(ValidationError):
+        m.LeaseRuntime.model_validate(mlx | changes)
+    # llama.cpp runtimes never carry wheels, and keep at most four CUDA archives.
+    cuda = profile_runtime("llama-cpp-b12110-cuda13-linux-x86-64")
+    with pytest.raises(ValidationError):
+        m.LeaseRuntime.model_validate(cuda | {"extra_artifacts": mlx["extra_artifacts"][:1]})
+    with pytest.raises(ValidationError):
+        m.LeaseRuntime.model_validate(cuda | {"extra_artifacts": cuda["extra_artifacts"] * 5})
 
 
 @pytest.mark.parametrize("changes", [
@@ -215,6 +270,41 @@ def test_lease_is_entirely_present_or_absent():
 def test_lease_model_only_carries_ungated_gguf(changes):
     with pytest.raises(ValidationError):
         m.LeaseModel.model_validate(EXAMPLES["LeaseModel"] | changes)
+
+
+def mlx_model(**changes):
+    files = [{"path": "config.json", "source": "https://huggingface.co/o/r/resolve/" + "a" * 40 + "/config.json",
+              "checksum": "sha256:" + "1" * 64, "size_bytes": 10},
+             {"path": "model.safetensors", "checksum": "sha256:" + "2" * 64, "size_bytes": 90,
+              "source": "https://huggingface.co/o/r/resolve/" + "a" * 40 + "/model.safetensors"}]
+    return EXAMPLES["LeaseModel"] | {"format": "mlx", "size_bytes": 100, "files": files} | changes
+
+
+def test_lease_model_files_exist_only_for_mlx():
+    gguf = m.LeaseModel.model_validate(EXAMPLES["LeaseModel"]).model_dump()
+    assert "files" not in gguf and gguf == EXAMPLES["LeaseModel"]
+    assert m.LeaseModel.model_validate(mlx_model()).model_dump() == mlx_model()
+    job = EXAMPLES["Job"] | {"configuration": EXAMPLES["Job"]["configuration"] | {"workload": "inference"},
+                             "dataset": None, "input": EXAMPLES["JobInput"]}
+    lease = {"job": job, "lease_id": "lease-1", "expires_at": "2026-11-13T00:00:00Z",
+             "runtime": EXAMPLES["LeaseRuntime"], "model": EXAMPLES["LeaseModel"]}
+    # Nested in a Lease or PlanChange, a GGUF model still serializes without a `files` key.
+    assert m.Lease.model_validate(lease).model_dump()["model"] == EXAMPLES["LeaseModel"]
+    assert m.Lease.model_validate(lease | {"model": mlx_model()}).model_dump()["model"] == mlx_model()
+    change = EXAMPLES["PlanChange"] | {"model": EXAMPLES["LeaseModel"]}
+    assert m.PlanChange.model_validate(change).model_dump()["model"] == EXAMPLES["LeaseModel"]
+
+
+@pytest.mark.parametrize("value", [
+    mlx_model(files=None), mlx_model(files=[]), mlx_model(size_bytes=99), EXAMPLES["LeaseModel"] | {
+        "files": mlx_model()["files"]},
+    mlx_model(files=[mlx_model()["files"][0] | {"path": "../config.json"}, mlx_model()["files"][1]]),
+    mlx_model(files=[mlx_model()["files"][0] | {"path": ".hidden"}, mlx_model()["files"][1]]),
+    mlx_model(files=[mlx_model()["files"][1] | {"size_bytes": 50}] * 2),
+])
+def test_mlx_lease_model_needs_a_consistent_file_list(value):
+    with pytest.raises(ValidationError):
+        m.LeaseModel.model_validate(value)
 
 
 @pytest.mark.parametrize("value", [None, {"prompt": "", "max_tokens": 1}, {"prompt": " ", "max_tokens": 1},

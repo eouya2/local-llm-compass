@@ -1,9 +1,9 @@
 {
   "repository": "eouya2/local-llm-compass",
-  "revision": "ca4ad359d96979a34538ba74f5c5414497c29d19",
+  "revision": "d64a880f6fce33e0eda2b32d04682ba627e4c52d",
   "files": {
-    "runtime-profiles.json": "a95ed45f42e95fceb64039f5164662ffaf872f29dcd2efec09f17aaaf77d0201",
-    "runtime-profiles.schema.json": "03497f70942fa2335a27aa16d24ed7008266acfe8cb7f78888d756befc46a3be"
+    "runtime-profiles.json": "4107fce152ee2afc2e8d02460a49a505d7924defd97634daf2a70ae4830d02d4",
+    "runtime-profiles.schema.json": "20fd4b7df6975519e6987adc8bc790d2f0f97394a25f69245bc456a79c845fa3"
   },
-  "branch": "feature/15-gpu-runtime"
+  "branch": "feature/15-mlx-runtime"
 }

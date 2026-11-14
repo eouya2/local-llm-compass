@@ -13,10 +13,12 @@ from app import app
 import catalog
 from catalog_seed import load_demo_models, load_example, provision_demo_models, provision_example
 from contract import ROOT
-from test_database import db, sql  # Reuse the disposable-schema fixture, never a developer schema.
+import test_database
+from test_database import sql
 from validation import validate_payload
 
 pytestmark = pytest.mark.database
+db = test_database.db  # Reuse the disposable-schema fixture, never a developer schema.
 EXAMPLES = json.loads((ROOT / "examples/api.json").read_text(encoding="utf-8"))
 
 
@@ -66,7 +68,9 @@ def test_model_registration_revisions_evidence_and_immutable_conflict(http):
 def test_demo_models_use_the_catalog_contract(http):
     client, _, db = http
     models = load_demo_models()
-    assert len({model["model_id"] for model in models}) == 6
+    # Six GGUF files for llama.cpp and the six MLX snapshots of the same models.
+    assert len({model["model_id"] for model in models}) == 12
+    assert sorted(model["format"] for model in models) == ["gguf"] * 6 + ["mlx"] * 6
     with db.begin() as connection:
         assert provision_demo_models(connection) == [model | {"active": True} for model in models]
     for model in models:

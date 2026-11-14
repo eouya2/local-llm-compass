@@ -9,8 +9,9 @@ from starlette.exceptions import HTTPException
 
 import catalog as c
 from contract import plan_digest
+from model_manifests import lease_model
 import models as m
-from runtime_profiles import DESCRIPTIONS, select_runtimes
+from runtime_profiles import DESCRIPTIONS, engine, select_runtimes
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 # Existing CONTRACT.md proposals, pending HW/frontend/infrastructure agreement.
@@ -18,6 +19,10 @@ REPORT_MAX_AGE_SECONDS = 600
 REPORT_FUTURE_SKEW_SECONDS = 60
 DIAGNOSTIC_MAX_AGE_SECONDS = 600
 PLAN_TTL_SECONDS = 1800
+MODEL_DESCRIPTIONS = {
+    "gguf": "등록된 GGUF 파일의 크기와 SHA-256을 확인해 로컬 작업 공간에 저장합니다.",
+    "mlx": "고정된 MLX 모델 manifest의 파일마다 크기와 SHA-256을 확인해 로컬 작업 공간의 모델 디렉터리에 저장합니다.",
+}
 
 
 def report_is_fresh(report, now):
@@ -315,15 +320,20 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
             configuration = candidate["configuration"]
             if (candidate["status"] != "ready" or candidate["workload"] != "inference"
                 or not runtime_applies(runtime, current["report"])
-                or configuration["backend"] != "llama.cpp" or configuration["backend_version"] != runtime["version"]):
+                or configuration["backend"] != engine(runtime)[0]
+                or configuration["backend_version"] != runtime["version"]):
                 raise HTTPException(409, "Candidate has no applicable runtime profile")
             record = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
                 license_id AS license,gated FROM model_revisions
-                WHERE model_id=:model AND revision=:revision AND active AND format='gguf' AND NOT gated
-                FOR SHARE""", model=configuration["model_id"], revision=configuration["model_revision"]).mappings().first()
-            if record is None:
+                WHERE model_id=:model AND revision=:revision AND active AND format=:format AND NOT gated
+                FOR SHARE""", model=configuration["model_id"], revision=configuration["model_revision"],
+                format=engine(runtime)[1]).mappings().first()
+            try:
+                model = None if record is None else lease_model(record)
+            except ValueError:
+                model = None
+            if model is None:
                 raise HTTPException(409, "Candidate model revision is no longer available")
-            model = m.LeaseModel.model_validate(dict(record)).model_dump()
             version = plan_version(connection, value) + 1
             if version > 2147483647:
                 raise HTTPException(409, "No further plan version is available")
@@ -334,8 +344,7 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
                      "description": DESCRIPTIONS[runtime["profile_id"]], "runtime": runtime},
                     {"kind": "model", "name": model["model_id"], "version": model["revision"],
                      "download_bytes": model["size_bytes"], "privilege": "user",
-                     "description": "등록된 GGUF 파일의 크기와 SHA-256을 확인해 로컬 작업 공간에 저장합니다.",
-                     "model": model},
+                     "description": MODEL_DESCRIPTIONS[model["format"]], "model": model},
                 ]}).model_dump()
             return store_plan(connection, actor.user_id, plan_value)
 
