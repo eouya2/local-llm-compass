@@ -3,7 +3,6 @@ name: Integration tests
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, develop]
     paths:
       - "compose.yml"
       - "web/**"
