@@ -102,13 +102,27 @@ def measurements(path, matrix, catalog, profiles):
                    "collected": collected, "path": path}
 
 
-def need_bytes(run, memory):
+def need_bytes(run, memory, kv_per_token=None):
+    """Measured memory need; MLX also gets the KV cache of the full context.
+
+    mlx-lm grows its KV cache with the tokens actually processed instead of reserving the
+    requested context like llama.cpp, so its measured peak (a 260-token run) misses most of
+    the KV of a full context. That KV is added from the model's bytes per token
+    (2 x layers x KV heads x head dim x 2 bytes, fp16), for the draft model too.
+    """
+    extra = 0
+    if run["backend"] == "mlx":
+        models = [run["record"]["model_id"]] + ([run["speculative"]["draft_model_id"]] if run["speculative"] else [])
+        missing = [model for model in models if model not in (kv_per_token or {})]
+        if missing:
+            raise ValueError(f"no mlx_kv_bytes_per_token for {', '.join(missing)}")
+        extra = sum(kv_per_token[model] for model in models) * run["context"]
     if memory == "system":
-        return run["rss"]
+        return run["rss"] + extra
     if memory == "unified":
-        return run["rss"] + int(run["gpu_mib"] * MIB) + run["mlx_peak"]
+        return run["rss"] + int(run["gpu_mib"] * MIB) + run["mlx_peak"] + extra
     if memory == "discrete":
-        return int(run["gpu_mib"] * MIB) + DISCRETE_OVERHEAD
+        return int(run["gpu_mib"] * MIB) + DISCRETE_OVERHEAD + extra
     raise ValueError(f"unknown memory model {memory}")
 
 
@@ -145,7 +159,8 @@ def build(spec, root=ROOT):
                 # that generated fastest, then size it by its worst measured memory need.
                 fastest = max(pool, key=lambda run: run["tps"])["speculative"]
                 pool = [run for run in pool if run["speculative"] == fastest]
-                chosen = max(pool, key=lambda run: need_bytes(run, memory))
+                kv = spec.get("mlx_kv_bytes_per_token")
+                chosen = max(pool, key=lambda run: need_bytes(run, memory, kv))
                 evidence = REPOSITORY + commit + "/" + chosen["path"]
                 measured_max = max(run["context"] for run in usable if run["record"]["model_id"] == model_id)
                 record = chosen["record"]
@@ -154,7 +169,7 @@ def build(spec, root=ROOT):
                     "model_checksum": record["checksum"], "runtime_checksum": profile["artifact"]["checksum"],
                     "platform_id": platform["platform_id"],
                     "context_tokens": context, "max_context_tokens": measured_max, "batch_size": min(context, 512),
-                    "memory_bytes": candidate_bytes(need_bytes(chosen, memory)),
+                    "memory_bytes": candidate_bytes(need_bytes(chosen, memory, kv)),
                     "memory_confidence": "medium" if exact else "low",
                     "memory_reference": evidence, "support_reference": evidence,
                     "collected": chosen["collected"].isoformat(),
