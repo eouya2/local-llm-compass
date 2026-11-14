@@ -56,3 +56,27 @@ RSS 기반 파생 요구량과 RSS의 비교는 **독립 모델 예측 정확도
 실제 tensor metadata/profile 기반 예측과 별도 실측을 대조하는 완료 조건은 아직 남아 있다.
 실제 agent 감지/설치/모델 실행, BE 저장·조회, REC-08 연결, 원격 CI는 미검증이다.
 추정치를 실측 또는 실행 PASSED로 표시하지 않았다. #18 종료는 후속 연결 이후 판단한다.
+
+## Hardware review 반영 — 2026-11-14
+
+적용 기준: PR #71의 eab3c02 이후 수정. Windows/Python 3.13.4에서 recommendation
+디렉터리를 작업 경로로 `python -m pytest tests -q` 실행: **122 passed in 3.31s**.
+기존 89개 + 리뷰 회귀 33개. 변경 Python 3개 파일의 Ruff 0.14.4 검사 통과.
+초기 실행은 저장소 루트에서 모듈 경로 없이 호출해 import collection 오류가 발생했다.
+제품 코드를 우회하지 않고 CI와 같은 recommendation 작업 경로로 다시 실행했다.
+
+- M5/Spark CPU unified 단일 pool 허용, GPU limit을 CPU에 전용하지 않음.
+- arm64 CPU Q8_0/Q4_K/Q6_K 재배치 비용 0/null을 needs_information으로 처리.
+- 14B의 12 GiB 가용·1 GiB 예약·M5 REPACK 로그 비용 입력은 does_not_fit.
+  Linux 대조는 계산 회귀이며 Spark 실측 검증으로 표시하지 않는다.
+- dedicated_vram wire enum과 physical_host/unknown scope 정보 부족 처리.
+- 6개 고정 GGUF의 실제 tensor/KV metadata로 estimate()의 weights/KV를 검사.
+  두 context씩 12개 KV 결과가 기존 M5 로그와 일치한다. 전체 RSS 오차 검증은 아님.
+- 3000 context b12110 입력은 effective length 확인 필요. 3072 × 2 sequences는
+  전체 6144 context로 계산되며 CLI 총 context를 sequence마다 재사용하지 않도록 문서화.
+- 원본 scope 문자열과 LF Git blob ID를 fixture에 기록. 파생 RSS 범위 assertion 제거.
+
+GGUF는 HTTP range로 각 파일 앞 8 MiB만 취득했다. 전체 모델 실행/다운로드/hash 재계산은
+수행하지 않았다. checksum은 기존 고정 HW-05 metadata에 결합되며 부분 취득 해시는 별도다.
+양의 extra_weight_bytes 검사는 누락 방지이며 값의 충분성까지 인증하지 않는다.
+profile adapter/정책의 실제 RSS 검증, REC-08/BE 연결, 원격 CI는 후속 확인 항목이다.

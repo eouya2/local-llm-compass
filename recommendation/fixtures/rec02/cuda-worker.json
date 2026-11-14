@@ -90,7 +90,7 @@
         {
           "id": "vram",
           "scope": "device",
-          "kind": "dedicated",
+          "kind": "dedicated_vram",
           "available_bytes": 10000,
           "reserved_bytes": 1000,
           "reservation_policy_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

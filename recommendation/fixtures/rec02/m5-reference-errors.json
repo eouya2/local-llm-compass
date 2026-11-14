@@ -135,5 +135,7 @@
       "derived_candidate_bytes": 22548578304,
       "signed_error_ppm": 226328
     }
-  ]
+  ],
+  "source_scope": "development measurement on the labelled machine only; not valid for others",
+  "source_git_blob": "7dc28068540d733ecbb049ed62ffb41b318b77b3"
 }

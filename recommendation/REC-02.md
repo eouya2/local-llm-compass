@@ -18,10 +18,16 @@ NVIDIA discrete CUDA 경로를 같은 `EstimateResult`와 JSON Schema로 반환�
   sliding/hybrid/MLA/paged/quantized cache를 이 식에 억지로 넣지 않고 정보 부족으로 처리한다.
 - `parallel_sequences`는 독립 sequence 수다. llama.cpp의 prompt batch나 REC-07 batch_size를
   검토 없이 이 값으로 복사하지 않는다. `prompt_batch_tokens`는 profile의 workspace와 결합한다.
+  `context_tokens`는 sequence마다 실제 할당되는 길이다. b12110 CLI의 `--ctx-size`는 전체
+  sequence 합이므로 그대로 곱하지 않는다. adapter가 실제 sequence별 길이를 확인해야 한다.
+  b12110에서 256 배수가 아닌 입력(예: 3000)은 effective length 확인 전 needs_information이다.
 - runtime/workspace/repack/weight copy/안전 여유는 명시적인 `AllocationProfile`을 받는다.
   profile은 model revision/checksum과 OS/arch/backend/version/context/sequence/batch/cache dtype
   전체 설정에 정확히 묶는다. 다른 설정의 profile은 invalid_request다.
   전체 구성의 상한/범위를 검증한 추가 profile adapter는 후속 범위다.
+  llama.cpp CPU/aarch64에서 Q8_0/Q4_K/Q6_K 텐서가 있으면 양의 `extra_weight_bytes`가
+  필요하다. 0/null은 needs_information이다. 양수 검사는 누락 방지 최소 조건일 뿐 충분성
+  증명이 아니다. profile 공급자는 CPU_REPACK·tied embedding 중복 등을 포함한 근거를 제공해야 한다.
 
 블록 크기의 근거는 [llama.cpp 고정 소스](https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/ggml/src/ggml-common.h)이다.
 KV tensor 차원의 설명은 [Transformers cache 문서](https://huggingface.co/docs/transformers/cache_explanation)를 참고한다.
@@ -41,6 +47,19 @@ NVML의 device pool kind=unknown을 dedicated VRAM으로 바꾸지 않는다.
 NVIDIA라는 이유만으로 Spark/Jetson unified memory를 discrete로 추정하지 않는다.
 이들의 GPU 경로는 별도 topology 계산이 필요하고 CPU 경로는 동일 CPU 계약으로 계산할 수 있다.
 중복 pool ID는 오류이며 unified RAM+VRAM을 두 번 더하지 않는다.
+CPU는 cpu/unified topology 모두 허용한다. unified이면 shared_system 단일 pool을 사용하며
+GPU 한도를 CPU 예산에 적용하지 않는다. HW wire kind는 `dedicated_vram`을 그대로 사용한다.
+필요한 pool scope가 physical_host/unknown이면 실행 환경의 가용량으로 승격하지 않고
+needs_information을 반환한다.
+
+## 고정 GGUF 회귀
+
+`fixtures/rec02/gguf-model-metadata.json`은 HW-05의 6개 고정 revision GGUF 헤더에서
+tensor별 형식·차원과 KV 구조를 추출했다. 부분 취득 근거는 gguf-header-provenance.json에
+기록한다. 전체 파일 checksum을 이 조사에서 재계산한 것은 아니다.
+실제 estimate()가 반환하는 weights/KV를 고정 정수와 대조하고 12개 context 조합의 KV를
+M5 로그와 비교한다. 전체 RSS의 독립 오차 검증과는 구분한다. component 격리 테스트의
+임시 profile 값은 제품 정책으로 사용하지 않는다.
 
 pool마다 `budget = available_bytes - reserved_bytes`를 구하고 GPU 대상 pool에는
 `min(budget, addressable_memory_limit_bytes)`를 적용한다. 요구량을 pool별로 비교한다.

@@ -68,7 +68,7 @@ def payload(runner="cpu-native"):
             dict(
                 id="vram",
                 scope="device",
-                kind="dedicated",
+                kind="dedicated_vram",
                 available_bytes=10000,
                 reserved_bytes=1000,
                 reservation_policy_revision="b" * 40,
@@ -425,7 +425,6 @@ def test_measured_m5_reference_error_regression_is_not_independent_validation():
             item["derived_candidate_bytes"], item["measured_peak_rss_bytes"]
         )
         assert ppm == item["signed_error_ppm"]
-        assert 190000 <= ppm <= 400000
 
 
 @pytest.mark.parametrize(

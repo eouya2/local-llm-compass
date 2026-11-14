@@ -110,8 +110,8 @@ class AllocationProfile(Contract):
 
 class Pool(Contract):
     id: Text
-    scope: Literal["execution_environment", "device"]
-    kind: Literal["system_ram", "shared_system", "dedicated", "unknown"]
+    scope: Literal["execution_environment", "device", "physical_host", "unknown"]
+    kind: Literal["system_ram", "shared_system", "dedicated_vram", "unknown"]
     available_bytes: Bytes | None
     reserved_bytes: Bytes | None
     reservation_policy_revision: Revision | None
@@ -300,13 +300,13 @@ def estimate(request: EstimateRequest) -> EstimateResult:
         reasons.append("관측 환경과 실행 설정의 OS/architecture가 다릅니다.")
         return finish("invalid_request")
     expected = {
-        "cpu-native": ("cpu", "cpu", {"llama.cpp"}),
-        "mlx-native": ("unified", "metal", {"mlx"}),
-        "cuda-worker": ("discrete", "cuda", {"llama.cpp", "pytorch"}),
+        "cpu-native": ({"cpu", "unified"}, "cpu", {"llama.cpp"}),
+        "mlx-native": ({"unified"}, "metal", {"mlx"}),
+        "cuda-worker": ({"discrete"}, "cuda", {"llama.cpp", "pytorch"}),
     }[config.runner]
     if hardware.topology == "unknown":
         missing.append("hardware.topology")
-    elif hardware.topology != expected[0] or config.backend not in expected[2]:
+    elif hardware.topology not in expected[0] or config.backend not in expected[2]:
         reasons.append(
             "이 v1 계산 경로가 지원하지 않는 runner/backend/메모리 topology입니다."
         )
@@ -366,6 +366,18 @@ def estimate(request: EstimateRequest) -> EstimateResult:
         missing.append("allocation_profile")
     else:
         assumptions.extend(profile.assumptions)
+        if (
+            config.runner == "cpu-native"
+            and config.backend == "llama.cpp"
+            and config.architecture == "aarch64"
+            and model.tensors is not None
+            and any(t.encoding in {"q8_0", "q4_k", "q6_k"} for t in model.tensors)
+            and not profile.extra_weight_bytes
+        ):
+            missing.append("profile.arm64_repack_extra_weight_bytes")
+            reasons.append(
+                "arm64 양자화 CPU 경로는 근거 있는 양의 재배치 비용이 필요합니다."
+            )
         for field in (
             "extra_weight_bytes",
             "runtime_bytes",
@@ -375,6 +387,15 @@ def estimate(request: EstimateRequest) -> EstimateResult:
         ):
             if getattr(profile, field) is None:
                 missing.append("profile." + field)
+    if (
+        config.backend == "llama.cpp"
+        and config.backend_version == "b12110"
+        and config.context_tokens % 256
+    ):
+        missing.append("configuration.effective_context_tokens")
+        reasons.append(
+            "b12110의 실제 sequence별 문맥 길이를 256 정렬 후 확인해야 합니다."
+        )
     by_id = {p.id: p for p in hardware.pools}
     target, host = by_id.get(hardware.target_pool_id), by_id.get(hardware.host_pool_id)
     if target is None:
@@ -382,6 +403,9 @@ def estimate(request: EstimateRequest) -> EstimateResult:
     if host is None:
         missing.append("hardware.host_pool")
     if target and host:
+        if any(p.scope in {"physical_host", "unknown"} for p in (target, host)):
+            missing.append("hardware.execution_memory_scope")
+            return finish("needs_information")
         if hardware.topology in {"cpu", "unified"}:
             if target.id != host.id or target.scope != "execution_environment":
                 reasons.append("CPU/공유 메모리는 같은 실행 환경 pool 하나여야 합니다.")
@@ -398,7 +422,7 @@ def estimate(request: EstimateRequest) -> EstimateResult:
                     "discrete VRAM과 host RAM은 서로 다른 scope의 pool이어야 합니다."
                 )
                 return finish("invalid_request")
-            if target.kind != "dedicated":
+            if target.kind != "dedicated_vram":
                 missing.append("hardware.dedicated_vram_topology")
     # Unknown required calculation inputs never become a numerical zero.
     if missing:

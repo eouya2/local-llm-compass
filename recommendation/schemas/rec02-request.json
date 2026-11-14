@@ -706,7 +706,9 @@
         "scope": {
           "enum": [
             "execution_environment",
-            "device"
+            "device",
+            "physical_host",
+            "unknown"
           ],
           "title": "Scope",
           "type": "string"
@@ -715,7 +717,7 @@
           "enum": [
             "system_ram",
             "shared_system",
-            "dedicated",
+            "dedicated_vram",
             "unknown"
           ],
           "title": "Kind",
