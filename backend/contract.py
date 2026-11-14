@@ -79,7 +79,7 @@ def plan_digest(plan):
     payload = m.PlanCreate.model_validate(plan).model_dump()
     # Legacy plans predate structured artifacts (and speculative drafts). Preserve their exact digest.
     for change in payload["changes"]:
-        for field in ("runtime", "model", "speculative"):
+        for field in ("runtime", "model", "speculative", "installed_bytes"):
             if change[field] is None:
                 del change[field]
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,

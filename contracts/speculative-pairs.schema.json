@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local LLM Compass speculative decoding pairs",
+  "description": "HW-owned, catalog-independent rule for GGUF (llama.cpp) speculative decoding: a draft file may speculate for a target file only when this table lists the draft's checksum with the target's checksum. Checksums are the sha256 of the single GGUF file (catalog/Lease.model checksum). tokenizer_evidence is the public source showing both models share one tokenizer family. MLX pairs are not listed here; they need identical pinned tokenizer files (mlx-model-manifests).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "pairs"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "speculative-pairs-v1"
+    },
+    "pairs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/pair"
+      }
+    }
+  },
+  "$defs": {
+    "checksum": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "pair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "draft_checksum",
+        "target_checksums",
+        "tokenizer_evidence"
+      ],
+      "properties": {
+        "draft_checksum": {
+          "$ref": "#/$defs/checksum"
+        },
+        "target_checksums": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/checksum"
+          }
+        },
+        "tokenizer_evidence": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        }
+      }
+    }
+  }
+}

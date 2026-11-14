@@ -13,6 +13,7 @@ from contract import ROOT
 import models as m
 
 VENDOR = ROOT / "vendor/mlx-model-manifests"
+PAIRS_VENDOR = ROOT / "vendor/speculative-pairs"
 RESOLVE = "https://huggingface.co/{repo}/resolve/{revision}/{path}"
 TREE = "https://huggingface.co/{repo}/tree/{revision}"
 
@@ -88,13 +89,34 @@ def tokenizer(record):
     return {item["path"]: item["checksum"] for item in files if item["path"] in TOKENIZER_FILES} or None
 
 
+def load_pairs(table=None):
+    """{draft_checksum: frozenset(target checksums)} from the pinned speculative-pairs-v1 table."""
+    schema = json.loads((PAIRS_VENDOR / "speculative-pairs.schema.json").read_text(encoding="utf-8"))
+    if table is None:
+        table = json.loads((PAIRS_VENDOR / "speculative-pairs.json").read_text(encoding="utf-8"))
+    if any(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(table)):
+        raise ValueError("Speculative pair table does not match its schema")
+    pairs = {}
+    for entry in table["pairs"]:
+        if entry["draft_checksum"] in pairs or entry["draft_checksum"] in entry["target_checksums"]:
+            raise ValueError("Invalid speculative pair")
+        pairs[entry["draft_checksum"]] = frozenset(entry["target_checksums"])
+    return pairs
+
+
+PAIRS = load_pairs()
+
+
 def draft_problem(target, draft):
-    """None when `draft` may speculate for `target` (both pinned MLX snapshots, a different model,
-    identical tokenizer files), else the fixed reason."""
-    if target["format"] != "mlx" or draft["format"] != "mlx":
+    """None when `draft` may speculate for `target`, else the fixed reason. Both share one format and
+    differ; MLX pairs need pinned manifests with identical tokenizer files, GGUF pairs an entry in the
+    pinned speculative-pairs table (draft checksum listed with the target checksum)."""
+    if target["format"] != draft["format"] or target["format"] not in ("mlx", "gguf"):
         return "speculative_unsupported_format"
-    if draft["model_id"] == target["model_id"]:
+    if draft["model_id"] == target["model_id"] or draft["checksum"] == target["checksum"]:
         return "draft_is_target"
+    if target["format"] == "gguf":
+        return None if target["checksum"] in PAIRS.get(draft["checksum"], ()) else "draft_not_paired"
     expected = tokenizer(target)
     if expected is None or files_for(draft) is None:
         return "draft_model_unavailable"

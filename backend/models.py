@@ -226,7 +226,7 @@ class CandidateRuntime(Contract):
 
 
 class CandidateSpeculative(Contract):
-    """Speculative decoding the evidence measured faster for this candidate (MLX only for now)."""
+    """Speculative decoding the evidence measured faster for this candidate (MLX or llama.cpp)."""
     draft_model_id: ID
     num_draft_tokens: Annotated[int, Field(ge=1, le=8)]
 
@@ -271,7 +271,11 @@ class PlanChange(Contract):
     kind: Literal["package", "image", "model", "configuration"]
     name: Text
     version: Text
-    download_bytes: Bytes | None
+    download_bytes: Bytes | None = Field(description=(
+        "Bytes this change downloads; a package change with a runtime counts the main archive plus every "
+        "extra artifact (CUDA runtime, Python wheels)"))
+    installed_bytes: Bytes | None = Field(default=None, description=(
+        "Server package changes only: installed size of the main archive plus every extra artifact"))
     privilege: Literal["user", "administrator"]
     description: Text
     runtime: "LeaseRuntime | None" = None
@@ -507,15 +511,10 @@ class LeaseModel(Contract):
 
 
 class LeaseSpeculative(Contract):
-    """Speculative decoding grant: a pinned MLX draft model sharing the target's tokenizer files."""
+    """Speculative decoding grant: an MLX draft sharing the target's pinned tokenizer files, or a GGUF
+    draft the pinned speculative-pairs table lists for the target's checksum (no `files`)."""
     draft_model: LeaseModel
     num_draft_tokens: Annotated[int, Field(ge=1, le=8)]
-
-    @model_validator(mode="after")
-    def mlx_draft(self):
-        if self.draft_model.format != "mlx":
-            raise ValueError("only MLX draft models are leased")
-        return self
 
 
 class Lease(Contract):
@@ -533,9 +532,11 @@ class Lease(Contract):
                    self.runtime is not None, self.model is not None]
         if any(present) and not all(present):
             raise ValueError("A lease must be entirely present or entirely absent")
-        if self.speculative is not None and (self.model is None or self.model.format != "mlx"
-                                             or self.runtime is None or self.runtime.backend != "mlx"):
-            raise ValueError("speculative decoding needs an MLX target model and runtime")
+        if self.speculative is not None and (
+                self.model is None or self.runtime is None
+                or self.speculative.draft_model.format != self.model.format
+                or (self.model.format == "mlx") != (self.runtime.backend == "mlx")):
+            raise ValueError("speculative decoding needs a draft in the target's format and runtime")
         return self
 
     @model_serializer(mode="wrap")
