@@ -272,7 +272,7 @@ class AgentClient:
 
     def pending_diagnostics(self):
         """IDs of this host's queued diagnostics, read through bounded ID-ordered pages."""
-        base = "/api/v1/hosts/" + self._host_id + "/diagnostics?limit=" + str(_PAGE_SIZE)
+        base = "/api/v1/hosts/" + self._host_id + "/diagnostics?status=queued&limit=" + str(_PAGE_SIZE)
         pending, seen, after = [], set(), None
         for _ in range(_MAX_PAGES):
             page = self._authenticated("GET", base if after is None else base + "&after_id=" + after)
@@ -308,13 +308,13 @@ class AgentClient:
             raise ConnectionFailure("invalid_report") from None
         if len(body) > _MAX_UPLOAD_BYTES:
             raise ConnectionFailure("report_too_large")
-        payload = self._authenticated("POST", "/api/v1/hosts/" + self._host_id + "/capabilities", body,
-                                      success=201, limit=_MAX_UPLOAD_BYTES + _MAX_RESPONSE_BYTES)
+        payload = self._authenticated("POST", "/api/v1/hosts/" + self._host_id + "/capabilities?response=receipt",
+                                      body, success=201)
         try:
             if (not isinstance(payload, dict) or
-                    payload.keys() != {"diagnostic_id", "report", "host_id", "received_at"} or
+                    payload.keys() != {"diagnostic_id", "report_id", "host_id", "received_at"} or
                     payload["diagnostic_id"] != diagnostic_id or payload["host_id"] != self._host_id or
-                    not isinstance(payload["report"], dict) or payload["report"].get("report_id") != report_id):
+                    payload["report_id"] != report_id):
                 raise ValueError
             _expiry(payload["received_at"])
         except (ValueError, TypeError, OverflowError):
