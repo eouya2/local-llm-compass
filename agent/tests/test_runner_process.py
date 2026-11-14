@@ -312,3 +312,30 @@ def test_darwin_permission_fallback_requires_complete_zombie_only_snapshot(
 
     monkeypatch.setattr(collect, "_run", system_snapshot)
     assert runner_process._darwin_group_has_no_live_members(42) is expected
+
+
+@requires_posix
+def test_stdin_file_feeds_the_child_and_logs_take_the_prefix(tmp_path):
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text("private prompt\n")
+    process = ProcessRunner([sys.executable, "-I", "-c", "import sys; sys.stdout.write(sys.stdin.read().upper())"],
+                            tmp_path, os.environ.copy(), timeout_seconds=5, log_limit_bytes=4096,
+                            stdin_path=prompt, log_prefix="install-")
+    assert process.logs() == {"stdout": tmp_path / "install-stdout.log", "stderr": tmp_path / "install-stderr.log"}
+    result = process.start().wait()
+    assert result["state"] == "succeeded"
+    assert (tmp_path / "install-stdout.log").read_text() == "PRIVATE PROMPT\n"
+    assert not (tmp_path / "stdout.log").exists()
+
+
+@requires_posix
+def test_stdin_symlink_is_never_followed_and_bad_prefix_is_rejected(tmp_path):
+    target = tmp_path / "secret.txt"
+    target.write_text("secret")
+    (tmp_path / "link.txt").symlink_to(target)
+    process = ProcessRunner([sys.executable, "-I", "-c", "pass"], tmp_path, os.environ.copy(), timeout_seconds=5,
+                            log_limit_bytes=4096, stdin_path=tmp_path / "link.txt")
+    with pytest.raises(PlanError, match="process_start_failed"):
+        process.start()
+    with pytest.raises(PlanError, match="invalid_process_arguments"):
+        ProcessRunner(["true"], tmp_path, {}, timeout_seconds=5, log_limit_bytes=1, log_prefix="../x")

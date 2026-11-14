@@ -48,7 +48,7 @@ _PEAK = re.compile(r"^Peak memory: " + _NUMBER + r" GB$", re.M)
 # mlx/Metal messages meaning the GPU never became usable for this process.
 _METAL_FAILURE = re.compile(r"\[metal::|No Metal device|metallib|MTLCreateSystemDefaultDevice|"
                             r"Unable to load (the )?(default )?Metal", re.I)
-_WORK_DIRECTORIES = ("runtime", "wheels", "model", "staging", "home", "tmp")
+_WORK_DIRECTORIES = ("runtime", "wheels", "model", "draft", "staging", "home", "tmp")
 _TEMPLATE_LIMIT = MAX_READ_BYTES
 CONTEXT_NOTE = ("mlx-lm reports no context size: --max-kv-size bounds the KV cache to the requested "
                 "context, and prompt + generated tokens are checked against it")
@@ -128,18 +128,45 @@ def _zip_payload(path):
         return sum(item.file_size for item in archive.infolist() if not item.is_dir())
 
 
-def stage_mlx(spec, runtime_path, wheel_paths, model_paths, job_dir):
+def _stage_files(directory, sources, files):
+    """Link (or copy) each verified cache file into ``directory``, re-hash it and pin its identity."""
+    identities, methods, read = [], set(), 0
+    for source, item in zip(sources, files):
+        parent = item["path"].rpartition("/")[0]
+        if parent:
+            _directories(directory, parent)
+        destination = directory / item["path"]
+        file_budget = ReadBudget(2 * item["size_bytes"] + CHUNK_BYTES)
+        methods.add(_stage_model(source, destination, {"download_bytes": item["size_bytes"]}, file_budget))
+        pinned = model_identity(destination)
+        with open_regular(destination, file_budget) as stream:
+            checksum, size = hash_stream(stream)
+        if size != item["size_bytes"]:
+            raise PlanError("artifact_size_mismatch")
+        if checksum != item["checksum"]:
+            raise PlanError("artifact_checksum_mismatch")
+        if model_identity(destination) != pinned:
+            raise PlanError("artifact_changed")
+        identities.append((destination, pinned))
+        read += file_budget.consumed
+    return identities, methods, read
+
+
+def stage_mlx(spec, runtime_path, wheel_paths, model_paths, job_dir, draft_paths=()):
     """Stage verified bytes for one MLX run into the private, empty ``job_dir``.
 
     Returns the interpreter, the wheel files (named as published, as pip
-    requires), the model directory and each staged model file's pinned identity
-    (in-process only). Measurement facts are path-free. On failure only this
-    call's directories are removed (``runner_staging_cleanup_failed`` if not).
+    requires), the model directory (and the speculative draft model directory,
+    else None) and each staged model file's pinned identity (in-process only).
+    Measurement facts are path-free. On failure only this call's directories
+    are removed (``runner_staging_cleanup_failed`` if not).
     """
     created = []
     try:
         wheels, files = spec["runtime_extras"], spec["model"]["files"]
-        if len(wheel_paths) != len(wheels) or len(model_paths) != len(files):
+        draft_files = spec["speculative"]["draft"]["files"] if "speculative" in spec else []
+        if (len(wheel_paths) != len(wheels) or len(model_paths) != len(files)
+                or len(draft_paths) != len(draft_files)):
             raise PlanError("runtime_extra_paths_mismatch")
         job = Path(job_dir)
         info = job.lstat()
@@ -177,33 +204,30 @@ def stage_mlx(spec, runtime_path, wheel_paths, model_paths, job_dir):
             read += copy_budget.consumed + wheel_budget.consumed
         measurements["wheels"] = {"count": len(staged_wheels),
                                   "checks": sorted({check for item in checks for check in item})}
-        identities, methods = [], set()
-        for source, item in zip(model_paths, files):
-            parent = item["path"].rpartition("/")[0]
-            if parent:
-                _directories(model_dir, parent)
-            destination = model_dir / item["path"]
-            file_budget = ReadBudget(2 * item["size_bytes"] + CHUNK_BYTES)
-            methods.add(_stage_model(source, destination, {"download_bytes": item["size_bytes"]}, file_budget))
-            pinned = model_identity(destination)
-            with open_regular(destination, file_budget) as stream:
-                checksum, size = hash_stream(stream)
-            if size != item["size_bytes"]:
-                raise PlanError("artifact_size_mismatch")
-            if checksum != item["checksum"]:
-                raise PlanError("artifact_checksum_mismatch")
-            if model_identity(destination) != pinned:
-                raise PlanError("artifact_changed")
-            identities.append((destination, pinned))
-            read += file_budget.consumed
+        identities, methods, model_read = _stage_files(model_dir, model_paths, files)
+        read += model_read
         measurements["model"] = {"file_count": len(files), "size_bytes": spec["model"]["size_bytes"],
                                  "checks": ["model_file_sha256_verified", "model_file_size_verified",
                                             "model_manifest_checksum_verified"]}
+        draft_dir = None
+        if draft_files:
+            draft_dir = job / "draft"
+            draft_dir.mkdir(mode=0o700)
+            created.append(draft_dir)
+            draft_identities, draft_methods, draft_read = _stage_files(draft_dir, draft_paths, draft_files)
+            identities += draft_identities
+            methods |= draft_methods
+            read += draft_read
+            measurements["draft_model"] = {
+                "file_count": len(draft_files), "size_bytes": spec["speculative"]["draft"]["size_bytes"],
+                "checks": ["model_file_sha256_verified", "model_file_size_verified",
+                           "model_manifest_checksum_verified", "draft_tokenizer_files_match_target"]}
         measurements["model_staging"] = "hard_link" if methods == {"hard_link"} else "copy"
         shutil.rmtree(staging)
         measurements["read_bytes"] = read
         return {"python": runtime_dir / spec["runtime_environment"]["entrypoint"], "wheels": staged_wheels,
-                "model": model_dir, "model_identities": identities, "measurements": measurements}
+                "model": model_dir, "draft": draft_dir, "model_identities": identities,
+                "measurements": measurements}
     except BaseException as error:
         cleanup_failed = False
         for directory in reversed(created):
@@ -229,10 +253,14 @@ class MlxRunner:
     directory, a manifest rewritten at every state change, model identity
     re-checked just before launch and after exit, and the runtime removed on
     any failure. ``output_path()`` holds the answer text (empty unless the run
-    produced one); the raw process logs stay in ``logs()``.
+    produced one); the raw process logs stay in ``logs()``. A request with
+    ``speculative`` also stages its draft model (``draft_paths``) and passes
+    ``--draft-model``/``--num-draft-tokens``: greedy speculative decoding, whose
+    output equals the target model's own greedy output.
     """
 
-    def __init__(self, spec, runtime_path, wheel_paths, model_paths, workspace, *, approved_digest):
+    def __init__(self, spec, runtime_path, wheel_paths, model_paths, workspace, *, approved_digest,
+                 draft_paths=()):
         digest = validate_request(spec)
         if not is_mlx_request(spec):
             raise PlanError("invalid_runner_request")
@@ -244,8 +272,11 @@ class MlxRunner:
         self.runtime_path = Path(runtime_path)
         self.wheel_paths = [Path(path) for path in wheel_paths]
         self.model_paths = [Path(path) for path in model_paths]
+        self.draft_paths = [Path(path) for path in draft_paths]
+        draft = self.spec.get("speculative")
         if (len(self.wheel_paths) != len(self.spec["runtime_extras"])
-                or len(self.model_paths) != len(self.spec["model"]["files"])):
+                or len(self.model_paths) != len(self.spec["model"]["files"])
+                or len(self.draft_paths) != (len(draft["draft"]["files"]) if draft else 0)):
             raise PlanError("runtime_extra_paths_mismatch")
         self.workspace = Path(workspace)
         self.job_dir = None
@@ -323,6 +354,9 @@ class MlxRunner:
             "logs": {"stdout": "stdout.log", "stderr": "stderr.log",
                      "install_stdout": "install-stdout.log", "install_stderr": "install-stderr.log",
                      "output": "output.txt"},
+            "speculative": None if "speculative" not in self.spec else {
+                "draft_model": self.spec["speculative"]["draft"]["name"],
+                "num_draft_tokens": self.spec["speculative"]["num_draft_tokens"]},
         }
         try:
             with self._lock:
@@ -331,7 +365,8 @@ class MlxRunner:
                 self._manifest.update(state=requested, finished_at=_stamp())
                 self._save()
                 return self
-            staged = stage_mlx(self.spec, self.runtime_path, self.wheel_paths, self.model_paths, self.job_dir)
+            staged = stage_mlx(self.spec, self.runtime_path, self.wheel_paths, self.model_paths, self.job_dir,
+                               self.draft_paths)
             self._manifest["artifacts"] = staged["measurements"]
             self._identities = staged["model_identities"]
             for name in ("home", "tmp"):
@@ -372,6 +407,9 @@ class MlxRunner:
                     "--seed", str(p["seed"]), "--max-kv-size", str(p["context_tokens"])]
             if fmt["thinking"] == "disabled":
                 argv += ["--chat-template-config", json.dumps({"enable_thinking": False})]
+            if staged["draft"] is not None:
+                argv += ["--draft-model", str(staged["draft"]),
+                         "--num-draft-tokens", str(self.spec["speculative"]["num_draft_tokens"])]
             process = ProcessRunner(argv, self.job_dir, self._environment(),
                                     timeout_seconds=p["timeout_seconds"], log_limit_bytes=p["log_limit_bytes"],
                                     stdin_path=self.job_dir / "prompt.txt")

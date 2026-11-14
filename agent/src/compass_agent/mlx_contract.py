@@ -43,6 +43,23 @@ _HF_TREE = re.compile(r"https://huggingface\.co/([A-Za-z0-9][A-Za-z0-9._-]*/[A-Z
 _MODEL_PATH = re.compile(r"(?!.*(^|/)\.{1,2}(/|$))[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\Z")
 _CHECKSUM = re.compile(r"sha256:[a-f0-9]{64}\Z")
 _FILE_KEYS = frozenset({"path", "source", "checksum", "size_bytes"})
+# Files that define the token vocabulary: a draft model must share them byte for byte.
+TOKENIZER_FILES = frozenset({"tokenizer.json", "vocab.json", "merges.txt", "tokenizer.model"})
+MIN_DRAFT_TOKENS, MAX_DRAFT_TOKENS = 1, 8
+
+
+def check_draft_tokenizer(model_files, draft_files):
+    """Raise ``draft_tokenizer_mismatch`` unless the draft ships exactly the target's tokenizer files.
+
+    Speculative decoding verifies draft tokens with the target model, so both must
+    tokenize identically; the pairing itself is the server's choice.
+    """
+    def tokenizer(files):
+        return {item["path"]: item["checksum"] for item in files if item["path"] in TOKENIZER_FILES}
+
+    target = tokenizer(model_files)
+    if not target or tokenizer(draft_files) != target:
+        raise PlanError("draft_tokenizer_mismatch")
 
 
 def model_checksum(repo, revision, files):
@@ -157,6 +174,21 @@ def request_schema():
     """Strict schema of ``agent-job-mlx-run-v1``, reusing the packaged HW-03 artifact definitions."""
     definitions = load_json(CONTRACTS / "request.json")["$defs"]
     checksum = {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+    model = _object({
+        "name": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"},
+        "revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+        "repo": {"type": "string", "maxLength": 256},
+        "source": {"type": "string", "maxLength": 4096},
+        "checksum": checksum,
+        "size_bytes": {"type": "integer", "minimum": 1, "maximum": MAX_ARTIFACT_BYTES},
+        "license": {"$ref": "#/$defs/text"},
+        "gated": {"const": False},
+        "files": {"type": "array", "minItems": 1, "maxItems": MAX_MODEL_FILES, "items": _object({
+            "path": {"type": "string", "maxLength": 256},
+            "source": {"type": "string", "maxLength": 4096},
+            "checksum": checksum,
+            "size_bytes": {"type": "integer", "minimum": 1}})},
+    })
     schema = _object({
         "schema_version": {"const": JOB_MLX_REQUEST},
         "scope": {"const": MLX_REQUEST_KINDS[JOB_MLX_REQUEST][0]},
@@ -177,21 +209,7 @@ def request_schema():
                                           {"properties": {"prebuilt": {"const": True}}}]},
         "python_environment": {"allOf": [{"$ref": "#/$defs/python_wheels"},
                                          {"properties": {"dependencies_complete": {"const": True}}}]},
-        "model": _object({
-            "name": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"},
-            "revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
-            "repo": {"type": "string", "maxLength": 256},
-            "source": {"type": "string", "maxLength": 4096},
-            "checksum": checksum,
-            "size_bytes": {"type": "integer", "minimum": 1, "maximum": MAX_ARTIFACT_BYTES},
-            "license": {"$ref": "#/$defs/text"},
-            "gated": {"const": False},
-            "files": {"type": "array", "minItems": 1, "maxItems": MAX_MODEL_FILES, "items": _object({
-                "path": {"type": "string", "maxLength": 256},
-                "source": {"type": "string", "maxLength": 4096},
-                "checksum": checksum,
-                "size_bytes": {"type": "integer", "minimum": 1}})},
-        }),
+        "model": model,
         "build": _object({
             "runtime": {"const": MLX_RUNTIME},
             "version": {"const": MLX_VERSION},
@@ -206,6 +224,11 @@ def request_schema():
             "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600},
             "log_limit_bytes": {"type": "integer", "minimum": 1024, "maximum": 64 * 1024 ** 2},
         }),
+    })
+    # Optional: speculative decoding with a pinned draft model (absent = none).
+    schema["properties"]["speculative"] = _object({
+        "draft": model,
+        "num_draft_tokens": {"type": "integer", "minimum": MIN_DRAFT_TOKENS, "maximum": MAX_DRAFT_TOKENS},
     })
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$defs"] = definitions
@@ -259,8 +282,17 @@ def validate_mlx_request(spec):
     if repo is None or model["repo"] != repo:
         raise PlanError("invalid_model_source")
     check_model_files(repo, model["revision"], model["files"], model["size_bytes"], model["checksum"])
+    draft_files = []
+    if "speculative" in spec:
+        draft = spec["speculative"]["draft"]
+        draft_repo = model_repo(draft["source"], draft["revision"])
+        if draft_repo is None or draft["repo"] != draft_repo:
+            raise PlanError("invalid_model_source")
+        check_model_files(draft_repo, draft["revision"], draft["files"], draft["size_bytes"], draft["checksum"])
+        check_draft_tokenizer(model["files"], draft["files"])
+        draft_files = draft["files"]
     if not all(_https(source) for source in (runtime["source"], *(item["source"] for item in wheels),
-                                             *(item["source"] for item in model["files"]))):
+                                             *(item["source"] for item in (*model["files"], *draft_files)))):
         raise PlanError("invalid_provenance_url")
     parameters = spec["parameters"]
     if "\x00" in parameters["prompt"]:
@@ -278,9 +310,17 @@ def macos_version():
     return (int(match[1]), int(match[2])) if match else None
 
 
-def build_mlx_request(runtime, model, supplied, context, platform, settings):
+def _request_model(model):
+    return {"name": model["model_id"], "revision": model["revision"],
+            "repo": model_repo(model["source"], model["revision"]) or "", "source": model["source"],
+            "checksum": model["checksum"], "size_bytes": model["size_bytes"], "license": model["license"],
+            "gated": False, "files": json.loads(json.dumps(model["files"]))}
+
+
+def build_mlx_request(runtime, model, supplied, context, platform, settings, speculative=None):
     """Map a checked MLX lease (runtime copied from the profile, model with ``files``) onto a request.
 
+    ``speculative`` is the lease's ``{draft_model, num_draft_tokens}`` (None = no draft model).
     Raises PlanError when the leased pins cannot form a valid request.
     """
     version = python_version(runtime["source"])
@@ -298,7 +338,7 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings):
                        "version": wheel_version, "format": "wheel", "source": extra["source"],
                        "checksum": extra["checksum"], "download_bytes": extra["download_bytes"],
                        "installed_bytes": extra["installed_bytes"], "license": WHEEL_LICENSE, **common})
-    return {
+    request = {
         "schema_version": JOB_MLX_REQUEST, "scope": MLX_REQUEST_KINDS[JOB_MLX_REQUEST][0],
         "adapter": MLX_ADAPTER,
         "runtime_artifact": {
@@ -312,10 +352,7 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings):
                                 "system_requirements": ["macOS {}.{} or later (pinned wheel platform tags)".format(*macos)]},
         "python_environment": {"kind": "python_wheels", "python_version": version, "abi": f"cp{major}{minor}",
                                "platform_tag": "macosx_{}_{}_arm64".format(*macos), "dependencies_complete": True},
-        "model": {"name": model["model_id"], "revision": model["revision"],
-                  "repo": model_repo(model["source"], model["revision"]) or "", "source": model["source"],
-                  "checksum": model["checksum"], "size_bytes": model["size_bytes"], "license": model["license"],
-                  "gated": False, "files": json.loads(json.dumps(model["files"]))},
+        "model": _request_model(model),
         "build": {"runtime": MLX_RUNTIME, "version": MLX_VERSION, "source_revision": MLX_SOURCE_REVISION,
                   "provenance_url": "https://github.com/ml-explore/mlx-lm/tree/" + MLX_SOURCE_REVISION},
         "parameters": {"prompt": supplied["prompt"], "max_tokens": supplied["max_tokens"],
@@ -323,6 +360,10 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings):
                        "timeout_seconds": settings.run_timeout_seconds,
                        "log_limit_bytes": settings.log_limit_bytes},
     }
+    if speculative is not None:
+        request["speculative"] = {"draft": _request_model(speculative["draft_model"]),
+                                  "num_draft_tokens": speculative["num_draft_tokens"]}
+    return request
 
 
 def is_mlx_request(spec):

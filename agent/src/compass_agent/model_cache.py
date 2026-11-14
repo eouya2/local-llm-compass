@@ -546,7 +546,7 @@ def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
 
 
 def acquire_model_files(spec, cache_root, *, approved_digest, cancel_event=None,
-                        timeout_seconds=60, max_attempts=3):
+                        timeout_seconds=60, max_attempts=3, draft=False):
     """Acquire every pinned file of an MLX request's model under acquire_model's rules.
 
     The request (whose validation already recomputed the model's canonical
@@ -555,9 +555,12 @@ def acquire_model_files(spec, cache_root, *, approved_digest, cancel_event=None,
     ``timeout_seconds`` and the same free-space, retry, rehash-on-hit and
     publication rules. Returns ``model_paths`` (one Path per file, in request
     order) and ``cache_hits`` (how many were already cached and re-verified).
+    ``draft`` selects the speculative draft model instead; a file pinned
+    identically for both (or for an earlier job's target) shares one cache entry.
     """
     snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
-    files = snapshot.get("model", {}).get("files")
+    model = (snapshot.get("speculative") or {}).get("draft") if draft else snapshot.get("model")
+    files = (model or {}).get("files")
     if not isinstance(files, list) or not files:
         raise PlanError("invalid_runner_request")
     paths, hits = [], 0
@@ -567,8 +570,8 @@ def acquire_model_files(spec, cache_root, *, approved_digest, cancel_event=None,
                                   finite_timeout, cancel_event, max_attempts)
         paths.append(result["model_path"])
         hits += result["cache_hit"]
-    return {"model_paths": paths, "cache_hits": hits, "checksum": snapshot["model"]["checksum"],
-            "size_bytes": snapshot["model"]["size_bytes"], "server_consent_verified": False}
+    return {"model_paths": paths, "cache_hits": hits, "checksum": model["checksum"],
+            "size_bytes": model["size_bytes"], "server_consent_verified": False}
 
 
 def _checked_request(spec, approved_digest, timeout_seconds, max_attempts):

@@ -314,7 +314,8 @@ FINAL = {"succeeded", "failed", "cancelled", "lease_lost", "session_lost", "resu
          "start_unconfirmed", "agent_error"}
 
 
-def session(backend, executor, *, until=None, interval=0.02, accelerator_check=None, platform=None):
+def session(backend, executor, *, until=None, interval=0.02, accelerator_check=None, platform=None,
+            os_version=lambda: None):
     """Run until a final job event (or ``until``) or a session-ending failure.
 
     ``accelerator_check`` stands in for the machine's own GPU re-check (default: no usable GPU).
@@ -330,7 +331,8 @@ def session(backend, executor, *, until=None, interval=0.02, accelerator_check=N
     def jobs(client, emit, stop, renew_interval):
         return JobWorker(client, executor, SETTINGS, emit=emit, stop=stop,
                          renew_interval=renew_interval, platform=platform or PLATFORM,
-                         accelerator_check=accelerator_check or (lambda accelerator, platform: False))
+                         accelerator_check=accelerator_check or (lambda accelerator, platform: False),
+                         os_version=os_version)
 
     client = AgentClient(backend.url, "host-1", "runner-1", allow_insecure_loopback=True)
     code = run_session(client, SECRET, interval, diagnose=lambda: pytest.fail("no diagnostics queued"),
@@ -855,3 +857,250 @@ def test_new_failure_codes_fit_the_backend_pattern():
     pattern = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
     assert all(pattern.fullmatch(code) for code, _ in _RUN_ERRORS.values())
     assert pattern.fullmatch("GPU_UNAVAILABLE")
+
+
+MACOS_ARM = ("macos", "aarch64")
+MLX = next(p for p in TABLE if p["runtime"]["backend"] == "mlx")
+METAL = next(p for p in TABLE if p["id"] == "llama-cpp-b12110-metal-macos-aarch64")
+
+
+def macos_arm(monkeypatch):
+    from compass_agent import runner_contract
+
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "arm64")
+
+
+def mlx_model():
+    from test_mlx_contract import lease_model
+
+    return lease_model()
+
+
+def mlx_job(**configuration):
+    model = mlx_model()
+    return make_job(**{"backend": "mlx", "backend_version": "0.32.2", "model_id": model["model_id"],
+                       "model_revision": model["revision"], "quantization": "8bit", **configuration})
+
+
+class MlxRunnerFake(FakeRunner):
+    def wait(self):
+        manifest = super().wait()
+        if manifest["state"] == "succeeded":
+            manifest.update(prompt_format={"mode": "chat_template", "thinking": "disabled"}, performance={
+                "load_ms": None, "prompt_tokens": 144, "prompt_tokens_per_second": 312.06, "generated_tokens": 128,
+                "generation_tokens_per_second": 396.37, "offloaded_layers": None, "total_layers": None,
+                "peak_memory_gb": 0.92})
+        return manifest
+
+
+class MlxExecutor(FakeExecutor):
+    def acquire_model_files(self, spec, digest, cancel_event):
+        assert validate_request(spec) == digest
+        self.calls.append("model_files")
+        return [self.workspace / item["path"] for item in spec["model"]["files"]]
+
+    def mlx_runner(self, spec, runtime_path, wheel_paths, model_paths, digest):
+        runner = MlxRunnerFake(self, spec)
+        runner.paths = (runtime_path, wheel_paths, model_paths)
+        self.runners.append(runner)
+        return runner
+
+
+def test_mlx_lease_maps_to_an_mlx_request(monkeypatch):
+    macos_arm(monkeypatch)
+    lease = {"job": mlx_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(MLX), "model": mlx_model()}
+    spec, digest = authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert validate_request(spec) == digest
+    assert spec["schema_version"] == "agent-job-mlx-run-v1" and spec["accelerator"] == MLX["accelerator"]
+    assert len(spec["runtime_extras"]) == len(MLX["extra_artifacts"]) == 38
+    assert spec["model"]["files"] == lease["model"]["files"]
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda job, runtime, model: job["configuration"].update(backend="llama.cpp"), "JOB_BACKEND_UNSUPPORTED"),
+    (lambda job, runtime, model: model.update(format="gguf"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.pop("files"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model["files"][0].update(checksum="sha256:" + "0" * 64), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(size_bytes=model["size_bytes"] + 1), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source="https://huggingface.co/a/b/tree/main"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model["files"].reverse(), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: runtime["extra_artifacts"].pop(), "RUNTIME_PROFILE_MISMATCH"),
+    (lambda job, runtime, model: runtime.update(backend="metal"), "RUNTIME_PROFILE_MISMATCH"),
+])
+def test_mlx_lease_must_pair_the_mlx_profile_with_the_pinned_file_set(monkeypatch, change, code):
+    macos_arm(monkeypatch)
+    job, runtime, model = mlx_job(), lease_runtime(MLX), mlx_model()
+    change(job, runtime, model)
+    lease = {"job": job, "lease_id": "lease-1", "expires_at": None, "runtime": runtime, "model": model}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == code
+
+
+def test_llama_profile_never_runs_an_mlx_job_or_an_mlx_model(monkeypatch):
+    macos_arm(monkeypatch)
+    lease = {"job": mlx_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(METAL), "model": dict(MODEL)}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == "JOB_BACKEND_UNSUPPORTED"
+    lease.update(job=make_job(), model=mlx_model())
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == "MODEL_NOT_ALLOWED"
+
+
+def test_mlx_job_rechecks_gpu_and_macos_then_runs_with_wheels_and_model_files(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    checks = []
+    backend.add(mlx_job(), runtime=lease_runtime(MLX), model=mlx_model())
+    executor = MlxExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM, os_version=lambda: (26, 0),
+                           accelerator_check=lambda accelerator, platform: checks.append(
+                               (accelerator, platform)) or True)
+    assert code == 0 and job_events(events)[-1] == ("succeeded", None)
+    assert checks == [(MLX["accelerator"], MACOS_ARM)]
+    assert executor.calls == ["runtime", "extras", "model_files"]
+    [runner] = executor.runners
+    assert len(runner.paths[1]) == 38 and len(runner.paths[2]) == 9
+    assert [item["message"] for item in backend.events] == [
+        "Agent checks passed; preparing pinned runtime and model", "Pinned Python runtime and wheel closure verified",
+        "Pinned model files verified", "GPU inference started (mlx, gpu)"]
+    messages = [item["message"] for item in backend.logs]
+    assert messages[0].startswith("GPU (mlx, gpu) inference succeeded: runtime mlx-lm-0-32-2-macos-aarch64, "
+                                  "model qwen3-0-6b-mlx@11de96878523501bcaa86104e3c186de07ff9068, context 256 "
+                                  "tokens, max_tokens 16, exit code 0")
+    assert "threads" not in messages[0]
+    assert messages[1] == ("Performance: backend=mlx device=gpu offloaded_layers=unknown prompt_tokens=144 "
+                           "prompt_tokens_per_second=312.06 generated_tokens=128 generation_tokens_per_second=396.37 "
+                           "load_ms=unknown prompt_format=chat_template thinking=disabled speculative=none")
+    assert messages[2] == "MLX peak memory: 0.920 GB"
+    assert not any(message.startswith("GPU offload:") for message in messages)
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], len(result["artifacts"])) == ("succeeded", "PASSED", 1)
+
+
+@pytest.mark.parametrize("os_version,gpu", [(lambda: (15, 7), True), (lambda: None, True), (lambda: (27, 2), False),
+                                            (lambda: 1 / 0, True)])
+def test_mlx_job_on_an_older_macos_or_without_the_gpu_is_refused_before_download(
+        backend, tmp_path, monkeypatch, os_version, gpu):
+    macos_arm(monkeypatch)
+    backend.add(mlx_job(), runtime=lease_runtime(MLX), model=mlx_model())
+    executor = MlxExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM, os_version=os_version,
+                           accelerator_check=lambda accelerator, platform: gpu)
+    assert code == 0 and executor.calls == [] and executor.runners == []
+    assert job_events(events) == [("claimed", None), ("refused", "GPU_UNAVAILABLE"), ("failed", "GPU_UNAVAILABLE")]
+
+
+class MlxFailureExecutor(MlxExecutor):
+    def __init__(self, workspace, start_error=None, run_error=None):
+        super().__init__(workspace)
+        self.start_error, self.run_error = start_error, run_error
+
+    def mlx_runner(self, spec, runtime_path, wheel_paths, model_paths, digest):
+        runner = super().mlx_runner(spec, runtime_path, wheel_paths, model_paths, digest)
+        executor = self
+
+        def start():
+            if executor.start_error:
+                raise PlanError(executor.start_error)
+            return runner
+
+        def wait():
+            (runner.job_dir / "stdout.log").write_bytes(b"")
+            return {"state": "failed", "error": executor.run_error, "runtime_retained": False,
+                    "process": {"state": "succeeded", "returncode": 0, "stdout_bytes": 0, "stderr_bytes": 0}}
+
+        runner.start, runner.wait = start, wait
+        return runner
+
+
+@pytest.mark.parametrize("start_error,run_error,code,validation", [
+    ("runtime_install_failed", None, "RUNTIME_INSTALL_FAILED", "NOT_TESTED"),
+    (None, "gpu_unavailable", "GPU_UNAVAILABLE", "FAILED"),
+    (None, "generation_missing", "RUNNER_OUTPUT_INVALID", "FAILED"),
+    (None, "runtime_configuration_mismatch", "RUNTIME_CONFIGURATION_MISMATCH", "FAILED"),
+])
+def test_mlx_failures_report_fixed_codes(backend, tmp_path, monkeypatch, start_error, run_error, code, validation):
+    macos_arm(monkeypatch)
+    backend.add(mlx_job(), runtime=lease_runtime(MLX), model=mlx_model())
+    code_, events = session(backend, MlxFailureExecutor(tmp_path, start_error, run_error), platform=MACOS_ARM,
+                            os_version=lambda: (26, 0), accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("failed", code)
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"], result["artifacts"]) == (
+        "failed", validation, code, [])
+
+
+def speculative_lease(draft_id="qwen3-0-6b-mlx", tokens=3, target="qwen3-8b-mlx"):
+    from test_mlx_contract import lease_model
+
+    model = lease_model(target)
+    job = make_job(backend="mlx", backend_version="0.32.2", model_id=target, model_revision=model["revision"])
+    return {"job": job, "lease_id": "lease-1", "expires_at": None, "runtime": lease_runtime(MLX), "model": model,
+            "speculative": {"draft_model": lease_model(draft_id), "num_draft_tokens": tokens}}
+
+
+def test_speculative_lease_binds_the_draft_model_into_the_request(monkeypatch):
+    macos_arm(monkeypatch)
+    lease = speculative_lease()
+    spec, digest = authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert validate_request(spec) == digest
+    draft = spec["speculative"]["draft"]
+    assert (draft["name"], spec["speculative"]["num_draft_tokens"]) == ("qwen3-0-6b-mlx", 3)
+    assert draft["files"] == lease["speculative"]["draft_model"]["files"]
+    lease["speculative"] = None
+    assert "speculative" not in authorize(lease, TABLE, MACOS_ARM, SETTINGS)[0]
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda lease: lease["speculative"].update(num_draft_tokens=0), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].update(num_draft_tokens=9), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].update(num_draft_tokens=True), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].update(extra=1), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"]["draft_model"]["files"][0].update(size_bytes=1), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"]["draft_model"].update(format="gguf"), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease.update(speculative=speculative_lease("smollm3-mlx")["speculative"]),
+     "DRAFT_TOKENIZER_MISMATCH"),
+    (lambda lease: lease.update(runtime=lease_runtime(METAL), model=dict(MODEL), job=make_job()),
+     "SPECULATIVE_DECODING_UNSUPPORTED"),
+])
+def test_unusable_speculative_settings_are_refused(monkeypatch, change, code):
+    macos_arm(monkeypatch)
+    lease = speculative_lease()
+    change(lease)
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == code
+
+
+class SpeculativeExecutor(MlxExecutor):
+    def acquire_model_files(self, spec, digest, cancel_event, draft=False):
+        self.calls.append("draft_files" if draft else "model_files")
+        model = spec["speculative"]["draft"] if draft else spec["model"]
+        return [self.workspace / ("draft" if draft else "model") / item["path"] for item in model["files"]]
+
+    def mlx_runner(self, spec, runtime_path, wheel_paths, model_paths, digest, draft_paths=()):
+        runner = super().mlx_runner(spec, runtime_path, wheel_paths, model_paths, digest)
+        runner.draft_paths = draft_paths
+        return runner
+
+
+def test_speculative_job_fetches_the_draft_and_reports_it(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    lease = speculative_lease()
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    backend.queue[-1] = backend.queue[-1]
+    original = backend.view
+    backend.view = lambda: dict(original(), speculative=lease["speculative"])
+    executor = SpeculativeExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM, os_version=lambda: (26, 0),
+                           accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("succeeded", None)
+    assert executor.calls == ["runtime", "extras", "model_files", "draft_files"]
+    assert len(executor.runners[0].draft_paths) == 9
+    assert "Pinned model and draft model files verified" in [item["message"] for item in backend.events]
+    assert backend.logs[1]["message"].endswith(" speculative=draft:qwen3-0-6b-mlx/3")
