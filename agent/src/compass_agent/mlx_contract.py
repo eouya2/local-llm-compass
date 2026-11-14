@@ -16,7 +16,7 @@ from urllib.parse import unquote, urlsplit
 from jsonschema import FormatChecker
 
 from .planning_validation import CONTRACTS, PlanError, StrictValidator, canonical_digest, load_json
-from .runner_contract import MAX_ARTIFACT_BYTES
+from .runner_contract import MAX_ARTIFACT_BYTES, MAX_DRAFT_TOKENS, MIN_DRAFT_TOKENS
 
 MLX_ADAPTER = "mlx-lm-generate-0.32.2"
 MLX_RUNTIME = "mlx-lm"
@@ -45,7 +45,6 @@ _CHECKSUM = re.compile(r"sha256:[a-f0-9]{64}\Z")
 _FILE_KEYS = frozenset({"path", "source", "checksum", "size_bytes"})
 # Files that define the token vocabulary: a draft model must share them byte for byte.
 TOKENIZER_FILES = frozenset({"tokenizer.json", "vocab.json", "merges.txt", "tokenizer.model"})
-MIN_DRAFT_TOKENS, MAX_DRAFT_TOKENS = 1, 8
 
 
 def check_draft_tokenizer(model_files, draft_files):

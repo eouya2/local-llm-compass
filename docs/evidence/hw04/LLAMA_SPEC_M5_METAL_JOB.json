@@ -1,0 +1,829 @@
+{
+  "schema_version": "hw04-llama-speculative-evidence-v1",
+  "recorded_at": "2026-11-14T18:57:37Z",
+  "purpose": "llama.cpp b12110 speculative decoding (GGUF draft model) through the agent's real job path: session -> claim -> authorize (profile llama-cpp-b12110-metal-macos-aarch64, lease.speculative with a GGUF draft) -> Apple GPU re-check -> HTTPS download + sha256 of the runtime archive, cache re-hash of target and draft GGUF -> staging (both models hard-linked and re-hashed) -> GGUF tokenizer identity check (draft == target) -> one-shot llama-server on 127.0.0.1 (port picked by the server) -> /health -> one POST /v1/chat/completions -> SIGTERM, exit 0 -> offload proof for target AND draft -> logs/result upload; plus a plain llama-completion job of the same model, and tools/measure_models.py --draft on the same machine.",
+  "stand_ins": [
+    "job-control server = the agent test suite's loopback Backend (agent/tests/test_job_worker.py), not the product backend; leases copy contracts/runtime-profiles.json and backend/examples/demo-models.json (qwen3-8b target, qwen3-0-6b draft) exactly as the backend does",
+    "model GGUFs were pre-seeded into the agent cache as APFS clones of already sha256-verified files (5.8 GB download avoided); the agent re-hashed every cache hit before use. The runtime archive was downloaded over HTTPS by the agent.",
+    "plain llama-server baseline (comparison.tool_same_flags_without_draft) = an ad-hoc script calling tools/measure_models.py run_once/llama_server_argv with the draft flags removed; not part of the tool"
+  ],
+  "privacy": "Summaries only; no paths, host names, user names, tokens. Prompts are public: tools/measure_models.py PROMPT (prose) and a fixed code request (code jobs).",
+  "machine": {
+    "os": "macos",
+    "os_version": "27.2",
+    "architecture": "aarch64",
+    "cpu_model": "Apple M5 Max",
+    "gpu_vendor": "apple",
+    "execution_context": "native_host"
+  },
+  "branch": "feature/15-llama-speculative",
+  "runtime_archives_contain_llama_server": {
+    "method": "every llama.cpp profile archive (contracts/runtime-profiles.json) streamed from its pinned GitHub release URL (or read from a local verified copy), sha256 compared with the pin, tar listing checked for llama-b12110/llama-server beside the llama-completion entrypoint",
+    "archives": {
+      "llama-b12110-bin-ubuntu-arm64.tar.gz": {
+        "sha256": "4758b51335e37b4346251f2687d64841ff1c07ecb27fc46323945bb2ec9c44d2",
+        "llama_server": true,
+        "llama_completion": true
+      },
+      "llama-b12110-bin-ubuntu-cuda-12.8-x64.tar.gz": {
+        "sha256": "4af1e1da23661db4a5b84b29aae16ebc053df689c5b8b1427c4670f2c6406d8c",
+        "llama_server": true,
+        "llama_completion": true
+      },
+      "llama-b12110-bin-ubuntu-cuda-13.4-arm64.tar.gz": {
+        "sha256": "77b300bfc55955e5b6ae82cdb44fe4af8306f82d06309364b1e4e4a5c33242d6",
+        "llama_server": true,
+        "llama_completion": true
+      },
+      "llama-b12110-bin-ubuntu-cuda-13.4-x64.tar.gz": {
+        "sha256": "2afd2ca540da119570b1dac36b5a2c862bb03a3b789c46661dfa55e600f5b19b",
+        "llama_server": true,
+        "llama_completion": true
+      },
+      "llama-b12110-bin-ubuntu-vulkan-arm64.tar.gz": {
+        "sha256": "1c68bf23d35230cc607e3d30f8d447d21fef500d9fa8d65e15520dfa3619ad73",
+        "llama_server": true,
+        "llama_completion": true
+      },
+      "llama-b12110-bin-ubuntu-vulkan-x64.tar.gz": {
+        "sha256": "a5d741940956ec62e8783aee7e5a4c7c761af867d6f027c3277a51e1a3ac59b0",
+        "llama_server": true,
+        "llama_completion": true
+      },
+      "llama-b12110-bin-macos-arm64.tar.gz": {
+        "sha256": "4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+        "llama_server": true,
+        "llama_completion": true
+      },
+      "llama-b12110-bin-ubuntu-x64.tar.gz": {
+        "sha256": "368227edcc229be5f9bed16a2223d79b5e41d0ac2e19bcf5825e82291c060e55",
+        "llama_server": true,
+        "llama_completion": true
+      }
+    }
+  },
+  "lease_example": {
+    "speculative": {
+      "draft_model": "qwen3-0-6b",
+      "num_draft_tokens": 4
+    },
+    "note": "lease.speculative = {draft_model: <GGUF lease model, same 8 keys as lease.model>, num_draft_tokens: 1..8}; the request maps it to speculative.draft (artifact id draft-model)"
+  },
+  "runs": {
+    "qwen3_8b_metal_job": {
+      "exit_code": 0,
+      "wall_seconds_from_claim_session": 9.9,
+      "job_events": [
+        [
+          "claimed",
+          null
+        ],
+        [
+          "succeeded",
+          null
+        ]
+      ],
+      "progress": [
+        [
+          0,
+          "Agent checks passed; preparing pinned runtime and model"
+        ],
+        [
+          20,
+          "Pinned runtime archive verified"
+        ],
+        [
+          40,
+          "Pinned model file verified"
+        ],
+        [
+          50,
+          "GPU inference started (metal, MTL0)"
+        ]
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "message": "GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-metal-macos-aarch64, model qwen3-8b@7c41481f57cb95916b40956ab2f0b139b296d974, context 2048 tokens, max_tokens 128, threads 18, exit code 0, duration 4.5 s, output 680 bytes"
+        },
+        {
+          "level": "info",
+          "message": "GPU offload: device MTL0, 37/37 layers"
+        },
+        {
+          "level": "info",
+          "message": "Performance: backend=metal device=MTL0 offloaded_layers=37/37 prompt_tokens=148 prompt_tokens_per_second=1346.45 generated_tokens=111 generation_tokens_per_second=87.73 load_ms=111.76 prompt_format=chat_template thinking=disabled speculative=none"
+        },
+        {
+          "level": "info",
+          "message": "Output preview (644 characters of 680 bytes):\nIn summary, running language models on personal computers using local inference offers privacy and reduces latency by keeping data on the device. However, it requires careful consideration of hardware constraints such as memory capacity, memory bandwidth, and compute throughput. Model performance is influenced by factors like quantization, which reduces memory usage and can speed up generation at the cost of some quality. Prompt processing is typically compute-bound, while token generation is memory-bandwidth limited. Therefore, selecting a model involves balancing quality, speed, and the specific capabilities of the available hardware."
+        }
+      ],
+      "result": {
+        "status": "succeeded",
+        "execution_validation": "PASSED",
+        "failure_code": null,
+        "artifacts": [
+          {
+            "artifact_id": "output_f9313f1bfa2343a993e4d8ecb63a307f",
+            "kind": "output",
+            "checksum": "sha256:6021512152573ff9ebd1a6aa09dfce6f2d9985198b83d72d1c01b5790b6921e6",
+            "size_bytes": 680,
+            "media_type": "text/plain"
+          }
+        ]
+      },
+      "manifest": {
+        "schema_version": "agent-job-gpu-execution-v1",
+        "adapter": "llama-completion-gpu-b12110",
+        "scope": "server_job_lease",
+        "authorization": "agent_checked_server_lease",
+        "state": "succeeded",
+        "error": null,
+        "target": {
+          "os": "macos",
+          "architecture": "aarch64",
+          "backend": "metal"
+        },
+        "prompt_format": {
+          "mode": "chat_template",
+          "thinking": "disabled"
+        },
+        "observed_context_tokens": 2048,
+        "gpu_offload": {
+          "device": "MTL0",
+          "offloaded_layers": 37,
+          "total_layers": 37
+        },
+        "performance": {
+          "load_ms": 111.76,
+          "prompt_tokens": 148,
+          "prompt_ms": 109.92,
+          "prompt_tokens_per_second": 1346.45,
+          "generated_tokens": 111,
+          "generation_ms": 1265.21,
+          "generation_tokens_per_second": 87.73,
+          "offloaded_layers": 37,
+          "total_layers": 37
+        },
+        "process": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 680,
+          "stderr_bytes": 16063
+        },
+        "runtime_retained": false,
+        "cleanup_confirmed": true,
+        "cleaned_at": "2026-11-14T18:56:51.254313Z",
+        "artifacts": {
+          "model_staging": "hard_link",
+          "draft_model_staging": null,
+          "runtime_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "archive_inventory_safe",
+            "artifact_installed_size_verified",
+            "same_directory_file_symlinks_verified",
+            "runtime_binary_platform_header_verified"
+          ],
+          "model_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "gguf_header_verified",
+            "model_file_verified"
+          ],
+          "draft_model_checks": null
+        }
+      },
+      "request": {
+        "adapter": "llama-completion-gpu-b12110",
+        "entrypoint": "llama-b12110/llama-completion",
+        "speculative": null,
+        "parameters": {
+          "max_tokens": 128,
+          "context_tokens": 2048,
+          "threads": 18,
+          "seed": 1,
+          "timeout_seconds": 600,
+          "log_limit_bytes": 1048576
+        }
+      },
+      "output_preview_first_line": "<think>"
+    },
+    "qwen3_8b_metal_draft_job": {
+      "exit_code": 0,
+      "wall_seconds_from_claim_session": 7.0,
+      "job_events": [
+        [
+          "claimed",
+          null
+        ],
+        [
+          "succeeded",
+          null
+        ]
+      ],
+      "progress": [
+        [
+          0,
+          "Agent checks passed; preparing pinned runtime and model"
+        ],
+        [
+          20,
+          "Pinned runtime archive verified"
+        ],
+        [
+          40,
+          "Pinned model and draft model files verified"
+        ],
+        [
+          50,
+          "GPU inference started (metal, MTL0)"
+        ]
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "message": "GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-metal-macos-aarch64, model qwen3-8b@7c41481f57cb95916b40956ab2f0b139b296d974, context 2048 tokens, max_tokens 128, threads 18, exit code 0, duration 4.9 s, output 654 bytes"
+        },
+        {
+          "level": "info",
+          "message": "GPU offload: device MTL0, 37/37 layers; draft device MTL0, 29/29 layers"
+        },
+        {
+          "level": "info",
+          "message": "Performance: backend=metal device=MTL0 offloaded_layers=37/37 prompt_tokens=144 prompt_tokens_per_second=1424.66 generated_tokens=107 generation_tokens_per_second=87.14 load_ms=unknown prompt_format=chat_template thinking=disabled speculative=draft:qwen3-0-6b/4"
+        },
+        {
+          "level": "info",
+          "message": "Draft acceptance: 67/156 drafted tokens accepted (42.9%)"
+        },
+        {
+          "level": "info",
+          "message": "Output preview (635 characters of 654 bytes):\nIn summary, running language models on personal computers using local inference offers benefits like data privacy and reduced latency, but it comes with challenges related to hardware limitations. The key factors to consider are memory capacity, memory bandwidth, and compute throughput. Model performance is influenced by quantization, which reduces memory usage and can improve speed at the expense of some quality. Prompt processing is typically compute-bound, while token generation is memory-bandwidth limited. Therefore, choosing a model involves balancing quality, speed, and the specific capabilities of the available hardware."
+        }
+      ],
+      "result": {
+        "status": "succeeded",
+        "execution_validation": "PASSED",
+        "failure_code": null,
+        "artifacts": [
+          {
+            "artifact_id": "output_585507495c334566a281f90013260c48",
+            "kind": "output",
+            "checksum": "sha256:913fe7c52cce64f3a7cce9212b3466cb85a5c4acbd8fed15f1232636fa3e913c",
+            "size_bytes": 654,
+            "media_type": "text/plain"
+          }
+        ]
+      },
+      "manifest": {
+        "schema_version": "agent-job-gpu-execution-v1",
+        "adapter": "llama-server-gpu-b12110",
+        "scope": "server_job_lease",
+        "authorization": "agent_checked_server_lease",
+        "state": "succeeded",
+        "error": null,
+        "target": {
+          "os": "macos",
+          "architecture": "aarch64",
+          "backend": "metal"
+        },
+        "prompt_format": {
+          "mode": "chat_template",
+          "thinking": "disabled"
+        },
+        "speculative": {
+          "draft_model": "qwen3-0-6b",
+          "num_draft_tokens": 4,
+          "type": "draft-simple",
+          "tokenizer": {
+            "model": "gpt2",
+            "tokens": 151936,
+            "merges": 151387,
+            "digest": "sha256:e5c41967268ee8552705229996c962bda4854938a9ec0df137061bb1284fe45b",
+            "draft_matches_target": true
+          }
+        },
+        "server_request": {
+          "endpoint": "/v1/chat/completions",
+          "thinking_control": "chat_template_kwargs"
+        },
+        "observed_context_tokens": 2048,
+        "gpu_offload": {
+          "device": "MTL0",
+          "offloaded_layers": 37,
+          "total_layers": 37,
+          "draft": {
+            "device": "MTL0",
+            "offloaded_layers": 29,
+            "total_layers": 29
+          }
+        },
+        "performance": {
+          "load_ms": null,
+          "prompt_tokens": 144,
+          "prompt_ms": 101.077,
+          "prompt_tokens_per_second": 1424.656450033143,
+          "generated_tokens": 107,
+          "generation_ms": 1216.416,
+          "generation_tokens_per_second": 87.14124115434194,
+          "offloaded_layers": 37,
+          "total_layers": 37,
+          "draft_tokens": 156,
+          "draft_accepted_tokens": 67
+        },
+        "server_timings": {
+          "cache_n": 0,
+          "prompt_n": 144,
+          "prompt_ms": 101.077,
+          "prompt_per_token_ms": 0.7019236111111111,
+          "prompt_per_second": 1424.656450033143,
+          "predicted_n": 107,
+          "predicted_ms": 1216.416,
+          "predicted_per_token_ms": 11.475622641509434,
+          "predicted_per_second": 87.14124115434194,
+          "draft_n": 156,
+          "draft_n_accepted": 67
+        },
+        "output_bytes": 654,
+        "process": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 0,
+          "stderr_bytes": 32034
+        },
+        "runtime_retained": false,
+        "cleanup_confirmed": true,
+        "cleaned_at": "2026-11-14T18:56:58.306210Z",
+        "artifacts": {
+          "model_staging": "hard_link",
+          "draft_model_staging": "hard_link",
+          "runtime_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "archive_inventory_safe",
+            "artifact_installed_size_verified",
+            "same_directory_file_symlinks_verified",
+            "runtime_binary_platform_header_verified"
+          ],
+          "model_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "gguf_header_verified",
+            "model_file_verified"
+          ],
+          "draft_model_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "gguf_header_verified",
+            "model_file_verified"
+          ]
+        }
+      },
+      "request": {
+        "adapter": "llama-server-gpu-b12110",
+        "entrypoint": "llama-b12110/llama-server",
+        "speculative": {
+          "draft": {
+            "id": "draft-model",
+            "kind": "model",
+            "role": "model",
+            "name": "qwen3-0-6b",
+            "version": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+            "format": "file",
+            "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q8_0.gguf",
+            "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+            "download_bytes": 804753632,
+            "installed_bytes": 804753632,
+            "license": "apache-2.0",
+            "gated": false,
+            "access_conditions": null,
+            "os": "macos",
+            "architecture": "aarch64",
+            "requires": []
+          },
+          "num_draft_tokens": 4
+        },
+        "parameters": {
+          "max_tokens": 128,
+          "context_tokens": 2048,
+          "threads": 18,
+          "seed": 1,
+          "timeout_seconds": 600,
+          "log_limit_bytes": 1048576
+        }
+      },
+      "output_preview_first_line": "<think>"
+    },
+    "qwen3_8b_metal_code_job": {
+      "exit_code": 0,
+      "wall_seconds_from_claim_session": 6.5,
+      "job_events": [
+        [
+          "claimed",
+          null
+        ],
+        [
+          "succeeded",
+          null
+        ]
+      ],
+      "progress": [
+        [
+          0,
+          "Agent checks passed; preparing pinned runtime and model"
+        ],
+        [
+          20,
+          "Pinned runtime archive verified"
+        ],
+        [
+          40,
+          "Pinned model file verified"
+        ],
+        [
+          50,
+          "GPU inference started (metal, MTL0)"
+        ]
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "message": "GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-metal-macos-aarch64, model qwen3-8b@7c41481f57cb95916b40956ab2f0b139b296d974, context 2048 tokens, max_tokens 128, threads 18, exit code 0, duration 4.7 s, output 564 bytes"
+        },
+        {
+          "level": "info",
+          "message": "GPU offload: device MTL0, 37/37 layers"
+        },
+        {
+          "level": "info",
+          "message": "Performance: backend=metal device=MTL0 offloaded_layers=37/37 prompt_tokens=46 prompt_tokens_per_second=658.72 generated_tokens=127 generation_tokens_per_second=86.69 load_ms=71.41 prompt_format=chat_template thinking=disabled speculative=none"
+        },
+        {
+          "level": "info",
+          "message": "Output preview (541 characters of 564 bytes):\nHere's a Python function that parses an ISO-8601 date string and returns a `datetime.datetime` object, with input validation and three unit tests using `pytest`.\n\n---\n\n### ✅ Python Function\n\n```python\nfrom datetime import datetime\nfrom dateutil import parser\nimport pytest\n\ndef parse_iso_date(iso_date_str):\n    \"\"\"\n    Parses an ISO-8601 date string into a datetime object.\n\n    Args:\n        iso_date_str (str): A string representing a date in ISO-8601 format.\n\n    Returns:\n        datetime: A datetime object representing the parsed date"
+        }
+      ],
+      "result": {
+        "status": "succeeded",
+        "execution_validation": "PASSED",
+        "failure_code": null,
+        "artifacts": [
+          {
+            "artifact_id": "output_8c93c56a1e31436aac58d8d7795050d2",
+            "kind": "output",
+            "checksum": "sha256:57cb8e25c0072794151c8f3da7872bc81cef0b77a980081a8584aadcd3b09b3c",
+            "size_bytes": 564,
+            "media_type": "text/plain"
+          }
+        ]
+      },
+      "manifest": {
+        "schema_version": "agent-job-gpu-execution-v1",
+        "adapter": "llama-completion-gpu-b12110",
+        "scope": "server_job_lease",
+        "authorization": "agent_checked_server_lease",
+        "state": "succeeded",
+        "error": null,
+        "target": {
+          "os": "macos",
+          "architecture": "aarch64",
+          "backend": "metal"
+        },
+        "prompt_format": {
+          "mode": "chat_template",
+          "thinking": "disabled"
+        },
+        "observed_context_tokens": 2048,
+        "gpu_offload": {
+          "device": "MTL0",
+          "offloaded_layers": 37,
+          "total_layers": 37
+        },
+        "performance": {
+          "load_ms": 71.41,
+          "prompt_tokens": 46,
+          "prompt_ms": 69.83,
+          "prompt_tokens_per_second": 658.72,
+          "generated_tokens": 127,
+          "generation_ms": 1464.98,
+          "generation_tokens_per_second": 86.69,
+          "offloaded_layers": 37,
+          "total_layers": 37
+        },
+        "process": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 564,
+          "stderr_bytes": 16063
+        },
+        "runtime_retained": false,
+        "cleanup_confirmed": true,
+        "cleaned_at": "2026-11-14T18:57:04.809157Z",
+        "artifacts": {
+          "model_staging": "hard_link",
+          "draft_model_staging": null,
+          "runtime_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "archive_inventory_safe",
+            "artifact_installed_size_verified",
+            "same_directory_file_symlinks_verified",
+            "runtime_binary_platform_header_verified"
+          ],
+          "model_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "gguf_header_verified",
+            "model_file_verified"
+          ],
+          "draft_model_checks": null
+        }
+      },
+      "request": {
+        "adapter": "llama-completion-gpu-b12110",
+        "entrypoint": "llama-b12110/llama-completion",
+        "speculative": null,
+        "parameters": {
+          "max_tokens": 128,
+          "context_tokens": 2048,
+          "threads": 18,
+          "seed": 1,
+          "timeout_seconds": 600,
+          "log_limit_bytes": 1048576
+        }
+      },
+      "output_preview_first_line": "<think>"
+    },
+    "qwen3_8b_metal_code_draft_job": {
+      "exit_code": 0,
+      "wall_seconds_from_claim_session": 6.7,
+      "job_events": [
+        [
+          "claimed",
+          null
+        ],
+        [
+          "succeeded",
+          null
+        ]
+      ],
+      "progress": [
+        [
+          0,
+          "Agent checks passed; preparing pinned runtime and model"
+        ],
+        [
+          20,
+          "Pinned runtime archive verified"
+        ],
+        [
+          40,
+          "Pinned model and draft model files verified"
+        ],
+        [
+          50,
+          "GPU inference started (metal, MTL0)"
+        ]
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "message": "GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-metal-macos-aarch64, model qwen3-8b@7c41481f57cb95916b40956ab2f0b139b296d974, context 2048 tokens, max_tokens 128, threads 18, exit code 0, duration 4.7 s, output 569 bytes"
+        },
+        {
+          "level": "info",
+          "message": "GPU offload: device MTL0, 37/37 layers; draft device MTL0, 29/29 layers"
+        },
+        {
+          "level": "info",
+          "message": "Performance: backend=metal device=MTL0 offloaded_layers=37/37 prompt_tokens=42 prompt_tokens_per_second=558.09 generated_tokens=128 generation_tokens_per_second=135.84 load_ms=unknown prompt_format=chat_template thinking=disabled speculative=draft:qwen3-0-6b/4"
+        },
+        {
+          "level": "info",
+          "message": "Draft acceptance: 96/120 drafted tokens accepted (80.0%)"
+        },
+        {
+          "level": "info",
+          "message": "Output preview (548 characters of 569 bytes):\nHere's a Python function that parses an ISO-8601 date string into a `datetime` object, includes input validation, and comes with three unit tests using `pytest`.\n\n---\n\n### ✅ Python Function with Input Validation\n\n```python\nfrom datetime import datetime\nimport pytest\n\ndef parse_iso8601_date(date_str: str) -> datetime:\n    \"\"\"\n    Parses an ISO-8601 date string into a datetime object.\n\n    Args:\n        date_str (str): A string representing a date in ISO-8601 format.\n\n    Returns:\n        datetime: A datetime object representing the parsed date"
+        }
+      ],
+      "result": {
+        "status": "succeeded",
+        "execution_validation": "PASSED",
+        "failure_code": null,
+        "artifacts": [
+          {
+            "artifact_id": "output_325a22d87fb048d29c4728d3d7729f0f",
+            "kind": "output",
+            "checksum": "sha256:dc310c2857a4053000f87e0d3cac731da19ea98e03e627991a8d6eac78f82e6b",
+            "size_bytes": 569,
+            "media_type": "text/plain"
+          }
+        ]
+      },
+      "manifest": {
+        "schema_version": "agent-job-gpu-execution-v1",
+        "adapter": "llama-server-gpu-b12110",
+        "scope": "server_job_lease",
+        "authorization": "agent_checked_server_lease",
+        "state": "succeeded",
+        "error": null,
+        "target": {
+          "os": "macos",
+          "architecture": "aarch64",
+          "backend": "metal"
+        },
+        "prompt_format": {
+          "mode": "chat_template",
+          "thinking": "disabled"
+        },
+        "speculative": {
+          "draft_model": "qwen3-0-6b",
+          "num_draft_tokens": 4,
+          "type": "draft-simple",
+          "tokenizer": {
+            "model": "gpt2",
+            "tokens": 151936,
+            "merges": 151387,
+            "digest": "sha256:e5c41967268ee8552705229996c962bda4854938a9ec0df137061bb1284fe45b",
+            "draft_matches_target": true
+          }
+        },
+        "server_request": {
+          "endpoint": "/v1/chat/completions",
+          "thinking_control": "chat_template_kwargs"
+        },
+        "observed_context_tokens": 2048,
+        "gpu_offload": {
+          "device": "MTL0",
+          "offloaded_layers": 37,
+          "total_layers": 37,
+          "draft": {
+            "device": "MTL0",
+            "offloaded_layers": 29,
+            "total_layers": 29
+          }
+        },
+        "performance": {
+          "load_ms": null,
+          "prompt_tokens": 42,
+          "prompt_ms": 75.257,
+          "prompt_tokens_per_second": 558.0876197563017,
+          "generated_tokens": 128,
+          "generation_ms": 934.924,
+          "generation_tokens_per_second": 135.8399185388331,
+          "offloaded_layers": 37,
+          "total_layers": 37,
+          "draft_tokens": 120,
+          "draft_accepted_tokens": 96
+        },
+        "server_timings": {
+          "cache_n": 0,
+          "prompt_n": 42,
+          "prompt_ms": 75.257,
+          "prompt_per_token_ms": 1.7918333333333334,
+          "prompt_per_second": 558.0876197563017,
+          "predicted_n": 128,
+          "predicted_ms": 934.924,
+          "predicted_per_token_ms": 7.361606299212598,
+          "predicted_per_second": 135.8399185388331,
+          "draft_n": 120,
+          "draft_n_accepted": 96
+        },
+        "output_bytes": 569,
+        "process": {
+          "state": "succeeded",
+          "returncode": 0,
+          "stdout_bytes": 0,
+          "stderr_bytes": 32031
+        },
+        "runtime_retained": false,
+        "cleanup_confirmed": true,
+        "cleaned_at": "2026-11-14T18:57:11.559738Z",
+        "artifacts": {
+          "model_staging": "hard_link",
+          "draft_model_staging": "hard_link",
+          "runtime_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "archive_inventory_safe",
+            "artifact_installed_size_verified",
+            "same_directory_file_symlinks_verified",
+            "runtime_binary_platform_header_verified"
+          ],
+          "model_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "gguf_header_verified",
+            "model_file_verified"
+          ],
+          "draft_model_checks": [
+            "artifact_sha256_verified",
+            "artifact_download_size_verified",
+            "gguf_header_verified",
+            "model_file_verified"
+          ]
+        }
+      },
+      "request": {
+        "adapter": "llama-server-gpu-b12110",
+        "entrypoint": "llama-b12110/llama-server",
+        "speculative": {
+          "draft": {
+            "id": "draft-model",
+            "kind": "model",
+            "role": "model",
+            "name": "qwen3-0-6b",
+            "version": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+            "format": "file",
+            "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q8_0.gguf",
+            "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+            "download_bytes": 804753632,
+            "installed_bytes": 804753632,
+            "license": "apache-2.0",
+            "gated": false,
+            "access_conditions": null,
+            "os": "macos",
+            "architecture": "aarch64",
+            "requires": []
+          },
+          "num_draft_tokens": 4
+        },
+        "parameters": {
+          "max_tokens": 128,
+          "context_tokens": 2048,
+          "threads": 18,
+          "seed": 1,
+          "timeout_seconds": 600,
+          "log_limit_bytes": 1048576
+        }
+      },
+      "output_preview_first_line": "<think>"
+    }
+  },
+  "comparison": {
+    "note": "Generation tokens/s on this M5 Max, 128 max tokens, context 2048. Job runs are single requests (plain = llama-completion chat with the '/no_think' system turn and its default sampler; speculative = llama-server greedy with enable_thinking=false), so token counts differ slightly. Speculation helps when the draft predicts the target well: code 80% acceptance, prose ~43%.",
+    "agent_job": {
+      "prose": {
+        "plain_llama_completion": 87.73,
+        "draft_qwen3_0_6b_n4": 87.14
+      },
+      "code": {
+        "plain_llama_completion": 86.69,
+        "draft_qwen3_0_6b_n4": 135.84
+      }
+    },
+    "tool_measure_models_draft_prose_raw_prompt": {
+      "2048": {
+        "succeeded": "3/3",
+        "generation_tokens_per_second_median": 87.02,
+        "range": [
+          86.56,
+          88.27
+        ],
+        "draft_acceptance_median": 0.4301
+      },
+      "8192": {
+        "succeeded": "3/3",
+        "generation_tokens_per_second_median": 87.35,
+        "range": [
+          87.33,
+          87.69
+        ],
+        "draft_acceptance_median": 0.4301
+      }
+    },
+    "tool_same_flags_without_draft": {
+      "2048": {
+        "median": 86.42,
+        "runs": [
+          87.04,
+          86.42,
+          75.7
+        ]
+      },
+      "8192": {
+        "median": 85.08,
+        "runs": [
+          83.01,
+          85.51,
+          85.08
+        ]
+      }
+    },
+    "lead_measurements_m5_metal_8b": {
+      "plain": {
+        "prose": 87.6,
+        "code": 86.4
+      },
+      "draft_n4": {
+        "prose": 87.7,
+        "code": 110.2
+      }
+    }
+  },
+  "matrix_file": "docs/evidence/hw04/LLAMA_SPEC_M5_METAL_MATRIX.json",
+  "cpu_check_file": "docs/evidence/hw04/LLAMA_SPEC_M5_CPU_MATRIX.json (tools/measure_models.py --backend cpu --draft: target and draft both 0 layers offloaded, 1 sample, context 2048)"
+}

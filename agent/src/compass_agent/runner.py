@@ -3,20 +3,23 @@
 import json
 import os
 import re
+import secrets
 import shutil
 import sys
 import tempfile
 import threading
+import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .cli import write_report
-from .gguf_metadata import chat_template
+from .gguf_metadata import chat_template, tokenizer_identity
 from .planning_validation import PlanError
 from .runner_artifacts import model_identity, stage_artifacts
 from .runner_contract import (
-    ADAPTER, GPU_ADAPTER, GPU_REQUESTS, REQUEST_KINDS, check_native_target, is_gpu_request,
-    runtime_archives, validate_request,
+    GPU_REQUESTS, REQUEST_KINDS, check_native_target, is_gpu_request, is_server_request, runtime_archives,
+    validate_request,
 )
 from .runner_process import ProcessRunner
 
@@ -34,6 +37,83 @@ _JOB_PREFIXES = ("cpu-run-", "gpu-run-")
 # Chat templates that take Qwen3/SmolLM3-style thinking switches honour a "/no_think" system
 # message; llama-completion b12110 cannot pass enable_thinking=false to the template itself.
 _NO_THINK = "/no_think"
+# llama-completion's context line; llama-server b12110 log lines: the bound loopback port, the
+# per-slot context, and where the draft model's own load starts (device and offload lines after
+# it belong to the draft).
+_COMPLETION_CONTEXT = re.compile(r"generate: n_ctx = ([0-9]+),")
+_LISTENING = re.compile(r"listening on http://127\.0\.0\.1:([0-9]{1,5})\s")
+_SLOT_CONTEXT = re.compile(r"n_ctx_slot = ([0-9]+)")
+_DRAFT_LOADING = "common_speculative_init_result: loading draft model"
+# A served server gets this long after SIGTERM to free GPU memory and exit 0 (Metal: ~0.1 s).
+SERVER_EXIT_GRACE_SECONDS = 30.0
+_SERVER_POLL_SECONDS = 0.1
+_SERVER_RESPONSE_BYTES = 4 * 1024 * 1024
+
+
+def server_offload(log, device):
+    """(error or None, facts) for a GPU llama-server run: target AND draft fully offloaded to ``device``.
+
+    The log splits at the draft model's load; each part needs its own ``using device`` and
+    full ``offloaded N/N layers`` line (``gpu_offload``). ``facts["draft"]`` holds the draft's.
+    """
+    target, marker, draft = log.partition(_DRAFT_LOADING)
+    error, facts = gpu_offload(target, device)
+    draft_error, facts["draft"] = gpu_offload(draft if marker else "", device)
+    return error or draft_error, facts
+
+
+def server_performance(timings, log):
+    """Performance facts from llama-server's own response ``timings`` (+ target offload lines)."""
+    facts = performance(log.partition(_DRAFT_LOADING)[0])
+    facts.update(load_ms=None, prompt_tokens=None, prompt_ms=None, prompt_tokens_per_second=None,
+                 generated_tokens=None, generation_ms=None, generation_tokens_per_second=None,
+                 draft_tokens=None, draft_accepted_tokens=None)
+    names = {"prompt_n": "prompt_tokens", "prompt_ms": "prompt_ms", "prompt_per_second": "prompt_tokens_per_second",
+             "predicted_n": "generated_tokens", "predicted_ms": "generation_ms",
+             "predicted_per_second": "generation_tokens_per_second", "draft_n": "draft_tokens",
+             "draft_n_accepted": "draft_accepted_tokens"}
+    for key, name in names.items():
+        value = timings.get(key)
+        if name.endswith("_tokens"):
+            facts[name] = value if type(value) is int and value >= 0 else None
+        elif type(value) in (int, float) and value >= 0:
+            facts[name] = float(value)
+    return facts
+
+
+def server_request(fmt, template, parameters):
+    """(endpoint, JSON body) for the single greedy request; same prompt rule as llama-completion.
+
+    A chat template gets one user turn on /v1/chat/completions; a thinking switch is turned off
+    through ``chat_template_kwargs`` when the template reads ``enable_thinking``, else with the
+    "/no_think" system message. Without a template the prompt is completed verbatim (/completion).
+    """
+    common = {"temperature": 0, "seed": parameters["seed"], "cache_prompt": False, "stream": False}
+    if fmt["mode"] == "raw":
+        return "/completion", {"prompt": parameters["prompt"], "n_predict": parameters["max_tokens"], **common}
+    messages = [{"role": "user", "content": parameters["prompt"]}]
+    body = {"messages": messages, "max_tokens": parameters["max_tokens"], **common}
+    if fmt["thinking"] == "disabled":
+        if "enable_thinking" in template:
+            body["chat_template_kwargs"] = {"enable_thinking": False}
+        else:
+            messages.insert(0, {"role": "system", "content": _NO_THINK})
+    return "/v1/chat/completions", body
+
+
+def server_answer(payload, endpoint):
+    """(text, timings) from llama-server's JSON reply, or ValueError when it is not a generation."""
+    if endpoint == "/completion":
+        text = payload.get("content") if isinstance(payload, dict) else None
+    else:
+        choices = payload.get("choices") if isinstance(payload, dict) else None
+        message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(
+            choices[0], dict) else None
+        text = message.get("content") if isinstance(message, dict) else None
+    timings = payload.get("timings") if isinstance(payload, dict) else None
+    if not isinstance(text, str) or not isinstance(timings, dict) or type(timings.get("predicted_n")) is not int:
+        raise ValueError("server_response_invalid")
+    return text, timings
 
 
 def performance(log):
@@ -117,7 +197,7 @@ def gpu_offload(log, device):
 
 
 class LlamaRunner:
-    """start/wait/stop/cancel/logs contract for one pinned llama-completion run.
+    """start/wait/stop/cancel/logs contract for one pinned llama-completion (or one-shot llama-server) run.
 
     Each instance is single-use. A new run gets an independent private runtime
     copy; the model is hard-linked from its verified source when the job shares
@@ -133,9 +213,21 @@ class LlamaRunner:
     ``runtime_extras`` are extracted beside the runtime and, on Linux, every
     extracted library directory is put on ``LD_LIBRARY_PATH``. A GPU run only
     succeeds when the log proves a full offload to that device (``gpu_offload``).
+
+    A request with ``speculative`` (``draft_path`` = its verified draft GGUF) runs
+    ``llama-server`` from the same archive instead: target and draft on the same
+    device (CPU: none/0 layers; GPU: every layer of both), greedy draft-simple
+    speculation with ``num_draft_tokens``, loopback only on a port the server picks
+    itself, a private API key file, no web UI and no slot endpoint. Before launch the
+    draft's GGUF tokenizer (``tokenizer_identity``) must equal the target's
+    (``draft_tokenizer_mismatch``). One request is sent once ``/health`` is ready;
+    the answer goes to ``output.txt`` and llama-server's own ``timings`` become the
+    performance facts; then the server is asked to exit (SIGTERM) and must exit 0.
+    A GPU run needs the log to prove a full offload of BOTH models (``server_offload``).
     """
 
-    def __init__(self, spec, runtime_path, model_path, workspace, *, approved_digest, extra_paths=()):
+    def __init__(self, spec, runtime_path, model_path, workspace, *, approved_digest, extra_paths=(),
+                 draft_path=None):
         digest = validate_request(spec)
         if approved_digest != digest:
             raise PlanError("development_approval_mismatch")
@@ -148,6 +240,10 @@ class LlamaRunner:
         if len(self.extra_paths) != len(self.spec.get("runtime_extras", ())):
             raise PlanError("runtime_extra_paths_mismatch")
         self.model_path = Path(model_path)
+        self.server = is_server_request(self.spec)
+        if self.server != (draft_path is not None):
+            raise PlanError("draft_model_path_mismatch")
+        self.draft_path = None if draft_path is None else Path(draft_path)
         self.workspace = Path(workspace)
         self.job_dir = None
         self._process = None
@@ -156,7 +252,9 @@ class LlamaRunner:
         self._request = None
         self._lock = threading.RLock()
         self._manifest = None
-        self._model = None
+        self._model = ()
+        self._served = None
+        self._serve_thread = None
         self._saved = True
 
     def _save(self):
@@ -166,9 +264,8 @@ class LlamaRunner:
         self._saved = True
 
     def _model_unchanged(self):
-        path, pinned = self._model
         try:
-            return model_identity(path) == pinned
+            return all(model_identity(path) == pinned for path, pinned in self._model)
         except OSError:
             return False
 
@@ -180,6 +277,74 @@ class LlamaRunner:
         if self.gpu:
             return ["--device", self.spec["accelerator"]["device"], "--gpu-layers", "999"]
         return ["--device", "none", "--gpu-layers", "0", "--no-op-offload"]
+
+    def _draft_device_arguments(self):
+        if self.gpu:
+            return ["--spec-draft-device", self.spec["accelerator"]["device"], "--spec-draft-ngl", "999"]
+        return ["--spec-draft-device", "none", "--spec-draft-ngl", "0"]
+
+    def _offload(self, log):
+        return (server_offload if self.server else gpu_offload)(log, self.spec["accelerator"]["device"])
+
+    def _check_draft_tokenizer(self, staged):
+        try:
+            target, draft = tokenizer_identity(staged["model"]), tokenizer_identity(staged["draft"])
+        except (ValueError, UnicodeError):
+            raise PlanError("model_metadata_invalid") from None
+        if target["digest"] != draft["digest"]:
+            raise PlanError("draft_tokenizer_mismatch")
+        return target
+
+    def _server_argv(self, staged, key_file):
+        p, speculative = self.spec["parameters"], self.spec["speculative"]
+        return [str(staged["executable"]), "--model", str(staged["model"]), "--model-draft", str(staged["draft"]),
+                "--spec-type", "draft-simple", "--spec-draft-n-max", str(speculative["num_draft_tokens"]),
+                "--ctx-size", str(p["context_tokens"]), "--parallel", "1",
+                "--batch-size", str(min(p["context_tokens"], 512)),
+                "--ubatch-size", str(min(p["context_tokens"], 512)),
+                "--log-verbosity", "4", "--log-colors", "off",
+                "--threads", str(p["threads"]), "--threads-batch", str(p["threads"]),
+                "--seed", str(p["seed"]), *self._device_arguments(), *self._draft_device_arguments(),
+                "--fit", "off", "--offline", "--host", "127.0.0.1", "--port", "0",
+                "--api-key-file", str(key_file), "--no-webui", "--no-slots", "--jinja",
+                "--reasoning-format", "none", "--cache-ram", "0"]
+
+    def _serve(self, process, endpoint, body, key, deadline):
+        """Wait for the server's port and /health, send the one request, keep the answer; then end it."""
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            port = None
+            while True:
+                if process.finished() or time.monotonic() >= deadline:
+                    return
+                if port is None:
+                    match = _LISTENING.search(self._stderr())
+                    port = int(match[1]) if match else None
+                if port is not None:
+                    try:
+                        with opener.open("http://127.0.0.1:%d/health" % port, timeout=5) as reply:
+                            if reply.status == 200:
+                                break
+                    except OSError:  # URLError/HTTPError (503 while loading) and resets
+                        pass
+                time.sleep(_SERVER_POLL_SECONDS)
+            request = urllib.request.Request(
+                "http://127.0.0.1:%d%s" % (port, endpoint), data=json.dumps(body).encode("utf-8"), method="POST",
+                headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+            with opener.open(request, timeout=max(1.0, deadline - time.monotonic())) as reply:
+                raw = reply.read(_SERVER_RESPONSE_BYTES + 1)
+            if len(raw) > _SERVER_RESPONSE_BYTES:
+                return
+            text, timings = server_answer(json.loads(raw), endpoint)
+            descriptor = os.open(self.output_path(), os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            self._served = {name: value for name, value in timings.items() if type(value) in (int, float)}
+        except Exception:
+            # Any transport, protocol or write failure: the run has no answer (generation_missing).
+            self._served = None
+        finally:
+            process.finish(SERVER_EXIT_GRACE_SECONDS)
 
     def start(self):
         if self._started:
@@ -199,7 +364,7 @@ class LlamaRunner:
         scope, schema_version, authorization = REQUEST_KINDS[self.spec["schema_version"]]
         backend = self.spec["accelerator"]["backend"] if self.gpu else "cpu"
         self._manifest = {
-            "schema_version": schema_version, "adapter": GPU_ADAPTER if self.gpu else ADAPTER,
+            "schema_version": schema_version, "adapter": self.spec["adapter"],
             "scope": scope, "request_digest": self.digest,
             "authorization": authorization,
             "server_consent_verified": False, "hardware_report_updated": False,
@@ -208,7 +373,7 @@ class LlamaRunner:
             "state": "preparing", "error": None, "process": None,
             "artifacts": None, "runtime_retained": False,
             "cleanup_confirmed": True,
-            "logs": {"stdout": "stdout.log", "stderr": "stderr.log"},
+            "logs": {"stdout": "stdout.log", "stderr": "stderr.log", **({"output": "output.txt"} if self.server else {})},
         }
         try:
             with self._lock:
@@ -219,29 +384,50 @@ class LlamaRunner:
                 self._save()
                 return self
             staged = stage_artifacts(self.spec, self.runtime_path, self.model_path, self.job_dir,
-                                     self.extra_paths)
+                                     self.extra_paths, draft_path=self.draft_path)
             self._manifest["artifacts"] = staged["measurements"]
-            self._model = staged["model"], staged["model_identity"]
+            self._model = ((staged["model"], staged["model_identity"]),
+                           *(((staged["draft"], staged["draft_identity"]),) if self.server else ()))
             for name in ("home", "tmp"):
                 (self.job_dir / name).mkdir(mode=0o700)
             _private_text(self.job_dir / "prompt.txt", self.spec["parameters"]["prompt"])
             try:
-                fmt = prompt_format(chat_template(staged["model"]))
+                template = chat_template(staged["model"])
             except (ValueError, UnicodeError):
                 raise PlanError("model_metadata_invalid") from None
+            fmt = prompt_format(template)
             self._manifest["prompt_format"] = fmt
             p = self.spec["parameters"]
             executable = staged["executable"]
-            argv = [str(executable), "--model", str(staged["model"]),
-                    "--file", str(self.job_dir / "prompt.txt"),
-                    "--n-predict", str(p["max_tokens"]), "--ctx-size", str(p["context_tokens"]),
-                    "--batch-size", str(min(p["context_tokens"], 512)),
-                    "--ubatch-size", str(min(p["context_tokens"], 512)),
-                    "--log-verbosity", "4",
-                    "--threads", str(p["threads"]), "--threads-batch", str(p["threads"]),
-                    "--seed", str(p["seed"]), *self._device_arguments(),
-                    "--fit", "off", "--offline", *prompt_arguments(fmt),
-                    "--no-display-prompt", "--simple-io", "--no-warmup", "--no-escape"]
+            if self.server:
+                tokenizer = self._check_draft_tokenizer(staged)
+                self._manifest["speculative"] = {
+                    "draft_model": self.spec["speculative"]["draft"]["name"],
+                    "num_draft_tokens": self.spec["speculative"]["num_draft_tokens"], "type": "draft-simple",
+                    "tokenizer": {"model": tokenizer["model"], "tokens": tokenizer["tokens"],
+                                  "merges": tokenizer["merges"], "digest": tokenizer["digest"],
+                                  "draft_matches_target": True}}
+                key = secrets.token_hex(32)
+                key_file = self.job_dir / "home" / "api-key"
+                _private_text(key_file, key + "\n")
+                _private_text(self.output_path(), "")
+                endpoint, body = server_request(fmt, template, p)
+                self._manifest["server_request"] = {
+                    "endpoint": endpoint,
+                    "thinking_control": ("chat_template_kwargs" if "chat_template_kwargs" in body
+                                         else "system_message" if fmt["thinking"] == "disabled" else None)}
+                argv = self._server_argv(staged, key_file)
+            else:
+                argv = [str(executable), "--model", str(staged["model"]),
+                        "--file", str(self.job_dir / "prompt.txt"),
+                        "--n-predict", str(p["max_tokens"]), "--ctx-size", str(p["context_tokens"]),
+                        "--batch-size", str(min(p["context_tokens"], 512)),
+                        "--ubatch-size", str(min(p["context_tokens"], 512)),
+                        "--log-verbosity", "4",
+                        "--threads", str(p["threads"]), "--threads-batch", str(p["threads"]),
+                        "--seed", str(p["seed"]), *self._device_arguments(),
+                        "--fit", "off", "--offline", *prompt_arguments(fmt),
+                        "--no-display-prompt", "--simple-io", "--no-warmup", "--no-escape"]
             # No inherited credentials, proxies, loader injection or llama options.
             environment = {"PATH": os.defpath, "HOME": str(self.job_dir / "home"),
                            "TMPDIR": str(self.job_dir / "tmp"), "LANG": "C",
@@ -260,8 +446,13 @@ class LlamaRunner:
             elif requested == "stopped":
                 process.stop()
             self._check_model()
+            deadline = time.monotonic() + p["timeout_seconds"]
             process.start()
             self._process_started = True
+            if self.server:
+                self._serve_thread = threading.Thread(target=self._serve, args=(process, endpoint, body, key, deadline),
+                                                      name="llama-server-request", daemon=True)
+                self._serve_thread.start()
             self._manifest["state"] = "running"
             self._save()
             return self
@@ -309,28 +500,39 @@ class LlamaRunner:
                                   cleanup_confirmed=False, runtime_retained=True)
             self._save()
             raise
+        if self._serve_thread is not None:
+            # Bounded: the server has exited, so every pending poll or request fails at once.
+            self._serve_thread.join()
         state = result["state"]
         if state == "succeeded" and not self._model_unchanged():
             state = "failed"
             self._manifest["error"] = "staged_model_modified"
         elif state == "succeeded":
             log = self._stderr()
-            match = re.search(r"generate: n_ctx = ([0-9]+),", log)
+            match = (_SLOT_CONTEXT if self.server else _COMPLETION_CONTEXT).search(log)
             observed = int(match[1]) if match else None
             self._manifest["observed_context_tokens"] = observed
-            self._manifest["performance"] = performance(log)
+            if self.server:
+                self._manifest["server_timings"] = self._served
+                self._manifest["output_bytes"] = self.output_path().stat().st_size
+                self._manifest["performance"] = server_performance(self._served or {}, log)
+            else:
+                self._manifest["performance"] = performance(log)
             if self.gpu:
-                error, self._manifest["gpu_offload"] = gpu_offload(log, self.spec["accelerator"]["device"])
+                error, self._manifest["gpu_offload"] = self._offload(log)
                 if error is not None:
                     state = "failed"
                     self._manifest["error"] = error
+            if state == "succeeded" and self.server and self._served is None:
+                state = "failed"
+                self._manifest["error"] = "generation_missing"
             if state == "succeeded" and observed != self.spec["parameters"]["context_tokens"]:
                 state = "failed"
                 self._manifest["error"] = "runtime_configuration_mismatch"
         elif state == "failed" and self.gpu:
             # A process that exited before proving a full offload never ran on the GPU
             # (unknown device, backend or driver library load failure).
-            error, self._manifest["gpu_offload"] = gpu_offload(self._stderr(), self.spec["accelerator"]["device"])
+            error, self._manifest["gpu_offload"] = self._offload(self._stderr())
             if error is not None:
                 self._manifest["error"] = error
         self._manifest.update(state=state, process=result, finished_at=_stamp())
@@ -370,8 +572,10 @@ class LlamaRunner:
         return {"stdout": self.job_dir / "stdout.log", "stderr": self.job_dir / "stderr.log"}
 
     def output_path(self):
-        """The generated text: llama-completion prints only the answer to stdout."""
-        return self.logs()["stdout"]
+        """The generated text: llama-completion prints only the answer to stdout; a server run writes output.txt."""
+        if self.job_dir is None:
+            raise PlanError("runner_not_started")
+        return self.job_dir / "output.txt" if self.server else self.logs()["stdout"]
 
     def close(self):
         if self._process_started:

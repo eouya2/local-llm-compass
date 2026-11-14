@@ -22,6 +22,11 @@ from .planning_validation import (
 
 ADAPTER = "llama-completion-cpu-b12110"
 GPU_ADAPTER = "llama-completion-gpu-b12110"
+# A request with ``speculative`` runs llama-server from the same archive (target + draft model).
+SERVER_ADAPTER = "llama-server-cpu-b12110"
+GPU_SERVER_ADAPTER = "llama-server-gpu-b12110"
+COMPLETION, SERVER = "llama-completion", "llama-server"
+MIN_DRAFT_TOKENS, MAX_DRAFT_TOKENS = 1, 8
 SOURCE_REVISION = "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
 # Absolute per-artifact ceiling, independent of this machine's disk and memory
 # (acquisition checks free space; recommendation checks memory). 48 GiB admits
@@ -68,6 +73,16 @@ def accelerator_schema():
     })
 
 
+def _model_artifact():
+    return {"allOf": [
+        {"$ref": "#/$defs/artifact"},
+        {"properties": {"role": {"const": "model"}, "kind": {"const": "model"},
+                        "format": {"const": "file"}, "gated": {"const": False},
+                        "access_conditions": {"type": "null"},
+                        "version": {"pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"},
+                        "requires": {"maxItems": 0}}}]}
+
+
 def request_schema(gpu=False):
     """Reuse the packaged HW-03 artifact definitions instead of copying them."""
     definitions = load_json(CONTRACTS / "request.json")["$defs"]
@@ -75,7 +90,7 @@ def request_schema(gpu=False):
     properties = {
         "schema_version": {"enum": kinds},
         "scope": {"enum": sorted({REQUEST_KINDS[kind][0] for kind in kinds})},
-        "adapter": {"const": GPU_ADAPTER if gpu else ADAPTER},
+        "adapter": {"enum": [GPU_ADAPTER, GPU_SERVER_ADAPTER] if gpu else [ADAPTER, SERVER_ADAPTER]},
         "runtime_artifact": {"allOf": [
             {"$ref": "#/$defs/artifact"},
             {"properties": {"role": {"const": "runtime"}, "kind": {"const": "package"},
@@ -94,13 +109,7 @@ def request_schema(gpu=False):
                             "access_conditions": {"type": "null"},
                             "requires": {"maxItems": 0}}}]}}
     properties.update({
-        "model_artifact": {"allOf": [
-            {"$ref": "#/$defs/artifact"},
-            {"properties": {"role": {"const": "model"}, "kind": {"const": "model"},
-                            "format": {"const": "file"}, "gated": {"const": False},
-                            "access_conditions": {"type": "null"},
-                            "version": {"pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"},
-                            "requires": {"maxItems": 0}}}]},
+        "model_artifact": _model_artifact(),
         "runtime_environment": {"allOf": [
             {"$ref": "#/$defs/prebuilt_archive"},
             {"properties": {"prebuilt": {"const": True}}}]},
@@ -127,6 +136,11 @@ def request_schema(gpu=False):
         }),
     })
     schema = _object(properties)
+    # Optional: speculative decoding with a pinned GGUF draft model (absent = none; llama-server).
+    schema["properties"]["speculative"] = _object({
+        "draft": {"allOf": [_model_artifact(), {"properties": {"id": {"const": "draft-model"}}}]},
+        "num_draft_tokens": {"type": "integer", "minimum": MIN_DRAFT_TOKENS, "maximum": MAX_DRAFT_TOKENS},
+    })
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$defs"] = definitions
     return schema
@@ -136,9 +150,19 @@ def is_gpu_request(spec):
     return isinstance(spec, dict) and spec.get("schema_version") in GPU_REQUESTS
 
 
+def is_server_request(spec):
+    """A request with a draft model runs llama-server (one-shot) instead of llama-completion."""
+    return isinstance(spec, dict) and "speculative" in spec
+
+
 def runtime_archives(spec):
     """The main runtime archive followed by every extra archive extracted beside it."""
     return [spec["runtime_artifact"], *spec.get("runtime_extras", ())]
+
+
+def model_artifacts(spec):
+    """The target model artifact, then the speculative draft model artifact if any."""
+    return [spec["model_artifact"], *([spec["speculative"]["draft"]] if "speculative" in spec else [])]
 
 
 def validate_request(spec):
@@ -156,22 +180,27 @@ def validate_request(spec):
                  .iter_errors(spec), None)
     if error is not None or REQUEST_KINDS[spec["schema_version"]][0] != spec["scope"]:
         raise PlanError("invalid_runner_request")
-    archives, model = runtime_archives(spec), spec["model_artifact"]
-    if len({artifact["id"] for artifact in (*archives, model)}) != len(archives) + 1:
+    archives, models = runtime_archives(spec), model_artifacts(spec)
+    model = models[0]
+    if len({artifact["id"] for artifact in (*archives, *models)}) != len(archives) + len(models):
         raise PlanError("duplicate_artifact_id")
     if any((item["os"], item["architecture"]) != (model["os"], model["architecture"])
-           for item in archives):
+           for item in (*archives, *models)):
         raise PlanError("artifact_platform_mismatch")
+    server = is_server_request(spec)
+    if spec["adapter"] != ((GPU_SERVER_ADAPTER if gpu else SERVER_ADAPTER) if server
+                           else (GPU_ADAPTER if gpu else ADAPTER)):
+        raise PlanError("invalid_runner_request")
     if gpu:
         prefix, os_name = GPU_BACKENDS[spec["accelerator"]["backend"]]
         if not spec["accelerator"]["device"].startswith(prefix) or model["os"] != os_name:
             raise PlanError("invalid_runner_accelerator")
-    for artifact in (*archives, model):
+    for artifact in (*archives, *models):
         if not 0 < artifact["installed_bytes"] <= MAX_ARTIFACT_BYTES:
             raise PlanError("artifact_size_limit")
         if artifact["download_bytes"] > MAX_ARTIFACT_BYTES:
             raise PlanError("artifact_size_limit")
-    for source in (*(item["source"] for item in archives), model["source"],
+    for source in (*(item["source"] for item in archives), *(item["source"] for item in models),
                    spec["build"]["provenance_url"]):
         try:
             url = urlsplit(source)
@@ -184,9 +213,10 @@ def validate_request(spec):
             raise PlanError("invalid_provenance_url")
     entry = spec["runtime_environment"]["entrypoint"]
     path = PurePosixPath(entry)
+    program = SERVER if server else COMPLETION
     if (path.is_absolute() or "\\" in entry or ":" in entry
             or any(part in ("", ".", "..") for part in entry.split("/"))
-            or path.name not in {"llama-completion", "llama-completion.exe"}):
+            or path.name not in {program, program + ".exe"}):
         raise PlanError("invalid_runner_entrypoint")
     if "\x00" in spec["parameters"]["prompt"]:
         raise PlanError("invalid_prompt")
