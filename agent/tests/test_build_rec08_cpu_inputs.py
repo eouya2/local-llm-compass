@@ -15,9 +15,10 @@ GIB, MIB = 1024 ** 3, 1024 ** 2
 CATALOG = {m["model_id"]: m for m in json.loads(
     (ROOT / "backend/examples/demo-models.json").read_text(encoding="utf-8"))}
 SMALL, LARGE = "qwen3-0-6b", "qwen3-14b"
-SHA = {"cpu-mac": "1" * 64, "cpu-x86": "2" * 64, "cuda13-arm": "3" * 64, "cuda13-x86": "4" * 64}
+SHA = {"cpu-mac": "1" * 64, "cpu-x86": "2" * 64, "cuda13-arm": "3" * 64, "cuda13-x86": "4" * 64, "mlx-mac": "5" * 64}
 CONDITIONS = {"cpu-apple-inference": ["Native arm64 CPU binary."], "cpu-wsl-inference": ["ISA must match."],
-              "nvidia-spark-inference": ["GB10 only."], "nvidia-wsl-inference": ["Driver pinned."]}
+              "nvidia-spark-inference": ["GB10 only."], "nvidia-wsl-inference": ["Driver pinned."],
+              "apple-metal-inference": ["MLX wheel pinned."]}
 
 
 def profile(identifier, os_name, arch, backend):
@@ -27,14 +28,17 @@ def profile(identifier, os_name, arch, backend):
 
 PROFILES = {"profiles": [profile("cpu-mac", "macos", "aarch64", "cpu"), profile("cpu-x86", "linux", "x86_64", "cpu"),
                          profile("cuda13-arm", "linux", "aarch64", "cuda"),
-                         profile("cuda13-x86", "linux", "x86_64", "cuda")]}
+                         profile("cuda13-x86", "linux", "x86_64", "cuda"),
+                         profile("mlx-mac", "macos", "aarch64", "mlx")]}
 
 
-def matrix(os_name, arch, runs, profile_id=None, sha=None):
+def matrix(os_name, arch, runs, profile_id=None, sha=None, speculative=None):
     """runs: {(model_id, context): summary overrides}; profile_id None = pre-profile (CPU) matrix."""
     runtime = {"sha256": sha or SHA[profile_id or ("cpu-mac" if os_name == "macos" else "cpu-x86")]}
     if profile_id:
         runtime["profile_id"] = profile_id
+    if speculative:
+        runtime["speculative"] = speculative
     models = sorted({model_id for model_id, _ in runs})
     base = {"samples": 1, "succeeded": 1, "peak_rss_bytes_max": GIB, "eval_tokens_per_second_median": 10.0}
     return {
@@ -68,6 +72,8 @@ SPARK = {"platform_id": "nvidia-spark", "row": "nvidia-spark-inference", "os": "
          "backend": "cuda", "memory": "unified", "profile_ids": ["cuda13-arm"], "condition_evidence": ["docs/c.json"]}
 NVIDIA_WSL = {"platform_id": "nvidia-wsl", "row": "nvidia-wsl-inference", "os": "linux", "architecture": "x86_64",
               "backend": "cuda", "memory": "discrete", "profile_ids": ["cuda13-x86"], "condition_evidence": []}
+APPLE_MLX = {"platform_id": "apple-metal", "row": "apple-metal-inference", "os": "macos", "architecture": "aarch64",
+             "backend": "mlx", "memory": "unified", "profile_ids": ["mlx-mac"], "condition_evidence": []}
 
 
 def options(value):
@@ -137,3 +143,22 @@ def test_matrix_from_another_runtime_build_is_refused(tmp_path):
                       [CPU_APPLE])
     with pytest.raises(ValueError, match="pinned profile"):
         build_inputs.build(spec, root=tmp_path)
+
+
+def test_mlx_keeps_the_faster_measured_draft_config_and_its_memory(tmp_path):
+    draft = {"draft_model_id": SMALL, "num_draft_tokens": 3}
+    plain = {(LARGE, 2048): {"peak_rss_bytes_max": GIB // 2, "mlx_peak_memory_bytes": GIB,
+                             "eval_tokens_per_second_median": 100.0}}
+    spec = {(LARGE, 2048): {"peak_rss_bytes_max": GIB // 2, "mlx_peak_memory_bytes": int(1.5 * GIB),
+                            "eval_tokens_per_second_median": 130.0}}
+    spec_tree = write_tree(tmp_path, {"plain.json": matrix("macos", "aarch64", plain, "mlx-mac"),
+                                      "draft.json": matrix("macos", "aarch64", spec, "mlx-mac", speculative=draft)},
+                           [APPLE_MLX])
+    option, = build_inputs.build(spec_tree, root=tmp_path)["options"]
+    assert (option["backend"], option["speculative"]) == ("mlx", draft)
+    # Unified pool: RSS + MLX peak of the draft configuration (2 GiB x 1.2 -> 2.5 GiB).
+    assert option["memory_bytes"] == int(2.5 * GIB) and option["memory_reference"].endswith("/draft.json")
+    spec[(LARGE, 2048)]["eval_tokens_per_second_median"] = 90.0  # draft slower -> plain config wins
+    (tmp_path / "draft.json").write_text(json.dumps(matrix("macos", "aarch64", spec, "mlx-mac", speculative=draft)))
+    option, = build_inputs.build(spec_tree, root=tmp_path)["options"]
+    assert "speculative" not in option and option["memory_bytes"] == 2 * GIB

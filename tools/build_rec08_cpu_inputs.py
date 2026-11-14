@@ -8,10 +8,13 @@ GPU pool or dedicated VRAM).
 Memory need per model and context, from runs where every sample exited 0, ran at the
 requested n_ctx, generated tokens and (GPU) offloaded every layer (tools/measure_models.py):
 - system (CPU): peak RSS.
-- unified (Apple Metal, DGX Spark CUDA): peak RSS + the GPU device buffers that are not
-  file mappings (KV, compute, copied weights), since both come out of the same pool.
+- unified (Apple Metal/MLX, DGX Spark CUDA): peak RSS + the GPU device buffers that are not
+  file mappings (KV, compute, copied weights) + MLX's reported peak Metal memory, since all of
+  them come out of the same pool.
 - discrete (NVIDIA VRAM): the CUDA device buffers + DISCRETE_OVERHEAD for the CUDA context.
-The largest such value x 1.2, rounded up to 0.5 GiB, is the option's memory_bytes. Same
+When a model was measured with and without a draft model (speculative decoding), the
+configuration that generated faster is kept and the option carries `speculative`; its
+memory comes from that configuration. The largest such value x 1.2, rounded up to 0.5 GiB, is the option's memory_bytes. Same
 architecture and memory model as the platform gives confidence "medium"; anything else
 (e.g. discrete VRAM derived from a unified-memory CUDA run) is "low".
 
@@ -81,11 +84,15 @@ def measurements(path, matrix, catalog, profiles):
                     or summary.get("observed_context_tokens") != context):
                 continue
             layers = summary.get("offloaded_layers")
-            if profile["runtime"]["backend"] != "cpu" and (not layers or layers[0] != layers[1]):
+            if profile["runtime"]["backend"] in ("metal", "cuda", "vulkan") and (not layers or layers[0] != layers[1]):
                 continue
             yield {"arch": matrix["host"]["architecture"], "backend": profile["runtime"]["backend"],
                    "record": record, "context": context, "rss": summary["peak_rss_bytes_max"],
                    "gpu_mib": gpu_buffers(summary.get("device_buffers_mib")),
+                   # MLX allocates model/KV in Metal unified memory, reported separately from RSS.
+                   "mlx_peak": summary.get("mlx_peak_memory_bytes") or 0,
+                   "tps": summary.get("eval_tokens_per_second_median") or 0.0,
+                   "speculative": matrix["runtime"].get("speculative"),
                    "collected": collected, "path": path}
 
 
@@ -93,7 +100,7 @@ def need_bytes(run, memory):
     if memory == "system":
         return run["rss"]
     if memory == "unified":
-        return run["rss"] + int(run["gpu_mib"] * MIB)
+        return run["rss"] + int(run["gpu_mib"] * MIB) + run["mlx_peak"]
     if memory == "discrete":
         return int(run["gpu_mib"] * MIB) + DISCRETE_OVERHEAD
     raise ValueError(f"unknown memory model {memory}")
@@ -127,7 +134,12 @@ def build(spec, root=ROOT):
                 # Same architecture measured with the same memory model as this platform.
                 exact = [run for run in matching if run["arch"] == platform["architecture"]
                          and memory in ("system", "unified")]
-                chosen = max(exact or matching, key=lambda run: need_bytes(run, memory))
+                pool = exact or matching
+                # With and without a draft model are separate measured configurations: keep the one
+                # that generated fastest, then size it by its worst measured memory need.
+                fastest = max(pool, key=lambda run: run["tps"])["speculative"]
+                pool = [run for run in pool if run["speculative"] == fastest]
+                chosen = max(pool, key=lambda run: need_bytes(run, memory))
                 evidence = REPOSITORY + commit + "/" + chosen["path"]
                 measured_max = max(run["context"] for run in usable if run["record"]["model_id"] == model_id)
                 record = chosen["record"]
@@ -148,6 +160,9 @@ def build(spec, root=ROOT):
                 # that predate GPU backends.
                 if backend != "cpu":
                     option["backend"] = backend
+                if chosen["speculative"]:
+                    option["speculative"] = {key: chosen["speculative"][key]
+                                             for key in ("draft_model_id", "num_draft_tokens")}
                 options.append(option)
     keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"]) for o in options]
     if len(set(keys)) != len(keys):
