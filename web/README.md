@@ -3,7 +3,8 @@
 React 19 + Vite + TypeScript. The browser flow is: connect this PC (host + agent runner) →
 hardware diagnosis by the agent → experience / workload / priority → recommendation (GPU
 candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → server installation plan
-(an MLX plan also lists its Python wheels and model files) → consent → inference job with logs,
+(an MLX plan also lists its Python wheels and model files as a breakdown; sizes are the plan
+package change's own totals, which already include extra artifacts) → consent → inference job with logs,
 output preview, tokens/sec and GPU offload.
 
 ## API

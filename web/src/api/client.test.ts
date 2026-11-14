@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { api, ApiError, fetchLogsAfter } from './client'
-import { modelFiles, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance, runtimeFootprint, runtimeLabel, summarizeReport } from './format'
+import { modelFiles, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance, pythonWheels, runtimeLabel, summarizeReport } from './format'
 import { apiError, mockApi } from '../test/mockApi'
 import { logs, mlxLogs, mlxPlan, plan, report } from '../test/fixtures'
 
@@ -64,10 +64,10 @@ it('MLX 로그는 미보고 값을 unknown으로 두고, GPU 오프로드 줄 �
   expect(runtimeLabel({ backend: 'mlx' })).toBe('GPU · MLX')
 })
 
-it('런타임 용량에 추가 아티팩트(Python 휠)를, 모델 용량에 구성 파일을 더한다', () => {
+it('런타임의 Python 휠 개수·용량과 모델 구성 파일 합계를 센다', () => {
   const mlxRuntime = mlxPlan.changes[0].runtime!
-  expect(runtimeFootprint(mlxRuntime)).toEqual({ downloadBytes: 25598083 + 32 * 1024 ** 2, installedBytes: 112 * 1024 ** 2, wheels: { count: 3, bytes: 32 * 1024 ** 2 } })
-  expect(runtimeFootprint(plan.changes[0].runtime!)).toEqual({ downloadBytes: 9 * 1024 ** 2, installedBytes: 30 * 1024 ** 2, wheels: { count: 0, bytes: 0 } })
+  expect(pythonWheels(mlxRuntime)).toEqual({ count: 3, bytes: 32 * 1024 ** 2 })
+  expect(pythonWheels(plan.changes[0].runtime!)).toEqual({ count: 0, bytes: 0 })
   expect(modelFiles(mlxPlan.changes[1].model!)).toEqual({ count: 3, bytes: 630 * 1024 ** 2 + 1000 })
   expect(modelFiles(plan.changes[1].model!)).toEqual({ count: 1, bytes: 804753632 })
 })

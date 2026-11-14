@@ -108,7 +108,8 @@ const mlxModelBytes = mlxFiles.reduce((sum, file) => sum + file.size_bytes, 0)
 export const mlxPlan: Plan = {
   ...plan, candidate_id: 'cand_mlx', configuration: mlxConfiguration,
   changes: [
-    { kind: 'package', name: 'mlx-lm', version: '0.32.2', download_bytes: 25598083, privilege: 'user', description: 'Pinned mlx-lm runtime',
+    // The package totals include the wheels (24.4 MiB CPython + 32 MiB wheels; 80 MiB + 32 MiB installed).
+    { kind: 'package', name: 'mlx-lm', version: '0.32.2', download_bytes: 25598083 + 32 * MIB, installed_bytes: 112 * MIB, privilege: 'user', description: 'Pinned mlx-lm runtime',
       runtime: { profile_id: 'mlx-lm-0.32.2-macos-aarch64', name: 'mlx-lm', version: '0.32.2', backend: 'mlx',
         source: 'https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18+20261110-aarch64-apple-darwin-install_only.tar.gz',
         checksum: DIGEST, download_bytes: 25598083, installed_bytes: 80 * MIB, format: 'tar.gz', entrypoint: 'python/bin/python3.13', source_revision: 'e'.repeat(40),
