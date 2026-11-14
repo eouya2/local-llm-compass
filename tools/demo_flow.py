@@ -11,7 +11,7 @@ prints credentials, secrets or local paths. Exit 0 only when every step succeede
    Then start the agent on that machine as the command printed (secret via stdin).
 2. Diagnose, recommend, plan, consent and run one inference job on that host:
      python3 tools/demo_flow.py run --host-id HOST_ID [--priority quality] [--backend gpu]
-   --backend picks the first candidate with that runtime backend (any|gpu|cpu|metal|cuda|vulkan);
+   --backend picks the first candidate with that runtime backend (any|gpu|cpu|metal|mlx|cuda|vulkan);
    --candidate N picks the N-th listed candidate instead. Consent is asked interactively
    unless --yes is given.
 
@@ -30,8 +30,10 @@ import uuid
 GIB = 1024 ** 3
 TERMINAL_JOB = ("succeeded", "failed", "cancelled", "timed_out")
 OFFLOAD = re.compile(r"GPU offload: device (\S+), (\w+)/(\w+) layers")
-# Agent log line (feature/15-gpu-runtime): "Performance: key=value ..." from llama.cpp's own counters.
+# Agent log line (feature/15-gpu-runtime): "Performance: key=value ..." from the runtime's own counters
+# (llama.cpp's perf print or mlx-lm's Prompt/Generation lines).
 PERFORMANCE = re.compile(r"^Performance: (.+)$", re.MULTILINE)
+MLX_PEAK = re.compile(r"^MLX peak memory: (\S+ GB)$", re.MULTILINE)
 
 
 class DemoError(Exception):
@@ -196,10 +198,12 @@ def run(api, args):
     candidates = recommendation["candidates"]
     for index, candidate in enumerate(candidates, 1):
         configuration, runtime = candidate["configuration"], candidate["runtime"]
+        draft = candidate.get("speculative")
         print(f"{index:>2}. {runtime['backend']:<6} on {runtime['device_id']:<6} {configuration['model_id']} "
               f"({configuration['quantization']}, ctx {configuration['context_length']}), "
               f"est. memory {gib(candidate['estimated_memory_bytes'])}, confidence {candidate['confidence']}, "
-              f"runtime {runtime['profile_id']}")
+              f"runtime {runtime['profile_id']}"
+              + (f", draft {draft['draft_model_id']}/{draft['num_draft_tokens']}" if draft else ""))
     chosen = choose(candidates, args)
     configuration = chosen["configuration"]
     print(f"chosen: #{candidates.index(chosen) + 1} {chosen['runtime']['backend']} {configuration['model_id']}")
@@ -211,6 +215,12 @@ def run(api, args):
     for change in plan["changes"]:
         detail = change.get("runtime") or {}
         extra = f", backend {detail['backend']}" if detail.get("backend") else ""
+        if extras := detail.get("extra_artifacts"):
+            # download_bytes covers the main artifact only; extras (e.g. MLX's wheels) download too.
+            extra += (f", +{len(extras)} extra artifacts "
+                      f"{sum(item['download_bytes'] for item in extras) / 1024 ** 2:.0f} MiB")
+        if speculative := change.get("speculative"):
+            extra += f", speculative draft ({speculative['num_draft_tokens']} tokens)"
         print(f"- {change['kind']}: {change['name']} {change['version']}, download "
               f"{change['download_bytes'] / 1024 ** 2:.0f} MiB{extra}")
     print(f"plan {plan['plan_id']} v{plan['version']}, digest {plan['digest'][:19]}…, expires {plan['expires_at']}")
@@ -255,15 +265,21 @@ def run(api, args):
     print(f"status {result['status']}, validation {result['execution_validation']}, "
           f"failure {result['failure_code'] or '-'}")
     text = "\n".join(entry["message"] for entry in logs)
+    backend = chosen["runtime"]["backend"]
     if performance := PERFORMANCE.search(text):
         fields = dict(item.split("=", 1) for item in performance.group(1).split() if "=" in item)
         print(f"speed: generation {fields.get('generation_tokens_per_second', 'unknown')} tok/s, "
               f"prompt {fields.get('prompt_tokens_per_second', 'unknown')} tok/s "
               f"({fields.get('backend', '?')} {fields.get('device', '?')}, "
-              f"{fields.get('generated_tokens', '?')} tokens, llama.cpp counters)")
+              f"{fields.get('generated_tokens', '?')} tokens, "
+              f"{'mlx-lm' if backend == 'mlx' else 'llama.cpp'} counters), "
+              f"speculative {fields.get('speculative', 'unknown')}")
+    if peak := MLX_PEAK.search(text):
+        print(f"MLX peak memory: {peak.group(1)}")
     if result["status"] != "succeeded":
         raise DemoError(f"job {result['status']}")
-    if chosen["runtime"]["backend"] != "cpu":
+    # mlx-lm has no layer offload report: MLX always runs on the Metal GPU.
+    if backend not in ("cpu", "mlx"):
         offload = OFFLOAD.search(text)
         if offload is None or offload.group(2) != offload.group(3) or not offload.group(2).isdigit():
             raise DemoError("GPU job did not report a full layer offload")
@@ -283,7 +299,7 @@ def main(argv=None):
     flow = commands.add_parser("run", help="Diagnose, recommend, plan, consent and run one job")
     flow.add_argument("--host-id", required=True)
     flow.add_argument("--priority", choices=("quality", "speed", "memory"), default="quality")
-    flow.add_argument("--backend", choices=("any", "gpu", "cpu", "metal", "cuda", "vulkan"), default="any",
+    flow.add_argument("--backend", choices=("any", "gpu", "cpu", "metal", "mlx", "cuda", "vulkan"), default="any",
                       help="Runtime backend of the candidate to run (default: the top candidate)")
     flow.add_argument("--candidate", type=int, help="Run the N-th listed candidate (overrides --backend)")
     flow.add_argument("--min-context", type=int, default=4096)
