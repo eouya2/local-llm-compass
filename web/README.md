@@ -1,32 +1,30 @@
-# React + TypeScript + Vite
+# Local LLM Compass web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 + Vite + TypeScript. The browser flow is: connect this PC (host + agent runner) →
+hardware diagnosis by the agent → experience / workload / priority → recommendation (GPU
+candidates first, each with its runtime: Metal / CUDA / Vulkan / CPU) → server installation plan →
+consent → inference job with logs, output preview, tokens/sec and GPU offload.
 
-Currently, two official plugins are available:
+## API
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `src/api/client.ts` calls the relative base `/api/v1` (see `backend/openapi.json`; the types in
+  `src/api/types.ts` mirror its `components.schemas`). Every POST carries a fresh
+  `Idempotency-Key`. The browser sends no `Authorization` header: the web container's nginx adds
+  the local owner credential, and only accepts the page from `http://127.0.0.1:$WEB_PORT` or
+  `http://localhost:$WEB_PORT`.
+- The agent's one-time enrollment secret is shown once on the connect step and kept only in that
+  component's state (never stored or logged).
+- Job speed and offload come from the agent's job log lines `Performance: key=value ...` and
+  `GPU offload: device <id>, <n>/<m> layers`; the output text from `Output preview (...)`.
 
-## React Compiler
+Run the full stack with Compose from the repository root and open `http://127.0.0.1:$WEB_PORT`.
+`npm run dev` serves the UI alone; it has no API behind it.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Checks
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm ci
+npm test       # vitest (jsdom) with a mocked fetch
+npm run lint   # oxlint
+npm run build  # tsc -b && vite build
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

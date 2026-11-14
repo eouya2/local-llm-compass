@@ -1,0 +1,235 @@
+// Response and request shapes of the backend API (`/api/v1`), mirrored by hand from the
+// components.schemas of backend/openapi.json. Field names and enums are kept verbatim.
+
+export type Workload = 'inference' | 'lora' | 'qlora'
+export type Priority = 'quality' | 'speed' | 'memory'
+export type Confidence = 'high' | 'medium' | 'low' | 'unknown'
+export type ExecutionValidation = 'PASSED' | 'FAILED' | 'NOT_TESTED'
+export type RuntimeBackend = 'cpu' | 'metal' | 'cuda' | 'vulkan'
+
+// Error, ErrorDetail
+export type ErrorDetail = { field: string; code: string }
+export type ErrorBody = {
+  code: 'INVALID_REQUEST' | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'NOT_IMPLEMENTED' | 'UNAVAILABLE'
+  message: string
+  request_id: string
+  details?: ErrorDetail[]
+}
+
+// Host, HostCreate
+export type Host = {
+  name: string
+  host_id: string
+  owner_id: string
+  connection: 'online' | 'offline' | 'never_connected'
+  latest_report_id: string | null
+}
+
+// Runner, RunnerRegistration (POST /hosts/{host_id}/runners)
+export type Runner = { runner_id: string; host_id: string; kind: 'agent' | 'worker'; state: 'pending' | 'active' | 'revoked' | 'offline' }
+export type RunnerRegistration = { runner: Runner; enrollment_secret: string; expires_at: string }
+
+// Diagnostic
+export type DiagnosticStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
+export type Diagnostic = {
+  diagnostic_id: string
+  host_id: string
+  status: DiagnosticStatus
+  report_id: string | null
+  error_code?: string | null
+}
+
+// HardwareReport (HW-01 v0.1.0/v0.2.0): only the parts the web shows are typed precisely.
+export type FactStatus = 'observed' | 'reported' | 'reference' | 'synthetic' | 'unknown' | 'not_applicable'
+export type Fact<T> = {
+  value: T | null
+  status: FactStatus
+  evidence_id: string | null
+  confidence: Confidence
+  reason: string | null
+}
+export type MemoryPool = {
+  id: string
+  kind: 'system_ram' | 'shared_system' | 'dedicated_vram' | 'unknown'
+  scope: string
+  total_bytes: Fact<number>
+  available_bytes: Fact<number>
+  evidence_ids: string[]
+}
+export type GpuDevice = {
+  id: string
+  vendor: Fact<string>
+  model: Fact<string>
+  device_kind: Fact<string>
+  architecture: Fact<string>
+  driver_version: Fact<string>
+  memory_pool_ids: string[]
+  addressable_memory_limit_bytes: Fact<number>
+}
+export type StorageVolume = {
+  id: string
+  role: 'user_data' | 'system'
+  scope: 'physical_host' | 'execution_environment' | 'unknown'
+  total_bytes: Fact<number>
+  available_bytes: Fact<number>
+  medium: Fact<'ssd' | 'hdd'>
+  evidence_ids: string[]
+}
+export type HardwareReport = {
+  schema_version: '0.1.0' | '0.2.0'
+  report_id: string
+  report_kind: 'example' | 'observation'
+  created_at: string
+  system: {
+    os: Fact<string>
+    os_version: Fact<string>
+    architecture: Fact<string>
+    execution_context: Fact<string>
+    [key: string]: Fact<unknown>
+  }
+  cpu: { model: Fact<string>; physical_cores: Fact<number>; logical_cores: Fact<number>; memory_pool_ids: string[] }
+  memory: { environment_total_bytes: Fact<number>; environment_available_bytes: Fact<number>; pools: MemoryPool[] }
+  gpu_inventory: { status: 'complete' | 'partial' | 'unknown'; evidence_ids: string[]; devices: GpuDevice[] }
+  // Present from v0.2.0.
+  storage?: { evidence_ids: string[]; volumes: StorageVolume[] }
+}
+
+// Report (GET /hosts/{host_id}/capabilities/{report_id})
+export type CapabilityReport = { diagnostic_id: string; report: HardwareReport; host_id: string; received_at: string }
+
+// Dataset
+export type Dataset = { dataset_id: string; revision: string; [key: string]: unknown }
+
+// RecommendationCreate, Recommendation, Candidate, CandidateRuntime, Configuration
+export type RecommendationCreate = {
+  host_id: string
+  report_id: string
+  workload: Workload
+  priority: Priority
+  dataset?: Dataset | null
+  min_context_tokens?: number | null
+}
+export type Configuration = {
+  schema_version: 'config-v1'
+  backend: 'llama.cpp' | 'mlx' | 'pytorch'
+  backend_version: string
+  model_id: string
+  model_revision: string
+  workload: Workload
+  context_length: number
+  batch_size: number
+  quantization: string | null
+}
+export type CandidateRuntime = { profile_id: string; backend: RuntimeBackend; device_id: string }
+export type Candidate = {
+  candidate_id: string
+  configuration: Configuration
+  estimated_memory_bytes: number | null
+  confidence: Confidence
+  reasons: string[]
+  execution_validation: ExecutionValidation
+  runtime: CandidateRuntime
+}
+export type Recommendation = {
+  recommendation_id: string
+  input: RecommendationCreate & { snapshot_id?: string | null }
+  status: 'ready' | 'needs_information' | 'no_candidates'
+  missing_fields: string[]
+  candidates: Candidate[]
+  algorithm_revision: string
+  catalog_revision: string
+}
+
+// Plan, PlanChange, LeaseModel, LeaseRuntime, Consent
+export type LeaseModel = {
+  model_id: string
+  revision: string
+  source: string
+  checksum: string
+  size_bytes: number
+  format: string
+  license: string
+  gated: boolean
+}
+export type LeaseRuntime = {
+  profile_id: string
+  name: string
+  version: string
+  backend: RuntimeBackend
+  source: string
+  checksum: string
+  download_bytes: number
+  installed_bytes: number
+  format: string
+  entrypoint: string
+  source_revision: string
+  license: string
+  accelerator: { backend: RuntimeBackend; vendors?: string[]; device?: string; [key: string]: unknown } | null
+  extra_artifacts: { download_bytes?: number; [key: string]: unknown }[]
+}
+export type PlanChange = {
+  kind: 'package' | 'image' | 'model' | 'configuration'
+  name: string
+  version: string
+  download_bytes: number | null
+  privilege: 'user' | 'administrator'
+  description: string
+  model?: LeaseModel | null
+  runtime?: LeaseRuntime | null
+}
+export type Plan = {
+  host_id: string
+  recommendation_id: string
+  candidate_id: string
+  configuration: Configuration
+  version: number
+  changes: PlanChange[]
+  plan_id: string
+  digest: string
+  expires_at: string
+}
+export type Consent = {
+  plan_version: number
+  plan_digest: string
+  consent_id: string
+  plan_id: string
+  owner_id: string
+  status: 'active' | 'revoked' | 'expired' | 'superseded'
+  expires_at: string
+}
+
+// JobCreate, Job, LogEntry, JobResult, Artifact
+export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
+export type JobInput = { prompt: string; max_tokens: number }
+export type JobCreate = {
+  host_id: string
+  recommendation_id: string
+  candidate_id: string
+  plan_id: string
+  consent_id: string
+  configuration: Configuration
+  dataset: Dataset | null
+  input: JobInput | null
+}
+export type Job = JobCreate & {
+  job_id: string
+  owner_id: string
+  status: JobStatus
+  cancel_requested: boolean
+  retry_of_job_id: string | null
+}
+export type LogEntry = {
+  log_id: string
+  sequence: number
+  recorded_at: string
+  level: 'info' | 'warning' | 'error'
+  message: string
+}
+export type Artifact = { artifact_id: string; kind: 'adapter' | 'output' | 'metrics'; checksum: string; size_bytes: number; media_type: string }
+export type JobResult = {
+  job_id: string
+  status: 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
+  execution_validation: ExecutionValidation
+  failure_code: string | null
+  artifacts: Artifact[]
+}

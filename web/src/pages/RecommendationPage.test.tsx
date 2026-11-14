@@ -1,37 +1,91 @@
-import { afterEach, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import RecommendationPage, { RecommendationResult } from './RecommendationPage'
-import { responseFor } from '../data/recommendations'
-afterEach(cleanup)
-for (const scenario of ['ready', 'lora', 'qlora', 'unknown', 'over-budget', 'invalid'] as const) {
-  it(`${scenario} fixture snapshot`, () => {
-    const { container } = render(<RecommendationResult response={responseFor(scenario)} />)
-    expect(container.textContent).toMatchSnapshot()
-    expect(screen.getByText(/테스트용 합성 예시/)).toBeTruthy()
-  })
+import { useState } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import RecommendationPage from './RecommendationPage'
+import type { StoredRecommendation } from './RecommendationPage'
+import type { Preferences } from '../types/preferences'
+import { apiError, mockApi } from '../test/mockApi'
+import type { Reply } from '../test/mockApi'
+import { cpuCandidate, metalCandidate, needsInformation, noCandidates, readyRecommendation } from '../test/fixtures'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+function Harness({ onChoose = () => {}, onRediagnose = () => {} }: { onChoose?: (c: unknown) => void; onRediagnose?: () => void }) {
+  const [recommendation, setRecommendation] = useState<StoredRecommendation | null>(null)
+  const [preferences, setPreferences] = useState<Preferences>({ experience: 'beginner', workload: 'inference', priority: 'quality' })
+  return <RecommendationPage hostId="host_1" reportId="report_1" preferences={preferences} recommendation={recommendation} onRecommendation={setRecommendation}
+    onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={onChoose} onRediagnose={onRediagnose} onBack={() => {}} />
 }
-it('작업 유형과 응답 상태를 전환한다', () => {
-  render(<RecommendationPage onBack={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: 'LoRA' }))
-  expect(screen.getByText('적용 안 함')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'QLoRA' }))
-  expect(screen.getByText('4bit')).toBeTruthy()
-  expect(screen.getByText('실행 미검증')).toBeTruthy()
-  expect((screen.getByRole('button', { name: '실행' }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: '추론' }))
-  fireEvent.click(screen.getByText('시연 도구 · 추천 응답 전환'))
-  for (const value of ['unknown', 'over-budget', 'invalid']) {
-    fireEvent.change(screen.getByLabelText('예제 응답 상태'), { target: { value } })
-    expect(screen.queryByRole('button', { name: '실행' })).toBeNull()
-  }
+function withReply(reply: Reply | ((workload: unknown) => Reply)) {
+  return mockApi([{ method: 'POST', path: '/api/v1/recommendations', reply: call => typeof reply === 'function' ? reply(call.body?.workload) : reply }])
+}
+
+it('ready 추천은 GPU(Metal) 후보를 먼저, CPU 후보를 대안으로 보여 주고 고른 후보를 넘긴다', async () => {
+  const mock = withReply({ status: 201, body: readyRecommendation })
+  const onChoose = vi.fn()
+  render(<Harness onChoose={onChoose} />)
+  expect(screen.getByRole('status').textContent).toContain('계산하고 있습니다')
+  const best = await screen.findByRole('region', { name: '가장 적합한 모델' })
+  expect(within(best).getByText('GPU · Metal')).toBeTruthy()
+  expect(best.textContent).toContain('qwen3-0-6b')
+  expect(best.textContent).toContain('Metal · 장치 gpu-0')
+  expect(best.textContent).toContain('llama-cpp-b12110-macos-arm64-metal')
+  expect(best.textContent).toContain('2.0 GiB')
+  const alternatives = screen.getByRole('table')
+  expect(alternatives.querySelector('.runtime-badge')?.textContent).toBe('CPU')
+  expect(mock.posts('/api/v1/recommendations')[0].body).toEqual({ host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', min_context_tokens: 4096 })
+
+  fireEvent.click(within(best).getByRole('button', { name: '설치 계획 보기' }))
+  expect(onChoose).toHaveBeenLastCalledWith(metalCandidate)
+  fireEvent.click(screen.getByRole('button', { name: '대안 1 설치 계획 보기' }))
+  expect(onChoose).toHaveBeenLastCalledWith(cpuCandidate)
 })
-for (const field of ['model_revision', 'license'] as const) {
-  it(`${field} 누락을 차단하고 대안을 표시한다`, () => {
-    const response = responseFor('ready')
-    if (response.status !== 'ready') throw new Error('Expected ready')
-    render(<RecommendationResult response={{ ...response, selected: { ...response.selected, [field]: '' }, alternatives: [response.selected] }} />)
-    expect(screen.getByRole('alert').textContent).toContain('누락')
-    expect(screen.getByRole('heading', { name: /대안 1/ })).toBeTruthy()
-    screen.getAllByRole('button', { name: '실행' }).forEach(button => expect((button as HTMLButtonElement).disabled).toBe(true))
-  })
-}
+
+it('needs_information은 부족한 항목과 다시 진단을 안내한다', async () => {
+  withReply({ status: 201, body: needsInformation })
+  const onRediagnose = vi.fn()
+  render(<Harness onRediagnose={onRediagnose} />)
+  expect(await screen.findByRole('heading', { name: '추가 정보 필요' })).toBeTruthy()
+  expect(screen.getByText('메모리 예약 정책')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '하드웨어 다시 진단' }))
+  expect(onRediagnose).toHaveBeenCalled()
+})
+
+it('no_candidates는 후보 없음과 조건 변경 안내를 보여 준다', async () => {
+  withReply({ status: 201, body: noCandidates })
+  render(<Harness />)
+  expect(await screen.findByRole('heading', { name: '조건에 맞는 후보 없음' })).toBeTruthy()
+  expect(screen.getByText(/모든 하드웨어가 미지원이라는 뜻은 아닙니다/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '설치 계획 보기' })).toBeNull()
+})
+
+it('작업 유형을 바꾸면 그 유형으로 다시 추천을 요청한다', async () => {
+  const mock = withReply(workload => ({ status: 201, body: workload === 'lora'
+    ? { ...needsInformation, recommendation_id: 'rec_2', input: { ...needsInformation.input, workload: 'lora' }, missing_fields: ['dataset'] }
+    : readyRecommendation }))
+  render(<Harness />)
+  await screen.findByRole('region', { name: '가장 적합한 모델' })
+  fireEvent.click(screen.getByRole('button', { name: 'LoRA' }))
+  expect(await screen.findByText('학습 데이터셋')).toBeTruthy()
+  expect(mock.posts('/api/v1/recommendations').map(call => call.body?.workload)).toEqual(['inference', 'lora'])
+})
+
+it('오래된 진단 결과로 409가 나면 다시 진단 버튼을, 다른 오류는 다시 시도를 보여 준다', async () => {
+  const mock = withReply(apiError(409, 'CONFLICT', 'Recommendation needs the latest fresh capability report'))
+  const onRediagnose = vi.fn()
+  render(<Harness onRediagnose={onRediagnose} />)
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('추천을 받지 못했습니다.')
+  fireEvent.click(within(alert).getByRole('button', { name: '하드웨어 다시 진단' }))
+  expect(onRediagnose).toHaveBeenCalled()
+  fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }))
+  await waitFor(() => expect(mock.posts('/api/v1/recommendations')).toHaveLength(2))
+})
+
+it('서버 준비 전(503) 오류를 안내한다', async () => {
+  withReply(apiError(503, 'UNAVAILABLE', 'Recommendation engine is not available'))
+  render(<Harness />)
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('서버가 아직 준비되지 않았습니다')
+  expect(within(alert).queryByRole('button', { name: '하드웨어 다시 진단' })).toBeNull()
+})
