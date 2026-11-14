@@ -73,6 +73,13 @@ def measurements(path, matrix, catalog, profiles):
     by_sha = {record["checksum"]: record for record in catalog}
     files = {model["id"]: model for model in matrix["models"]}
     collected = dt.date.fromisoformat(matrix["recorded_at"][:10])
+    speculative = matrix["runtime"].get("speculative")
+    if speculative and "draft_sha256" in speculative:
+        # llama.cpp drafts are recorded by the tool's GGUF id; the option names the catalog model.
+        draft = by_sha.get("sha256:" + speculative["draft_sha256"])
+        if draft is None:
+            raise ValueError(f"{path}: draft {speculative['draft_model_id']} is not in the catalog")
+        speculative = {"draft_model_id": draft["model_id"], "num_draft_tokens": speculative["num_draft_tokens"]}
     for result in matrix["results"]:
         if "error" in result:
             continue
@@ -99,7 +106,7 @@ def measurements(path, matrix, catalog, profiles):
                    # MLX allocates model/KV in Metal unified memory, reported separately from RSS.
                    "mlx_peak": summary.get("mlx_peak_memory_bytes") or 0,
                    "tps": summary.get("eval_tokens_per_second_median") or 0.0,
-                   "speculative": matrix["runtime"].get("speculative"),
+                   "speculative": speculative,
                    "collected": collected, "path": path}
 
 
