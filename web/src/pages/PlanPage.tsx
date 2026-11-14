@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../api/client'
 import { needsFreshReport } from '../api/errors'
-import { backendLabels, deviceLabel, formatBytes, formatTime } from '../api/format'
+import { backendLabels, deviceLabel, formatBytes, formatTime, modelFiles, runtimeFootprint } from '../api/format'
 import type { Candidate, Consent, Plan, PlanChange, Recommendation } from '../api/types'
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
@@ -23,21 +23,33 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return <div className="info-row"><span>{label}</span><strong>{children}</strong></div>
 }
 
+/** What a change downloads: a runtime's main artifact plus its extra artifacts (CUDA runtime, Python wheels). */
+function changeDownload(change: PlanChange) {
+  return change.runtime ? runtimeFootprint(change.runtime).downloadBytes : change.download_bytes
+}
+
 function Change({ change }: { change: PlanChange }) {
   const runtime = change.runtime
   const model = change.model
+  const footprint = runtime ? runtimeFootprint(runtime) : null
+  const files = model ? modelFiles(model) : null
   return <div className="plan-change">
     <h4>{kinds[change.kind]} · {change.name} {change.version}</h4>
     <p className="description">{change.description}</p>
-    <Row label="다운로드 용량">{formatBytes(change.download_bytes)}</Row>
+    <Row label="다운로드 용량">{formatBytes(changeDownload(change))}</Row>
     <Row label="필요한 권한">{privileges[change.privilege]}</Row>
-    {runtime && <>
+    {runtime && footprint && <>
       <Row label="실행 백엔드"><RuntimeBadge runtime={runtime} /> {backendLabels[runtime.backend]}{runtime.accelerator?.device ? ` · 장치 ${runtime.accelerator.device}` : ''}</Row>
-      <Row label="설치 후 용량">{formatBytes(runtime.installed_bytes)}</Row>
+      {footprint.wheels.count > 0 && <>
+        <Row label="Python 런타임">{formatBytes(runtime.download_bytes)} (설치 후 {formatBytes(runtime.installed_bytes)})</Row>
+        <Row label="Python 휠">{footprint.wheels.count}개 · {formatBytes(footprint.wheels.bytes)}</Row>
+      </>}
+      <Row label="설치 후 용량">{formatBytes(footprint.installedBytes)}</Row>
       <Row label="런타임 라이선스">{runtime.license}</Row>
     </>}
-    {model && <>
+    {model && files && <>
       <Row label="모델 형식">{model.format.toUpperCase()} · {formatBytes(model.size_bytes)}</Row>
+      {model.files?.length ? <Row label="모델 구성 파일">{files.count}개 · 합계 {formatBytes(files.bytes)}</Row> : null}
       <Row label="모델 라이선스">{model.license}</Row>
       <Row label="모델 고정 버전">{model.revision}</Row>
     </>}
@@ -73,7 +85,7 @@ export default function PlanPage({ hostId, recommendation, candidate, onConsente
     }
   }
 
-  const total = plan?.changes.reduce((sum, change) => sum + (change.download_bytes ?? 0), 0) ?? 0
+  const total = plan?.changes.reduce((sum, change) => sum + (changeDownload(change) ?? 0), 0) ?? 0
   const { configuration } = candidate
   return <section className="plan-page">
     <p className="page-description">이 PC에 내려받아 설치할 항목입니다. 내용을 확인하고 동의하면 다음 단계에서 작업을 실행할 수 있습니다.</p>

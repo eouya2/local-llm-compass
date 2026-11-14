@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { api, ApiError, fetchLogsAfter } from './client'
-import { parseOffload, parseOutputPreview, parsePerformance, summarizeReport } from './format'
+import { modelFiles, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance, runtimeFootprint, runtimeLabel, summarizeReport } from './format'
 import { apiError, mockApi } from '../test/mockApi'
-import { logs, report } from '../test/fixtures'
+import { logs, mlxLogs, mlxPlan, plan, report } from '../test/fixtures'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -54,6 +54,22 @@ it('에이전트 로그에서 성능·GPU 오프로드·출력 미리보기를 �
   expect(parseOffload(logs)).toEqual({ device: 'MTL0', offloaded: '29', total: '29' })
   expect(parseOutputPreview(logs)?.text).toContain('행렬 곱')
   expect(parsePerformance([])).toBeNull()
+})
+
+it('MLX 로그는 미보고 값을 unknown으로 두고, GPU 오프로드 줄 없이 MLX 최대 메모리를 읽는다', () => {
+  expect(parsePerformance(mlxLogs)).toMatchObject({ backend: 'mlx', device: 'gpu', offloaded_layers: 'unknown', load_ms: 'unknown', generation_tokens_per_second: '450.20', speculative: 'none' })
+  expect(parseOffload(mlxLogs)).toBeNull()
+  expect(parsePeakMemory(mlxLogs)).toBe('0.689')
+  expect(parsePeakMemory(logs)).toBeNull()
+  expect(runtimeLabel({ backend: 'mlx' })).toBe('GPU · MLX')
+})
+
+it('런타임 용량에 추가 아티팩트(Python 휠)를, 모델 용량에 구성 파일을 더한다', () => {
+  const mlxRuntime = mlxPlan.changes[0].runtime!
+  expect(runtimeFootprint(mlxRuntime)).toEqual({ downloadBytes: 25598083 + 32 * 1024 ** 2, installedBytes: 112 * 1024 ** 2, wheels: { count: 3, bytes: 32 * 1024 ** 2 } })
+  expect(runtimeFootprint(plan.changes[0].runtime!)).toEqual({ downloadBytes: 9 * 1024 ** 2, installedBytes: 30 * 1024 ** 2, wheels: { count: 0, bytes: 0 } })
+  expect(modelFiles(mlxPlan.changes[1].model!)).toEqual({ count: 3, bytes: 630 * 1024 ** 2 + 1000 })
+  expect(modelFiles(plan.changes[1].model!)).toEqual({ count: 1, bytes: 804753632 })
 })
 
 it('하드웨어 보고서를 표시용 요약으로 바꾸고 미관측 값은 확인되지 않음으로 둔다', () => {

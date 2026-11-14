@@ -80,7 +80,7 @@ function log(sequence: number, message: string, level: LogEntry['level'] = 'info
 export const logs: LogEntry[] = [
   log(1, 'GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-metal-macos-aarch64, model qwen3-0-6b'),
   log(2, 'GPU offload: device MTL0, 29/29 layers'),
-  log(3, 'Performance: backend=metal device=MTL0 offloaded_layers=29/29 prompt_tokens=31 prompt_tokens_per_second=812.40 generated_tokens=96 generation_tokens_per_second=143.27 load_ms=412.00 prompt_format=chat thinking=off'),
+  log(3, 'Performance: backend=metal device=MTL0 offloaded_layers=29/29 prompt_tokens=31 prompt_tokens_per_second=812.40 generated_tokens=96 generation_tokens_per_second=143.27 load_ms=412.00 prompt_format=chat thinking=off speculative=none'),
   log(4, 'Output preview (52 characters of 52 bytes):\nGPU는 수천 개의 연산을 동시에 처리해 행렬 곱을 빠르게 수행합니다.'),
 ]
 export const succeededResult: JobResult = {
@@ -88,3 +88,40 @@ export const succeededResult: JobResult = {
   artifacts: [{ artifact_id: 'output_1', kind: 'output', checksum: DIGEST, size_bytes: 52, media_type: 'text/plain' }],
 }
 export const failedResult: JobResult = { job_id: 'job_1', status: 'failed', execution_validation: 'NOT_TESTED', failure_code: 'RUNNER_START_FAILED', artifacts: [] }
+
+// MLX on the same Apple Silicon host (mlx-lm 0.32.2 profile: standalone CPython + pinned wheels).
+const MIB = 1024 ** 2
+const mlxConfiguration = { ...configuration, backend: 'mlx', backend_version: '0.32.2', model_id: 'qwen3-0-6b-mlx', quantization: '8bit' } as const
+export const mlxCandidate: Candidate = {
+  ...metalCandidate, candidate_id: 'cand_mlx', configuration: mlxConfiguration,
+  runtime: { profile_id: 'mlx-lm-0.32.2-macos-aarch64', backend: 'mlx', device_id: 'gpu-0' },
+}
+function wheel(name: string, bytes: number) {
+  return { role: 'python_wheel', source: `https://files.pythonhosted.org/packages/${name}`, checksum: DIGEST, download_bytes: bytes, installed_bytes: bytes, format: 'wheel' }
+}
+const mlxFiles = [
+  { path: 'config.json', size_bytes: 1000 },
+  { path: 'tokenizer.json', size_bytes: 11 * MIB },
+  { path: 'model.safetensors', size_bytes: 619 * MIB },
+].map(file => ({ ...file, source: `https://huggingface.co/mlx-community/Qwen3-0.6B-8bit/resolve/${REV}/${file.path}`, checksum: DIGEST }))
+const mlxModelBytes = mlxFiles.reduce((sum, file) => sum + file.size_bytes, 0)
+export const mlxPlan: Plan = {
+  ...plan, candidate_id: 'cand_mlx', configuration: mlxConfiguration,
+  changes: [
+    { kind: 'package', name: 'mlx-lm', version: '0.32.2', download_bytes: 25598083, privilege: 'user', description: 'Pinned mlx-lm runtime',
+      runtime: { profile_id: 'mlx-lm-0.32.2-macos-aarch64', name: 'mlx-lm', version: '0.32.2', backend: 'mlx',
+        source: 'https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18+20261110-aarch64-apple-darwin-install_only.tar.gz',
+        checksum: DIGEST, download_bytes: 25598083, installed_bytes: 80 * MIB, format: 'tar.gz', entrypoint: 'python/bin/python3.13', source_revision: 'e'.repeat(40),
+        license: 'MIT', accelerator: { backend: 'mlx', vendors: ['apple'], execution_contexts: ['native_host'], min_driver_version: null, device: 'gpu' },
+        extra_artifacts: [wheel('mlx', 20 * MIB), wheel('mlx_metal', 10 * MIB), wheel('mlx_lm', 2 * MIB)] } },
+    { kind: 'model', name: 'qwen3-0-6b-mlx', version: REV, download_bytes: mlxModelBytes, privilege: 'user', description: 'Pinned MLX model files',
+      model: { model_id: 'qwen3-0-6b-mlx', revision: REV, source: `https://huggingface.co/mlx-community/Qwen3-0.6B-8bit/tree/${REV}`, checksum: DIGEST,
+        size_bytes: mlxModelBytes, format: 'mlx', license: 'apache-2.0', gated: false, files: mlxFiles } },
+  ],
+}
+export const mlxLogs: LogEntry[] = [
+  log(1, 'GPU (mlx, gpu) inference succeeded: runtime mlx-lm-0.32.2-macos-aarch64, model qwen3-0-6b-mlx'),
+  log(2, 'Performance: backend=mlx device=gpu offloaded_layers=unknown prompt_tokens=31 prompt_tokens_per_second=1204.55 generated_tokens=96 generation_tokens_per_second=450.20 load_ms=unknown prompt_format=chat_template thinking=disabled speculative=none'),
+  log(3, 'MLX peak memory: 0.689 GB'),
+  log(4, 'Output preview (52 characters of 52 bytes):\nGPU는 수천 개의 연산을 동시에 처리해 행렬 곱을 빠르게 수행합니다.'),
+]
