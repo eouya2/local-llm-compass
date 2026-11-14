@@ -166,6 +166,29 @@ def validate_report_semantics(report):
             ):
                 fail("complete GPU inventory requires enumeration evidence with an actual observation scope")
 
+        storage = report.get("storage")
+        if report["schema_version"] == "0.1.0":
+            if storage is not None:
+                fail("storage requires schema_version 0.2.0")
+        elif storage is None:
+            fail("schema_version 0.2.0 requires storage")
+        if storage is not None:
+            volumes = index(storage["volumes"], "storage volume")
+            if not set(storage["evidence_ids"]) <= evidence.keys():
+                fail("storage references missing evidence")
+            roles = [volume["role"] for volume in volumes.values()]
+            if len(roles) != len(set(roles)):
+                fail("storage volume roles must be unique")
+            for volume in volumes.values():
+                check_capacity(volume["total_bytes"], volume["available_bytes"], f"volume:{volume['id']}")
+                if not set(volume["evidence_ids"]) <= evidence.keys():
+                    fail(f"volume {volume['id']}: dangling evidence")
+                for field in ["total_bytes", "available_bytes"]:
+                    item = volume[field]
+                    source = evidence.get(item["evidence_id"])
+                    if item["status"] == "observed" and source is not None and volume["scope"] != source["scope"]:
+                        fail(f"volume {volume['id']}/{field}: measurement and volume scopes disagree")
+
         all_device_ids = {"cpu", *devices.keys()}
         for runtime in runtimes.values():
             if not set(runtime["device_ids"]) <= all_device_ids:

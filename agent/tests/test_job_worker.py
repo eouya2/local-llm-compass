@@ -13,11 +13,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from compass_agent import runner_cli
+from compass_agent import model_cache, runner_cli
 from compass_agent.connection import AgentClient, ConnectionFailure
 from compass_agent.job_worker import (
-    MAX_PREVIEW_CHARS, PROFILES, JobRefused, JobSettings, JobWorker, authorize, lease_runtime, load_profiles,
-    select_profile,
+    _ERROR_CODES, MAX_PREVIEW_CHARS, PROFILES, JobRefused, JobSettings, JobWorker, LocalExecutor,
+    authorize, lease_runtime, load_profiles, select_profile,
 )
 from compass_agent.planning_validation import PlanError
 from compass_agent.runner_contract import JOB_REQUEST, MAX_ARTIFACT_BYTES, native_platform, validate_request
@@ -40,7 +40,8 @@ try:
     PLATFORM = native_platform()
 except PlanError:
     PLATFORM = None
-PROFILE = select_profile(load_profiles(), PLATFORM)
+TABLE = load_profiles()
+PROFILE = select_profile(TABLE, PLATFORM)
 pytestmark = pytest.mark.skipif(PROFILE is None, reason="no runtime profile for this platform")
 
 
@@ -284,12 +285,17 @@ class FakeExecutor:
         self.calls.append("runtime")
         return self.workspace / "runtime.archive"
 
+    def acquire_runtime_extras(self, spec, digest, cancel_event):
+        self.calls.append("extras")
+        return [self.workspace / f"extra-{index}.archive" for index in range(len(spec["runtime_extras"]))]
+
     def acquire_model(self, spec, digest, cancel_event):
         self.calls.append("model")
         return self.workspace / "model.gguf"
 
-    def runner(self, spec, runtime_path, model_path, digest):
+    def runner(self, spec, runtime_path, model_path, digest, extra_paths=None):
         runner = FakeRunner(self, spec)
+        runner.extra_paths = extra_paths
         self.runners.append(runner)
         return runner
 
@@ -305,8 +311,11 @@ FINAL = {"succeeded", "failed", "cancelled", "lease_lost", "session_lost", "resu
          "start_unconfirmed", "agent_error"}
 
 
-def session(backend, executor, *, until=None, interval=0.02):
-    """Run until a final job event (or ``until``) or a session-ending failure."""
+def session(backend, executor, *, until=None, interval=0.02, accelerator_check=None, platform=None):
+    """Run until a final job event (or ``until``) or a session-ending failure.
+
+    ``accelerator_check`` stands in for the machine's own GPU re-check (default: no usable GPU).
+    """
     stop, events = threading.Event(), []
     until = until or (lambda event: event.get("schema_version") == "agent-job-v1" and event["state"] in FINAL)
 
@@ -317,7 +326,8 @@ def session(backend, executor, *, until=None, interval=0.02):
 
     def jobs(client, emit, stop, renew_interval):
         return JobWorker(client, executor, SETTINGS, emit=emit, stop=stop,
-                         renew_interval=renew_interval, platform=PLATFORM)
+                         renew_interval=renew_interval, platform=platform or PLATFORM,
+                         accelerator_check=accelerator_check or (lambda accelerator, platform: False))
 
     client = AgentClient(backend.url, "host-1", "runner-1", allow_insecure_loopback=True)
     code = run_session(client, SECRET, interval, diagnose=lambda: pytest.fail("no diagnostics queued"),
@@ -434,10 +444,69 @@ def test_profile_for_another_platform_is_refused(tmp_path):
     lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
              "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
     with pytest.raises(JobRefused) as caught:
-        authorize(lease, None, PLATFORM, SETTINGS)
+        authorize(lease, [], PLATFORM, SETTINGS)
     assert caught.value.code == "RUNTIME_PLATFORM_UNSUPPORTED"
-    spec, digest = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
     assert validate_request(spec) == digest
+
+
+def test_model_size_ceiling_boundary_is_authorized_then_too_large():
+    model = dict(MODEL, size_bytes=MAX_ARTIFACT_BYTES)
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": model}
+    spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert spec["model_artifact"]["download_bytes"] == MAX_ARTIFACT_BYTES
+    assert validate_request(spec) == digest
+    model["size_bytes"] += 1
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert caught.value.code == "MODEL_TOO_LARGE"
+
+
+def test_every_mapped_failure_code_fits_the_backend_pattern():
+    # backend/models.py JOB_FAILURE_PATTERN
+    pattern = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+    assert all(pattern.fullmatch(code) for code in _ERROR_CODES.values())
+    assert _ERROR_CODES["artifact_insufficient_storage"] == "ARTIFACT_INSUFFICIENT_STORAGE"
+
+
+class StorageExecutor(FakeExecutor):
+    """Real cache acquisition for one stage, refused by a too-small free-space reading."""
+
+    def __init__(self, workspace, stage):
+        super().__init__(workspace)
+        self.local = LocalExecutor(workspace, SETTINGS)
+        self.stage = stage
+
+    def acquire_runtime(self, spec, digest, cancel_event):
+        if self.stage != "runtime":
+            return super().acquire_runtime(spec, digest, cancel_event)
+        self.calls.append("runtime")
+        return self.local.acquire_runtime(spec, digest, cancel_event)
+
+    def acquire_model(self, spec, digest, cancel_event):
+        self.calls.append("model")
+        return self.local.acquire_model(spec, digest, cancel_event)
+
+
+@pytest.mark.parametrize("stage", ["runtime", "model"])
+def test_insufficient_cache_space_fails_with_storage_code_before_download(backend, tmp_path,
+                                                                         monkeypatch, stage):
+    size = PROFILE["artifact"]["download_bytes"] if stage == "runtime" else MODEL["size_bytes"]
+    free = model_cache.required_free_bytes(size) - 1
+    monkeypatch.setattr(model_cache.shutil, "disk_usage",
+                        lambda path: SimpleNamespace(total=free, used=0, free=free))
+    monkeypatch.setattr(model_cache, "_open_url", lambda *args, **kwargs: pytest.fail("downloaded"))
+    backend.add(make_job())
+    executor = StorageExecutor(tmp_path, stage)
+    code, events = session(backend, executor)
+    assert code == 0 and executor.runners == []
+    assert executor.calls == (["runtime"] if stage == "runtime" else ["runtime", "model"])
+    assert job_events(events)[-1] == ("failed", "ARTIFACT_INSUFFICIENT_STORAGE")
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"]) == (
+        "failed", "NOT_TESTED", "ARTIFACT_INSUFFICIENT_STORAGE")
+    assert [path.name for path in (tmp_path / "cache").iterdir()] == []
 
 
 def test_runner_timeout_is_failed_with_fixed_code(backend, tmp_path):
@@ -573,7 +642,7 @@ def test_client_refuses_oversized_or_malformed_log_uploads_before_sending(backen
 def test_job_request_is_not_accepted_by_the_development_cli(tmp_path, capsys):
     lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
              "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
-    spec, _ = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    spec, _ = authorize(lease, TABLE, PLATFORM, SETTINGS)
     path = tmp_path / "job.json"
     path.write_text(json.dumps(spec))
     assert runner_cli.main(["review", "--request", str(path)]) == 2
@@ -601,3 +670,185 @@ def test_cli_rejects_missing_job_workspace_before_enrollment(backend, tmp_path, 
                      "--job-workspace", str(tmp_path / "missing")])
     assert code == 2 and backend.requests == []
     assert json.loads(capsys.readouterr().out)["reason"] == "invalid_input_or_io"
+
+
+class TamperedRunner(FakeRunner):
+    def wait(self):
+        (self.job_dir / "stdout.log").write_bytes(b"")
+        return {"state": "failed", "error": "staged_model_modified", "runtime_retained": False,
+                "process": {"state": "succeeded", "returncode": 0, "stdout_bytes": 0, "stderr_bytes": 0}}
+
+
+class TamperedExecutor(FakeExecutor):
+    def runner(self, spec, runtime_path, model_path, digest):
+        runner = TamperedRunner(self, spec)
+        self.runners.append(runner)
+        return runner
+
+
+def test_model_modified_through_its_link_fails_verification(backend, tmp_path):
+    backend.add(make_job())
+    code, events = session(backend, TamperedExecutor(tmp_path))
+    assert job_events(events)[-1] == ("failed", "ARTIFACT_VERIFICATION_FAILED")
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["artifacts"]) == (
+        "failed", "FAILED", [])
+
+
+@pytest.mark.parametrize("same_device,code", [
+    (False, "insufficient_workspace"),  # the job would have to copy the model
+    (True, "artifact_insufficient_storage"),  # linked: only the cache needs space
+])
+def test_job_copy_space_is_checked_before_download_only_across_filesystems(
+        tmp_path, monkeypatch, same_device, code):
+    from compass_agent import job_worker
+
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
+    spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
+    monkeypatch.setattr(job_worker, "_same_device", lambda first, second: same_device)
+    monkeypatch.setattr(model_cache.shutil, "disk_usage",
+                        lambda path: SimpleNamespace(total=1, used=0, free=1))
+    monkeypatch.setattr(model_cache, "_open_url", lambda *args, **kwargs: pytest.fail("downloaded"))
+    with pytest.raises(PlanError) as caught:
+        LocalExecutor(tmp_path, SETTINGS).acquire_model(spec, digest, None)
+    assert caught.value.code == code
+
+
+LINUX_X64 = ("linux", "x86_64")
+CUDA13_X64 = next(p for p in TABLE if p["id"] == "llama-cpp-b12110-cuda13-linux-x86-64")
+
+
+def linux_x64(monkeypatch):
+    from compass_agent import runner_contract
+
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+
+
+def test_lease_runtime_v2_copies_accelerator_and_extra_archives():
+    cpu = lease_runtime(PROFILE)
+    assert cpu["accelerator"] is None and cpu["extra_artifacts"] == []
+    gpu = lease_runtime(CUDA13_X64)
+    assert gpu["backend"] == "cuda" and gpu["accelerator"] == CUDA13_X64["accelerator"]
+    assert gpu["extra_artifacts"] == CUDA13_X64["extra_artifacts"]
+    gpu["accelerator"]["device"] = "changed"
+    assert CUDA13_X64["accelerator"]["device"] == "CUDA0"  # a copy, never the packaged table
+
+
+@pytest.mark.parametrize("change", [
+    lambda runtime: runtime.pop("accelerator"),  # a v1-shaped lease
+    lambda runtime: runtime.pop("extra_artifacts"),
+    lambda runtime: runtime.update(accelerator=dict(CUDA13_X64["accelerator"])),
+    lambda runtime: runtime.update(extra_artifacts=list(CUDA13_X64["extra_artifacts"])),
+    lambda runtime: runtime.update(backend="cuda"),
+])
+def test_lease_runtime_must_copy_the_v2_profile_exactly(change):
+    runtime = lease_runtime(PROFILE)
+    change(runtime)
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None, "runtime": runtime, "model": dict(MODEL)}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert caught.value.code == "RUNTIME_PROFILE_MISMATCH"
+
+
+def test_gpu_profile_of_another_platform_is_not_accepted():
+    other = next(p for p in TABLE if p["accelerator"] and p["platform"] != PROFILE["platform"])
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(other), "model": dict(MODEL)}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert caught.value.code == "RUNTIME_PROFILE_MISMATCH"
+
+
+def test_gpu_lease_maps_to_a_gpu_runner_request(monkeypatch):
+    linux_x64(monkeypatch)
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(CUDA13_X64), "model": dict(MODEL)}
+    spec, digest = authorize(lease, TABLE, LINUX_X64, SETTINGS)
+    assert validate_request(spec) == digest
+    assert spec["schema_version"] == "agent-job-gpu-run-v1" and spec["scope"] == "server_job_lease"
+    assert spec["adapter"] == "llama-completion-gpu-b12110"
+    assert spec["accelerator"] == CUDA13_X64["accelerator"]
+    [extra] = spec["runtime_extras"]
+    pinned = CUDA13_X64["extra_artifacts"][0]
+    assert (extra["source"], extra["checksum"], extra["download_bytes"], extra["installed_bytes"]) == (
+        pinned["source"], pinned["checksum"], pinned["download_bytes"], pinned["installed_bytes"])
+    assert (extra["role"], extra["name"], extra["os"], extra["architecture"]) == (
+        "dependency", "cuda-runtime", "linux", "x86_64")
+
+
+def test_gpu_job_rechecks_the_machine_then_runs_with_extra_archives(backend, tmp_path, monkeypatch):
+    linux_x64(monkeypatch)
+    checks = []
+    backend.add(make_job(), runtime=lease_runtime(CUDA13_X64))
+    executor = FakeExecutor(tmp_path)
+    code, events = session(backend, executor, platform=LINUX_X64,
+                           accelerator_check=lambda accelerator, platform: checks.append(
+                               (accelerator, platform)) or True)
+    assert code == 0 and job_events(events)[-1] == ("succeeded", None)
+    assert checks == [(CUDA13_X64["accelerator"], LINUX_X64)]
+    assert executor.calls == ["runtime", "extras", "model"]
+    [runner] = executor.runners
+    assert runner.extra_paths == [tmp_path / "extra-0.archive"]
+    assert runner.spec["accelerator"]["device"] == "CUDA0"
+    messages = [item["message"] for item in backend.events]
+    assert "GPU inference started (cuda, CUDA0)" in messages
+    assert backend.logs[0]["message"].startswith("GPU (cuda, CUDA0) inference succeeded: runtime "
+                                                 "llama-cpp-b12110-cuda13-linux-x86-64")
+
+
+@pytest.mark.parametrize("check", [lambda accelerator, platform: False,
+                                   lambda accelerator, platform: None,
+                                   lambda accelerator, platform: 1 / 0])
+def test_gpu_job_without_a_usable_gpu_is_refused_before_any_download(backend, tmp_path, monkeypatch, check):
+    linux_x64(monkeypatch)
+    backend.add(make_job(), runtime=lease_runtime(CUDA13_X64))
+    executor = FakeExecutor(tmp_path)
+    code, events = session(backend, executor, platform=LINUX_X64, accelerator_check=check)
+    assert code == 0 and executor.calls == [] and executor.runners == []
+    assert job_events(events) == [("claimed", None), ("refused", "GPU_UNAVAILABLE"), ("failed", "GPU_UNAVAILABLE")]
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"]) == (
+        "failed", "NOT_TESTED", "GPU_UNAVAILABLE")
+
+
+class GpuFailureRunner(FakeRunner):
+    def wait(self):
+        (self.job_dir / "stdout.log").write_bytes(b"")
+        return {"state": "failed", "error": self.executor.error, "runtime_retained": False,
+                "gpu_offload": {"device": None, "offloaded_layers": 3, "total_layers": 29},
+                "process": {"state": "succeeded", "returncode": 0, "stdout_bytes": 0, "stderr_bytes": 0}}
+
+
+class GpuFailureExecutor(FakeExecutor):
+    def __init__(self, workspace, error):
+        super().__init__(workspace)
+        self.error = error
+
+    def runner(self, spec, runtime_path, model_path, digest, extra_paths=None):
+        runner = GpuFailureRunner(self, spec)
+        self.runners.append(runner)
+        return runner
+
+
+@pytest.mark.parametrize("error,code", [("gpu_unavailable", "GPU_UNAVAILABLE"),
+                                        ("gpu_offload_incomplete", "GPU_OFFLOAD_INCOMPLETE")])
+def test_gpu_run_without_full_offload_is_a_failed_validation(backend, tmp_path, monkeypatch, error, code):
+    linux_x64(monkeypatch)
+    backend.add(make_job(), runtime=lease_runtime(CUDA13_X64))
+    code_, events = session(backend, GpuFailureExecutor(tmp_path, error), platform=LINUX_X64,
+                            accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("failed", code)
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"], result["artifacts"]) == (
+        "failed", "FAILED", code, [])
+    assert any(item["message"] == "GPU offload: device not initialized, 3/29 layers" for item in backend.logs)
+
+
+def test_new_failure_codes_fit_the_backend_pattern():
+    from compass_agent.job_worker import _RUN_ERRORS
+
+    pattern = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+    assert all(pattern.fullmatch(code) for code, _ in _RUN_ERRORS.values())
+    assert pattern.fullmatch("GPU_UNAVAILABLE")

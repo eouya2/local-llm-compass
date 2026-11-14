@@ -1,0 +1,162 @@
+{
+  "schema": "hw02-detection-evidence-v1",
+  "recorded_at": "2026-11-13",
+  "purpose": "Real-device check of HW-01 v0.2.0 detection: storage capacity and medium, GPU device_kind, and the inventory fallback without Fastfetch.",
+  "privacy": "Summaries only. Host names, user names, home paths, device names, serials and device paths were checked absent from every report and are not recorded here.",
+  "method": {
+    "commit": "2568604 (volume-mapped medium); the real-machine test assertion was relaxed for WSL/VM/container afterwards",
+    "detect_modes": {
+      "full": "detect --fastfetch <pinned 2.61.0>",
+      "no_fastfetch": "detect --fastfetch <missing path>",
+      "inventory_only": "detect --inventory-only"
+    },
+    "checks": "Draft 2020-12 schema with format checker, tools/check_hardware_semantics.py, private-string scan; doctor output against contracts/agent-onboarding.schema.json; the storage child's own medium answer printed before the virtualization rule",
+    "fastfetch": "Neither remote host has Fastfetch on PATH; the official 2.61.0 Linux release archive was unpacked into the temporary directory and removed afterwards.",
+    "cleanup": "Each remote run used a mktemp directory (venv, uv cache, Fastfetch, reports) that was deleted; nothing was installed system-wide."
+  },
+  "devices": [
+    {
+      "device": "Apple M5 Max (local)",
+      "python": "3.13",
+      "fastfetch": "2.61.0",
+      "tests": "1519 passed; Ruff passed",
+      "full": {
+        "os": "macos",
+        "arch": "aarch64",
+        "cpu": "Apple M5 Max",
+        "cores": [
+          18,
+          18
+        ],
+        "ram_total": 137438953472,
+        "ram_available": "observed",
+        "user_data_total": 1995165736960,
+        "user_data_available": "observed",
+        "medium": "ssd (diskutil SolidState of the home volume's device)",
+        "gpu": {
+          "model": "Apple M5 Max",
+          "device_kind": "unknown"
+        }
+      },
+      "no_fastfetch": {
+        "cpu": "Apple M5 Max",
+        "cores": [
+          18,
+          18
+        ],
+        "ram_available": "observed",
+        "storage_bytes": "observed",
+        "medium": "ssd",
+        "gpu_inventory": "unknown (command_unavailable)"
+      },
+      "doctor": {
+        "with_fastfetch": "ready",
+        "without_fastfetch": "needs_attention (exit 0)"
+      }
+    },
+    {
+      "device": "NVIDIA DGX Spark (GB10, native Ubuntu)",
+      "python": "3.13.16",
+      "fastfetch": "2.61.0 (temporary release archive)",
+      "tests": "1519 passed; Ruff passed",
+      "full": {
+        "os": "linux",
+        "distribution": "Ubuntu",
+        "arch": "aarch64",
+        "cpu": "Cortex-A725*5 + Cortex-X925*5 + Cortex-A725*5 + Cortex-X925*5",
+        "cores": [
+          20,
+          20
+        ],
+        "ram_total": 130593935360,
+        "ram_available": "observed",
+        "user_data_total": 3922556002304,
+        "user_data_available": "observed",
+        "medium": "ssd (sysfs rotational=0 of the home partition's disk)",
+        "gpu": {
+          "model": "NVIDIA GB10",
+          "device_kind": "unknown (not promoted)"
+        }
+      },
+      "no_fastfetch": {
+        "cpu": "Cortex-X925 + Cortex-A725 (lscpu)",
+        "cores": [
+          20,
+          20
+        ],
+        "ram_available": "observed",
+        "storage_bytes": "observed",
+        "medium": "ssd",
+        "gpu_inventory": "unknown (command_unavailable)"
+      },
+      "doctor": {
+        "with_fastfetch": "ready",
+        "without_fastfetch": "needs_attention (exit 0)"
+      },
+      "raw": {
+        "fastfetch_gpu": {
+          "type": "Discrete",
+          "platformApi": "DRM (card0)"
+        },
+        "storage_child_medium": "ssd"
+      },
+      "finding": "Fastfetch's Linux DRM path calls the GB10 SoC 'Discrete'; device_kind stays unknown on purpose."
+    },
+    {
+      "device": "WSL2 Ubuntu on Windows (AMD Ryzen 7 8745HS, Radeon 780M)",
+      "python": "3.13.11",
+      "fastfetch": "2.61.0 (temporary release archive)",
+      "tests": "1518 passed, 1 failed on 2568604: the real-machine test expected ssd/hdd/not_measured but WSL correctly reports virtualization_boundary; assertion fixed afterwards and the failure mode reproduced locally, full suite not re-run on WSL",
+      "full": {
+        "os": "linux",
+        "context": "wsl",
+        "arch": "x86_64",
+        "cpu": "AMD Ryzen 7 8745HS",
+        "cores": [
+          8,
+          16
+        ],
+        "ram_total": 13490618368,
+        "ram_available": "observed",
+        "user_data_total": 1081101176832,
+        "user_data_available": "observed",
+        "medium": "unknown (virtualization_boundary)",
+        "gpu": {
+          "model": "AMD Radeon 780M Graphics",
+          "device_kind": "integrated"
+        }
+      },
+      "no_fastfetch": {
+        "cpu": "AMD Ryzen 7 8745HS",
+        "cores": [
+          8,
+          16
+        ],
+        "ram_available": "observed",
+        "storage_bytes": "observed",
+        "medium": "unknown (virtualization_boundary)",
+        "gpu_inventory": "unknown (command_unavailable)"
+      },
+      "doctor": {
+        "with_fastfetch": "ready",
+        "without_fastfetch": "needs_attention (exit 0)"
+      },
+      "raw": {
+        "fastfetch_gpu": {
+          "type": "Integrated",
+          "platformApi": "WDDM 3.2"
+        },
+        "storage_child_medium": "hdd"
+      },
+      "finding": "The WSL2 virtual disk reports rotational=1 (Fastfetch also lists it as HDD); the report keeps the medium unknown (virtualization_boundary) instead of a wrong 'hdd'."
+    }
+  ],
+  "fixed_during_check": [
+    "No-Fastfetch CPU label was unknown on WSL2 ('w/ Radeon 780M Graphics' suffix contains a slash) and on DGX Spark (ARM /proc/cpuinfo has no model name); fixed in 69b9d08 and re-run on both hosts.",
+    "Review on #53: the medium came from Fastfetch's unmapped disk list; since 2568604 it is read from the home volume's own device and verified on all three machines above."
+  ],
+  "not_verified": [
+    "native Windows seek-penalty path on real hardware (runs in Windows CI only)",
+    "Linux homes on device-mapper/LUKS, md RAID, btrfs or NFS on real hardware (synthetic sysfs/mountinfo tests only)"
+  ]
+}

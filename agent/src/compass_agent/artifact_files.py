@@ -263,7 +263,7 @@ def _measure_member(stream, size, budget, *, capture=False, binary=False):
             "body": bytes(body), "slices": slices}
 
 
-def _archive(stream, artifact, layout, environment, budget):
+def _archive(stream, artifact, layout, environment, budget, libraries=False):
     inventory = _Inventory()
     roles = {item["path"]: item["role"] for item in (layout or {}).get("files", [])}
     entrypoint = (environment or {}).get("entrypoint")
@@ -278,8 +278,8 @@ def _archive(stream, artifact, layout, environment, budget):
             retained_metadata += size
             if retained_metadata > 16 * _CHUNK:
                 _fail("archive_metadata_limit")
-        inventory.files[name] = _measure_member(handle, size, member_budget,
-                                                capture=capture, binary=name == entrypoint)
+        inventory.files[name] = _measure_member(handle, size, member_budget, capture=capture,
+                                                binary=libraries or name == entrypoint)
 
     magic = stream.read(6)
     stream.seek(0)
@@ -506,8 +506,16 @@ def _wheel(inventory, artifact, environment, artifacts):
         _fail("wheel_record_mismatch")
 
 
-def inspect_file_artifact(artifact, path, *, model_layout, runtime_environment, artifacts, budget):
-    """Return measured, path-free facts or a sanitized PlanError; execute nothing."""
+def inspect_file_artifact(artifact, path, *, model_layout, runtime_environment, artifacts, budget,
+                          shared_libraries=False):
+    """Return measured, path-free facts or a sanitized PlanError; execute nothing.
+
+    ``shared_libraries`` inspects a ``dependency`` archive that is extracted beside a
+    runtime (e.g. CUDA runtime libraries): every member must be a regular file whose
+    binary header matches the artifact's os/architecture. No entrypoint is required.
+    """
+    if shared_libraries and (artifact["role"] != "dependency" or artifact["format"] != "archive"):
+        _fail("unsupported_artifact_format")
     try:
         with open_regular(path, budget) as stream:
             checksum, size = hash_stream(stream)
@@ -535,13 +543,20 @@ def inspect_file_artifact(artifact, path, *, model_layout, runtime_environment, 
                 return result
             if artifact["format"] not in {"archive", "wheel"}:
                 _fail("unsupported_artifact_format")
-            inventory = _archive(stream, artifact, model_layout, runtime_environment, budget)
+            inventory = _archive(stream, artifact, model_layout, runtime_environment, budget,
+                                 libraries=shared_libraries)
             result["file_count"] = len(inventory.files)
             result["checks"].extend(["archive_inventory_safe", "artifact_installed_size_verified"])
             if inventory.links:
                 result["internal_symlink_count"] = len(inventory.links)
                 result["checks"].append("same_directory_file_symlinks_verified")
-            if artifact["format"] == "wheel":
+            if shared_libraries:
+                if not inventory.files:
+                    _fail("runtime_library_missing")
+                for entry in inventory.files.values():
+                    _binary_platform(entry["body"], entry["size_bytes"], artifact, entry["slices"])
+                result["checks"].append("runtime_library_platform_headers_verified")
+            elif artifact["format"] == "wheel":
                 _wheel(inventory, artifact, runtime_environment, artifacts)
                 result["checks"].extend(["wheel_metadata_verified", "wheel_dependencies_verified", "wheel_record_verified"])
             elif artifact["role"] == "model":

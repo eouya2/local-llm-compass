@@ -1,12 +1,14 @@
-"""Agent-side execution of server-leased CPU inference jobs, one at a time.
+"""Agent-side execution of server-leased inference jobs (CPU or one GPU), one at a time.
 
 A server lease is necessary but not sufficient. Before anything is downloaded
-or executed the agent checks the job against its OWN packaged runtime profile
-for this machine and the CPU runner's limits; otherwise it reports a `failed`
-result with a fixed failure code and never executes. The job runs on a worker
-thread so the session's heartbeats and this module's lease renewals keep their
-own cadence. Uploaded progress, logs and results never contain local paths,
-the prompt, tokens or raw exception text.
+or executed the agent checks the job against its OWN packaged runtime profiles
+for this machine and the runner's limits; otherwise it reports a `failed`
+result with a fixed failure code and never executes. A GPU profile is also
+re-checked against the agent's own detection (vendor, execution context,
+driver floor) before any download; a mismatch is ``GPU_UNAVAILABLE``, never a
+silent CPU run. The job runs on a worker thread so the session's heartbeats and
+this module's lease renewals keep their own cadence. Uploaded progress, logs and
+results never contain local paths, the prompt, tokens or raw exception text.
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ import json
 import math
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -26,8 +29,8 @@ from urllib.parse import urlsplit
 from .connection import JOB_ATTEMPTS, ConnectionFailure
 from .planning_validation import CONTRACTS, PlanError, load_json
 from .runner_contract import (
-    ADAPTER, JOB_REQUEST, MAX_ARTIFACT_BYTES, REQUEST_KINDS, check_native_target, native_platform,
-    validate_request,
+    ADAPTER, GPU_ADAPTER, JOB_GPU_REQUEST, JOB_REQUEST, MAX_ARTIFACT_BYTES, REQUEST_KINDS,
+    check_native_target, is_gpu_request, native_platform, validate_request,
 )
 
 PROFILES = CONTRACTS / "runtime-profiles.json"
@@ -53,13 +56,25 @@ _ERROR_CODES = {
     "artifact_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
     "artifact_download_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
     "artifact_installed_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
+    "artifact_changed": "ARTIFACT_VERIFICATION_FAILED",
+    "staged_model_modified": "ARTIFACT_VERIFICATION_FAILED",
     "model_cache_io_failed": "ARTIFACT_CACHE_FAILED",
+    "artifact_insufficient_storage": "ARTIFACT_INSUFFICIENT_STORAGE",
     "insufficient_workspace": "INSUFFICIENT_WORKSPACE",
     "runner_cleanup_failed": "RUNNER_CLEANUP_FAILED",
     "process_cleanup_failed": "RUNNER_CLEANUP_FAILED",
     "runner_staging_cleanup_failed": "RUNNER_CLEANUP_FAILED",
     "unsupported_process_platform": "RUNTIME_PLATFORM_UNSUPPORTED",
     "runner_io_failed": "RUNNER_IO_FAILED",
+}
+# Manifest error of a run whose process ended -> (failure code, execution_validation).
+_RUN_ERRORS = {
+    "runtime_configuration_mismatch": ("RUNTIME_CONFIGURATION_MISMATCH", "FAILED"),
+    # The process ran, but on bytes no longer matching the verified model.
+    "staged_model_modified": ("ARTIFACT_VERIFICATION_FAILED", "FAILED"),
+    # The GPU never initialized for this run (device missing, backend or driver library failed).
+    "gpu_unavailable": ("GPU_UNAVAILABLE", "FAILED"),
+    "gpu_offload_incomplete": ("GPU_OFFLOAD_INCOMPLETE", "FAILED"),
 }
 # Runner end state -> (failure code, execution_validation) when the process ran.
 _RUNNER_STATES = {
@@ -129,29 +144,37 @@ def job_event(job_id, state, *, reason=None, http_status=None, progress=None):
 def load_profiles(path=PROFILES):
     """The packaged copy of contracts/runtime-profiles.json (byte-identical, tested)."""
     table = load_json(path)
-    if (not isinstance(table, dict) or table.get("schema_version") != "runtime-profiles-v1"
+    if (not isinstance(table, dict) or table.get("schema_version") != "runtime-profiles-v2"
             or not isinstance(table.get("profiles"), list)):
         raise PlanError("invalid_runtime_profiles")
     return table["profiles"]
 
 
-def select_profile(profiles, platform):
-    """Exact HW-01 os/architecture match; no default, nearest or fallback profile."""
+def platform_profiles(profiles, platform):
+    """Every profile for this exact HW-01 os/architecture (CPU and GPU); never a nearest match."""
     if platform is None:
-        return None
+        return []
     key = {"os": platform[0], "architecture": platform[1]}
-    matches = [profile for profile in profiles if profile.get("platform") == key]
+    return [profile for profile in profiles if profile.get("platform") == key]
+
+
+def select_profile(profiles, platform):
+    """The single CPU profile for this exact os/architecture; no default or fallback profile."""
+    matches = [profile for profile in platform_profiles(profiles, platform)
+               if profile.get("accelerator") is None]
     return matches[0] if len(matches) == 1 else None
 
 
 def lease_runtime(profile):
-    """The D5 `lease.runtime` object the server must copy from this profile."""
+    """The D5 v2 `lease.runtime` object the server must copy from this profile."""
     runtime, artifact = profile["runtime"], profile["artifact"]
     return {"profile_id": profile["id"], "name": runtime["name"], "version": runtime["version"],
             "backend": runtime["backend"], "source": artifact["source"], "checksum": artifact["checksum"],
             "download_bytes": artifact["download_bytes"], "installed_bytes": artifact["installed_bytes"],
             "format": artifact["format"], "entrypoint": profile["entrypoint"],
-            "source_revision": runtime["source_revision"], "license": profile["license"]["spdx_id"]}
+            "source_revision": runtime["source_revision"], "license": profile["license"]["spdx_id"],
+            "accelerator": json.loads(json.dumps(profile["accelerator"])),
+            "extra_artifacts": json.loads(json.dumps(profile["extra_artifacts"]))}
 
 
 def _text(value, limit=4096):
@@ -174,17 +197,24 @@ def _https(value):
             and url.password is None and not url.query)
 
 
-def authorize(lease, profile, platform, settings):
-    """Return (runner request, digest) or raise JobRefused; nothing is fetched or run here."""
+def authorize(lease, profiles, platform, settings):
+    """Return (runner request, digest) or raise JobRefused; nothing is fetched or run here.
+
+    ``profiles`` is the packaged table; the lease must name one of this exact
+    platform's profiles and copy it exactly (GPU re-checks happen in JobWorker).
+    """
     job = lease["job"]
     configuration = job["configuration"]
     if configuration.get("workload") != "inference":
         raise JobRefused("JOB_WORKLOAD_UNSUPPORTED")
     if configuration.get("backend") != "llama.cpp":
         raise JobRefused("JOB_BACKEND_UNSUPPORTED")
-    if profile is None:
+    candidates = platform_profiles(profiles, platform)
+    if not candidates:
         raise JobRefused("RUNTIME_PLATFORM_UNSUPPORTED")
-    if _canonical(lease["runtime"]) != _canonical(lease_runtime(profile)):
+    named = lease["runtime"].get("profile_id") if isinstance(lease["runtime"], dict) else None
+    profile = next((item for item in candidates if item["id"] == named), None)
+    if profile is None or _canonical(lease["runtime"]) != _canonical(lease_runtime(profile)):
         raise JobRefused("RUNTIME_PROFILE_MISMATCH")
     model = lease["model"]
     if (model.keys() != _MODEL_KEYS or model["format"] != "gguf" or model["gated"] is not False
@@ -221,13 +251,20 @@ def authorize(lease, profile, platform, settings):
     return spec, digest
 
 
+# Licence text recorded for each extra-archive role (the archives carry none of their own).
+_EXTRA_LICENSES = {"cuda_runtime": "LicenseRef-NVIDIA-CUDA-Toolkit-EULA (redistributable runtime libraries)"}
+
+
 def build_request(runtime, model, supplied, context, platform, settings):
-    """Map a checked lease onto the runner's `agent-job-cpu-run-v1` request."""
+    """Map a checked lease onto the runner's `agent-job-cpu-run-v1` / `agent-job-gpu-run-v1` request."""
     common = {"gated": False, "access_conditions": None, "os": platform[0],
               "architecture": platform[1], "requires": []}
     size = model["size_bytes"]
-    return {
-        "schema_version": JOB_REQUEST, "scope": REQUEST_KINDS[JOB_REQUEST][0], "adapter": ADAPTER,
+    accelerator = runtime["accelerator"]
+    kind = JOB_REQUEST if accelerator is None else JOB_GPU_REQUEST
+    request = {
+        "schema_version": kind, "scope": REQUEST_KINDS[kind][0],
+        "adapter": ADAPTER if accelerator is None else GPU_ADAPTER,
         "runtime_artifact": {
             "id": "runtime", "kind": "package", "role": "runtime", "name": runtime["name"],
             "version": runtime["version"], "format": "archive", "source": runtime["source"],
@@ -250,13 +287,31 @@ def build_request(runtime, model, supplied, context, platform, settings):
                        "timeout_seconds": settings.run_timeout_seconds,
                        "log_limit_bytes": settings.log_limit_bytes},
     }
+    if accelerator is not None:
+        request["accelerator"] = accelerator
+        request["runtime_extras"] = [{
+            "id": f"runtime-extra-{index}", "kind": "package", "role": "dependency",
+            "name": extra["role"].replace("_", "-"),
+            "version": runtime["version"], "format": "archive", "source": extra["source"],
+            "checksum": extra["checksum"], "download_bytes": extra["download_bytes"],
+            "installed_bytes": extra["installed_bytes"],
+            "license": _EXTRA_LICENSES.get(extra["role"], "UNSPECIFIED"), **common}
+            for index, extra in enumerate(runtime["extra_artifacts"])]
+    return request
+
+
+def _same_device(first, second):
+    return os.stat(first).st_dev == os.stat(second).st_dev
 
 
 class LocalExecutor:
-    """Pinned HTTPS + SHA-256 cache acquisition and the CPU runner under one private workspace.
+    """Pinned HTTPS + SHA-256 cache acquisition and the llama.cpp runner under one private workspace.
 
-    ``<workspace>/cache`` holds verified runtime archives and models across jobs;
-    ``<workspace>/jobs`` holds one private ``cpu-run-*`` directory per job.
+    ``<workspace>/cache`` holds verified runtime archives (including GPU extra
+    archives) and models across jobs; ``<workspace>/jobs`` holds one private
+    ``cpu-run-*`` / ``gpu-run-*`` directory per job. On one filesystem a job
+    hard-links the cached model (cache publication already requires hard
+    links), so the model needs disk space once, in the cache.
     """
 
     def __init__(self, workspace, settings):
@@ -271,17 +326,34 @@ class LocalExecutor:
         return acquire_runtime(spec, self.cache, approved_digest=digest, cancel_event=cancel_event,
                                timeout_seconds=self.settings.download_timeout_seconds)["runtime_path"]
 
-    def acquire_model(self, spec, digest, cancel_event):
-        from .model_cache import acquire_model
+    def acquire_runtime_extras(self, spec, digest, cancel_event):
+        from .model_cache import acquire_runtime
 
+        return [acquire_runtime(spec, self.cache, approved_digest=digest, cancel_event=cancel_event,
+                                timeout_seconds=self.settings.download_timeout_seconds,
+                                extra_index=index)["runtime_path"]
+                for index in range(len(spec.get("runtime_extras", ())))]
+
+    def acquire_model(self, spec, digest, cancel_event):
+        from .model_cache import acquire_model, required_free_bytes
+
+        # jobs/ on another filesystem than cache/ means the job must copy the model:
+        # refuse before downloading when that volume cannot hold the copy.
+        self.jobs.mkdir(mode=0o700, exist_ok=True)
+        cache = self.cache if self.cache.exists() else self.workspace
+        size = spec["model_artifact"]["download_bytes"]
+        if (not _same_device(cache, self.jobs)
+                and shutil.disk_usage(self.jobs).free < required_free_bytes(size)):
+            raise PlanError("insufficient_workspace")
         return acquire_model(spec, self.cache, approved_digest=digest, cancel_event=cancel_event,
                              timeout_seconds=self.settings.download_timeout_seconds)["model_path"]
 
-    def runner(self, spec, runtime_path, model_path, digest):
-        from .runner import CpuRunner
+    def runner(self, spec, runtime_path, model_path, digest, extra_paths=()):
+        from .runner import LlamaRunner
 
         self.jobs.mkdir(mode=0o700, exist_ok=True)
-        return CpuRunner(spec, runtime_path, model_path, self.jobs, approved_digest=digest)
+        return LlamaRunner(spec, runtime_path, model_path, self.jobs, approved_digest=digest,
+                           extra_paths=extra_paths)
 
     def cleanup(self, runner):
         from .runner import cleanup_run
@@ -355,10 +427,12 @@ class JobWorker:
     seen by the job; the worker then sets the session ``stop`` event. A lost
     lease or session stops the runner and reports nothing; a local shutdown
     stops it and reports `failed`/RUNNER_STOPPED at most once, never success.
+    ``accelerator_check(accelerator, platform) -> bool`` re-checks a GPU
+    profile against this machine before anything is downloaded.
     """
 
     def __init__(self, client, executor, settings, *, emit, stop, renew_interval,
-                 profiles=None, platform=None):
+                 profiles=None, platform=None, accelerator_check=None):
         if (isinstance(renew_interval, bool) or not isinstance(renew_interval, (int, float))
                 or not math.isfinite(renew_interval) or renew_interval <= 0):
             raise ValueError("invalid_renew_interval")
@@ -374,7 +448,10 @@ class JobWorker:
             except PlanError:
                 platform = None
         self._platform = platform
-        self._profile = select_profile(load_profiles() if profiles is None else profiles, platform)
+        self._profiles = platform_profiles(load_profiles() if profiles is None else profiles, platform)
+        if accelerator_check is None:
+            from .accelerator_check import accelerator_available as accelerator_check
+        self._accelerator_check = accelerator_check
         self._lock = threading.Lock()
         self._thread = None
         self._run = None
@@ -519,8 +596,10 @@ class JobWorker:
         self._emit(job_event(run.job_id, "claimed"))
         try:
             try:
-                spec, digest = authorize(run.lease, self._profile, self._platform, self._settings)
+                spec, digest = authorize(run.lease, self._profiles, self._platform, self._settings)
                 refusal = None
+                if is_gpu_request(spec) and not self._gpu_ready(spec["accelerator"]):
+                    refusal = "GPU_UNAVAILABLE"
             except JobRefused as error:
                 spec = digest = None
                 refusal = error.code
@@ -554,16 +633,30 @@ class JobWorker:
             if keeper.is_alive():
                 keeper.join()
 
+    def _gpu_ready(self, accelerator):
+        try:
+            return self._accelerator_check(accelerator, self._platform) is True
+        except Exception:
+            # A probe that cannot answer is not evidence of a usable GPU.
+            return False
+
     def _inference(self, run, spec, digest):
         runner = None
         try:
             if run.abort.is_set():
                 return None, None, None
             runtime_path = self._executor.acquire_runtime(spec, digest, run.abort)
-            self._progress(run, 20, "Pinned runtime archive verified")
+            extra_paths = []
+            if spec.get("runtime_extras"):
+                extra_paths = self._executor.acquire_runtime_extras(spec, digest, run.abort)
+            self._progress(run, 20, "Pinned runtime archive verified" if not extra_paths
+                           else "Pinned runtime and GPU library archives verified")
             model_path = self._executor.acquire_model(spec, digest, run.abort)
             self._progress(run, 40, "Pinned model file verified")
-            runner = self._executor.runner(spec, runtime_path, model_path, digest)
+            if is_gpu_request(spec):
+                runner = self._executor.runner(spec, runtime_path, model_path, digest, extra_paths=extra_paths)
+            else:
+                runner = self._executor.runner(spec, runtime_path, model_path, digest)
             with run.lock:
                 run.runner = runner
                 pending = set(run.reasons)
@@ -576,7 +669,9 @@ class JobWorker:
             started = time.monotonic()
             runner.start()
             if not run.abort.is_set():
-                self._progress(run, 50, "CPU inference started")
+                self._progress(run, 50, "GPU inference started ({}, {})".format(
+                    spec["accelerator"]["backend"], spec["accelerator"]["device"])
+                    if is_gpu_request(spec) else "CPU inference started")
             manifest = runner.wait()
             run.duration = time.monotonic() - started
             return manifest, None, runner
@@ -606,8 +701,9 @@ class JobWorker:
             status, validation, code = "cancelled", "NOT_TESTED", None
         elif error is not None:
             status, validation, code = "failed", "NOT_TESTED", _ERROR_CODES.get(error, "RUNNER_START_FAILED")
-        elif state == "failed" and manifest.get("error") == "runtime_configuration_mismatch":
-            status, validation, code = "failed", "FAILED", "RUNTIME_CONFIGURATION_MISMATCH"
+        elif state == "failed" and manifest.get("error") in _RUN_ERRORS:
+            code, validation = _RUN_ERRORS[manifest["error"]]
+            status = "failed"
         else:
             code, validation = _RUNNER_STATES.get(state, ("RUNNER_FAILED", "NOT_TESTED"))
             status = "failed"
@@ -630,9 +726,11 @@ class JobWorker:
         process = manifest.get("process") or {}
         parameters = spec["parameters"]
         model = run.lease["model"]
-        summary = ("CPU inference {state}: runtime {profile}, model {model}@{revision}, context {context} "
+        gpu = spec.get("accelerator")
+        summary = ("{kind} inference {state}: runtime {profile}, model {model}@{revision}, context {context} "
                    "tokens, max_tokens {tokens}, threads {threads}, exit code {code}, duration {duration}, "
                    "output {output} bytes").format(
+            kind="CPU" if gpu is None else "GPU ({}, {})".format(gpu["backend"], gpu["device"]),
             state=manifest["state"], profile=run.lease["runtime"]["profile_id"], model=model["model_id"],
             revision=model["revision"], context=parameters["context_tokens"],
             tokens=parameters["max_tokens"], threads=parameters["threads"],
@@ -640,6 +738,13 @@ class JobWorker:
             duration="unknown" if run.duration is None else "%.1f s" % run.duration,
             output=process.get("stdout_bytes", "unknown"))
         entries = [self._entry(run, "info" if manifest["state"] == "succeeded" else "error", summary)]
+        offload = manifest.get("gpu_offload")
+        if gpu is not None and isinstance(offload, dict):
+            layers = ["unknown" if offload.get(key) is None else offload[key]
+                      for key in ("offloaded_layers", "total_layers")]
+            entries.append(self._entry(run, "info" if manifest["state"] == "succeeded" else "error",
+                                       "GPU offload: device {}, {}/{} layers".format(
+                                           offload.get("device") or "not initialized", *layers)))
         try:
             checksum, size, preview, truncated = _output(
                 runner.logs()["stdout"], set(self._executor.private_paths()) | {str(runner.job_dir)})

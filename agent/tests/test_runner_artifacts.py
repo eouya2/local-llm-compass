@@ -1,5 +1,6 @@
 """Synthetic private archive fixtures only; no executable or network is invoked."""
 
+import errno
 import hashlib
 import io
 import json
@@ -8,6 +9,7 @@ import stat
 import struct
 import tarfile
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -123,7 +125,11 @@ def test_stages_exact_bytes_private_modes_and_path_free_facts(tmp_path, format):
         assert stat.S_IMODE(directory.stat().st_mode) == 0o700
     for path in (result["executable"], job / "runtime/bin/libggml.so.1"):
         assert stat.S_IMODE(path.stat().st_mode) == 0o500
-    assert stat.S_IMODE(result["model"].stat().st_mode) == 0o400
+    # Same filesystem: the model shares the source inode; its mode is left untouched.
+    staged, source = result["model"].stat(), model.stat()
+    assert (staged.st_ino, staged.st_nlink) == (source.st_ino, 2)
+    assert staged.st_mode == source.st_mode
+    assert result["measurements"]["model_staging"] == "hard_link"
     assert result["measurements"]["runtime"]["checksum"] == spec["runtime_artifact"]["checksum"]
     assert result["measurements"]["model"]["checksum"] == spec["model_artifact"]["checksum"]
     assert "runtime_binary_platform_header_verified" in result["measurements"]["runtime"]["checks"]
@@ -264,8 +270,20 @@ def test_nonregular_input_refused_before_read(tmp_path, source_kind):
     assert list(job.iterdir()) == []
 
 
-def test_source_changes_after_snapshot_do_not_change_staged_bytes(tmp_path, monkeypatch):
+def no_link(monkeypatch, error=errno.EXDEV):
+    calls = []
+
+    def refuse(source, destination, **kwargs):
+        calls.append(kwargs)
+        raise OSError(error, os.strerror(error))
+
+    monkeypatch.setattr(runner_artifacts.os, "link", refuse)
+    return calls
+
+
+def test_copied_model_is_isolated_from_later_source_changes(tmp_path, monkeypatch):
     spec, runtime, model, job = inputs(tmp_path)
+    no_link(monkeypatch)
     original_model = model.read_bytes()
     inspect = runner_artifacts.inspect_file_artifact
 
@@ -280,6 +298,89 @@ def test_source_changes_after_snapshot_do_not_change_staged_bytes(tmp_path, monk
     assert result["executable"].read_bytes() == binary()
     assert result["model"].read_bytes() == original_model
     assert result["measurements"]["runtime"]["checksum"] == spec["runtime_artifact"]["checksum"]
+    assert result["measurements"]["model_staging"] == "copy"
+
+
+@pytest.mark.parametrize("after,code", [
+    ("runtime", "artifact_checksum_mismatch"),  # linked bytes change before their re-hash
+    ("model", "artifact_changed"),  # change after the re-hash breaks the pinned identity
+])
+def test_linked_model_change_during_staging_is_detected(tmp_path, monkeypatch, after, code):
+    spec, runtime, model, job = inputs(tmp_path)
+    inspect = runner_artifacts.inspect_file_artifact
+
+    def inspect_then_change_model(artifact, *args, **kwargs):
+        result = inspect(artifact, *args, **kwargs)
+        if artifact["role"] == after:
+            with open(model, "ab") as stream:
+                stream.write(b"tampered")
+        return result
+
+    monkeypatch.setattr(runner_artifacts, "inspect_file_artifact", inspect_then_change_model)
+    with pytest.raises(PlanError) as caught:
+        stage_artifacts(spec, runtime, model, job)
+    assert caught.value.code == code
+    assert list(job.iterdir()) == []
+    assert model.stat().st_nlink == 1  # only the job's link was removed
+
+
+@pytest.mark.parametrize("error", [errno.EXDEV, errno.EPERM, errno.EMLINK])
+def test_unlinkable_model_falls_back_to_a_private_copy(tmp_path, monkeypatch, error):
+    spec, runtime, model, job = inputs(tmp_path)
+    calls = no_link(monkeypatch, error)
+    result = stage_artifacts(spec, runtime, model, job)
+    assert calls == [{"follow_symlinks": False}]
+    staged = result["model"].stat()
+    assert staged.st_ino != model.stat().st_ino and staged.st_nlink == 1
+    assert stat.S_IMODE(staged.st_mode) == 0o400
+    assert result["model"].read_bytes() == model.read_bytes()
+    assert result["measurements"]["model_staging"] == "copy"
+
+
+def test_unexpected_link_failure_is_not_masked_by_a_copy(tmp_path, monkeypatch):
+    args = inputs(tmp_path)
+    no_link(monkeypatch, errno.EIO)
+    rejected("runner_artifact_staging_failed", *args)
+
+
+def test_copy_fallback_requires_job_volume_space_first(tmp_path, monkeypatch):
+    args = inputs(tmp_path)
+    no_link(monkeypatch)
+    size = args[0]["model_artifact"]["download_bytes"]
+    free = runner_artifacts.required_free_bytes(size) - 1
+    monkeypatch.setattr(runner_artifacts.shutil, "disk_usage",
+                        lambda path: SimpleNamespace(total=free, used=0, free=free))
+    rejected("insufficient_workspace", *args)
+
+
+def test_disk_full_while_copying_reports_insufficient_workspace(tmp_path, monkeypatch):
+    args = inputs(tmp_path)
+    copy = runner_artifacts._copy
+
+    class Full:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.handle.close()
+
+        def write(self, block):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    real_fdopen = os.fdopen
+
+    def full_copy(stream, destination, expected_size, budget=None):
+        runner_artifacts.os.fdopen = lambda *a: Full(real_fdopen(*a))
+        try:
+            copy(stream, destination, expected_size, budget)
+        finally:
+            runner_artifacts.os.fdopen = real_fdopen
+
+    monkeypatch.setattr(runner_artifacts, "_copy", full_copy)
+    rejected("insufficient_workspace", *args)
 
 
 def test_partial_extraction_failure_cleans_up_without_touching_inputs(tmp_path, monkeypatch):
@@ -411,3 +512,82 @@ def test_native_declaration_does_not_override_binary_header(tmp_path, monkeypatc
     for name in ("runtime_artifact", "model_artifact"):
         args[0][name].update(os="macos", architecture="aarch64")
     rejected("binary_platform_mismatch", *args)
+
+
+def with_extra(tmp_path, files, extras=(), runtime_files=None):
+    """inputs() plus one CUDA-runtime-style shared-library archive with its own top-level directory."""
+    spec, runtime, model, job = inputs(tmp_path, files=runtime_files)
+    path = tmp_path / "input-extra.tar.gz"
+    with tarfile.open(path, "w:gz") as output:
+        for name, data in files.items():
+            entry = tarfile.TarInfo(name)
+            entry.size = len(data)
+            entry.mode = 0o644
+            output.addfile(entry, io.BytesIO(data))
+        for entry, data in extras:
+            output.addfile(entry, io.BytesIO(data))
+    extra = artifact(path, "dependency", sum(map(len, files.values())))
+    extra.update(id="runtime-extra-0", name="cuda-runtime", version="b12110")
+    spec["runtime_extras"] = [extra]
+    return spec, runtime, model, job, path
+
+
+def test_extra_archive_is_extracted_beside_the_runtime_with_its_library_directory(tmp_path):
+    files = {"cudart-x64/libcudart.so.13": binary(), "cudart-x64/libcublas.so.13": binary()}
+    spec, runtime, model, job, extra = with_extra(tmp_path, files)
+    before = extra.read_bytes()
+    result = stage_artifacts(spec, runtime, model, job, [extra])
+    assert (job / "runtime/cudart-x64/libcudart.so.13").read_bytes() == binary()
+    assert stat.S_IMODE((job / "runtime/cudart-x64/libcublas.so.13").stat().st_mode) == 0o500
+    assert (job / "runtime/bin/llama-cli").read_bytes() == binary()
+    assert result["library_dirs"] == [job / "runtime/bin", job / "runtime/cudart-x64"]
+    [facts] = result["measurements"]["runtime_extras"]
+    assert facts["file_count"] == 2
+    assert "runtime_library_platform_headers_verified" in facts["checks"]
+    assert "artifact_sha256_verified" in facts["checks"]
+    assert extra.read_bytes() == before and not (job / "staging").exists()
+    assert str(tmp_path) not in json.dumps(result["measurements"])
+
+
+@pytest.mark.parametrize("files,extras,code", [
+    ({"bin/libggml.so.1": binary()}, (), "archive_path_collision"),  # would replace a runtime member
+    ({"bin/llama-cli": binary()}, (), "archive_path_collision"),
+    ({"cudart/README.txt": b"not a library"}, (), "unsupported_binary_format"),
+    ({"cudart/libcudart.so.13": binary()[:16]}, (), "unsupported_binary_platform"),
+    ({"cudart/libcudart.so.13": binary()},
+     [(tarfile.TarInfo("cudart/libcudart.so"), b"")], None),
+])
+def test_extra_archive_rejections_leave_no_partial_job(tmp_path, files, extras, code):
+    if extras:
+        link = extras[0][0]
+        link.type, link.linkname = tarfile.SYMTYPE, "libcudart.so.13"
+        code = "unsupported_archive_entry"  # aliases are only accepted inside the runtime archive
+    spec, runtime, model, job, extra = with_extra(tmp_path, files, extras)
+    with pytest.raises(PlanError) as caught:
+        stage_artifacts(spec, runtime, model, job, [extra])
+    assert caught.value.code == code
+    assert list(job.iterdir()) == []
+
+
+def test_extra_archive_for_another_architecture_is_rejected(tmp_path):
+    arm = bytearray(binary())
+    struct.pack_into("<H", arm, 18, 183)
+    spec, runtime, model, job, extra = with_extra(tmp_path, {"cudart/libcudart.so.13": bytes(arm)})
+    with pytest.raises(PlanError, match="^binary_platform_mismatch$"):
+        stage_artifacts(spec, runtime, model, job, [extra])
+
+
+@pytest.mark.parametrize("paths", [[], ["one", "two"]])
+def test_extra_paths_must_match_the_request(tmp_path, paths):
+    spec, runtime, model, job, extra = with_extra(tmp_path, {"cudart/libcudart.so.13": binary()})
+    with pytest.raises(PlanError, match="^runtime_extra_paths_mismatch$"):
+        stage_artifacts(spec, runtime, model, job, [extra for _ in paths])
+    assert list(job.iterdir()) == []
+
+
+def test_extra_archive_bytes_are_verified_against_their_pin(tmp_path):
+    spec, runtime, model, job, extra = with_extra(tmp_path, {"cudart/libcudart.so.13": binary()})
+    spec["runtime_extras"][0]["checksum"] = "sha256:" + "0" * 64
+    with pytest.raises(PlanError, match="^artifact_checksum_mismatch$"):
+        stage_artifacts(spec, runtime, model, job, [extra])
+    assert list(job.iterdir()) == []

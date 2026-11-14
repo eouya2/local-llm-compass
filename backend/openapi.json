@@ -17185,6 +17185,28 @@
           }
         ]
       },
+      "HW_mediumFact": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HW_factBase"
+          },
+          {
+            "properties": {
+              "value": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "ssd",
+                  "hdd",
+                  null
+                ]
+              }
+            }
+          }
+        ]
+      },
       "HW_installedFact": {
         "allOf": [
           {
@@ -17440,8 +17462,8 @@
       },
       "HardwareReport": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Local LLM Compass hardware capability report v0.1.0",
-        "description": "HW-01 draft. Evidence and resources only; not a model-support or successful-execution verdict.",
+        "title": "Local LLM Compass hardware capability report v0.2.0",
+        "description": "HW-01. Evidence and resources only; not a model-support or successful-execution verdict. v0.2.0 adds optional storage; v0.1.0 reports without storage remain valid.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -17459,7 +17481,10 @@
         ],
         "properties": {
           "schema_version": {
-            "const": "0.1.0"
+            "enum": [
+              "0.1.0",
+              "0.2.0"
+            ]
           },
           "report_id": {
             "type": "string",
@@ -17685,6 +17710,78 @@
                     },
                     "addressable_memory_limit_bytes": {
                       "$ref": "#/components/schemas/HW_bytesFact"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "storage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "evidence_ids",
+              "volumes"
+            ],
+            "description": "v0.2.0. Capacity visible to the reporting user for selected volumes only; never an exhaustive disk list. Paths, labels and device identifiers are not recorded.",
+            "properties": {
+              "evidence_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                },
+                "uniqueItems": true
+              },
+              "volumes": {
+                "type": "array",
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "role",
+                    "scope",
+                    "total_bytes",
+                    "available_bytes",
+                    "medium",
+                    "evidence_ids"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                    },
+                    "role": {
+                      "enum": [
+                        "user_data",
+                        "system"
+                      ]
+                    },
+                    "scope": {
+                      "enum": [
+                        "physical_host",
+                        "execution_environment",
+                        "unknown"
+                      ]
+                    },
+                    "total_bytes": {
+                      "$ref": "#/components/schemas/HW_bytesFact"
+                    },
+                    "available_bytes": {
+                      "$ref": "#/components/schemas/HW_bytesFact"
+                    },
+                    "medium": {
+                      "$ref": "#/components/schemas/HW_mediumFact"
+                    },
+                    "evidence_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                      },
+                      "uniqueItems": true
                     }
                   }
                 }
