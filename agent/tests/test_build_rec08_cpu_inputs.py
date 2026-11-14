@@ -61,7 +61,9 @@ def write_tree(tmp_path, matrices, platforms):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(json.dumps(value), encoding="utf-8")
     return {"reserved_bytes": 2 * GIB, "valid_days": 60, "evidence_commit": "0" * 40,
-            "matrices": list(matrices), "platforms": platforms}
+            "matrices": list(matrices), "platforms": platforms,
+            # 0.5 GiB of KV for LARGE at 2048 tokens; the draft (SMALL) adds none.
+            "mlx_kv_bytes_per_token": {SMALL: 0, LARGE: GIB // 4096}}
 
 
 CPU_APPLE = {"platform_id": "cpu-apple", "row": "cpu-apple-inference", "os": "macos", "architecture": "aarch64",
@@ -156,9 +158,12 @@ def test_mlx_keeps_the_faster_measured_draft_config_and_its_memory(tmp_path):
                            [APPLE_MLX])
     option, = build_inputs.build(spec_tree, root=tmp_path)["options"]
     assert (option["backend"], option["speculative"]) == ("mlx", draft)
-    # Unified pool: RSS + MLX peak of the draft configuration (2 GiB x 1.2 -> 2.5 GiB).
-    assert option["memory_bytes"] == int(2.5 * GIB) and option["memory_reference"].endswith("/draft.json")
+    # Unified pool: RSS + MLX peak of the draft configuration + full-context KV (2.5 GiB x 1.2 -> 3 GiB).
+    assert option["memory_bytes"] == 3 * GIB and option["memory_reference"].endswith("/draft.json")
     spec[(LARGE, 2048)]["eval_tokens_per_second_median"] = 90.0  # draft slower -> plain config wins
     (tmp_path / "draft.json").write_text(json.dumps(matrix("macos", "aarch64", spec, "mlx-mac", speculative=draft)))
     option, = build_inputs.build(spec_tree, root=tmp_path)["options"]
-    assert "speculative" not in option and option["memory_bytes"] == 2 * GIB
+    assert "speculative" not in option and option["memory_bytes"] == int(2.5 * GIB)
+    del spec_tree["mlx_kv_bytes_per_token"][LARGE]
+    with pytest.raises(ValueError, match="mlx_kv_bytes_per_token"):
+        build_inputs.build(spec_tree, root=tmp_path)

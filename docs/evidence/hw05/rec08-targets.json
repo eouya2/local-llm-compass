@@ -9,9 +9,27 @@
     "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_2.json",
     "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_3.json",
     "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_4.json",
-    "docs/evidence/hw05/MODEL_MATRIX_WSL2.json"
+    "docs/evidence/hw05/MODEL_MATRIX_WSL2.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_MLX.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_MLX_DRAFT.json"
   ],
   "platforms": [
+    {
+      "platform_id": "apple-metal",
+      "row": "apple-metal-inference",
+      "os": "macos",
+      "architecture": "aarch64",
+      "backend": "mlx",
+      "memory": "unified",
+      "profile_ids": [
+        "mlx-lm-0-32-2-macos-aarch64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+        "contracts/runtime-profiles.json",
+        "contracts/mlx-model-manifests.json"
+      ]
+    },
     {
       "platform_id": "apple-metal",
       "row": "apple-metal-llamacpp-inference",
@@ -130,5 +148,13 @@
         "contracts/runtime-profiles.json"
       ]
     }
-  ]
+  ],
+  "mlx_kv_bytes_per_token": {
+    "qwen3-0-6b-mlx": 114688,
+    "qwen3-1-7b-mlx": 114688,
+    "smollm3-mlx": 73728,
+    "qwen3-4b-mlx": 147456,
+    "qwen3-8b-mlx": 147456,
+    "qwen3-14b-mlx": 163840
+  }
 }
