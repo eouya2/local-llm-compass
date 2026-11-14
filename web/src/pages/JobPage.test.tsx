@@ -55,11 +55,11 @@ it('실패한 작업은 실패 코드와 미확인 성능을 보여 준다', asy
   expect(result.textContent).toContain('Performance 로그')
 })
 
-it('MLX 작업은 미보고 load_ms·offloaded_layers를 확인되지 않음/해당 없음으로, MLX 최대 메모리를 그대로 보여 준다', async () => {
+async function runMlx(jobLogs = mlxLogs) {
   mockApi([
     { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: { ...queuedJob, candidate_id: 'cand_mlx' } } },
     { method: 'GET', path: '/api/v1/jobs/job_1', reply: { body: { ...succeededJob, candidate_id: 'cand_mlx' } } },
-    { method: 'GET', path: /\/logs\?limit=100&after_sequence=0$/, reply: { body: mlxLogs } },
+    { method: 'GET', path: /\/logs\?limit=100&after_sequence=0$/, reply: { body: jobLogs } },
     { method: 'GET', path: /\/logs\?limit=100&after_sequence=4$/, reply: { body: [] } },
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
   ])
@@ -68,6 +68,11 @@ it('MLX 작업은 미보고 load_ms·offloaded_layers를 확인되지 않음/해
   fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
   const result = await screen.findByRole('region', { name: '실행 결과' })
   await waitFor(() => expect(result.textContent).toContain('행렬 곱을 빠르게'))
+  return result
+}
+
+it('MLX 작업은 미보고 load_ms·offloaded_layers를 확인되지 않음/해당 없음으로, MLX 최대 메모리를 그대로 보여 준다', async () => {
+  const result = await runMlx()
   const metrics = within(result).getByLabelText('성능')
   for (const text of ['생성 속도450.20 tok/s', '프롬프트 처리 속도1204.55 tok/s', '생성 토큰96 개', '모델 로드확인되지 않음']) expect(metrics.textContent).toContain(text)
   for (const text of ['실행 백엔드MLX · gpu', 'GPU 오프로드해당 없음 (MLX는 통합 메모리에서 전체 모델을 GPU로 실행)', 'MLX 최대 메모리0.689 GB (mlx_lm 보고값)']) {
@@ -75,6 +80,14 @@ it('MLX 작업은 미보고 load_ms·offloaded_layers를 확인되지 않음/해
   }
   expect(result.textContent).not.toContain('unknown')
   expect(result.querySelector('.info-row strong.unknown')).toBeNull()
+  expect(result.textContent).not.toContain('추측 디코딩')
+})
+
+it('초안 모델을 쓴 MLX 작업은 speculative=draft:<모델>/<토큰 수>를 추측 디코딩 줄로 보여 준다', async () => {
+  const draftLogs = mlxLogs.map(entry => ({ ...entry, message: entry.message.replace('speculative=none', 'speculative=draft:qwen3-0-6b-mlx/3') }))
+  const result = await runMlx(draftLogs)
+  expect(result.textContent).toContain('추측 디코딩초안 모델 qwen3-0-6b-mlx · 초안 토큰 3개')
+  expect(result.textContent).toContain('생성 속도450.20 tok/s')
 })
 
 it('llama.cpp 작업에는 MLX 최대 메모리 줄이 없다', async () => {
@@ -90,6 +103,7 @@ it('llama.cpp 작업에는 MLX 최대 메모리 줄이 없다', async () => {
   const result = await screen.findByRole('region', { name: '실행 결과' })
   await waitFor(() => expect(result.textContent).toContain('행렬 곱을 빠르게'))
   expect(result.textContent).not.toContain('MLX 최대 메모리')
+  expect(result.textContent).not.toContain('추측 디코딩')
 })
 
 it('작업 생성 409를 세부 코드와 함께 보여 준다', async () => {

@@ -57,7 +57,7 @@ it('에이전트 로그에서 성능·GPU 오프로드·출력 미리보기를 �
 })
 
 it('MLX 로그는 미보고 값을 unknown으로 두고, GPU 오프로드 줄 없이 MLX 최대 메모리를 읽는다', () => {
-  expect(parsePerformance(mlxLogs)).toMatchObject({ backend: 'mlx', device: 'gpu', offloaded_layers: 'unknown', load_ms: 'unknown', generation_tokens_per_second: '450.20' })
+  expect(parsePerformance(mlxLogs)).toMatchObject({ backend: 'mlx', device: 'gpu', offloaded_layers: 'unknown', load_ms: 'unknown', generation_tokens_per_second: '450.20', speculative: 'none' })
   expect(parseOffload(mlxLogs)).toBeNull()
   expect(parsePeakMemory(mlxLogs)).toBe('0.689')
   expect(parsePeakMemory(logs)).toBeNull()

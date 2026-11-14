@@ -80,7 +80,7 @@ function log(sequence: number, message: string, level: LogEntry['level'] = 'info
 export const logs: LogEntry[] = [
   log(1, 'GPU (metal, MTL0) inference succeeded: runtime llama-cpp-b12110-metal-macos-aarch64, model qwen3-0-6b'),
   log(2, 'GPU offload: device MTL0, 29/29 layers'),
-  log(3, 'Performance: backend=metal device=MTL0 offloaded_layers=29/29 prompt_tokens=31 prompt_tokens_per_second=812.40 generated_tokens=96 generation_tokens_per_second=143.27 load_ms=412.00 prompt_format=chat thinking=off'),
+  log(3, 'Performance: backend=metal device=MTL0 offloaded_layers=29/29 prompt_tokens=31 prompt_tokens_per_second=812.40 generated_tokens=96 generation_tokens_per_second=143.27 load_ms=412.00 prompt_format=chat thinking=off speculative=none'),
   log(4, 'Output preview (52 characters of 52 bytes):\nGPU는 수천 개의 연산을 동시에 처리해 행렬 곱을 빠르게 수행합니다.'),
 ]
 export const succeededResult: JobResult = {
@@ -121,7 +121,7 @@ export const mlxPlan: Plan = {
 }
 export const mlxLogs: LogEntry[] = [
   log(1, 'GPU (mlx, gpu) inference succeeded: runtime mlx-lm-0.32.2-macos-aarch64, model qwen3-0-6b-mlx'),
-  log(2, 'Performance: backend=mlx device=gpu offloaded_layers=unknown prompt_tokens=31 prompt_tokens_per_second=1204.55 generated_tokens=96 generation_tokens_per_second=450.20 load_ms=unknown prompt_format=chat_template thinking=disabled'),
+  log(2, 'Performance: backend=mlx device=gpu offloaded_layers=unknown prompt_tokens=31 prompt_tokens_per_second=1204.55 generated_tokens=96 generation_tokens_per_second=450.20 load_ms=unknown prompt_format=chat_template thinking=disabled speculative=none'),
   log(3, 'MLX peak memory: 0.689 GB'),
   log(4, 'Output preview (52 characters of 52 bytes):\nGPU는 수천 개의 연산을 동시에 처리해 행렬 곱을 빠르게 수행합니다.'),
 ]

@@ -100,6 +100,8 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const offload = parseOffload(logs)
   const preview = parseOutputPreview(logs)
   const peakMemory = parsePeakMemory(logs)
+  // "speculative=draft:<draft_model_id>/<num_draft_tokens>" (MLX with a draft model); "none" otherwise.
+  const draft = /^draft:(.+)\/(\d+)$/.exec(performance?.speculative ?? '')
   const gpu = candidate.runtime.backend !== 'cpu'
   // mlx_lm runs the whole model on the Apple GPU over unified memory: there are no layers to offload.
   const mlx = candidate.runtime.backend === 'mlx'
@@ -155,6 +157,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
         {offload ? `${offload.device} · ${offload.offloaded}/${offload.total} 레이어${fullOffload ? ' (전체 GPU 처리)' : ''}` : mlx ? '해당 없음 (MLX는 통합 메모리에서 전체 모델을 GPU로 실행)' : gpu ? '확인되지 않음' : 'CPU 실행 (GPU 미사용)'}
       </strong></div>
       {peakMemory !== null && <div className="info-row"><span>MLX 최대 메모리</span><strong>{peakMemory} GB <small>(mlx_lm 보고값)</small></strong></div>}
+      {draft && <div className="info-row"><span>추측 디코딩</span><strong>초안 모델 {draft[1]} · 초안 토큰 {draft[2]}개</strong></div>}
       {!performance && <p className="field-help">에이전트가 성능 수치(Performance 로그)를 보고하지 않았습니다.</p>}
       {result.artifacts.filter(item => item.kind === 'output').map(item => <div className="info-row" key={item.artifact_id}><span>출력 파일</span><strong>{formatBytes(item.size_bytes)} · {item.checksum.slice(0, 19)}…</strong></div>)}
       <h4 className="section-heading">출력 미리보기</h4>
