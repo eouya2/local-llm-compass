@@ -39,17 +39,18 @@ it('CPU 후보는 CPU 배지로 표시한다', async () => {
   expect(screen.getAllByText('CPU').length).toBeGreaterThan(0)
 })
 
-it('MLX 계획은 Python 런타임·휠 개수와 용량, 모델 구성 파일 합계를 보여 준다', async () => {
+it('MLX 계획은 패키지 용량을 그대로 쓰고, 포함된 Python 휠 개수·용량과 모델 구성 파일 합계를 내역으로 보여 준다', async () => {
   mockApi([{ method: 'POST', path: '/api/v1/installation-plans/generate', reply: { status: 201, body: mlxPlan } }])
   renderPlan(vi.fn(), mlxCandidate)
   const section = await screen.findByRole('region', { name: '설치 계획' })
   await within(section).findByText('v1')
   expect(within(section).getByText('GPU · MLX').className).toContain('is-gpu')
-  // 24 MiB CPython + 32 MiB of wheels; installed 80 MiB + 32 MiB.
-  for (const text of ['런타임 패키지 · mlx-lm 0.32.2', 'MLX · 장치 gpu', 'Python 런타임24 MiB (설치 후 80 MiB)', 'Python 휠3개 · 32 MiB', '다운로드 용량56 MiB', '설치 후 용량112 MiB',
+  // The package's 56 MiB / 112 MiB already include the 32 MiB of wheels: nothing is added on top.
+  for (const text of ['런타임 패키지 · mlx-lm 0.32.2', 'MLX · 장치 gpu', '다운로드 용량56 MiB', 'Python 휠 (포함)3개 · 32 MiB', '설치 후 용량112 MiB',
     '모델 형식MLX · 630 MiB', '모델 구성 파일3개 · 합계 630 MiB', '총 다운로드 용량686 MiB']) {
     expect(section.textContent).toContain(text)
   }
+  for (const doubled of ['다운로드 용량88 MiB', '설치 후 용량144 MiB', '총 다운로드 용량718 MiB']) expect(section.textContent).not.toContain(doubled)
 })
 
 it('GGUF 계획에는 Python 휠·모델 구성 파일 줄이 없다', async () => {
@@ -60,6 +61,7 @@ it('GGUF 계획에는 Python 휠·모델 구성 파일 줄이 없다', async () 
   expect(section.textContent).not.toContain('Python 휠')
   expect(section.textContent).not.toContain('모델 구성 파일')
   expect(section.textContent).toContain('총 다운로드 용량776 MiB')
+  expect(section.textContent).toContain('설치 후 용량30 MiB')
 })
 
 it('계획 생성 실패를 보여 주고 동의를 막는다', async () => {

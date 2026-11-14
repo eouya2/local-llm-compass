@@ -185,6 +185,8 @@ export type PlanChange = {
   name: string
   version: string
   download_bytes: number | null
+  // Package changes: the runtime's installed size including its extra artifacts (wheels, cudart).
+  installed_bytes?: number | null
   privilege: 'user' | 'administrator'
   description: string
   model?: LeaseModel | null

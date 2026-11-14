@@ -25,24 +25,11 @@ export function deviceLabel(runtime: CandidateRuntime) {
   return runtime.backend === 'cpu' ? 'CPU' : `${backendLabels[runtime.backend]} · 장치 ${runtime.device_id}`
 }
 
-export type RuntimeFootprint = { downloadBytes: number; installedBytes: number; wheels: { count: number; bytes: number } }
-
-/** Download/installed bytes of a lease runtime: its main artifact plus every extra artifact
- * (CUDA runtime archive, the MLX profile's Python wheels). Wheels install unpacked at their size. */
-export function runtimeFootprint(runtime: LeaseRuntime): RuntimeFootprint {
-  let downloadBytes = runtime.download_bytes
-  let installedBytes = runtime.installed_bytes
-  const wheels = { count: 0, bytes: 0 }
-  for (const artifact of runtime.extra_artifacts) {
-    const download = artifact.download_bytes ?? 0
-    downloadBytes += download
-    installedBytes += artifact.installed_bytes ?? download
-    if (artifact.role === 'python_wheel' || artifact.format === 'wheel') {
-      wheels.count += 1
-      wheels.bytes += download
-    }
-  }
-  return { downloadBytes, installedBytes, wheels }
+/** Count and download size of a lease runtime's Python wheels (the MLX profile's extra artifacts):
+ * a breakdown only — the plan's package change already counts them in its byte totals. */
+export function pythonWheels(runtime: LeaseRuntime) {
+  const wheels = runtime.extra_artifacts.filter(artifact => artifact.role === 'python_wheel' || artifact.format === 'wheel')
+  return { count: wheels.length, bytes: wheels.reduce((sum, wheel) => sum + (wheel.download_bytes ?? 0), 0) }
 }
 
 /** Count and total size of a model's files: the MLX manifest's file list, else the single GGUF file. */
