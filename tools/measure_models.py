@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Measure pinned GGUF models with the pinned llama.cpp b12110 CPU runtime (HW-05).
+"""Measure pinned GGUF models with a pinned llama.cpp b12110 runtime profile (HW-05).
 
 Development measurement only. For every selected model and context size this runs
-``llama-completion`` CPU-only (``--device none --gpu-layers 0``) with a fixed seed and
-prompt, and records exit code, peak resident memory of the llama process, model load
-time, prompt/generation tokens per second and output bytes.
+``llama-completion`` with a fixed seed and prompt on the chosen backend (CPU:
+``--device none --gpu-layers 0``; GPU: the profile's device with every layer
+offloaded), and records exit code, peak resident memory of the llama process, device
+buffer sizes, model load time, prompt/generation tokens per second and output bytes.
 
 Standard library only (psutil is used when installed, for physical core counts).
-The agent download/staging code (``compass_agent.model_cache``/``runner_artifacts``)
-is deliberately not reused: its public entry points enforce the 1 GiB development
-artifact cap (``runner_contract.MAX_ARTIFACT_BYTES``) that these models exceed, and it
-imports jsonschema. This tool keeps the same pins and the same verification rules:
-HTTPS only, exact byte size and sha256 before use, archive members confined to the
-extraction directory, extracted regular-file bytes equal to the pinned installed size.
+Runtime artifacts come from ``contracts/runtime-profiles.json`` (the same profiles the
+server leases). The agent staging code is not imported, to stay stdlib-only, but the
+same verification rules apply: HTTPS only, exact byte size and sha256 before use,
+archive members confined to the extraction directory, extracted regular-file bytes
+equal to each artifact's pinned installed size.
 
 Results are machine-specific. Nothing here is valid for another machine; the output
 JSON contains no paths or hostnames, only the operator-supplied machine label.
@@ -38,16 +38,10 @@ from urllib.parse import urlsplit
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "agent" / "examples"
+PROFILES = ROOT / "contracts" / "runtime-profiles.json"
 SCHEMA_VERSION = "hw05-model-matrix-v1"
 CHUNK = 1024 * 1024
-
-# (os, architecture) -> pinned b12110 runner example holding the runtime archive pin.
-RUNTIME_EXAMPLES = {
-    ("macos", "aarch64"): "cpu-smoke-b12110-macos-arm64.json",
-    ("linux", "aarch64"): "cpu-smoke-b12110-linux-arm64.json",
-    ("linux", "x86_64"): "cpu-smoke-b12110-linux-x64.json",
-}
+BACKENDS = ("cpu", "metal", "cuda", "vulkan")
 
 # Sizes and sha256 match the Hugging Face API at the pinned revision; all Apache-2.0, ungated.
 MODELS = [
@@ -107,6 +101,8 @@ _EVAL_RE = re.compile(
     _PERF + r"eval time =\s*" + _NUMBER + r" ms /\s*(\d+) runs\s*\(\s*"
     + _NUMBER + r" ms per token,\s*" + _NUMBER + r" tokens per second\)")
 _BUFFER_RE = re.compile(r"\b(\S+)\s+(model|KV|compute) buffer size =\s*([0-9.]+) MiB")
+_CONTEXT_RE = re.compile(r"generate: n_ctx = ([0-9]+),")
+_OFFLOAD_RE = re.compile(r"offloaded (\d+)/(\d+) layers to GPU")
 
 
 class MeasureError(Exception):
@@ -128,7 +124,13 @@ def parse_timings(log_text):
               "prompt_tokens_per_second": None, "eval_ms": None, "eval_runs": None,
               "eval_tokens_per_second": None, "model_buffer_mib": None,
               "model_buffer_by_type_mib": None, "kv_buffer_mib": None,
-              "compute_buffer_mib": None}
+              "compute_buffer_mib": None, "observed_context_tokens": None,
+              "offloaded_layers": None, "device_buffers_mib": None}
+    if match := _OFFLOAD_RE.search(log_text):
+        result["offloaded_layers"] = [int(match.group(1)), int(match.group(2))]
+    # Same line the CPU runner checks: the context llama actually allocated.
+    if match := _CONTEXT_RE.search(log_text):
+        result["observed_context_tokens"] = int(match.group(1))
     if match := _LOAD_RE.search(log_text):
         result["load_ms"] = _float(match.group(1))
     if match := _PROMPT_RE.search(log_text):
@@ -145,6 +147,10 @@ def parse_timings(log_text):
             by_type = result["model_buffer_by_type_mib"] or {}
             by_type[device] = round(by_type.get(device, 0.0) + float(mib), 2)
             result["model_buffer_by_type_mib"] = by_type
+        # Model + KV + compute per device (CPU, CPU_Mapped, MTL0, CUDA0, CUDA_Host, Vulkan0, ...).
+        by_device = result["device_buffers_mib"] or {}
+        by_device[device] = round(by_device.get(device, 0.0) + float(mib), 2)
+        result["device_buffers_mib"] = by_device
     return result
 
 
@@ -157,24 +163,37 @@ def native_target(system=None, machine=None):
     return os_name, arch
 
 
-def select_runtime_pin(os_name, arch, examples_dir=EXAMPLES):
-    """Return the pinned runtime artifact for this platform from the runner examples."""
-    name = RUNTIME_EXAMPLES.get((os_name, arch))
-    if name is None:
-        raise MeasureError(f"no pinned b12110 runtime for {os_name}/{arch}")
-    spec = json.loads((Path(examples_dir) / name).read_text(encoding="utf-8"))
-    runtime = spec["runtime_artifact"]
-    if (runtime["os"], runtime["architecture"]) != (os_name, arch):
-        raise MeasureError(f"{name} does not pin {os_name}/{arch}")
-    algorithm, _, digest = runtime["checksum"].partition(":")
-    if algorithm != "sha256" or len(digest) != 64:
-        raise MeasureError(f"{name} runtime checksum is not sha256")
-    return {"version": runtime["version"], "source": runtime["source"], "sha256": digest,
-            "download_bytes": runtime["download_bytes"],
-            "installed_bytes": runtime["installed_bytes"],
-            "entrypoint": spec["runtime_environment"]["entrypoint"],
-            "source_revision": spec["build"]["source_revision"],
-            "example": name}
+def _version_key(text):
+    return tuple(int(part) for part in re.findall(r"\d+", text or "0"))
+
+
+def select_runtime_profile(os_name, arch, backend="cpu", profile_id=None, table=None):
+    """The pinned runtime profile for this platform and backend from contracts/runtime-profiles.json.
+
+    Several GPU profiles may share a platform (CUDA 13 and 12); without ``profile_id`` the
+    one with the highest minimum driver (newest toolkit) is used.
+    """
+    if table is None:
+        table = json.loads(PROFILES.read_text(encoding="utf-8"))
+    found = [p for p in table["profiles"]
+             if p["platform"] == {"os": os_name, "architecture": arch}
+             and p["runtime"]["backend"] == backend
+             and (profile_id is None or p["id"] == profile_id)]
+    if not found:
+        raise MeasureError(f"no pinned b12110 {backend} runtime for {os_name}/{arch}")
+    profile = max(found, key=lambda p: _version_key((p.get("accelerator") or {}).get("min_driver_version")))
+    artifacts = []
+    for artifact in [profile["artifact"], *profile.get("extra_artifacts", [])]:
+        algorithm, _, digest = artifact["checksum"].partition(":")
+        if algorithm != "sha256" or len(digest) != 64:
+            raise MeasureError(f"{profile['id']} artifact checksum is not sha256")
+        artifacts.append({"source": artifact["source"], "sha256": digest,
+                          "download_bytes": artifact["download_bytes"],
+                          "installed_bytes": artifact["installed_bytes"]})
+    return {"profile_id": profile["id"], "version": profile["runtime"]["version"],
+            "backend": backend, "accelerator": profile.get("accelerator"),
+            "artifacts": artifacts, "entrypoint": profile["entrypoint"],
+            "source_revision": profile["runtime"]["source_revision"]}
 
 
 def rss_bytes(ru_maxrss, system=None):
@@ -227,22 +246,38 @@ def fetch(url, sha256, size, destination, timeout=60):
     return total
 
 
-def install_runtime(archive, pin, directory):
-    """Extract the verified archive with tarfile's data filter; check installed bytes."""
+def install_runtime(archives, pin, directory):
+    """Extract each verified archive (main, then extras such as cudart) into one directory.
+
+    tarfile's data filter confines members; each archive's regular-file bytes must equal its pin.
+    """
     if not hasattr(tarfile, "data_filter"):
         raise MeasureError("Python lacks tarfile extraction filters (need >=3.9.17)")
     directory = Path(directory)
     directory.mkdir(mode=0o700)
-    with tarfile.open(archive) as bundle:
-        members = bundle.getmembers()
-        installed = sum(member.size for member in members if member.isfile())
-        if installed != pin["installed_bytes"]:
-            raise MeasureError("runtime archive installed bytes differ from the pin")
-        bundle.extractall(directory, members=members, filter="data")
+    for archive, artifact in zip(archives, pin["artifacts"], strict=True):
+        with tarfile.open(archive) as bundle:
+            members = bundle.getmembers()
+            installed = sum(member.size for member in members if member.isfile())
+            if installed != artifact["installed_bytes"]:
+                raise MeasureError(f"{Path(archive).name}: installed bytes differ from the pin")
+            bundle.extractall(directory, members=members, filter="data")
     executable = directory / pin["entrypoint"]
     if not executable.is_file():
         raise MeasureError("runtime entrypoint missing after extraction")
     return executable
+
+
+def runtime_environment(directory, system=None):
+    """Linux: put every extracted directory holding shared libraries on LD_LIBRARY_PATH."""
+    system = platform.system() if system is None else system
+    environment = dict(os.environ)
+    if system == "Linux":
+        found = sorted({str(path.parent) for path in Path(directory).rglob("*.so*") if path.is_file()})
+        if found:
+            environment["LD_LIBRARY_PATH"] = os.pathsep.join(
+                found + [item for item in [environment.get("LD_LIBRARY_PATH")] if item])
+    return environment
 
 
 def physical_cores(system=None):
@@ -309,14 +344,16 @@ def host_facts():
             "ram_total_bytes": ram, "python": platform.python_version()}
 
 
-def llama_argv(executable, model_path, prompt_path, context, threads):
+def llama_argv(executable, model_path, prompt_path, context, threads, device=None):
+    """CPU when ``device`` is None; otherwise every layer on that llama.cpp device (MTL0, CUDA0, ...)."""
     batch = str(min(context, 512))
+    placement = (["--device", "none", "--gpu-layers", "0", "--no-op-offload"] if device is None
+                 else ["--device", device, "--gpu-layers", "999"])
     return [str(executable), "--model", str(model_path), "--file", str(prompt_path),
             "--n-predict", str(MAX_TOKENS), "--ctx-size", str(context),
             "--batch-size", batch, "--ubatch-size", batch, "--log-verbosity", "4",
             "--threads", str(threads), "--threads-batch", str(threads),
-            "--seed", str(SEED), "--device", "none", "--gpu-layers", "0",
-            "--no-op-offload", "--fit", "off", "--offline", "--no-conversation",
+            "--seed", str(SEED), *placement, "--fit", "off", "--offline", "--no-conversation",
             "--no-display-prompt", "--simple-io", "--no-warmup", "--no-escape"]
 
 
@@ -327,7 +364,7 @@ def _load_average():
         return None
 
 
-def run_once(argv, workdir, timeout, redact):
+def run_once(argv, workdir, timeout, redact, environment=None):
     """Run llama in its own session; wait4 gives this child's own rusage."""
     stdout_path, stderr_path = workdir / "stdout.txt", workdir / "stderr.txt"
     load_before = _load_average()
@@ -335,7 +372,7 @@ def run_once(argv, workdir, timeout, redact):
     timed_out = threading.Event()
     with open(stdout_path, "wb") as out, open(stderr_path, "wb") as err:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
-                                   cwd=workdir, start_new_session=True)
+                                   cwd=workdir, start_new_session=True, env=environment)
 
         def kill(expired=True):
             if expired:
@@ -387,9 +424,32 @@ def _median(values):
     return round((values[middle - 1] + values[middle]) / 2, 2)
 
 
+def sample_failure(sample, context, gpu=False):
+    """Why a sample is not evidence for `context`; None when it is.
+
+    A run counts only if it exited 0 in time, llama reported the requested
+    context, it generated tokens and, on a GPU backend, every layer was offloaded.
+    """
+    if sample["timed_out"]:
+        return "timed_out"
+    if sample["exit_code"] != 0:
+        return "exit_code"
+    if sample.get("observed_context_tokens") is None:
+        return "context_unobserved"
+    if sample["observed_context_tokens"] != context:
+        return "context_mismatch"
+    if not sample.get("eval_runs") or not sample.get("output_bytes"):
+        return "no_generation"
+    if gpu:
+        layers = sample.get("offloaded_layers")
+        if not layers or layers[0] != layers[1] or layers[1] == 0:
+            return "offload_incomplete"
+    return None
+
+
 def summarize_samples(samples):
     """Worst-case memory, median throughput; None when no sample reported a value."""
-    ok = [sample for sample in samples if sample["exit_code"] == 0 and not sample["timed_out"]]
+    ok = [sample for sample in samples if sample.get("failure") is None]
     rss = [sample["peak_rss_bytes"] for sample in ok]
     summary = {"samples": len(samples), "succeeded": len(ok),
                "peak_rss_bytes_max": max(rss) if rss else None,
@@ -400,7 +460,8 @@ def summarize_samples(samples):
         summary[key + "_median"] = _median(values)
         summary[key + "_range"] = [min(values), max(values)] if values else None
     for key in ("model_buffer_mib", "model_buffer_by_type_mib", "kv_buffer_mib",
-                "compute_buffer_mib", "output_bytes"):
+                "compute_buffer_mib", "output_bytes", "observed_context_tokens",
+                "offloaded_layers", "device_buffers_mib"):
         distinct = []
         for sample in ok:
             if sample.get(key) not in distinct:
@@ -428,6 +489,10 @@ def parse_args(argv=None):
                         help="runs per model and context (default 3)")
     parser.add_argument("--delete-models", action="store_true",
                         help="delete each model from the cache after measuring it")
+    parser.add_argument("--backend", choices=BACKENDS, default="cpu",
+                        help="runtime profile backend (GPU backends offload every layer)")
+    parser.add_argument("--profile", default=None,
+                        help="exact runtime profile id (default: newest for the backend)")
     return parser.parse_args(argv)
 
 
@@ -448,7 +513,10 @@ def main(argv=None):
     models = select_models(args.models)
     contexts = [int(item) for item in args.contexts.split(",")]
     os_name, arch = native_target()
-    pin = select_runtime_pin(os_name, arch)
+    pin = select_runtime_profile(os_name, arch, args.backend, args.profile)
+    device = (pin["accelerator"] or {}).get("device") if args.backend != "cpu" else None
+    if args.backend != "cpu" and not device:
+        raise MeasureError(f"{pin['profile_id']} names no accelerator device")
     host = host_facts()
     threads = args.threads or host["physical_cores"]
     if not threads:
@@ -470,9 +538,13 @@ def main(argv=None):
     downloaded = reused = 0
     results = []
     try:
-        archive = cache / Path(urlsplit(pin["source"]).path).name
-        downloaded += fetch(pin["source"], pin["sha256"], pin["download_bytes"], archive)
-        executable = install_runtime(archive, pin, work / "runtime")
+        archives = []
+        for artifact in pin["artifacts"]:
+            archives.append(cache / Path(urlsplit(artifact["source"]).path).name)
+            downloaded += fetch(artifact["source"], artifact["sha256"], artifact["download_bytes"],
+                                archives[-1])
+        executable = install_runtime(archives, pin, work / "runtime")
+        environment = runtime_environment(work / "runtime")
         prompt_path = work / "prompt.txt"
         prompt_path.write_text(PROMPT, encoding="utf-8")
         for model in models:
@@ -492,9 +564,11 @@ def main(argv=None):
                 for repeat in range(1, args.repeats + 1):
                     print(f"[measure] {model['id']} ctx={context} #{repeat}",
                           file=sys.stderr, flush=True)
-                    samples.append(run_once(llama_argv(executable, model_path, prompt_path,
-                                                       context, threads),
-                                            work, args.timeout, redact))
+                    sample = run_once(llama_argv(executable, model_path, prompt_path, context, threads,
+                                                 device),
+                                      work, args.timeout, redact, environment)
+                    sample["failure"] = sample_failure(sample, context, gpu=device is not None)
+                    samples.append(sample)
                 entry["runs"].append({"context_tokens": context,
                                       "summary": summarize_samples(samples),
                                       "samples": samples})
@@ -511,19 +585,23 @@ def main(argv=None):
         "scope": "development measurement on the labelled machine only; not valid for others",
         "machine_label": args.label,
         "host": host,
-        "runtime": {"name": "llama.cpp", "version": pin["version"],
-                    "source": pin["source"], "sha256": pin["sha256"],
-                    "source_revision": pin["source_revision"], "pin_file": pin["example"],
-                    "executable": "llama-completion"},
+        "runtime": {"name": "llama.cpp", "version": pin["version"], "profile_id": pin["profile_id"],
+                    "backend": pin["backend"], "device": device,
+                    "source": pin["artifacts"][0]["source"], "sha256": pin["artifacts"][0]["sha256"],
+                    "extra_artifacts": [{"source": a["source"], "sha256": a["sha256"]}
+                                        for a in pin["artifacts"][1:]],
+                    "source_revision": pin["source_revision"], "executable": "llama-completion"},
         "parameters": {"threads": threads, "max_tokens": MAX_TOKENS, "seed": SEED,
                        "contexts": contexts, "repeats": args.repeats, "prompt_sha256":
                        hashlib.sha256(PROMPT.encode()).hexdigest(),
                        "argv_first_context": ["llama-completion"] + llama_argv(
                            "llama-completion", "<model.gguf>", "<prompt.txt>",
-                           contexts[0], threads)[1:],
-                       "notes": ["CPU only: --device none --gpu-layers 0",
+                           contexts[0], threads, device)[1:],
+                       "notes": ["CPU: --device none --gpu-layers 0; GPU: every layer on the device"
+                                 " and a sample counts only when llama reports N/N layers offloaded",
                                  "weights are memory-mapped (llama.cpp default)",
                                  "peak_rss_bytes is ru_maxrss of the llama process (wait4)",
+                                 "device_buffers_mib: llama's model+KV+compute buffers per device",
                                  "load_ms is llama.cpp's own 'load time' perf line",
                                  "summary: max peak RSS, median throughput over samples"]},
         "models": [{key: model[key] for key in

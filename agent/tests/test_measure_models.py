@@ -35,13 +35,20 @@ def test_parse_timings_from_captured_b12110_log():
         "prompt_tokens_per_second": 14044.94, "eval_ms": 1.69, "eval_runs": 31,
         "eval_tokens_per_second": 18332.35, "model_buffer_mib": 1.12,
         "model_buffer_by_type_mib": {"CPU_Mapped": 1.12},
-        "kv_buffer_mib": 0.16, "compute_buffer_mib": 1.01,
+        "kv_buffer_mib": 0.16, "compute_buffer_mib": 1.01, "observed_context_tokens": None,
+        "offloaded_layers": None, "device_buffers_mib": {"CPU_Mapped": 1.12, "CPU": 1.17},
     }
 
 
 def test_parse_timings_keeps_unknown_as_none_not_zero():
     parsed = measure.parse_timings("llama_model_load: error loading model\n")
     assert set(parsed.values()) == {None}
+
+
+def test_parse_timings_reads_the_allocated_context():
+    # Line shape from the b12110 Linux run in docs/evidence/hw04/REMOTE_LINUX.json.
+    log = "generate: n_ctx = 256, n_batch = 256, n_predict = 16, n_keep = 1\n"
+    assert measure.parse_timings(log)["observed_context_tokens"] == 256
 
 
 def test_parse_timings_legacy_prefix_and_non_finite_rate():
@@ -82,29 +89,72 @@ def test_native_target(system, machine, expected):
     (("linux", "aarch64"), "llama-b12110-bin-ubuntu-arm64.tar.gz"),
     (("linux", "x86_64"), "llama-b12110-bin-ubuntu-x64.tar.gz"),
 ])
-def test_select_runtime_pin_matches_runner_examples(target, archive):
-    pin = measure.select_runtime_pin(*target)
-    example = json.loads((measure.EXAMPLES / measure.RUNTIME_EXAMPLES[target]).read_text())
-    runtime = example["runtime_artifact"]
-    assert pin["source"].endswith("/b12110/" + archive)
-    assert pin["version"] == "b12110"
-    assert "sha256:" + pin["sha256"] == runtime["checksum"]
-    assert pin["download_bytes"] == runtime["download_bytes"]
-    assert pin["installed_bytes"] == runtime["installed_bytes"]
+def test_cpu_profile_is_the_leased_runtime(target, archive):
+    pin = measure.select_runtime_profile(*target)
+    table = json.loads(measure.PROFILES.read_text(encoding="utf-8"))
+    profile = next(p for p in table["profiles"] if p["id"] == pin["profile_id"])
+    assert profile["runtime"]["backend"] == "cpu"
+    assert pin["artifacts"][0]["source"].endswith("/b12110/" + archive)
+    assert "sha256:" + pin["artifacts"][0]["sha256"] == profile["artifact"]["checksum"]
+    assert pin["artifacts"][0]["installed_bytes"] == profile["artifact"]["installed_bytes"]
     assert pin["entrypoint"] == "llama-b12110/llama-completion"
 
 
 @pytest.mark.parametrize("target", [("windows", "x86_64"), ("macos", "x86_64"), (None, None)])
-def test_select_runtime_pin_refuses_unpinned_platforms(target):
+def test_select_runtime_profile_refuses_unpinned_platforms(target):
     with pytest.raises(measure.MeasureError):
-        measure.select_runtime_pin(*target)
+        measure.select_runtime_profile(*target)
 
 
-def test_select_runtime_pin_refuses_mismatched_example(tmp_path):
-    example = json.loads((measure.EXAMPLES / "cpu-smoke-b12110-linux-x64.json").read_text())
-    (tmp_path / "cpu-smoke-b12110-macos-arm64.json").write_text(json.dumps(example))
+def _profile(identifier, backend, minimum=None, extra=0):
+    artifact = {"source": "https://example.invalid/" + identifier, "checksum": "sha256:" + "a" * 64,
+                "download_bytes": 1, "installed_bytes": 2}
+    return {"id": identifier, "platform": {"os": "linux", "architecture": "x86_64"},
+            "runtime": {"version": "b12110", "backend": backend, "source_revision": "c" * 40},
+            "accelerator": None if backend == "cpu" else {"device": "CUDA0", "min_driver_version": minimum},
+            "artifact": artifact, "extra_artifacts": [artifact] * extra, "entrypoint": "x/llama-completion"}
+
+
+def test_gpu_profile_prefers_newest_toolkit_and_keeps_extra_artifacts():
+    table = {"profiles": [_profile("cpu", "cpu"), _profile("cuda12", "cuda", "570.26", 1),
+                          _profile("cuda13", "cuda", "580.65.06", 1)]}
+    pin = measure.select_runtime_profile("linux", "x86_64", "cuda", table=table)
+    assert pin["profile_id"] == "cuda13" and len(pin["artifacts"]) == 2
+    assert pin["accelerator"]["device"] == "CUDA0"
+    assert measure.select_runtime_profile("linux", "x86_64", "cuda", "cuda12", table)["profile_id"] == "cuda12"
     with pytest.raises(measure.MeasureError):
-        measure.select_runtime_pin("macos", "aarch64", tmp_path)
+        measure.select_runtime_profile("linux", "x86_64", "vulkan", table=table)
+
+
+def test_gpu_argv_offloads_every_layer_cpu_argv_none():
+    cpu = measure.llama_argv("llama", "m.gguf", "p.txt", 2048, 8)
+    gpu = measure.llama_argv("llama", "m.gguf", "p.txt", 2048, 8, "CUDA0")
+    assert cpu[cpu.index("--device") + 1] == "none" and cpu[cpu.index("--gpu-layers") + 1] == "0"
+    assert gpu[gpu.index("--device") + 1] == "CUDA0" and gpu[gpu.index("--gpu-layers") + 1] == "999"
+    assert "--no-op-offload" in cpu and "--no-op-offload" not in gpu
+
+
+def test_runtime_environment_adds_library_dirs_on_linux_only(tmp_path):
+    (tmp_path / "llama-b12110").mkdir()
+    (tmp_path / "llama-b12110" / "libggml-cuda.so").write_bytes(b"")
+    (tmp_path / "cudart").mkdir()
+    (tmp_path / "cudart" / "libcudart.so.13").write_bytes(b"")
+    linux = measure.runtime_environment(tmp_path, "Linux")["LD_LIBRARY_PATH"].split(":")
+    assert linux[:2] == [str(tmp_path / "cudart"), str(tmp_path / "llama-b12110")]
+    assert measure.runtime_environment(tmp_path, "Darwin").get("LD_LIBRARY_PATH") == \
+        measure.os.environ.get("LD_LIBRARY_PATH")
+
+
+def test_parse_offload_and_device_buffers():
+    log = ("load_tensors: offloaded 29/29 layers to GPU\n"
+           "load_tensors:        CUDA0 model buffer size =   604.00 MiB\n"
+           "load_tensors:   CPU_Mapped model buffer size =   157.65 MiB\n"
+           "llama_kv_cache:      CUDA0 KV buffer size =   224.00 MiB\n"
+           "sched_reserve:      CUDA0 compute buffer size =   300.50 MiB\n"
+           "sched_reserve:  CUDA_Host compute buffer size =    12.00 MiB\n")
+    parsed = measure.parse_timings(log)
+    assert parsed["offloaded_layers"] == [29, 29]
+    assert parsed["device_buffers_mib"] == {"CUDA0": 1128.5, "CPU_Mapped": 157.65, "CUDA_Host": 12.0}
 
 
 def test_rss_units_macos_bytes_linux_kib():
@@ -131,18 +181,51 @@ def test_model_pins_are_https_revision_pinned():
         assert model["bytes"] > 0
 
 
-def _sample(exit_code=0, rss=100, gen=10.0, timed_out=False):
+def _sample(exit_code=0, rss=100, gen=10.0, timed_out=False, context=2048, runs=127, output=7,
+            offloaded=None):
     return {"exit_code": exit_code, "timed_out": timed_out, "peak_rss_bytes": rss,
             "load_ms": 5.0, "prompt_tokens_per_second": 50.0, "eval_tokens_per_second": gen,
             "wall_seconds": 1.0, "model_buffer_mib": 1.0, "kv_buffer_mib": 2.0,
-            "compute_buffer_mib": 3.0, "output_bytes": 7}
+            "compute_buffer_mib": 3.0, "output_bytes": output, "eval_runs": runs,
+            "observed_context_tokens": context, "offloaded_layers": offloaded}
+
+
+def _judged(**kwargs):
+    sample = _sample(**kwargs)
+    sample["failure"] = measure.sample_failure(sample, 2048)
+    return sample
+
+
+@pytest.mark.parametrize("kwargs,failure", [
+    ({}, None),
+    ({"context": 256}, "context_mismatch"),
+    ({"context": None}, "context_unobserved"),
+    ({"runs": 0}, "no_generation"),
+    ({"runs": None}, "no_generation"),
+    ({"output": 0}, "no_generation"),
+    ({"exit_code": 1}, "exit_code"),
+    ({"timed_out": True, "exit_code": -9}, "timed_out"),
+])
+def test_sample_counts_only_with_requested_context_and_generation(kwargs, failure):
+    assert measure.sample_failure(_sample(**kwargs), 2048) == failure
+
+
+@pytest.mark.parametrize("offloaded,failure", [
+    ([29, 29], None), ([20, 29], "offload_incomplete"), ([0, 0], "offload_incomplete"),
+    (None, "offload_incomplete"),
+])
+def test_gpu_sample_counts_only_with_every_layer_offloaded(offloaded, failure):
+    assert measure.sample_failure(_sample(offloaded=offloaded), 2048, gpu=True) == failure
+    assert measure.sample_failure(_sample(offloaded=offloaded), 2048) is None
+
 
 
 def test_summarize_samples_max_rss_median_rate_excludes_failures():
     summary = measure.summarize_samples([
-        _sample(rss=100, gen=10.0), _sample(rss=300, gen=30.0), _sample(rss=200, gen=20.0),
-        _sample(exit_code=1, rss=999, gen=99.0), _sample(rss=999, timed_out=True)])
-    assert summary["samples"] == 5 and summary["succeeded"] == 3
+        _judged(rss=100, gen=10.0), _judged(rss=300, gen=30.0), _judged(rss=200, gen=20.0),
+        _judged(exit_code=1, rss=999, gen=99.0), _judged(rss=999, timed_out=True),
+        _judged(rss=999, context=256), _judged(rss=999, output=0)])
+    assert summary["samples"] == 7 and summary["succeeded"] == 3
     assert summary["peak_rss_bytes_max"] == 300 and summary["peak_rss_bytes_min"] == 100
     assert summary["eval_tokens_per_second_median"] == 20.0
     assert summary["eval_tokens_per_second_range"] == [10.0, 30.0]
@@ -150,7 +233,7 @@ def test_summarize_samples_max_rss_median_rate_excludes_failures():
 
 
 def test_summarize_samples_all_failed_is_unknown():
-    summary = measure.summarize_samples([_sample(exit_code=-9)])
+    summary = measure.summarize_samples([_judged(exit_code=-9)])
     assert summary["succeeded"] == 0
     assert summary["peak_rss_bytes_max"] is None
     assert summary["eval_tokens_per_second_median"] is None
