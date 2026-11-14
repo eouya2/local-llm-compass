@@ -1234,3 +1234,24 @@ def test_llama_draft_tokenizer_mismatch_is_a_fixed_code(backend, tmp_path, monke
     assert job_events(events)[-1] == ("failed", "DRAFT_TOKENIZER_MISMATCH")
     [result] = backend.results
     assert (result["execution_validation"], result["artifacts"]) == ("NOT_TESTED", [])
+
+
+@pytest.mark.parametrize("platform,sysctl,physical,expected", [
+    ("darwin", "6\n", 18, 6),        # M5 Max: the 6 top-tier cores, not all 18
+    ("darwin", "", 10, 10),          # no performance levels reported: physical cores
+    ("linux", None, 8, 8),           # Ryzen 8C/16T: physical cores, no SMT siblings
+    ("linux", None, None, None),     # unknown: logical CPU count
+])
+def test_default_threads_use_the_fastest_core_tier(monkeypatch, platform, sysctl, physical, expected):
+    import os
+    import subprocess
+    import sys
+
+    import psutil
+
+    from compass_agent import job_worker
+
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=sysctl or ""))
+    monkeypatch.setattr(psutil, "cpu_count", lambda logical=True: physical)
+    assert job_worker.default_threads() == (expected or os.cpu_count())

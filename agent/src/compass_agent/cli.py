@@ -325,7 +325,7 @@ def main(argv=None):
                          help="Minimum seconds per pinned runtime/model acquisition; large files get "
                               "at least size / 512 KiB/s (default: 600)")
     connect.add_argument("--job-threads", type=_bounded_int("job-threads", 1, 256),
-                         help="CPU threads for inference (default: logical CPU count, at most 256)")
+                         help="CPU threads for inference (default: physical cores of the fastest core tier, 'hw.perflevel0' on macOS, at most 256)")
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return _doctor(args)
