@@ -160,7 +160,16 @@
         "spdx_id": "MIT",
         "url": "https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE"
       },
-      "verified": []
+      "verified": [
+        {
+          "kind": "developer_gpu_smoke",
+          "evidence": "docs/evidence/hw04/GPU_M5_MAX_METAL.json",
+          "pointer": "/runs/metal_development",
+          "request": "agent/examples/gpu-smoke-b12110-macos-arm64-metal.json",
+          "recorded_at": "2026-11-14T12:34:21.432190Z",
+          "execution_context": null
+        }
+      ]
     },
     {
       "id": "llama-cpp-b12110-cuda13-linux-aarch64",
