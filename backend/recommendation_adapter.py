@@ -29,6 +29,13 @@ TARGET_BACKENDS = {"mlx": "metal"}
 SPECULATIVE_RUNTIMES = frozenset({"mlx", "cpu", "metal", "cuda", "vulkan"})
 
 
+class InputSpeed(m.Contract):
+    """HW-05 measured generation speed; REC-08 compares it only within one comparison_group."""
+    tokens_per_second: float = Field(gt=0, allow_inf_nan=False)
+    comparison_group: m.Text
+    reference: Reference
+
+
 class InputOption(m.Contract):
     model_id: m.ID
     model_revision: m.Revision
@@ -54,6 +61,8 @@ class InputOption(m.Contract):
     speed_rank: int | None = Field(default=None, gt=0)
     # HW-05 measured this configuration faster with a draft model; memory_bytes then includes the draft.
     speculative: m.CandidateSpeculative | None = None
+    # HW-05 generation tok/s on this platform's machine class; absent when borrowed from another.
+    speed: InputSpeed | None = None
 
 
 class Inputs(m.Contract):
@@ -194,6 +203,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             "memory": {"bytes": option.memory_bytes, "confidence": option.memory_confidence,
                        "reference": option.memory_reference},
             "quality_rank": option.quality_rank, "speed_rank": option.speed_rank,
+            "speed": option.speed.model_dump() if option.speed else None,
             "install_items": 2 + len(runtime["extra_artifacts"]) + (grant is not None),
         }))
         candidate, = selector.expand_candidates(model, [settings])
