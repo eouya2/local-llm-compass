@@ -30,7 +30,8 @@ import uuid
 GIB = 1024 ** 3
 TERMINAL_JOB = ("succeeded", "failed", "cancelled", "timed_out")
 OFFLOAD = re.compile(r"GPU offload: device (\S+), (\w+)/(\w+) layers")
-DURATION = re.compile(r"duration ([0-9.]+) s")
+# Agent log line (feature/15-gpu-runtime): "Performance: key=value ..." from llama.cpp's own counters.
+PERFORMANCE = re.compile(r"^Performance: (.+)$", re.MULTILINE)
 
 
 class DemoError(Exception):
@@ -254,11 +255,12 @@ def run(api, args):
     print(f"status {result['status']}, validation {result['execution_validation']}, "
           f"failure {result['failure_code'] or '-'}")
     text = "\n".join(entry["message"] for entry in logs)
-    if duration := DURATION.search(text):
-        seconds = float(duration.group(1))
-        if seconds > 0:
-            print(f"throughput ≈ {args.max_tokens / seconds:.1f} tok/s "
-                  f"(max_tokens {args.max_tokens} / {seconds:.1f} s wall time incl. model load)")
+    if performance := PERFORMANCE.search(text):
+        fields = dict(item.split("=", 1) for item in performance.group(1).split() if "=" in item)
+        print(f"speed: generation {fields.get('generation_tokens_per_second', 'unknown')} tok/s, "
+              f"prompt {fields.get('prompt_tokens_per_second', 'unknown')} tok/s "
+              f"({fields.get('backend', '?')} {fields.get('device', '?')}, "
+              f"{fields.get('generated_tokens', '?')} tokens, llama.cpp counters)")
     if result["status"] != "succeeded":
         raise DemoError(f"job {result['status']}")
     if chosen["runtime"]["backend"] != "cpu":
