@@ -74,7 +74,7 @@ class SpeedMeasurement(Contract):
 class Option(Contract):
     """One explicit backend/configuration option, never an inferred capability."""
     workload: Task
-    runner: Literal["cpu-native", "mlx-native", "cuda-worker"]
+    runner: Literal["cpu-native", "mlx-native", "metal-native", "cuda-worker"]
     os: Literal["macos", "linux", "windows"]
     accelerator: Text
     backend: Literal["llama.cpp", "mlx", "pytorch"]

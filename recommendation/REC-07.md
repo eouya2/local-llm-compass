@@ -34,3 +34,7 @@ BE Configuration 매핑만으로 학습 설정을 전달하면 lora_rank와 data
 ## Python 모듈 연결
 
 REC의 공개 import는 from rec07_contract import Request, Response이다. backend의 contract 모듈과 함께 사용할 때 별칭이나 import 경로 우선순위 조정이 필요하지 않다. 회귀 테스트는 CI에 고정한 BE-01 1452c2c의 실제 contract.py/models.py를 이용해 단독 대조군과 두 import 순서·두 경로 순서를 독립 interpreter에서 검증한다.
+
+## runner 열거형 확장: metal-native (2026-11-14)
+
+`Choice.runner`(및 REC-08 `Option.runner`, REC-06 `rec07_runner`)에 `metal-native`를 추가했다. macOS arm64용 고정 llama.cpp 릴리스 빌드가 Metal 장치에 모든 layer를 올려 GGUF 추론을 실행하는 runner다. MLX-LM 경로인 `mlx-native`와 구별한다. 기존 값의 의미는 바뀌지 않는 추가 변경이므로 `contract_version`은 `rec-07-v0.2-draft`를 유지한다. 소비자는 모르는 runner 값을 거부해야 한다. runner와 런타임 backend 대응은 `cpu-native`=cpu, `metal-native`=metal(llama.cpp), `mlx-native`=metal(MLX), `cuda-worker`=cuda이며 ROCm·Vulkan에는 아직 runner가 없다.

@@ -84,7 +84,7 @@ class Choice(Contract):
     model_revision: Revision
     license: Text
     workload: Task
-    runner: Literal["cpu-native", "mlx-native", "cuda-worker"]
+    runner: Literal["cpu-native", "mlx-native", "metal-native", "cuda-worker"]
     os: Text
     backend: Literal["llama.cpp", "mlx", "pytorch"]
     backend_version: Text

@@ -231,6 +231,7 @@
               "enum": [
                 "cpu-native",
                 "mlx-native",
+                "metal-native",
                 "cuda-worker"
               ],
               "type": "string"
