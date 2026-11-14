@@ -406,7 +406,14 @@ def _marker_environment(artifact, environment):
             "platform_release": "", "platform_version": "", "extra": ""}
 
 
-def _dependencies(message, artifact, environment, artifacts):
+def _dependencies(message, artifact, environment, artifacts, closure=False):
+    """Check Requires-Dist against the request's wheels.
+
+    Default: the active requirements must equal ``artifact["requires"]`` exactly.
+    ``closure``: the artifact declares no edges; every requirement active for the
+    target (no extras requested, so ``extra`` markers evaluate against "") must be
+    satisfied by a wheel of ``artifacts`` - a complete, install-with-no-deps set.
+    """
     python = _one(message, "Requires-Python", required=False)
     if python is not None and not SpecifierSet(python).contains(environment["python_version"], prereleases=True):
         _fail("wheel_python_mismatch")
@@ -416,34 +423,41 @@ def _dependencies(message, artifact, environment, artifacts):
         if name in declared:
             _fail("wheel_dependency_mismatch")
         declared[name] = Version(item["version"])
+    if closure and declared:
+        _fail("wheel_dependency_mismatch")
     available = {canonicalize_name(item["name"]): Version(item["version"])
                  for item in artifacts if item["format"] == "wheel"}
     active = set()
     target = _marker_environment(artifact, environment)
+    unsupported = {"extras", "dependency_groups", "platform_release", "platform_version"}
+    if not closure:
+        unsupported.add("extra")
     for text in message.get_all("Requires-Dist", []):
         requirement = Requirement(str(text))
-        if requirement.url or requirement.extras:
+        if requirement.url or (requirement.extras and not closure):
             _fail("unsupported_wheel_dependency")
         if requirement.marker is not None:
             # Strip quoted literals before identifying variables; never ask packaging
             # to fill an unknown target fact using this inspection host's facts.
             expression = re.sub(r"'[^']*'|\"[^\"]*\"", "", str(requirement.marker))
             variables = set(re.findall(r"[A-Za-z_]+", expression))
-            if variables.intersection({"extra", "extras", "dependency_groups", "platform_release", "platform_version"}):
+            if variables.intersection(unsupported):
                 _fail("unsupported_wheel_marker")
             if not requirement.marker.evaluate(environment=target):
                 continue
+        if requirement.extras:
+            _fail("unsupported_wheel_dependency")
         name = canonicalize_name(requirement.name)
         active.add(name)
-        version = declared.get(name)
+        version = available.get(name) if closure else declared.get(name)
         if (version is None or available.get(name) != version
                 or not requirement.specifier.contains(version, prereleases=True)):
             _fail("wheel_dependency_mismatch")
-    if active != declared.keys():
+    if not closure and active != declared.keys():
         _fail("wheel_dependency_mismatch")
 
 
-def _wheel(inventory, artifact, environment, artifacts):
+def _wheel(inventory, artifact, environment, artifacts, closure=False):
     if environment is None or environment.get("kind") != "python_wheels" or not environment.get("dependencies_complete"):
         _fail("artifact_metadata_missing")
     filename = unquote(urlsplit(artifact["source"]).path).rsplit("/", 1)[-1]
@@ -488,7 +502,7 @@ def _wheel(inventory, artifact, environment, artifacts):
         tags.update(parse_tag(text))
     if tags != filename_tags:
         _fail("wheel_tag_mismatch")
-    _dependencies(metadata, artifact, environment, artifacts)
+    _dependencies(metadata, artifact, environment, artifacts, closure)
     rows = csv.reader(io.StringIO(inventory.files[required[2]]["body"].decode("utf-8"), newline=""), strict=True)
     recorded = set()
     for row in rows:
@@ -507,12 +521,14 @@ def _wheel(inventory, artifact, environment, artifacts):
 
 
 def inspect_file_artifact(artifact, path, *, model_layout, runtime_environment, artifacts, budget,
-                          shared_libraries=False):
+                          shared_libraries=False, wheel_closure=False):
     """Return measured, path-free facts or a sanitized PlanError; execute nothing.
 
     ``shared_libraries`` inspects a ``dependency`` archive that is extracted beside a
     runtime (e.g. CUDA runtime libraries): every member must be a regular file whose
     binary header matches the artifact's os/architecture. No entrypoint is required.
+    ``wheel_closure`` checks a wheel's dependencies against ``artifacts`` as a complete
+    closure instead of its declared ``requires`` edges (see ``_dependencies``).
     """
     if shared_libraries and (artifact["role"] != "dependency" or artifact["format"] != "archive"):
         _fail("unsupported_artifact_format")
@@ -557,8 +573,10 @@ def inspect_file_artifact(artifact, path, *, model_layout, runtime_environment, 
                     _binary_platform(entry["body"], entry["size_bytes"], artifact, entry["slices"])
                 result["checks"].append("runtime_library_platform_headers_verified")
             elif artifact["format"] == "wheel":
-                _wheel(inventory, artifact, runtime_environment, artifacts)
-                result["checks"].extend(["wheel_metadata_verified", "wheel_dependencies_verified", "wheel_record_verified"])
+                _wheel(inventory, artifact, runtime_environment, artifacts, wheel_closure)
+                result["checks"].extend(["wheel_metadata_verified",
+                                         "wheel_closure_verified" if wheel_closure else "wheel_dependencies_verified",
+                                         "wheel_record_verified"])
             elif artifact["role"] == "model":
                 result["checks"].extend(_model(inventory, model_layout))
             else:

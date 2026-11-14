@@ -10,6 +10,7 @@ import errno
 import math
 import os
 from pathlib import Path
+import re
 import select
 import selectors
 import signal
@@ -48,14 +49,16 @@ class ProcessRunner:
     The first stop/cancel/bound wins. Stored byte counts describe the capped
     files, not discarded output. Calls after completion cannot change a result.
     wait() is repeatable and returns a fresh result dictionary. stop()/cancel()
-    request asynchronous termination; wait() is the cleanup barrier.
+    request asynchronous termination; wait() is the cleanup barrier. ``stdin_path``
+    (a regular file, never followed through a symlink) replaces /dev/null as stdin;
+    ``log_prefix`` names the logs ``<prefix>stdout.log``/``<prefix>stderr.log``.
     """
 
     _GRACE_SECONDS = 0.25
     _DRAIN_SECONDS = 0.25
     _POLL_SECONDS = 0.02
 
-    def __init__(self, argv, cwd, env, *, timeout_seconds, log_limit_bytes):
+    def __init__(self, argv, cwd, env, *, timeout_seconds, log_limit_bytes, stdin_path=None, log_prefix=""):
         if (isinstance(timeout_seconds, bool)
                 or not isinstance(timeout_seconds, (int, float))
                 or not math.isfinite(timeout_seconds) or timeout_seconds <= 0
@@ -69,7 +72,10 @@ class ProcessRunner:
         self._env = dict(env) if env is not None else None
         self._timeout = timeout_seconds
         self._limit = log_limit_bytes
-        self._paths = {name: self._cwd / (name + ".log") for name in ("stdout", "stderr")}
+        if not isinstance(log_prefix, str) or not re.fullmatch(r"[a-z0-9-]{0,32}", log_prefix):
+            raise PlanError("invalid_process_arguments")
+        self._stdin = None if stdin_path is None else Path(stdin_path)
+        self._paths = {name: self._cwd / (log_prefix + name + ".log") for name in ("stdout", "stderr")}
         self._counts = {"stdout": 0, "stderr": 0}
         self._lock = threading.RLock()
         self._thread = None
@@ -97,14 +103,17 @@ class ProcessRunner:
                     sys.platform == "darwin" and not hasattr(select, "kqueue")):
                 raise PlanError("unsupported_process_platform")
             files = {}
+            stdin = None
             try:
                 for name, path in self._paths.items():
                     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
                                  | os.O_NOFOLLOW, 0o600)
                     files[name] = os.fdopen(fd, "wb", buffering=0)
+                if self._stdin is not None:
+                    stdin = os.open(self._stdin, os.O_RDONLY | os.O_NOFOLLOW)
                 self._process = subprocess.Popen(
                     self._argv, cwd=self._cwd, env=self._env,
-                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                    stdin=subprocess.DEVNULL if stdin is None else stdin, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, shell=False, close_fds=True,
                     start_new_session=True,
                 )
@@ -124,6 +133,9 @@ class ProcessRunner:
                     file.close()
                 self._error = self._error or "process_start_failed"
                 raise PlanError(self._error) from None
+            finally:
+                if stdin is not None:
+                    os.close(stdin)
         return self
 
     def stop(self):

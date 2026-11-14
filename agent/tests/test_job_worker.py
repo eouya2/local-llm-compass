@@ -269,6 +269,9 @@ class FakeRunner:
     def logs(self):
         return {"stdout": self.job_dir / "stdout.log", "stderr": self.job_dir / "stderr.log"}
 
+    def output_path(self):
+        return self.logs()["stdout"]
+
 
 class FakeExecutor:
     def __init__(self, workspace, behavior="succeed", output=None, on_wait=None):
