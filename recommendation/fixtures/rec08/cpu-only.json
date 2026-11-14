@@ -1,0 +1,370 @@
+{
+  "note": "Synthetic preview only. No real device/model measurements or execution.",
+  "request": {
+    "contract_version": "rec-07-v0.2-draft",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "algorithm_revision": "d1eda624f9a52351ce0db3a9cfeef3654893caf8a97ff99b1865bb9326df9f5f",
+    "report_id": "fixture-cpu-only",
+    "placeholder": true,
+    "runtime_id": "cpu-fixture",
+    "device_id": "cpu",
+    "addressable_memory_limit_bytes": null,
+    "workload": "inference",
+    "priority": "memory",
+    "candidate_ids": [
+      "rec08-04df1dba38c600ea86b1bf7348ce6e0d5583c6906bcaf720a5d1164f13ca83ef",
+      "rec08-e2571028705714b3f896d73cec4122f7240697211db83ce29e5c156252c5bdd0"
+    ],
+    "memory_pool_id": "ram",
+    "available_bytes": 17179869184,
+    "reserved_bytes": 1073741824,
+    "min_context_tokens": 2048,
+    "dataset_revision": null
+  },
+  "catalog": {
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "placeholder": true,
+    "evidence_as_of": "2026-11-13",
+    "target": {
+      "report_id": "fixture-cpu-only",
+      "runtime_id": "cpu-fixture",
+      "device_id": "cpu",
+      "memory_pool_id": "ram",
+      "os": "windows",
+      "architecture": "x86_64",
+      "execution_context": null,
+      "runtime_backend": "cpu",
+      "gpu_vendor": null,
+      "device_kind": null,
+      "verified_platform": null
+    },
+    "candidates": [
+      {
+        "workload": "inference",
+        "runner": "cpu-native",
+        "os": "windows",
+        "accelerator": "cpu",
+        "backend": "llama.cpp",
+        "backend_version": "synthetic-v1",
+        "precision": "Q4_K_M",
+        "quantization": "Q4_K_M",
+        "context_tokens": 2048,
+        "batch_size": 1,
+        "training": null,
+        "platform_id": "cpu-windows",
+        "platform_conditions": {
+          "Windows ABI binary required; current HW-04 native runner refuses Windows.": [
+            "fixture://rec08/condition"
+          ],
+          "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
+            "fixture://rec08/condition"
+          ],
+          "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
+            "fixture://rec08/condition"
+          ]
+        },
+        "memory": {
+          "bytes": 1073741824,
+          "confidence": "low",
+          "reference": "fixture://rec08/memory"
+        },
+        "quality_rank": 2,
+        "speed_rank": 1,
+        "speed": null,
+        "install_items": 1,
+        "candidate_id": "rec08-04df1dba38c600ea86b1bf7348ce6e0d5583c6906bcaf720a5d1164f13ca83ef",
+        "model": {
+          "model_id": "synthetic-model-1",
+          "revision": "1111111111111111111111111111111111111111",
+          "license": "MIT",
+          "active": true,
+          "accessible": true,
+          "placeholder": true,
+          "max_context_tokens": 8192
+        },
+        "execution_validation": "NOT_TESTED"
+      },
+      {
+        "workload": "inference",
+        "runner": "cpu-native",
+        "os": "windows",
+        "accelerator": "cpu",
+        "backend": "llama.cpp",
+        "backend_version": "synthetic-v1",
+        "precision": "Q4_K_M",
+        "quantization": "Q4_K_M",
+        "context_tokens": 8192,
+        "batch_size": 1,
+        "training": null,
+        "platform_id": "cpu-windows",
+        "platform_conditions": {
+          "Windows ABI binary required; current HW-04 native runner refuses Windows.": [
+            "fixture://rec08/condition"
+          ],
+          "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
+            "fixture://rec08/condition"
+          ],
+          "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
+            "fixture://rec08/condition"
+          ]
+        },
+        "memory": {
+          "bytes": 2147483648,
+          "confidence": "low",
+          "reference": "fixture://rec08/memory"
+        },
+        "quality_rank": 1,
+        "speed_rank": 2,
+        "speed": null,
+        "install_items": 1,
+        "candidate_id": "rec08-e2571028705714b3f896d73cec4122f7240697211db83ce29e5c156252c5bdd0",
+        "model": {
+          "model_id": "synthetic-model-2",
+          "revision": "2222222222222222222222222222222222222222",
+          "license": "MIT",
+          "active": true,
+          "accessible": true,
+          "placeholder": true,
+          "max_context_tokens": 8192
+        },
+        "execution_validation": "NOT_TESTED"
+      }
+    ],
+    "evidence": [
+      {
+        "cell": {
+          "task": "inference",
+          "runner": "cpu-native",
+          "os": "windows",
+          "accelerator": "cpu",
+          "backend": "llama.cpp",
+          "backend_version": "synthetic-v1",
+          "precision": "Q4_K_M",
+          "model": "synthetic-model-1",
+          "revision": "1111111111111111111111111111111111111111",
+          "license": "MIT"
+        },
+        "kind": "documentation",
+        "claim": "supported",
+        "reference": "fixture://rec08/support/synthetic-model-1",
+        "collected": "2026-11-01",
+        "expires": "2027-01-01"
+      },
+      {
+        "cell": {
+          "task": "inference",
+          "runner": "cpu-native",
+          "os": "windows",
+          "accelerator": "cpu",
+          "backend": "llama.cpp",
+          "backend_version": "synthetic-v1",
+          "precision": "Q4_K_M",
+          "model": "synthetic-model-2",
+          "revision": "2222222222222222222222222222222222222222",
+          "license": "MIT"
+        },
+        "kind": "documentation",
+        "claim": "supported",
+        "reference": "fixture://rec08/support/synthetic-model-2",
+        "collected": "2026-11-01",
+        "expires": "2027-01-01"
+      }
+    ]
+  },
+  "response": {
+    "contract_version": "rec-07-v0.2-draft",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "algorithm_revision": "d1eda624f9a52351ce0db3a9cfeef3654893caf8a97ff99b1865bb9326df9f5f",
+    "report_id": "fixture-cpu-only",
+    "placeholder": true,
+    "status": "ready",
+    "selected": {
+      "candidate_id": "rec08-04df1dba38c600ea86b1bf7348ce6e0d5583c6906bcaf720a5d1164f13ca83ef",
+      "model_id": "synthetic-model-1",
+      "model_revision": "1111111111111111111111111111111111111111",
+      "license": "MIT",
+      "workload": "inference",
+      "runner": "cpu-native",
+      "os": "windows",
+      "backend": "llama.cpp",
+      "backend_version": "synthetic-v1",
+      "config_version": "config-v1",
+      "quantization": "Q4_K_M",
+      "context_tokens": 2048,
+      "batch_size": 1,
+      "training": null,
+      "estimated_memory_bytes": 1073741824,
+      "support": "supported",
+      "execution_validation": "NOT_TESTED",
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 1073741824 bytes가 예산 16106127360 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "합성 fixture 미리보기이며 설치·동의·실행에 사용할 수 없습니다."
+      ]
+    },
+    "alternatives": [
+      {
+        "candidate_id": "rec08-e2571028705714b3f896d73cec4122f7240697211db83ce29e5c156252c5bdd0",
+        "model_id": "synthetic-model-2",
+        "model_revision": "2222222222222222222222222222222222222222",
+        "license": "MIT",
+        "workload": "inference",
+        "runner": "cpu-native",
+        "os": "windows",
+        "backend": "llama.cpp",
+        "backend_version": "synthetic-v1",
+        "config_version": "config-v1",
+        "quantization": "Q4_K_M",
+        "context_tokens": 8192,
+        "batch_size": 1,
+        "training": null,
+        "estimated_memory_bytes": 2147483648,
+        "support": "supported",
+        "execution_validation": "NOT_TESTED",
+        "confidence": "low",
+        "reasons": [
+          "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+          "추정 메모리 2147483648 bytes가 예산 16106127360 bytes 이내입니다.",
+          "설치·모델 실행은 검증하지 않았습니다.",
+          "합성 fixture 미리보기이며 설치·동의·실행에 사용할 수 없습니다."
+        ]
+      }
+    ]
+  },
+  "trace": {
+    "algorithm_version": "rec-08-v1",
+    "algorithm_revision": "d1eda624f9a52351ce0db3a9cfeef3654893caf8a97ff99b1865bb9326df9f5f",
+    "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "catalog_fingerprint": "5002c54292fcfbbcf43a8358df236b146be34c48838253d5768642593ab10e12",
+    "platform_fingerprint": "0adbd21262e6cf44cbb337d6d854673a5fc3d9b9e5f6c5ea80cd4faaedb817c2",
+    "evidence_as_of": "2026-11-13",
+    "request_fingerprint": "a8198349036a05a7179385be98412888d2e186b707aafd1ca9917cfcc39beddd",
+    "budget_bytes": 16106127360,
+    "ranking_policy": "memory",
+    "selected_id": "rec08-04df1dba38c600ea86b1bf7348ce6e0d5583c6906bcaf720a5d1164f13ca83ef",
+    "candidates": [
+      {
+        "candidate_id": "rec08-04df1dba38c600ea86b1bf7348ce6e0d5583c6906bcaf720a5d1164f13ca83ef",
+        "disposition": "eligible",
+        "rules": [],
+        "support": "supported",
+        "configuration": {
+          "workload": "inference",
+          "runner": "cpu-native",
+          "os": "windows",
+          "accelerator": "cpu",
+          "backend": "llama.cpp",
+          "backend_version": "synthetic-v1",
+          "precision": "Q4_K_M",
+          "quantization": "Q4_K_M",
+          "context_tokens": 2048,
+          "batch_size": 1,
+          "training": null,
+          "platform_id": "cpu-windows",
+          "model": {
+            "model_id": "synthetic-model-1",
+            "revision": "1111111111111111111111111111111111111111",
+            "license": "MIT",
+            "active": true,
+            "accessible": true,
+            "placeholder": true,
+            "max_context_tokens": 8192
+          }
+        },
+        "passed_constraints": [
+          "active_accessible_model",
+          "single_target",
+          "workload_dataset",
+          "minimum_context",
+          "platform_conditions",
+          "current_exact_cell_evidence",
+          "memory_budget"
+        ],
+        "evidence": [
+          "fixture://rec08/support/synthetic-model-1"
+        ],
+        "memory_reference": "fixture://rec08/memory",
+        "platform_conditions": {
+          "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
+            "fixture://rec08/condition"
+          ],
+          "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
+            "fixture://rec08/condition"
+          ],
+          "Windows ABI binary required; current HW-04 native runner refuses Windows.": [
+            "fixture://rec08/condition"
+          ]
+        },
+        "reported_execution_validation": "NOT_TESTED",
+        "score": [
+          1073741824,
+          1,
+          1073741824,
+          "rec08-04df1dba38c600ea86b1bf7348ce6e0d5583c6906bcaf720a5d1164f13ca83ef"
+        ]
+      },
+      {
+        "candidate_id": "rec08-e2571028705714b3f896d73cec4122f7240697211db83ce29e5c156252c5bdd0",
+        "disposition": "eligible",
+        "rules": [],
+        "support": "supported",
+        "configuration": {
+          "workload": "inference",
+          "runner": "cpu-native",
+          "os": "windows",
+          "accelerator": "cpu",
+          "backend": "llama.cpp",
+          "backend_version": "synthetic-v1",
+          "precision": "Q4_K_M",
+          "quantization": "Q4_K_M",
+          "context_tokens": 8192,
+          "batch_size": 1,
+          "training": null,
+          "platform_id": "cpu-windows",
+          "model": {
+            "model_id": "synthetic-model-2",
+            "revision": "2222222222222222222222222222222222222222",
+            "license": "MIT",
+            "active": true,
+            "accessible": true,
+            "placeholder": true,
+            "max_context_tokens": 8192
+          }
+        },
+        "passed_constraints": [
+          "active_accessible_model",
+          "single_target",
+          "workload_dataset",
+          "minimum_context",
+          "platform_conditions",
+          "current_exact_cell_evidence",
+          "memory_budget"
+        ],
+        "evidence": [
+          "fixture://rec08/support/synthetic-model-2"
+        ],
+        "memory_reference": "fixture://rec08/memory",
+        "platform_conditions": {
+          "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
+            "fixture://rec08/condition"
+          ],
+          "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
+            "fixture://rec08/condition"
+          ],
+          "Windows ABI binary required; current HW-04 native runner refuses Windows.": [
+            "fixture://rec08/condition"
+          ]
+        },
+        "reported_execution_validation": "NOT_TESTED",
+        "score": [
+          2147483648,
+          1,
+          2147483648,
+          "rec08-e2571028705714b3f896d73cec4122f7240697211db83ce29e5c156252c5bdd0"
+        ]
+      }
+    ]
+  }
+}
