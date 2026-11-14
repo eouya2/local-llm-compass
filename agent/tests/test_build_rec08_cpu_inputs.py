@@ -147,14 +147,14 @@ def test_matrix_from_another_runtime_build_is_refused(tmp_path):
         build_inputs.build(spec, root=tmp_path)
 
 
-def test_mlx_options_count_the_mlx_peak_on_top_of_rss_without_offload_lines(tmp_path):
-    runs = {(SMALL, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes": GIB},
+def test_mlx_options_use_the_larger_of_rss_and_mlx_peak_without_offload_lines(tmp_path):
+    runs = {(SMALL, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes": int(1.5 * GIB)},
             (LARGE, 2048): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes": None}}
     spec = write_tree(tmp_path, {"mlx.json": matrix("macos", "aarch64", runs, "mlx-mac")}, [APPLE_MLX, CPU_APPLE])
     got = options(build_inputs.build(spec, root=tmp_path))
     option = got[("apple-metal", SMALL, 2048)]
-    # Unified: process RSS + MLX allocator peak (2 GiB x 1.2 -> 2.5 GiB); no layer line needed.
-    assert (option["backend"], option["memory_bytes"], option["memory_confidence"]) == ("mlx", int(2.5 * GIB), "medium")
+    # RSS already holds MLX's Metal allocations: max(1, 1.5) GiB x 1.2 -> 2 GiB; no layer line needed.
+    assert (option["backend"], option["memory_bytes"], option["memory_confidence"]) == ("mlx", 2 * GIB, "medium")
     assert option["runtime_checksum"] == "sha256:" + SHA["mlx-mac"]
     assert ("apple-metal", LARGE, 2048) not in got  # no MLX peak reported: not evidence
     assert ("cpu-apple", SMALL, 2048) not in got  # MLX runs never become CPU evidence
