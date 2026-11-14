@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .cli import write_report
+from .gguf_metadata import chat_template
 from .planning_validation import PlanError
 from .runner_artifacts import model_identity, stage_artifacts
 from .runner_contract import (
@@ -22,7 +23,67 @@ from .runner_process import ProcessRunner
 # llama.cpp b12110 log lines (stderr, --log-verbosity 4) that prove where the model ran.
 _DEVICE_LINE = re.compile(r"using device (\S+) \(")
 _OFFLOAD_LINE = re.compile(r"offloaded ([0-9]+)/([0-9]+) layers to GPU")
+_NUMBER = r"([0-9]+(?:\.[0-9]+)?)"
+_PERF = r"common_perf_print:\s+"
+_PROMPT_PERF = re.compile(_PERF + r"prompt eval time =\s*" + _NUMBER + r" ms /\s*([0-9]+) tokens \(\s*"
+                          + _NUMBER + r" ms per token,\s*" + _NUMBER + r" tokens per second\)")
+_EVAL_PERF = re.compile(_PERF + r"eval time =\s*" + _NUMBER + r" ms /\s*([0-9]+) runs\s*\(\s*"
+                        + _NUMBER + r" ms per token,\s*" + _NUMBER + r" tokens per second\)")
+_LOAD_PERF = re.compile(_PERF + r"load time =\s*" + _NUMBER + r" ms")
 _JOB_PREFIXES = ("cpu-run-", "gpu-run-")
+# Chat templates that take Qwen3/SmolLM3-style thinking switches honour a "/no_think" system
+# message; llama-completion b12110 cannot pass enable_thinking=false to the template itself.
+_NO_THINK = "/no_think"
+
+
+def performance(log):
+    """llama.cpp's own timing and offload lines, or None values when absent.
+
+    ``generated_tokens`` is the eval line's run count (tokens decoded after the prompt).
+    Rates are llama.cpp's own ``common_perf_print`` figures, not wall-clock estimates.
+    """
+    facts = dict.fromkeys(("load_ms", "prompt_tokens", "prompt_ms", "prompt_tokens_per_second",
+                           "generated_tokens", "generation_ms", "generation_tokens_per_second",
+                           "offloaded_layers", "total_layers"))
+    load = _LOAD_PERF.findall(log)
+    prompt = _PROMPT_PERF.findall(log)
+    generation = _EVAL_PERF.findall(log)
+    offloads = _OFFLOAD_LINE.findall(log)
+    if load:
+        facts["load_ms"] = float(load[-1])
+    if prompt:
+        ms, tokens, _, rate = prompt[-1]
+        facts.update(prompt_ms=float(ms), prompt_tokens=int(tokens), prompt_tokens_per_second=float(rate))
+    if generation:
+        ms, runs, _, rate = generation[-1]
+        facts.update(generation_ms=float(ms), generated_tokens=int(runs),
+                     generation_tokens_per_second=float(rate))
+    if offloads:
+        facts.update(offloaded_layers=int(offloads[-1][0]), total_layers=int(offloads[-1][1]))
+    return facts
+
+
+def prompt_format(template):
+    """How the prompt is sent, from the model's embedded GGUF chat template (or None).
+
+    A model with a chat template gets it applied for one user turn (llama.cpp jinja
+    engine); a template that implements a thinking switch also gets the "/no_think"
+    system message so the answer is not preceded by a reasoning trace. Without a
+    template the prompt is completed verbatim.
+    """
+    if not template:
+        return {"mode": "raw", "thinking": "not_applicable"}
+    thinking = "enable_thinking" in template or _NO_THINK in template
+    return {"mode": "chat_template", "thinking": "disabled" if thinking else "not_applicable"}
+
+
+def prompt_arguments(fmt):
+    if fmt["mode"] == "raw":
+        return ["--no-conversation"]
+    arguments = ["--conversation", "--single-turn", "--jinja"]
+    if fmt["thinking"] == "disabled":
+        arguments += ["--system-prompt", _NO_THINK]
+    return arguments
 
 
 def _stamp():
@@ -164,6 +225,11 @@ class LlamaRunner:
             for name in ("home", "tmp"):
                 (self.job_dir / name).mkdir(mode=0o700)
             _private_text(self.job_dir / "prompt.txt", self.spec["parameters"]["prompt"])
+            try:
+                fmt = prompt_format(chat_template(staged["model"]))
+            except (ValueError, UnicodeError):
+                raise PlanError("model_metadata_invalid") from None
+            self._manifest["prompt_format"] = fmt
             p = self.spec["parameters"]
             executable = staged["executable"]
             argv = [str(executable), "--model", str(staged["model"]),
@@ -174,7 +240,7 @@ class LlamaRunner:
                     "--log-verbosity", "4",
                     "--threads", str(p["threads"]), "--threads-batch", str(p["threads"]),
                     "--seed", str(p["seed"]), *self._device_arguments(),
-                    "--fit", "off", "--offline", "--no-conversation",
+                    "--fit", "off", "--offline", *prompt_arguments(fmt),
                     "--no-display-prompt", "--simple-io", "--no-warmup", "--no-escape"]
             # No inherited credentials, proxies, loader injection or llama options.
             environment = {"PATH": os.defpath, "HOME": str(self.job_dir / "home"),
@@ -252,6 +318,7 @@ class LlamaRunner:
             match = re.search(r"generate: n_ctx = ([0-9]+),", log)
             observed = int(match[1]) if match else None
             self._manifest["observed_context_tokens"] = observed
+            self._manifest["performance"] = performance(log)
             if self.gpu:
                 error, self._manifest["gpu_offload"] = gpu_offload(log, self.spec["accelerator"]["device"])
                 if error is not None:
