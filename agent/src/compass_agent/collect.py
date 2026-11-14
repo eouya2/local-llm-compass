@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from .normalize import error_code, normalize, now
+from .gpu_inventory import discover_gpus
 from .gpu_probe import enrich_gpu
 from .memory_probe import enrich_memory
 from .platform_probe import fallback_inventory
@@ -218,6 +219,8 @@ def collect(executable="fastfetch", timeout=10.0, *, inventory_only=False):
             message="Fastfetch version could not be checked; parsed fields require review.",
         ))
     if not inventory_only:
+        # Fastfetch-free GPU enumeration when Fastfetch is absent or listed no GPU.
+        discover_gpus(report, run=_run, timeout=timeout)
         enrich_memory(report, run=_run, timeout=timeout)
         enrich_storage(report, run=_run, timeout=timeout)
         enrich_gpu(report, run=_run, timeout=timeout)
