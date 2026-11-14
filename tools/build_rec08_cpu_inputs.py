@@ -84,7 +84,13 @@ def measurements(path, matrix, catalog, profiles):
                     or summary.get("observed_context_tokens") != context):
                 continue
             layers = summary.get("offloaded_layers")
-            if profile["runtime"]["backend"] in ("metal", "cuda", "vulkan") and (not layers or layers[0] != layers[1]):
+            backend = profile["runtime"]["backend"]
+            if backend == "mlx":
+                # mlx-lm reports no layer offload; MLX runs on the GPU by construction, and its own
+                # allocator peak is the device memory need, so a run without it is not evidence.
+                if summary.get("mlx_peak_memory_bytes") is None:
+                    continue
+            elif backend != "cpu" and (not layers or layers[0] != layers[1]):
                 continue
             yield {"arch": matrix["host"]["architecture"], "backend": profile["runtime"]["backend"],
                    "record": record, "context": context, "rss": summary["peak_rss_bytes_max"],
