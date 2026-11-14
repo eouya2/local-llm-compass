@@ -139,6 +139,28 @@ def test_mlx_needs_the_apple_gpu(selector, tmp_path):
     assert ranked(decision) == [("small-model", "cpu-native")]
 
 
+def test_speed_priority_ranks_by_measured_tokens_per_second_within_one_group(selector, tmp_path):
+    report = gpu_reports.build(os_name="macos", architecture="aarch64", context=None, cpu_model="Apple M5 Max",
+                               ram=(128 * GIB, 64 * GIB))
+
+    def measured(name, rank, tps, group="hw05:m5:cpu:prompt-x:128tok"):
+        value = option(name, "cpu-apple", report) | {"speed_rank": rank}
+        return value | ({"speed": {"tokens_per_second": tps, "comparison_group": group, "reference": SOURCE}}
+                        if tps else {})
+
+    # The policy rank says small first; the measurements say the large model generated faster.
+    decision = run(selector, tmp_path, report, [measured("small-model", 1, 10.0), measured("large-model", 2, 20.0)],
+                   priority="speed")
+    assert ranked(decision) == [("large-model", "cpu-native"), ("small-model", "cpu-native")]
+    assert decision["rec08"]["targets"][0]["trace"]["ranking_policy"] == "measured_speed"
+    # A missing measurement or a second comparison group: the whole target falls back to the policy rank.
+    for options in ([measured("small-model", 1, 10.0), measured("large-model", 2, None)],
+                    [measured("small-model", 1, 10.0), measured("large-model", 2, 20.0, "hw05:other:cpu:x")]):
+        decision = run(selector, tmp_path, report, options, priority="speed")
+        assert ranked(decision) == [("small-model", "cpu-native"), ("large-model", "cpu-native")]
+        assert decision["rec08"]["targets"][0]["trace"]["ranking_policy"] == "speed"
+
+
 @pytest.mark.parametrize("driver,profile", [
     ("575.57.08", "llama-cpp-b12110-cuda12-linux-x86-64"), ("590.48.01", "llama-cpp-b12110-cuda13-linux-x86-64"),
     ("560.35.03", None),
