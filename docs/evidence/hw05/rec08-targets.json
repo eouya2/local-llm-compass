@@ -1,0 +1,134 @@
+{
+  "reserved_bytes": 2147483648,
+  "valid_days": 60,
+  "evidence_commit": "EVIDENCE_COMMIT",
+  "matrices": [
+    "docs/evidence/hw05/MODEL_MATRIX_M5.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_METAL.json",
+    "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_1.json",
+    "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_2.json",
+    "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_3.json",
+    "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_4.json",
+    "docs/evidence/hw05/MODEL_MATRIX_WSL2.json"
+  ],
+  "platforms": [
+    {
+      "platform_id": "apple-metal",
+      "row": "apple-metal-llamacpp-inference",
+      "os": "macos",
+      "architecture": "aarch64",
+      "backend": "metal",
+      "memory": "unified",
+      "profile_ids": [
+        "llama-cpp-b12110-metal-macos-aarch64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw04/GPU_M5_MAX_METAL.json",
+        "contracts/runtime-profiles.json"
+      ]
+    },
+    {
+      "platform_id": "nvidia-spark",
+      "row": "nvidia-spark-inference",
+      "os": "linux",
+      "architecture": "aarch64",
+      "backend": "cuda",
+      "memory": "unified",
+      "profile_ids": [
+        "llama-cpp-b12110-cuda13-linux-aarch64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_1.json",
+        "contracts/runtime-profiles.json"
+      ]
+    },
+    {
+      "platform_id": "nvidia-linux",
+      "row": "nvidia-linux-inference",
+      "os": "linux",
+      "architecture": "x86_64",
+      "backend": "cuda",
+      "memory": "discrete",
+      "profile_ids": [
+        "llama-cpp-b12110-cuda13-linux-x86-64",
+        "llama-cpp-b12110-cuda12-linux-x86-64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_1.json",
+        "contracts/runtime-profiles.json"
+      ]
+    },
+    {
+      "platform_id": "nvidia-wsl",
+      "row": "nvidia-wsl-inference",
+      "os": "linux",
+      "architecture": "x86_64",
+      "backend": "cuda",
+      "memory": "discrete",
+      "profile_ids": [
+        "llama-cpp-b12110-cuda13-linux-x86-64",
+        "llama-cpp-b12110-cuda12-linux-x86-64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_1.json",
+        "contracts/runtime-profiles.json"
+      ]
+    },
+    {
+      "platform_id": "cpu-apple",
+      "row": "cpu-apple-inference",
+      "os": "macos",
+      "architecture": "aarch64",
+      "profile_ids": [
+        "llama-cpp-b12110-cpu-macos-aarch64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw04/M5_MAX.json",
+        "docs/evidence/hw04/JOB_E2E.json",
+        "contracts/runtime-profiles.json"
+      ]
+    },
+    {
+      "platform_id": "cpu-linux-aarch64",
+      "row": "cpu-linux-aarch64-inference",
+      "os": "linux",
+      "architecture": "aarch64",
+      "profile_ids": [
+        "llama-cpp-b12110-cpu-linux-aarch64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw04/REMOTE_LINUX.json",
+        "docs/evidence/hw04/JOB_E2E.json",
+        "contracts/runtime-profiles.json"
+      ]
+    },
+    {
+      "platform_id": "cpu-linux",
+      "row": "cpu-linux-inference",
+      "os": "linux",
+      "architecture": "x86_64",
+      "profile_ids": [
+        "llama-cpp-b12110-cpu-linux-x86-64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw04/REMOTE_LINUX.json",
+        "docs/evidence/hw04/JOB_E2E.json",
+        "contracts/runtime-profiles.json"
+      ]
+    },
+    {
+      "platform_id": "cpu-wsl",
+      "row": "cpu-wsl-inference",
+      "os": "linux",
+      "architecture": "x86_64",
+      "profile_ids": [
+        "llama-cpp-b12110-cpu-linux-x86-64"
+      ],
+      "condition_evidence": [
+        "docs/evidence/hw04/REMOTE_LINUX.json",
+        "docs/evidence/hw04/JOB_E2E.json",
+        "contracts/runtime-profiles.json"
+      ]
+    }
+  ]
+}
