@@ -10,8 +10,12 @@ CPU llama.cpp 추론 경로를 먼저 연결한다. 지원 대상이 아닌 실�
 
 ## 추천 엔진 연결
 
-추천 순위와 메모리 계산은 REC 담당 구현을 호출한다. 현재 브랜치의 **임시 Python 호출 형태**는 `rec08_engine.recommend(request=..., report=..., models=..., runtime=..., catalog_revision=..., algorithm_revision=...)`이며, 모듈에 고정된 `ALGORITHM_REVISION`을 요구한다. REC 담당의 실제 공개 함수와 입력 형식이 정해지면 이 경계와 이미지 패키징을 맞춘다. 엔진이 필요한 요청에 설치된 모듈이 없으면 503을 반환한다.
+백엔드는 #69의 `rec08_selector.recommend_with_trace(request, catalog, platforms)`를 호출한다. 로컬 Python 환경에서 저장소 루트 기준 `python -m pip install ./recommendation`으로 선택기를 설치한다. 소스 트리 밖에서 실행할 때는 `REC08_PLATFORMS_PATH`에 REC-06 카탈로그 파일 경로를 지정하고 같은 디렉터리의 LICENSE 사본을 함께 제공한다. 선택기 모듈이 없거나 지정한 설정을 읽거나 검증할 수 없으면 503을 반환한다.
 
-서버는 접근 가능한 활성 카탈로그 목록, 고정 runtime, 요청값과 입력 출처를 바탕으로 엔진을 호출한다. 결과의 report·catalog·algorithm revision, 실행 환경, 고정 모델과 후보 설정을 대조하고 저장한다. 실제 여유 메모리 정책과 지원 여부·정렬 구현은 REC 입력과 함께 확정한다. 테스트는 합성 엔진 결과를 주입해 HTTP·PostgreSQL 저장, 계획 생성·동의·작업 배정을 검증한다.
+`REC08_CPU_INPUTS`는 서버 운영자가 제공하는 `CPUInputs` JSON 파일 경로다. `schema_version`은 `rec08-cpu-inputs-v1`이며, `reserved_bytes`와 `options`를 받는다. 각 option은 모델 ID·revision·checksum, 런타임 checksum, REC-06 플랫폼 ID, 보고서에 관측된 CPU 모델, 문맥·배치·최대 문맥, 메모리 예상값·근거, 지원 근거와 유효기간을 고정한다. 조건이 있는 플랫폼은 해당 조건의 근거를 `platform_conditions`에 제공한다. 순위 정책은 `quality_rank`와 `speed_rank`로 제공할 수 있다. 정확한 필드와 예시는 `recommendation_adapter.CPUInputs`와 통합 테스트를 참고한다.
+
+서버는 소유자의 보고서에서 CPU가 참조하는 실행 환경 RAM의 관측 가용량을 읽는다. 예약량 정책, 관측값 또는 일치하는 모델·플랫폼 근거가 없으면 `needs_information`을 저장한다. 서버는 선택기의 요청·근거 스냅샷·판정 trace를 결과와 함께 보존한다. 테스트에서는 실제 선택기와 PostgreSQL을 사용하고, 진단 보고서·정책·모델 지원 근거와 Agent 이벤트는 테스트 데이터로 제공한다.
+
+데모 환경의 운영값과 모델별 지원 근거는 REC·HW 확인이 필요하다. API 컨테이너에 선택기와 REC-06 계약을 함께 설치하는 작업은 인프라에서 맡는다.
 
 서버 생성 계획의 digest는 구조화한 모델·런타임 메타데이터를 포함한다. 기존 agent 계획의 digest 계산은 호환된다. 기존 agent 계획 생성 API는 agent 전용이다.

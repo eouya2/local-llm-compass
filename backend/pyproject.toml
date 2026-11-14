@@ -12,7 +12,7 @@ dependencies = ["fastapi>=0.115,<1", "pydantic>=2.10,<3", "uvicorn>=0.34,<1", "j
 test = ["pytest>=8,<10", "httpx>=0.28,<1", "openapi-spec-validator>=0.7,<0.9"]
 
 [tool.setuptools]
-py-modules = ["app", "models", "contract", "hardware", "validation", "database", "catalog", "catalog_seed", "capabilities", "runner_lifecycle", "job_control", "runtime_profiles", "recommendations_api"]
+py-modules = ["app", "models", "contract", "hardware", "validation", "database", "catalog", "catalog_seed", "capabilities", "runner_lifecycle", "job_control", "runtime_profiles", "recommendations_api", "recommendation_adapter"]
 
 [tool.pytest.ini_options]
 markers = ["database: requires DATABASE_URL and a disposable PostgreSQL test database"]

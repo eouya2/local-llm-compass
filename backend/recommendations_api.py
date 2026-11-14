@@ -1,7 +1,10 @@
 """Persist recommendation inputs and the recommendation team's decisions."""
 import hashlib
+from datetime import datetime, timezone
+from functools import partial
 from importlib import import_module
 import json
+import os
 from typing import Annotated
 from uuid import uuid4
 
@@ -12,6 +15,7 @@ from starlette.exceptions import HTTPException
 import catalog as c
 from capabilities import host, latest_observation, report_is_fresh
 import models as m
+from recommendation_adapter import select
 from runtime_profiles import select_runtime
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
@@ -22,8 +26,10 @@ PRECHECK_REVISION = hashlib.sha256(b"compass-backend-recommendation-precheck-v1"
 def recommendation_engine():
     """The REC team supplies the engine package in the integration environment."""
     try:
-        module = import_module("rec08_engine")
-        return module.recommend, REVISION.validate_python(module.ALGORITHM_REVISION)
+        module = import_module("rec08_selector")
+        run = partial(select, module, inputs_path=os.environ.get("REC08_CPU_INPUTS"),
+                      platforms_path=os.environ.get("REC08_PLATFORMS_PATH"))
+        return run, REVISION.validate_python(module.ALGORITHM_REVISION)
     except (ImportError, AttributeError, ValidationError):
         raise HTTPException(503, "Recommendation engine is unavailable") from None
 
@@ -142,7 +148,8 @@ def store_recommendation(connection, actor, value, report):
         run, algorithm_revision = recommendation_engine()
         # The engine owns candidate construction, memory policy and ranking.
         decision = run(request=value, report=report, models=records, runtime=runtime,
-                       catalog_revision=catalog_revision, algorithm_revision=algorithm_revision)
+                       catalog_revision=catalog_revision, algorithm_revision=algorithm_revision,
+                       evidence_as_of=datetime.now(timezone.utc).date())
         status, missing, candidates = validate_decision(
             decision, value, report, records, runtime, catalog_revision, algorithm_revision)
     identifier = "rec_" + uuid4().hex
