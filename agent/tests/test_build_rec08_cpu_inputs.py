@@ -171,12 +171,12 @@ def test_mlx_keeps_the_faster_measured_draft_config_and_its_memory(tmp_path):
                            [APPLE_MLX])
     option, = build_inputs.build(spec_tree, root=tmp_path)["options"]
     assert (option["backend"], option["speculative"]) == ("mlx", draft)
-    # Unified pool: RSS + MLX peak of the draft configuration + full-context KV (2.5 GiB x 1.2 -> 3 GiB).
-    assert option["memory_bytes"] == 3 * GIB and option["memory_reference"].endswith("/draft.json")
+    # Unified pool: max(RSS, MLX peak) of the draft configuration + full-context KV (2 GiB x 1.2 -> 2.5 GiB).
+    assert option["memory_bytes"] == int(2.5 * GIB) and option["memory_reference"].endswith("/draft.json")
     spec[(LARGE, 2048)]["eval_tokens_per_second_median"] = 90.0  # draft slower -> plain config wins
     (tmp_path / "draft.json").write_text(json.dumps(matrix("macos", "aarch64", spec, "mlx-mac", speculative=draft)))
     option, = build_inputs.build(spec_tree, root=tmp_path)["options"]
-    assert "speculative" not in option and option["memory_bytes"] == int(2.5 * GIB)
+    assert "speculative" not in option and option["memory_bytes"] == 2 * GIB  # 1.5 GiB x 1.2 -> 2 GiB
     del spec_tree["mlx_kv_bytes_per_token"][LARGE]
     with pytest.raises(ValueError, match="mlx_kv_bytes_per_token"):
         build_inputs.build(spec_tree, root=tmp_path)

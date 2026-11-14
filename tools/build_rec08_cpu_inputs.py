@@ -9,8 +9,9 @@ Memory need per model and context, from runs where every sample exited 0, ran at
 requested n_ctx, generated tokens and (GPU) offloaded every layer (tools/measure_models.py):
 - system (CPU): peak RSS.
 - unified (Apple Metal/MLX, DGX Spark CUDA): peak RSS + the GPU device buffers that are not
-  file mappings (KV, compute, copied weights) + MLX's reported peak Metal memory, since all of
-  them come out of the same pool.
+  file mappings (KV, compute, copied weights), since both come out of the same pool. For MLX
+  the measured RSS already contains its Metal allocations (RSS ~ mlx-lm's reported peak on
+  every M5 run), so the larger of the two is used instead of their sum.
 - discrete (NVIDIA VRAM): the CUDA device buffers + DISCRETE_OVERHEAD for the CUDA context.
 When a model was measured with and without a draft model (speculative decoding), the
 configuration that generated faster is kept and the option carries `speculative`; its
@@ -120,7 +121,7 @@ def need_bytes(run, memory, kv_per_token=None):
     if memory == "system":
         return run["rss"] + extra
     if memory == "unified":
-        return run["rss"] + int(run["gpu_mib"] * MIB) + run["mlx_peak"] + extra
+        return max(run["rss"], run["mlx_peak"]) + int(run["gpu_mib"] * MIB) + extra
     if memory == "discrete":
         return int(run["gpu_mib"] * MIB) + DISCRETE_OVERHEAD + extra
     raise ValueError(f"unknown memory model {memory}")
