@@ -19,6 +19,11 @@ memory comes from that configuration. The largest such value x 1.2, rounded up t
 architecture and memory model as the platform gives confidence "medium"; anything else
 (e.g. discrete VRAM derived from a unified-memory CUDA run) is "low".
 
+A "medium" option also carries `speed`: the generation tok/s of the configuration it was sized
+from, in a comparison group naming the machine, backend, prompt and token count. REC-08 ranks
+the speed priority by it only when every eligible candidate of a target shares one group, so a
+value borrowed from another machine class ("low") never carries a speed.
+
 Usage:
   python tools/build_rec08_cpu_inputs.py --spec docs/evidence/hw05/rec08-targets.json \
       --output config/rec08-cpu-inputs.demo.json
@@ -73,6 +78,11 @@ def measurements(path, matrix, catalog, profiles):
     by_sha = {record["checksum"]: record for record in catalog}
     files = {model["id"]: model for model in matrix["models"]}
     collected = dt.date.fromisoformat(matrix["recorded_at"][:10])
+    parameters = matrix.get("parameters") or {}
+    group = None
+    if matrix.get("machine_label") and parameters.get("prompt_sha256") and parameters.get("max_tokens"):
+        group = (f"hw05:{matrix['machine_label']}:{profile['runtime']['backend']}"
+                 f":prompt-{parameters['prompt_sha256'][:12]}:{parameters['max_tokens']}tok")
     speculative = matrix["runtime"].get("speculative")
     if speculative and "draft_sha256" in speculative:
         # llama.cpp drafts are recorded by the tool's GGUF id; the option names the catalog model.
@@ -106,6 +116,7 @@ def measurements(path, matrix, catalog, profiles):
                    # MLX allocates model/KV in Metal unified memory, reported separately from RSS.
                    "mlx_peak": summary.get("mlx_peak_memory_bytes") or 0,
                    "tps": summary.get("eval_tokens_per_second_median") or 0.0,
+                   "speed_group": group,
                    "speculative": speculative,
                    "collected": collected, "path": path}
 
@@ -192,6 +203,9 @@ def build(spec, root=ROOT):
                 if chosen["speculative"]:
                     option["speculative"] = {key: chosen["speculative"][key]
                                              for key in ("draft_model_id", "num_draft_tokens")}
+                if exact and chosen["speed_group"] and chosen["tps"] > 0:
+                    option["speed"] = {"tokens_per_second": chosen["tps"],
+                                       "comparison_group": chosen["speed_group"], "reference": evidence}
                 options.append(option)
     keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"]) for o in options]
     if len(set(keys)) != len(keys):

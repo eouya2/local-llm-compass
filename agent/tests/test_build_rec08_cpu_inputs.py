@@ -199,3 +199,19 @@ def test_llama_draft_recorded_by_gguf_id_becomes_the_catalog_draft(tmp_path):
                                                            speculative=draft)))
     with pytest.raises(ValueError, match="not in the catalog"):
         build_inputs.build(spec, root=tmp_path)
+
+
+def test_measured_speed_only_for_options_measured_on_their_machine_class(tmp_path):
+    run = {"offloaded_layers": [29, 29], "device_buffers_mib": {"CUDA0": 1024.0}}
+    spark = matrix("linux", "aarch64", {(SMALL, 2048): run | {"eval_tokens_per_second_median": 296.5},
+                                        (LARGE, 2048): run | {"eval_tokens_per_second_median": 26.3}}, "cuda13-arm")
+    spark |= {"machine_label": "spark", "parameters": {"prompt_sha256": "ab" * 32, "max_tokens": 128}}
+    spec = write_tree(tmp_path, {"spark.json": spark}, [SPARK, NVIDIA_WSL])
+    got = options(build_inputs.build(spec, root=tmp_path))
+    group = "hw05:spark:cuda:prompt-abababababab:128tok"
+    assert got[("nvidia-spark", SMALL, 2048)]["speed"] == {
+        "tokens_per_second": 296.5, "comparison_group": group,
+        "reference": got[("nvidia-spark", SMALL, 2048)]["memory_reference"]}
+    assert got[("nvidia-spark", LARGE, 2048)]["speed"]["tokens_per_second"] == 26.3
+    # Discrete VRAM borrows the unified-memory run (confidence low): no speed of another machine class.
+    assert all("speed" not in got[("nvidia-wsl", model, 2048)] for model in (SMALL, LARGE))
