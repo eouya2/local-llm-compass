@@ -41,6 +41,13 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const [mode, setMode] = useState<JobMode>('single')
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT)
   const [maxTokens, setMaxTokens] = useState('128')
+
+  const switchMode = (next: JobMode) => {
+    setMode(next)
+    // Conversations want fuller replies: 1024 by default, single runs keep 128.
+    setMaxTokens(current => (current === '128' || current === '1024') && current !== (next === 'chat' ? '1024' : '128')
+      ? (next === 'chat' ? '1024' : '128') : current)
+  }
   const [idleMinutes, setIdleMinutes] = useState('10')
   const [job, setJob] = useState<Job | null>(null)
   const [logs, setLogs] = useState<LogEntry[]>([])
@@ -131,7 +138,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       <div className="info-row"><span>실행 대상</span><strong>{candidate.configuration.model_id} · <RuntimeBadge runtime={candidate.runtime} /> {deviceLabel(candidate.runtime)}</strong></div>
       <div className="info-row"><span>동의</span><strong>{consent.status === 'active' ? '유효' : consent.status} · {formatTime(consent.expires_at)}까지</strong></div>
       <fieldset className="choice-group job-mode" disabled={active}><legend>실행 방식</legend>{modes.map(([value, title, description]) => <label className={`choice-card ${mode === value ? 'is-selected' : ''}`} key={value}>
-        <input type="radio" name="job-mode" value={value} checked={mode === value} onChange={() => setMode(value)} />
+        <input type="radio" name="job-mode" value={value} checked={mode === value} onChange={() => switchMode(value)} />
         <span className="choice-content"><strong>{title}</strong><span>{description}</span></span><span className="choice-check">{mode === value ? '✓ 선택됨' : '선택'}</span>
       </label>)}</fieldset>
       <div className="form-field">
@@ -141,6 +148,12 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       <div className="form-field">
         <label htmlFor="job-max-tokens">{chatInput ? '답변당 최대 생성 토큰 (1–1024)' : '최대 생성 토큰 (1–1024)'}</label>
         <input id="job-max-tokens" type="number" min={1} max={1024} step={1} value={maxTokens} disabled={active} aria-invalid={!validInput} onChange={event => setMaxTokens(event.target.value)} />
+        {mode === 'chat' && candidate.configuration.context_length < 16384 && (
+          <p className="field-help" role="note">
+            이 후보의 문맥은 {candidate.configuration.context_length.toLocaleString('ko-KR')} 토큰이라 대화 여유가 부족합니다.
+            같은 모델의 16,384 토큰 이상 후보를 고르면 대화가 더 편해집니다.
+          </p>
+        )}
       </div>
       {chatInput && <div className="form-field">
         <label htmlFor="job-idle-minutes">대화 대기 시간 (분, 1–60)</label>

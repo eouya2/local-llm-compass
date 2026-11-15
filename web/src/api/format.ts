@@ -107,7 +107,8 @@ export function summarizeReport(report: HardwareReport): HardwareSummary {
 /** Model formats this host's runtimes can run: GGUF (llama.cpp) everywhere, MLX on Apple Silicon macOS only. */
 export function hostModelFormats(report: HardwareReport): ModelFormat[] {
   const appleSilicon = factValue(report.system.os) === 'macos' && ['aarch64', 'arm64'].includes(factValue(report.system.architecture) ?? '')
-  return appleSilicon ? ['gguf', 'mlx'] : ['gguf']
+  // Apple Silicon runs MLX first (measured faster than llama.cpp Metal): search MLX by default.
+  return appleSilicon ? ['mlx', 'gguf'] : ['gguf']
 }
 
 /** Total parameter count in a short form: 596M, 1.0B, 8.2B (999.9M rounds up to 1.0B, not 1,000M). */

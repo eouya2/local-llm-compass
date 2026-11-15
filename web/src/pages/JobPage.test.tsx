@@ -202,7 +202,7 @@ async function startChat() {
 it('대화 모드는 mode chat·대기 시간으로 작업을 만들고, 답변마다 tok/s를 보여 주며, 대화 종료로 취소한다', async () => {
   const mock = chatBackend((message, n) => assistantMessage(n, Number(message.message_id.slice(4)), `${message.content}에 대한 답변`, n === 2 ? 143.27 : 151.07))
   const chat = await startChat()
-  expect(mock.posts('/api/v1/jobs')[0].body?.input).toEqual({ prompt: '안녕하세요', max_tokens: 128, mode: 'chat', idle_timeout_seconds: 300 })
+  expect(mock.posts('/api/v1/jobs')[0].body?.input).toEqual({ prompt: '안녕하세요', max_tokens: 1024, mode: 'chat', idle_timeout_seconds: 300 })
   await waitFor(() => expect(chat.textContent).toContain('안녕하세요에 대한 답변'))
   expect(chat.textContent).toContain('생성 143.3 tok/s · 프롬프트 처리 812.4 tok/s · 토큰 42개')
   expect(chat.textContent).toContain('5분 동안 새 메시지가 없으면')
