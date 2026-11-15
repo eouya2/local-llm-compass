@@ -161,6 +161,45 @@ def test_speed_priority_ranks_by_measured_tokens_per_second_within_one_group(sel
         assert decision["rec08"]["targets"][0]["trace"]["ranking_policy"] == "speed"
 
 
+def test_quality_priority_ranks_by_measured_accuracy_within_one_group(selector, tmp_path):
+    report = gpu_reports.build(os_name="macos", architecture="aarch64", context=None, cpu_model="Apple M5 Max",
+                               ram=(128 * GIB, 64 * GIB))
+
+    def measured(name, rank, score, group="eval:fixture-set-v1"):
+        value = option(name, "cpu-apple", report) | {"quality_rank": rank}
+        return value | ({"quality": {"score": score, "comparison_group": group, "reference": SOURCE}}
+                        if score is not None else {})
+
+    # The size rank says large first; the eval-set accuracy of the exact files says small scored higher.
+    decision = run(selector, tmp_path, report, [measured("small-model", 2, 0.8), measured("large-model", 1, 0.6)],
+                   priority="quality")
+    assert ranked(decision) == [("small-model", "cpu-native"), ("large-model", "cpu-native")]
+    target, = decision["rec08"]["targets"]
+    assert target["trace"]["ranking_policy"] == "measured_quality"
+    # The persisted catalog snapshot keeps each measurement for audit.
+    assert sorted(c["quality"]["score"] for c in target["catalog"]["candidates"]) == [0.6, 0.8]
+    assert "같은 평가 세트에서 실측한 정답률 순으로 정렬했습니다." in decision["selected"]["reasons"]
+    # A missing measurement or a second eval group: the whole target falls back to the size rank.
+    for options in ([measured("small-model", 2, 0.8), measured("large-model", 1, None)],
+                    [measured("small-model", 2, 0.8), measured("large-model", 1, 0.6, "eval:other-set")]):
+        decision = run(selector, tmp_path, report, options, priority="quality")
+        assert ranked(decision) == [("large-model", "cpu-native"), ("small-model", "cpu-native")]
+        assert decision["rec08"]["targets"][0]["trace"]["ranking_policy"] == "quality"
+        assert "카탈로그 품질 정책 순위를 사용했습니다. 실측 품질 점수가 아닙니다." in decision["selected"]["reasons"]
+    # Candidate ids do not depend on the measurement.
+    plain = run(selector, tmp_path, report, [option("small-model", "cpu-apple", report) | {"quality_rank": 1}],
+                priority="quality")
+    scored = run(selector, tmp_path, report, [measured("small-model", 1, 0.8)], priority="quality")
+    assert plain["selected"]["candidate_id"] == scored["selected"]["candidate_id"]
+
+
+@pytest.mark.parametrize("score", [-0.1, 1.1])
+def test_quality_score_outside_unit_interval_is_rejected(score):
+    with pytest.raises(ValueError):
+        adapter.InputQuality(score=score, comparison_group="eval:set-v1", reference=SOURCE)
+    assert adapter.InputQuality(score=1.0, comparison_group="eval:set-v1", reference=SOURCE).score == 1.0
+
+
 @pytest.mark.parametrize("driver,profile", [
     ("575.57.08", "llama-cpp-b12110-cuda12-linux-x86-64"), ("590.48.01", "llama-cpp-b12110-cuda13-linux-x86-64"),
     ("560.35.03", None),

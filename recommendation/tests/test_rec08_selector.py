@@ -116,11 +116,76 @@ def test_speed_uses_one_comparison_group_or_cohort_fallback():
     raw["request"]["priority"] = "speed"
     for i, c in enumerate(raw["catalog"]["candidates"]):
         c["speed"] = dict(tokens_per_second=float(10+i*10), comparison_group="fixture-group", reference="fixture://speed")
-    assert select(raw).response.selected.candidate_id == raw["catalog"]["candidates"][1]["candidate_id"]
+    result = select(raw)
+    assert result.response.selected.candidate_id == raw["catalog"]["candidates"][1]["candidate_id"]
+    assert result.trace["ranking_policy"] == "measured_speed"
+    assert any("실측한 생성 속도(tok/s) 순" in r for r in result.response.selected.reasons)
     raw["catalog"]["candidates"][1]["speed"]["comparison_group"] = "other-platform"
-    assert select(raw).response.selected.candidate_id == raw["catalog"]["candidates"][0]["candidate_id"]
+    result = select(raw)
+    assert result.response.selected.candidate_id == raw["catalog"]["candidates"][0]["candidate_id"]
+    assert result.trace["ranking_policy"] == "speed"
+    assert any("실측 속도가 아닙니다" in r for r in result.response.selected.reasons)
     raw["catalog"]["candidates"][0]["speed_rank"] = None
     assert select(raw).response.status == "needs_information"
+
+
+def quality(score, group="fixture-eval-v1"):
+    return dict(score=score, comparison_group=group, reference="https://example.test/eval")
+
+
+def test_measured_quality_reorders_against_quality_rank():
+    raw = data()
+    raw["request"]["priority"] = "quality"
+    a, b = raw["catalog"]["candidates"]
+    assert b["quality_rank"] < a["quality_rank"]
+    a["quality"], b["quality"] = quality(0.71), quality(0.42)
+    result = select(raw)
+    assert result.response.selected.candidate_id == a["candidate_id"]
+    assert result.trace["ranking_policy"] == "measured_quality"
+    assert any("같은 평가 세트에서 실측한 정답률 순" in r for r in result.response.selected.reasons)
+    assert not any("실측 품질 점수가 아닙니다" in r for r in result.response.selected.reasons)
+    # A measurement does not need the policy rank, and never changes the candidate id.
+    a["quality_rank"] = b["quality_rank"] = None
+    assert select(raw).response.selected.candidate_id == a["candidate_id"]
+
+
+@pytest.mark.parametrize("change", ["missing", "mixed_group"])
+def test_quality_without_one_comparison_group_falls_back_to_rank(change):
+    raw = data()
+    raw["request"]["priority"] = "quality"
+    a, b = raw["catalog"]["candidates"]
+    a["quality"] = quality(0.71)
+    if change == "mixed_group":
+        b["quality"] = quality(0.42, "other-eval")
+    result = select(raw)
+    assert result.response.selected.candidate_id == b["candidate_id"]
+    assert result.trace["ranking_policy"] == "quality"
+    assert any("실측 품질 점수가 아닙니다" in r for r in result.response.selected.reasons)
+    b["quality_rank"] = None
+    assert select(raw).response.status == "needs_information"
+
+
+def option_of(candidate, **changes):
+    fields = {k: v for k, v in candidate.items() if k in Option.model_fields} | changes
+    return Option.model_validate_json(json.dumps(fields))
+
+
+def test_measurements_do_not_change_candidate_ids():
+    candidate = data()["catalog"]["candidates"][0]
+    model = ModelIdentity.model_validate_json(json.dumps(candidate["model"]))
+    plain, = expand_candidates(model, [option_of(candidate)])
+    measured, = expand_candidates(model, [option_of(candidate, quality=quality(0.5), speed=dict(
+        tokens_per_second=12.5, comparison_group="g", reference="r"))])
+    assert plain.candidate_id == measured.candidate_id == candidate["candidate_id"]
+
+
+def test_quality_score_bounds():
+    candidate = data()["catalog"]["candidates"][0]
+    for score in (0.0, 1.0):
+        assert option_of(candidate, quality=quality(score)).quality.score == score
+    for score in (-0.01, 1.01, float("nan")):
+        with pytest.raises(ValueError):
+            option_of(candidate, quality=quality(score))
 
 
 def test_tie_break_install_memory_identifier():
