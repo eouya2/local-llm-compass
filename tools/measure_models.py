@@ -52,8 +52,8 @@ CHUNK = 1024 * 1024
 BACKENDS = ("cpu", "metal", "cuda", "vulkan", "mlx")
 # GGUF model id -> MLX build of the same model (contracts/mlx-model-manifests.json).
 MLX_MODELS = {"qwen3-0.6b-q8_0": "qwen3-0-6b-mlx", "qwen3-1.7b-q4_k_m": "qwen3-1-7b-mlx",
-              "smollm3-3b-q4_k_m": "smollm3-mlx", "qwen3-4b-q4_k_m": "qwen3-4b-mlx",
-              "qwen3-8b-q4_k_m": "qwen3-8b-mlx", "qwen3-14b-q4_k_m": "qwen3-14b-mlx"}
+              "qwen3-4b-q4_k_m": "qwen3-4b-mlx", "qwen3-8b-q4_k_m": "qwen3-8b-mlx",
+              "qwen3-14b-q4_k_m": "qwen3-14b-mlx"}
 
 # Sizes and sha256 match the Hugging Face API at the pinned revision; all Apache-2.0, ungated.
 MODELS = [
@@ -65,10 +65,6 @@ MODELS = [
      "file": "Qwen3-1.7B-Q4_K_M.gguf", "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
      "bytes": 1282439264,
      "sha256": "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"},
-    {"id": "smollm3-3b-q4_k_m", "repo": "ggml-org/SmolLM3-3B-GGUF",
-     "file": "SmolLM3-Q4_K_M.gguf", "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
-     "bytes": 1915305312,
-     "sha256": "8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e"},
     {"id": "qwen3-4b-q4_k_m", "repo": "ggml-org/Qwen3-4B-GGUF",
      "file": "Qwen3-4B-Q4_K_M.gguf", "revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
      "bytes": 2497280640,
