@@ -26,7 +26,10 @@ EXAMPLES = json.loads((ROOT / "examples/api.json").read_text(encoding="utf-8"))
 
 
 def lease_fields(model_id):
-    return {key: MODELS[model_id][key] for key in model_manifests.LEASE_FIELDS}
+    value = {key: MODELS[model_id][key] for key in model_manifests.LEASE_FIELDS}
+    if MODELS[model_id].get("generation_defaults") is not None:
+        value["generation_defaults"] = MODELS[model_id]["generation_defaults"]
+    return value
 
 
 @pytest.mark.parametrize("target,draft,reason", [
@@ -69,7 +72,7 @@ def test_speculative_lease_shape():
     assert value == {"draft_model": lease_fields("qwen3-0-6b-mlx") | {"files": manifest["files"]},
                      "num_draft_tokens": 3}
     assert set(value["draft_model"]) == {"model_id", "revision", "source", "checksum", "size_bytes", "format",
-                                         "license", "gated", "files"}
+                                         "license", "gated", "files", "generation_defaults"}
     for tokens in (0, 9):
         with pytest.raises(ValidationError):
             model_manifests.speculative_lease(MODELS["qwen3-8b-mlx"], MODELS["qwen3-0-6b-mlx"], tokens)

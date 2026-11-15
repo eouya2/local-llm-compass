@@ -140,6 +140,7 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                 "speculative": None if grant is None else {
                     "draft_model_id": grant["draft_model_id"], "num_draft_tokens": grant["num_draft_tokens"]},
                 "evidence": sources.get(choice["candidate_id"]),
+                "generation_defaults": record.get("generation_defaults"),
             })
             if (candidate.candidate_id in seen or candidate.configuration.context_length < value["min_context_tokens"]
                 or not candidate.reasons or candidate.estimated_memory_bytes is None

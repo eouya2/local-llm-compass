@@ -220,7 +220,7 @@ def dataset_access(connection, dataset_id, actor, *, write=False):
 
 def select_records(kind):
     singular = KINDS[kind][0]
-    fields = ("format,quantization,size_bytes,gated,access_conditions,origin,architecture,hf,files"
+    fields = ("format,quantization,size_bytes,gated,access_conditions,origin,architecture,hf,files,generation_defaults"
               if kind == "models" else "format,split")
     columns = f"r.{singular}_id,r.revision,r.license_id AS license,r.source,r.checksum,r.active,"
     columns += ",".join("r." + field for field in fields.split(","))
@@ -278,7 +278,7 @@ def register(connection, kind, payload, *, owner_id=None):
     if kind == "models":
         # C6 metadata (absent on curated records without it): jsonb, immutable with the revision.
         documents = {field: None if payload.get(field) is None else json.dumps(payload[field])
-                     for field in ("architecture", "hf", "files")}
+                     for field in ("architecture", "hf", "files", "generation_defaults")}
         fields += list(documents)
         values += [f"CAST(:{field} AS jsonb)" for field in documents]
     execute(connection, f"INSERT INTO {singular}_revisions({','.join(fields)},license_id) VALUES ({','.join(values)},:license)",

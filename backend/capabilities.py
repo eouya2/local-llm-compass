@@ -119,7 +119,7 @@ def active_record(connection, model_id, revision, model_format):
     """The active ungated catalog row (Lease.model fields + a discovered MLX row's `files`) of one revision
     in one format, else None."""
     row = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
-        license_id AS license,gated,files FROM model_revisions
+        license_id AS license,gated,files,generation_defaults FROM model_revisions
         WHERE model_id=:model AND revision=:revision AND active AND format=:format AND NOT gated
         FOR SHARE""", model=model_id, revision=revision, format=model_format).mappings().first()
     return None if row is None else dict(row)

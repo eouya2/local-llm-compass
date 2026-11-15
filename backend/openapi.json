@@ -14822,6 +14822,18 @@
             "default": null,
             "description": "Latest measured run of this model revision, runtime backend and context on the recommendation's host (from its job logs); null when none"
           },
+          "generation_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The model's own sampling recommendation, for chat sessions"
+          },
           "evidence": {
             "anyOf": [
               {
@@ -16022,6 +16034,18 @@
             "description": "Discovered MLX snapshots only; checksum = canonical manifest digest of these",
             "title": "Files"
           },
+          "generation_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The model's own sampling recommendation (chat sessions use it)"
+          },
           "in_catalog": {
             "description": "An active catalog revision has this checksum",
             "title": "In Catalog",
@@ -16572,6 +16596,92 @@
             }
           }
         ]
+      },
+      "GenerationDefaults": {
+        "additionalProperties": false,
+        "description": "The model's own recommended sampling settings, source-linked.\n\nQwen3's card prescribes different values for non-thinking mode than its generation_config.json\n(0.7/0.8/20/0 vs 0.6/0.95/20), so the card wins for that family; chat sessions disable thinking.",
+        "properties": {
+          "temperature": {
+            "maximum": 2,
+            "minimum": 0,
+            "title": "Temperature",
+            "type": "number"
+          },
+          "top_p": {
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "title": "Top P",
+            "type": "number"
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Top K"
+          },
+          "min_p": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min P"
+          },
+          "repetition_penalty": {
+            "anyOf": [
+              {
+                "maximum": 2,
+                "minimum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Repetition Penalty"
+          },
+          "max_new_tokens_hint": {
+            "anyOf": [
+              {
+                "maximum": 32768,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max New Tokens Hint"
+          },
+          "source": {
+            "pattern": "^https://[^\\s]+$",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "temperature",
+          "top_p",
+          "source"
+        ],
+        "title": "GenerationDefaults",
+        "type": "object"
       },
       "HFSource": {
         "additionalProperties": false,
@@ -17633,6 +17743,18 @@
             "default": null,
             "description": "Required for format mlx; absent for gguf",
             "title": "Files"
+          },
+          "generation_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The model's own sampling recommendation; chat sessions use it when present"
           }
         },
         "required": [
@@ -18169,6 +18291,18 @@
             "default": null,
             "description": "Discovered MLX snapshots only; checksum = canonical manifest digest of these",
             "title": "Files"
+          },
+          "generation_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The model's own sampling recommendation (chat sessions use it)"
           }
         },
         "required": [
@@ -18341,6 +18475,18 @@
             "default": null,
             "description": "Discovered MLX snapshots only; checksum = canonical manifest digest of these",
             "title": "Files"
+          },
+          "generation_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The model's own sampling recommendation (chat sessions use it)"
           },
           "active": {
             "title": "Active",

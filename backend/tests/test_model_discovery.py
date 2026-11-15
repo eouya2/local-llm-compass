@@ -229,12 +229,15 @@ def test_gguf_search_ranks_by_downloads_selects_quants_and_reads_headers():
         "origin": "discovered", "architecture": DEMO["qwen3-8b"]["architecture"],
         "hf": {"repo": "Qwen/Qwen3-8B-GGUF", "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF",
                "downloads": body["downloads"], "likes": body["likes"], "fetched_at": NOW},
-        "files": None}
+        "files": None,
+        "generation_defaults": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
+                                "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"}}
     # The recorded repo still serves the curated pinned file: same revision, checksum and size.
     assert (eight["revision"], eight["checksum"], eight["size_bytes"]) == (
         DEMO["qwen3-8b"]["revision"], DEMO["qwen3-8b"]["checksum"], DEMO["qwen3-8b"]["size_bytes"])
     assert all(m.Model.model_validate(record) and model_manifests.dispatchable(record) for record in found)
-    assert model_manifests.lease_model(eight) == {key: eight[key] for key in model_manifests.LEASE_FIELDS}
+    assert model_manifests.lease_model(eight) == ({key: eight[key] for key in model_manifests.LEASE_FIELDS}
+                                                 | {"generation_defaults": eight["generation_defaults"]})
     searches = [r for r in hub.requests if r.url.path == "/api/models"]
     assert sorted(dict(r.url.params)["author"] for r in searches) == ["Qwen", "unsloth"]
     assert all(dict(r.url.params) == {"author": dict(r.url.params)["author"], "search": "qwen3", "filter": "gguf",
@@ -355,7 +358,9 @@ def test_mlx_record_files_digest_and_lease():
         "access_conditions": None, "support_evidence": [], "origin": "discovered", "files": None, "hf": None,
         "architecture": {"family": "qwen3", "parameters": parameters, "layers": 36, "kv_heads": 8, "head_dim": 128,
                          "context_length": 40960,
-                         "bits_per_weight": round(record["size_bytes"] * 8 / parameters, 4)}}
+                         "bits_per_weight": round(record["size_bytes"] * 8 / parameters, 4)},
+        "generation_defaults": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
+                                "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"}}
     # The lease carries the record's own files (C9), bound by the canonical digest.
     lease = model_manifests.lease_model(record)
     assert lease["files"] == record["files"] and model_manifests.dispatchable(record)

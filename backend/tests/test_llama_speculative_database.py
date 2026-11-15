@@ -87,7 +87,8 @@ def test_paired_gguf_draft_is_planned_and_leased(api, runtime_backend):
         "model", draft["model_id"], draft["revision"], draft["size_bytes"])
     expected = model_manifests.speculative_lease(target, draft, 4)
     assert draft_change["speculative"] == expected == lease["speculative"]
-    assert lease["speculative"]["draft_model"] == {key: draft[key] for key in model_manifests.LEASE_FIELDS}
+    assert lease["speculative"]["draft_model"] == {key: draft[key] for key in model_manifests.LEASE_FIELDS} | (
+        {} if draft.get("generation_defaults") is None else {"generation_defaults": draft["generation_defaults"]})
     assert "files" not in lease["speculative"]["draft_model"] and lease["model"]["format"] == "gguf"
     assert lease["runtime"]["backend"] == runtime_backend and lease["job"]["configuration"]["backend"] == "llama.cpp"
     renewed = call(api, "POST", f"/jobs/{lease['job']['job_id']}/lease", {"lease_id": lease["lease_id"]},

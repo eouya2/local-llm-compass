@@ -198,6 +198,29 @@ class Architecture(Contract):
         description="size_bytes * 8 / parameters, 4 decimals")
 
 
+class GenerationDefaults(Contract):
+    """The model's own recommended sampling settings, source-linked.
+
+    Qwen3's card prescribes different values for non-thinking mode than its generation_config.json
+    (0.7/0.8/20/0 vs 0.6/0.95/20), so the card wins for that family; chat sessions disable thinking.
+    """
+    temperature: Annotated[float, Field(ge=0, le=2, allow_inf_nan=False)]
+    top_p: Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)]
+    top_k: Annotated[int, Field(ge=1, le=1000)] | None = None
+    min_p: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)] | None = None
+    repetition_penalty: Annotated[float, Field(ge=1, le=2, allow_inf_nan=False)] | None = None
+    max_new_tokens_hint: Annotated[int, Field(ge=1, le=32768)] | None = None
+    source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
+
+    @model_serializer(mode="wrap")
+    def omit_absent(self, handler):
+        value = handler(self)
+        for key in ("top_k", "min_p", "repetition_penalty", "max_new_tokens_hint"):
+            if getattr(self, key) is None:
+                value.pop(key, None)
+        return value
+
+
 class HFSource(Contract):
     repo: HFRepo
     url: Source
@@ -224,6 +247,8 @@ class Model(Contract):
     hf: HFSource | None = None
     files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=64)] | None = Field(
         default=None, description="Discovered MLX snapshots only; checksum = canonical manifest digest of these")
+    generation_defaults: GenerationDefaults | None = Field(
+        default=None, description="The model's own sampling recommendation (chat sessions use it)")
 
     @model_validator(mode="after")
     def discovered_binding(self):
@@ -373,6 +398,8 @@ class Candidate(Contract):
     observed_performance: ObservedPerformance | None = Field(
         default=None, description="Latest measured run of this model revision, runtime backend and context on "
                                   "the recommendation's host (from its job logs); null when none")
+    generation_defaults: GenerationDefaults | None = Field(
+        default=None, description="The model's own sampling recommendation, for chat sessions")
     evidence: CandidateEvidence | None = Field(
         default=None, description="Measured or estimated memory/speed/quality; null only on recommendations "
                                   "stored before estimates existed")
@@ -382,6 +409,8 @@ class Candidate(Contract):
         value = handler(self)
         if self.speculative is None:
             value.pop("speculative", None)
+        if self.generation_defaults is None:
+            value.pop("generation_defaults", None)
         return value
 
 
@@ -631,6 +660,8 @@ class LeaseModel(Contract):
     gated: Literal[False]
     files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=64)] | None = Field(
         default=None, description="Required for format mlx; absent for gguf")
+    generation_defaults: GenerationDefaults | None = Field(
+        default=None, description="The model's own sampling recommendation; chat sessions use it when present")
 
     @model_validator(mode="after")
     def files_binding(self):
@@ -647,6 +678,8 @@ class LeaseModel(Contract):
         value = handler(self)
         if self.files is None:
             value.pop("files", None)
+        if self.generation_defaults is None:
+            value.pop("generation_defaults", None)
         return value
 
 

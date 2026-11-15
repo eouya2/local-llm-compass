@@ -67,6 +67,8 @@ def observed(api, recommendation):
 
 
 def test_candidates_carry_the_latest_matching_measurement_of_this_host(api, monkeypatch):
+    # The cancelled chat session needs context headroom (C12): build the fixture at 8192.
+    monkeypatch.setitem(test_database.CONFIG, "context_length", 8192)
     item = test_job_control_database.fixture(api)
     monkeypatch.setattr(recommendations_api, "recommendation_engine", lambda: (
         lambda **inputs: engine(**(inputs | {"models": [next(record for record in inputs["models"]
@@ -76,7 +78,7 @@ def test_candidates_carry_the_latest_matching_measurement_of_this_host(api, monk
     recommendation = created.json()
     candidate = recommendation["candidates"][0]
     assert candidate["observed_performance"] is None
-    assert (candidate["configuration"]["context_length"], candidate["runtime"]["backend"]) == (2048, "cpu")
+    assert (candidate["configuration"]["context_length"], candidate["runtime"]["backend"]) == (8192, "cpu")
     identifier = recommendation["recommendation_id"]
     assert observed(api, identifier) is None
 
@@ -95,6 +97,7 @@ def test_candidates_carry_the_latest_matching_measurement_of_this_host(api, monk
     assert observed(api, identifier) == measured
 
     # A chat session the owner ended (cancelled) that logged a measurement counts; the newest wins.
+    # A cancelled chat session with a Performance line still counts (C4 amendment).
     chat = run(api, item, status="cancelled", message=line(generation="55.25", prompt="300.00"), value=CHAT)
     latest = observed(api, identifier)
     assert (latest["job_id"], latest["generation_tokens_per_second"], latest["prompt_tokens_per_second"]) == (

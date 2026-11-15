@@ -445,6 +445,51 @@ def hf_block(info, fetched_at):
 def gguf_header(hub, url):
     return parse_gguf(Ranged(lambda start, end: hub.read(url, start, end), FIRST_CHUNK, HEADER_CAP))
 
+def sampling(hub, info, family):
+    """The model's own sampling recommendation (C12), or None when it publishes none.
+
+    qwen3: the card's non-thinking values (chat sessions disable thinking; the card prescribes
+    0.7/0.8/20/0 unlike generation_config.json). Other families: the repo's generation_config.json,
+    or its base model's when the repo has none. Any failure simply leaves the field absent; the
+    chat session then keeps its conservative preset.
+    """
+    if family == "qwen3":
+        return {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
+                "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"}
+
+    def from_repo(repo, sha):
+        url = RESOLVE.format(repo=repo, revision=sha, path="generation_config.json")
+        try:
+            content = download(hub, url, SMALL_FILE_CAP)
+            if not content:
+                return None
+            value = json.loads(content)
+            if not isinstance(value, dict) or "temperature" not in value or "top_p" not in value:
+                return None
+            defaults = {"temperature": float(value["temperature"]), "top_p": float(value["top_p"]),
+                        "source": url}
+            for key, cast in (("top_k", int), ("min_p", float), ("repetition_penalty", float)):
+                if value.get(key) is not None:
+                    defaults[key] = cast(value[key])
+            return defaults
+        except (Excluded, ValueError, TypeError):
+            return None
+
+    defaults = from_repo(info.id, info.sha)
+    if defaults is not None:
+        return defaults
+    bases = getattr(getattr(info, "cardData", None), "base_model", None) or []
+    base = bases[0] if isinstance(bases, list) and bases else None
+    repo = getattr(base, "repoId", None) or (base if isinstance(base, str) else None)
+    if repo is None or not REPO.fullmatch(repo):
+        return None
+    try:
+        return from_repo(repo, hub.info(repo).sha)
+    except HubUnavailable:
+        raise
+    except Exception:
+        return None
+
 
 def gguf_record(hub, policy, info, fetched_at):
     quantizations = policy.quantizations
@@ -482,7 +527,8 @@ def gguf_record(hub, policy, info, fetched_at):
             "size_bytes": sibling.lfs.size, "license": license_of(info), "gated": False,
             "source": RESOLVE.format(repo=info.id, revision=info.sha, path=sibling.rfilename),
             "checksum": "sha256:" + sibling.lfs.sha256, "access_conditions": None, "support_evidence": [],
-            "origin": "discovered", "architecture": arch, "hf": hf_block(info, fetched_at), "files": None}
+            "origin": "discovered", "architecture": arch, "hf": hf_block(info, fetched_at), "files": None,
+            "generation_defaults": sampling(hub, info, family)}
 
 
 def download(hub, url, size):
@@ -552,7 +598,8 @@ def mlx_record(hub, policy, info, fetched_at):
             "checksum": digest({"repo": info.id, "revision": info.sha, "files": files}),
             "access_conditions": None, "support_evidence": [], "origin": "discovered",
             "architecture": architecture(family, shape, parameters, size_bytes),
-            "hf": hf_block(info, fetched_at), "files": files}
+            "hf": hf_block(info, fetched_at), "files": files,
+            "generation_defaults": sampling(hub, info, family)}
 
 
 def evaluate(hub, policy, model_format, repo, fetched_at):

@@ -93,6 +93,8 @@ def lease_model(record):
     """The Lease.model for one catalog row (the LEASE_FIELDS, plus `files` when a discovered row carries
     them); raises ValueError when an MLX record's files are not bound by its checksum."""
     value = {key: record[key] for key in LEASE_FIELDS}
+    if record.get("generation_defaults") is not None:
+        value["generation_defaults"] = record["generation_defaults"]
     if value["format"] == "mlx":
         files = files_for(record)
         if files is None:

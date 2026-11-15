@@ -50,6 +50,8 @@ def load_demo_models():
     models = [Model.model_validate(model).model_dump() for model in raw]
     if any(model["origin"] != "curated" or model["architecture"] is None for model in models):
         raise ValueError("Demo models are curated and record their architecture")
+    if any(model["generation_defaults"] is None for model in models):
+        raise ValueError("Demo models record their generation defaults")
     # Every demo model must be leasable: MLX snapshots need their pinned manifest (canonical digest).
     if not all(dispatchable(model) for model in models):
         raise ValueError("Demo MLX model does not match its pinned manifest")
