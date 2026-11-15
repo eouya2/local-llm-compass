@@ -34,7 +34,7 @@ it('ready 추천은 GPU(Metal) 후보를 먼저, CPU 후보를 대안으로 보�
   expect(best.textContent).toContain('2.0 GiB')
   const alternatives = screen.getByRole('table')
   expect(alternatives.querySelector('.runtime-badge')?.textContent).toBe('CPU')
-  expect(mock.posts('/api/v1/recommendations')[0].body).toEqual({ host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: true, dataset: null, min_context_tokens: 8192 })
+  expect(mock.posts('/api/v1/recommendations')[0].body).toEqual({ host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: true, dataset: null, min_context_tokens: 2048 })
 
   fireEvent.click(within(best).getByRole('button', { name: '설치 계획 보기' }))
   expect(onChoose).toHaveBeenLastCalledWith(metalCandidate)

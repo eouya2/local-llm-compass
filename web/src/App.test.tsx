@@ -42,7 +42,7 @@ it('PC 연결부터 진단·추천·설치 계획·동의·작업 결과까지 A
 
   expect(screen.getByRole('heading', { name: '입력 정보를 확인해 주세요' })).toBeTruthy()
   expect(screen.getByText('내 맥')).toBeTruthy()
-  expect(screen.getByText('8,192 토큰')).toBeTruthy()
+  expect(screen.getByText('2,048 토큰')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '추천 결과 보기 →' }))
 
   const best = await screen.findByRole('region', { name: '가장 적합한 모델' })

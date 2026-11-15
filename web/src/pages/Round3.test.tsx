@@ -22,7 +22,7 @@ it('목적·실시간 검색을 보내고 수치 출처·동일 비교 그룹과
   const mock = mockApi([{ method: 'POST', path: '/api/v1/recommendations', reply: { body: response, status: 201 } }])
   render(<Recommendations />)
   await screen.findByRole('heading', { name: '추천 준비됨' })
-  expect(mock.posts('/api/v1/recommendations')[0].body).toMatchObject({ purpose: 'coding', live_search: true, min_context_tokens: 8192 })
+  expect(mock.posts('/api/v1/recommendations')[0].body).toMatchObject({ purpose: 'coding', live_search: true, min_context_tokens: 2048 })
   expect(screen.getByText(/HF rate limit/)).toBeTruthy()
   expect(screen.getByRole('link', { name: '모델 카드 · 저자 자체 보고' }).getAttribute('href')).toBe('https://huggingface.co/Qwen/Qwen3-0.6B')
   expect(screen.getByRole('table').textContent).toContain('card-test')
@@ -50,14 +50,17 @@ it('실제 데이터셋 계약을 선택하고 미측정 학습 자원 제외를
   expect(screen.queryByRole('button', { name: '설치 계획 보기' })).toBeNull()
 })
 
-it('8k 미만 대화는 시작을 막고 후보 선택 동작을 제공한다 (CLI DOM 렌더)', () => {
+it('8k 미만 대화는 제한을 알리고 실행과 더 긴 문맥 후보 선택을 제공한다 (CLI DOM 렌더)', () => {
   const change = vi.fn()
-  const candidate = { ...metalCandidate, configuration: { ...metalCandidate.configuration, context_length: 4096 } }
+  const candidate = { ...metalCandidate, configuration: { ...metalCandidate.configuration, context_length: 2048 } }
   render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={candidate} plan={plan} consent={consent} onChangeCandidate={change} onRediagnose={() => {}} />)
   fireEvent.click(screen.getByRole('radio', { name: /^대화 모드/ }))
-  expect((screen.getByRole('button', { name: '대화 시작' }) as HTMLButtonElement).disabled).toBe(true)
-  expect(screen.getByRole('alert').textContent).toContain('8,192 토큰 미만')
-  fireEvent.click(screen.getByRole('button', { name: '8k 이상 후보 선택' }))
+  expect((screen.getByRole('button', { name: '대화 시작' }) as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.getByRole('note').textContent).toContain('제한된 대화 문맥으로 실행합니다')
+  const replyTokens = screen.getByLabelText('답변당 최대 생성 토큰 (1–512)') as HTMLInputElement
+  expect(replyTokens.value).toBe('512')
+  expect(replyTokens.max).toBe('512')
+  fireEvent.click(screen.getByRole('button', { name: '더 긴 문맥 후보 선택' }))
   expect(change).toHaveBeenCalledOnce()
 })
 

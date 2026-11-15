@@ -46,7 +46,7 @@ export const cpuCandidate: Candidate = {
   runtime: { profile_id: 'llama-cpp-b12110-cpu-macos-aarch64', backend: 'cpu', device_id: 'cpu' },
 }
 const recommendationBase = {
-  recommendation_id: 'rec_1', input: { host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: true, min_context_tokens: 8192 },
+  recommendation_id: 'rec_1', input: { host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: true, min_context_tokens: 2048 },
   algorithm_revision: 'b'.repeat(40), catalog_revision: 'c'.repeat(40),
 } as const
 export const readyRecommendation: Recommendation = { ...recommendationBase, status: 'ready', missing_fields: [], candidates: [metalCandidate, cpuCandidate] }

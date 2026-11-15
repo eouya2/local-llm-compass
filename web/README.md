@@ -51,7 +51,10 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
   https://huggingface.co/docs/hub/security-tokens .
 - Chat uses published `generation_defaults` with its source link, or explicitly identified Qwen3
   non-thinking fallback constants. Replies default to 1024, limited to context/4. Below 8192 context,
-  launch is blocked with a candidate-selection action; 8192 is a visible fallback, 16384 preferred.
+  a limited-context warning preserves launch and a longer-candidate action; 8192 is a visible
+  fallback, 16384 preferred when resources permit. Reply defaults and numeric controls follow the cap.
+  Recommendation requests allow a 2048-token minimum so resource-limited short-context fallback is
+  possible; the server first attempts 16k and 8k rather than treating that minimum as the preference.
   Context headroom subtracts the reserved reply; it is not a live tokenizer-based remaining counter.
 - Training selects active metadata from `GET /datasets` (including `compass-ko-sample-v1`, CC0).
   Recommendations pin measured `configuration.training` (iterations, rank, layers and sequence length);
@@ -60,6 +63,12 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
   displays before/after greedy outputs, keyword hits, validation loss, time, memory and adapter hash.
   This is explicitly a training-facts memorization check, not a general intelligence improvement claim.
   Sample file downloads remain runner-authenticated; this UI does not expose the runner lease.
+- CLI fallback: `python3 tools/demo_flow.py run --host-id HOST_ID --workload lora --dataset
+  compass-ko-sample-v1 --backend mlx --model MODEL_ID --yes` resolves active pinned dataset metadata
+  from `/datasets`, uses the selected measured configuration and `input:null`, and prints only the
+  returned structured `training_metrics` and adapter metadata. QLoRA uses `--workload qlora`.
+  Training minimum context defaults to 256 (the candidate can use a larger measured sequence);
+  `--min-context` overrides it. Existing inference/chat defaults and discovery commands are preserved.
 - Tests use mocked HTTP and jsdom render/event smoke only. They do not verify real HF search,
   installation, online agents, training or visual layout in an actual browser.
 

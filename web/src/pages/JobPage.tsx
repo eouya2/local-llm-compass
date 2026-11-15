@@ -40,15 +40,16 @@ function Metric({ label, value, unit }: { label: string; value: string | undefin
 }
 
 export default function JobPage({ hostId, recommendation, candidate, plan, consent, onChangeCandidate, onRediagnose }: Props) {
+  const replyLimit = Math.min(1024, Math.floor(candidate.configuration.context_length / 4))
   const [mode, setMode] = useState<JobMode>('single')
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT)
-  const [maxTokens, setMaxTokens] = useState('128')
+  const [maxTokens, setMaxTokens] = useState(String(Math.min(128, replyLimit)))
 
   const switchMode = (next: JobMode) => {
     setMode(next)
-    // Conversations want fuller replies: 1024 by default, single runs keep 128.
-    setMaxTokens(current => (current === '128' || current === '1024') && current !== (next === 'chat' ? '1024' : '128')
-      ? (next === 'chat' ? '1024' : '128') : current)
+    // Keep the default reply within the selected model's context budget.
+    setMaxTokens(current => current === String(Math.min(128, replyLimit)) || current === String(replyLimit)
+      ? String(next === 'chat' ? replyLimit : Math.min(128, replyLimit)) : current)
   }
   const [idleMinutes, setIdleMinutes] = useState('10')
   const [job, setJob] = useState<Job | null>(null)
@@ -62,12 +63,11 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
 
   const training = candidate.configuration.workload !== 'inference'
   const trainingConfig = candidate.configuration.training
-  const replyLimit = Math.min(1024, Math.floor(candidate.configuration.context_length / 4))
   const tokens = Number(maxTokens)
   const minutes = Number(idleMinutes)
   const chatInput = mode === 'chat'
   const validIdle = !chatInput || (Number.isInteger(minutes) && minutes >= 1 && minutes <= 60)
-  const validInput = training ? !!trainingConfig && !!recommendation.input.dataset : prompt.trim().length > 0 && prompt.length <= 4096 && Number.isInteger(tokens) && tokens >= 1 && tokens <= replyLimit && validIdle && (!chatInput || candidate.configuration.context_length >= 8192)
+  const validInput = training ? !!trainingConfig && !!recommendation.input.dataset : prompt.trim().length > 0 && prompt.length <= 4096 && Number.isInteger(tokens) && tokens >= 1 && tokens <= replyLimit && validIdle
   const active = submitting || (job !== null && !TERMINAL.includes(job.status))
   // The created job's own input decides: a backend without chat support runs it as a single job.
   const chat = job?.input?.mode === 'chat'
@@ -153,9 +153,9 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
         <textarea id="job-prompt" rows={3} maxLength={4096} value={prompt} disabled={active} onChange={event => setPrompt(event.target.value)} />
       </div>
       <div className="form-field">
-        <label htmlFor="job-max-tokens">{chatInput ? '답변당 최대 생성 토큰 (1–1024)' : '최대 생성 토큰 (1–1024)'}</label>
+        <label htmlFor="job-max-tokens">{chatInput ? `답변당 최대 생성 토큰 (1–${replyLimit})` : `최대 생성 토큰 (1–${replyLimit})`}</label>
         <input id="job-max-tokens" type="number" min={1} max={replyLimit} step={1} value={maxTokens} disabled={active} aria-invalid={!validInput} onChange={event => setMaxTokens(event.target.value)} />
-        {chatInput && <><p className="field-help">전체 문맥 {candidate.configuration.context_length.toLocaleString('ko-KR')} 토큰 · 답변 예약 {tokens.toLocaleString('ko-KR')} 토큰 · 입력·대화 기록·템플릿에 최대 {(candidate.configuration.context_length - tokens).toLocaleString('ko-KR')} 토큰 (실제 남은 양은 대화 길이에 따라 감소)</p>{candidate.configuration.context_length < 8192 ? <div className="notice" role="alert">8,192 토큰 미만에서는 대화를 시작할 수 없습니다. <button type="button" disabled={active} onClick={onChangeCandidate}>8k 이상 후보 선택</button></div> : candidate.configuration.context_length < 16384 ? <p className="notice" role="note">8k 대화 문맥 대체 설정입니다. 메모리가 허용되면 16,384 토큰 이상 후보를 권장합니다.</p> : <p className="field-help">16k 이상 대화 문맥을 사용할 수 있습니다.</p>}<GenerationSettings defaults={candidate.generation_defaults ?? plan.changes.find(change => change.model)?.model?.generation_defaults} /></>}
+        {chatInput && <><p className="field-help">전체 문맥 {candidate.configuration.context_length.toLocaleString('ko-KR')} 토큰 · 답변 예약 {tokens.toLocaleString('ko-KR')} 토큰 · 입력·대화 기록·템플릿에 최대 {(candidate.configuration.context_length - tokens).toLocaleString('ko-KR')} 토큰 (실제 남은 양은 대화 길이에 따라 감소)</p>{candidate.configuration.context_length < 8192 ? <div className="notice" role="note">8,192 토큰 미만의 제한된 대화 문맥으로 실행합니다. 긴 입력이나 여러 차례의 대화 기록은 문맥에 담기지 않을 수 있습니다. 답변 상한은 전체 문맥의 1/4입니다. <button type="button" disabled={active} onClick={onChangeCandidate}>더 긴 문맥 후보 선택</button></div> : candidate.configuration.context_length < 16384 ? <p className="notice" role="note">8k 대화 문맥 대체 설정입니다. 메모리가 허용되면 16,384 토큰 이상 후보를 권장합니다.</p> : <p className="field-help">16k 이상 대화 문맥을 사용할 수 있습니다.</p>}<GenerationSettings defaults={candidate.generation_defaults ?? plan.changes.find(change => change.model)?.model?.generation_defaults} /></>}
       </div>
       {chatInput && <div className="form-field">
         <label htmlFor="job-idle-minutes">대화 대기 시간 (분, 1–60)</label>
