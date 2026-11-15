@@ -168,6 +168,8 @@
     }
   ],
   "quality": "docs/evidence/hw05/QUALITY_M5.json",
+  "architectures": "docs/evidence/hw05/MODEL_ARCHITECTURE.json",
+  "estimator_validation": "docs/evidence/hw05/ESTIMATOR_VALIDATION.json",
   "kv_bytes_per_token": {
     "qwen3-0-6b": 114688,
     "qwen3-0-6b-mlx": 114688,
