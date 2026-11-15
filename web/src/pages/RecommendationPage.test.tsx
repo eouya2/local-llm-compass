@@ -192,7 +192,7 @@ it('Hugging Face 연결 실패(502 HF_UNAVAILABLE)를 안내하고 다시 시도
   expect(alert.textContent).toContain('모델을 검색하지 못했습니다.')
   expect(alert.textContent).toContain('Hugging Face에 연결하지 못했습니다')
   expect(alert.textContent).toContain('카탈로그는 바뀌지 않았습니다')
-  expect(mock.posts('/api/v1/model-discovery')[0].body).toEqual({ format: 'gguf', limit: 12, report_id: 'report_1' })
+  expect(mock.posts('/api/v1/model-discovery')[0].body).toEqual({ format: 'mlx', limit: 12, report_id: 'report_1' })
   fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }))
   await waitFor(() => expect(mock.posts('/api/v1/model-discovery')).toHaveLength(2))
   expect(within(panel).queryByRole('table')).toBeNull()
