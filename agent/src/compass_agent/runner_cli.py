@@ -1,4 +1,4 @@
-"""Review and explicitly approve a bounded, local-only CPU smoke run."""
+"""Review and explicitly approve a bounded, local-only CPU or GPU smoke run."""
 
 import argparse
 import json
@@ -8,13 +8,15 @@ from pathlib import Path
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Local developer CPU runner, not server consent")
+    parser = argparse.ArgumentParser(description="Local developer llama.cpp runner, not server consent")
     commands = parser.add_subparsers(dest="command", required=True)
     review = commands.add_parser("review", help="Print the complete request and its approval digest")
     review.add_argument("--request", type=Path, required=True)
     run = commands.add_parser("run", help="Execute locally with explicit digest approval")
     run.add_argument("--request", type=Path, required=True)
     run.add_argument("--runtime", type=Path, required=True, help="Pinned local runtime archive")
+    run.add_argument("--runtime-extra", type=Path, action="append", default=[],
+                     help="Pinned local archive for each request runtime_extras entry, in order")
     run.add_argument("--model", type=Path, required=True, help="Pinned local GGUF file")
     run.add_argument("--workspace", type=Path, required=True, help="Existing parent for private jobs")
     run.add_argument("--approve-development-digest", required=True)
@@ -29,7 +31,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         from .planning_validation import PlanError, load_json
-        from .runner_contract import DEVELOPMENT_REQUEST, validate_request
+        from .runner_contract import DEVELOPMENT_REQUESTS, validate_request
     except ModuleNotFoundError as error:
         if error.name not in {"jsonschema", "packaging"}:
             raise
@@ -48,7 +50,7 @@ def main(argv=None):
             return 0
         spec = load_json(args.request)
         digest = validate_request(spec)
-        if spec["schema_version"] != DEVELOPMENT_REQUEST:
+        if spec["schema_version"] not in DEVELOPMENT_REQUESTS:
             # Job requests are built only by the connected agent from a checked lease.
             raise PlanError("development_request_required")
         if args.command == "review":
@@ -62,10 +64,11 @@ def main(argv=None):
 
             download_cancel = Event()
         else:
-            from .runner import CpuRunner
+            from .runner import LlamaRunner
 
-            runner = CpuRunner(spec, args.runtime, args.model, args.workspace,
-                               approved_digest=args.approve_development_digest)
+            runner = LlamaRunner(spec, args.runtime, args.model, args.workspace,
+                                 approved_digest=args.approve_development_digest,
+                                 extra_paths=args.runtime_extra)
 
         def handle_signal(number, _frame):
             interrupted.append(number)

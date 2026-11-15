@@ -512,3 +512,82 @@ def test_native_declaration_does_not_override_binary_header(tmp_path, monkeypatc
     for name in ("runtime_artifact", "model_artifact"):
         args[0][name].update(os="macos", architecture="aarch64")
     rejected("binary_platform_mismatch", *args)
+
+
+def with_extra(tmp_path, files, extras=(), runtime_files=None):
+    """inputs() plus one CUDA-runtime-style shared-library archive with its own top-level directory."""
+    spec, runtime, model, job = inputs(tmp_path, files=runtime_files)
+    path = tmp_path / "input-extra.tar.gz"
+    with tarfile.open(path, "w:gz") as output:
+        for name, data in files.items():
+            entry = tarfile.TarInfo(name)
+            entry.size = len(data)
+            entry.mode = 0o644
+            output.addfile(entry, io.BytesIO(data))
+        for entry, data in extras:
+            output.addfile(entry, io.BytesIO(data))
+    extra = artifact(path, "dependency", sum(map(len, files.values())))
+    extra.update(id="runtime-extra-0", name="cuda-runtime", version="b12110")
+    spec["runtime_extras"] = [extra]
+    return spec, runtime, model, job, path
+
+
+def test_extra_archive_is_extracted_beside_the_runtime_with_its_library_directory(tmp_path):
+    files = {"cudart-x64/libcudart.so.13": binary(), "cudart-x64/libcublas.so.13": binary()}
+    spec, runtime, model, job, extra = with_extra(tmp_path, files)
+    before = extra.read_bytes()
+    result = stage_artifacts(spec, runtime, model, job, [extra])
+    assert (job / "runtime/cudart-x64/libcudart.so.13").read_bytes() == binary()
+    assert stat.S_IMODE((job / "runtime/cudart-x64/libcublas.so.13").stat().st_mode) == 0o500
+    assert (job / "runtime/bin/llama-cli").read_bytes() == binary()
+    assert result["library_dirs"] == [job / "runtime/bin", job / "runtime/cudart-x64"]
+    [facts] = result["measurements"]["runtime_extras"]
+    assert facts["file_count"] == 2
+    assert "runtime_library_platform_headers_verified" in facts["checks"]
+    assert "artifact_sha256_verified" in facts["checks"]
+    assert extra.read_bytes() == before and not (job / "staging").exists()
+    assert str(tmp_path) not in json.dumps(result["measurements"])
+
+
+@pytest.mark.parametrize("files,extras,code", [
+    ({"bin/libggml.so.1": binary()}, (), "archive_path_collision"),  # would replace a runtime member
+    ({"bin/llama-cli": binary()}, (), "archive_path_collision"),
+    ({"cudart/README.txt": b"not a library"}, (), "unsupported_binary_format"),
+    ({"cudart/libcudart.so.13": binary()[:16]}, (), "unsupported_binary_platform"),
+    ({"cudart/libcudart.so.13": binary()},
+     [(tarfile.TarInfo("cudart/libcudart.so"), b"")], None),
+])
+def test_extra_archive_rejections_leave_no_partial_job(tmp_path, files, extras, code):
+    if extras:
+        link = extras[0][0]
+        link.type, link.linkname = tarfile.SYMTYPE, "libcudart.so.13"
+        code = "unsupported_archive_entry"  # aliases are only accepted inside the runtime archive
+    spec, runtime, model, job, extra = with_extra(tmp_path, files, extras)
+    with pytest.raises(PlanError) as caught:
+        stage_artifacts(spec, runtime, model, job, [extra])
+    assert caught.value.code == code
+    assert list(job.iterdir()) == []
+
+
+def test_extra_archive_for_another_architecture_is_rejected(tmp_path):
+    arm = bytearray(binary())
+    struct.pack_into("<H", arm, 18, 183)
+    spec, runtime, model, job, extra = with_extra(tmp_path, {"cudart/libcudart.so.13": bytes(arm)})
+    with pytest.raises(PlanError, match="^binary_platform_mismatch$"):
+        stage_artifacts(spec, runtime, model, job, [extra])
+
+
+@pytest.mark.parametrize("paths", [[], ["one", "two"]])
+def test_extra_paths_must_match_the_request(tmp_path, paths):
+    spec, runtime, model, job, extra = with_extra(tmp_path, {"cudart/libcudart.so.13": binary()})
+    with pytest.raises(PlanError, match="^runtime_extra_paths_mismatch$"):
+        stage_artifacts(spec, runtime, model, job, [extra for _ in paths])
+    assert list(job.iterdir()) == []
+
+
+def test_extra_archive_bytes_are_verified_against_their_pin(tmp_path):
+    spec, runtime, model, job, extra = with_extra(tmp_path, {"cudart/libcudart.so.13": binary()})
+    spec["runtime_extras"][0]["checksum"] = "sha256:" + "0" * 64
+    with pytest.raises(PlanError, match="^artifact_checksum_mismatch$"):
+        stage_artifacts(spec, runtime, model, job, [extra])
+    assert list(job.iterdir()) == []

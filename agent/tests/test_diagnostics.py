@@ -335,7 +335,7 @@ def test_cli_connect_serves_diagnostic_with_real_detector(server, tmp_path):
         "connecting", "connected", "running", "uploaded", "connection_failed"]
     upload = uploads(server)[0]
     uploaded = upload.body["report"]
-    assert uploaded["schema_version"] == "0.1.0"
+    assert uploaded["schema_version"] == "0.2.0"
     assert any(item["code"] == "command_unavailable" for item in uploaded["errors"])
     for sensitive in (SECRET, TOKEN, str(tmp_path)):
         assert sensitive not in result.stdout + result.stderr

@@ -123,7 +123,7 @@ def test_cross_platform_inventory_preserves_only_observed_facts(
     normalize_report, name, os_name, arch, cpu, physical, logical, total, vendor, gpu_name
 ):
     report = normalize_report(payload(name))
-    assert report["schema_version"] == "0.1.0"
+    assert report["schema_version"] == "0.2.0"
     assert report["report_kind"] == "observation"
     assert report["system"]["os"]["value"] == os_name
     assert report["system"]["architecture"]["value"] == arch
@@ -140,6 +140,14 @@ def test_cross_platform_inventory_preserves_only_observed_facts(
         assert_unknown(report["system"][field], "virtualization_boundary")
     if os_name in {"macos", "windows"}:
         assert report["system"]["wsl_version"]["status"] == "not_applicable"
+    # Fastfetch does not map a volume to its disk: the storage probe owns every field.
+    assert report["storage"] == {"evidence_ids": [], "volumes": [{
+        "id": "user-data", "role": "user_data", "scope": "execution_environment",
+        "total_bytes": report["storage"]["volumes"][0]["total_bytes"],
+        "available_bytes": report["storage"]["volumes"][0]["available_bytes"],
+        "medium": report["storage"]["volumes"][0]["medium"], "evidence_ids": []}]}
+    for field in ("total_bytes", "available_bytes", "medium"):
+        assert_unknown(report["storage"]["volumes"][0][field], "probe_not_implemented")
 
 
 @pytest.mark.parametrize("kernel_name,expected_os", [
@@ -191,9 +199,54 @@ def test_memory_topology_limits_and_model_support_require_separate_probes(normal
     assert_unknown(pools[0]["available_bytes"], "probe_not_implemented")
     assert report["cpu"]["memory_pool_ids"] == [pools[0]["id"]]
     for gpu in report["gpu_inventory"]["devices"]:
-        for field in ("device_kind", "architecture", "addressable_memory_limit_bytes"):
+        for field in ("architecture", "addressable_memory_limit_bytes"):
             assert_unknown(gpu[field], "probe_not_implemented")
+        if name == "wsl-x86-amd-igpu":
+            assert (gpu["device_kind"]["value"], gpu["device_kind"]["confidence"]) == ("integrated", "medium")
+        else:
+            assert_unknown(gpu["device_kind"], "probe_not_implemented")
         assert gpu["memory_pool_ids"] == []
+
+
+@pytest.mark.parametrize("name,changes,signals,expected", [
+    ("wsl-x86-amd-igpu", {"type": "Discrete"}, (), "discrete"),
+    ("wsl-x86-amd-igpu", {"type": "Unknown"}, (), None),
+    ("wsl-x86-amd-igpu", {"type": None}, (), None),
+    ("wsl-x86-amd-igpu", {"platformApi": "DRM (card0)"}, (), None),
+    ("wsl-x86-amd-igpu", {"platformApi": "WDDM 3.2 private-sentinel"}, (), None),
+    ("wsl-x86-amd-igpu", {"platformApi": ["WDDM 3.2"]}, (), None),
+    ("wsl-x86-amd-igpu", {}, ("container",), None),
+    # A GB10 SoC is reported as Discrete by the Linux DRM path; never promote it.
+    ("linux-arm64-gb10-spark", {"type": "Discrete", "platformApi": "DRM (card0)"}, (), None),
+    ("linux-arm64-gb10-spark", {"type": "Discrete", "platformApi": "WDDM 3.2"}, (), None),
+    ("windows-nvidia-dxgi", {"type": "Discrete", "platformApi": "WDDM 3.2"}, (), None),
+])
+def test_gpu_kind_is_observed_only_from_wsl_adapter_flags(
+    normalize_report, name, changes, signals, expected
+):
+    data = payload(name)
+    module(data, "GPU")["result"][0].update(changes)
+    kind = normalize_report(data, context_signals=signals)["gpu_inventory"]["devices"][0]["device_kind"]
+    if expected:
+        assert (kind["value"], kind["status"], kind["confidence"]) == (expected, "observed", "medium")
+    else:
+        assert_unknown(kind, "probe_not_implemented")
+
+
+def test_fallback_source_keeps_the_inventory_failure_for_what_it_cannot_provide(normalize_report):
+    data = [entry for entry in payload() if entry["type"] in ("OS", "Kernel", "CPU", "Memory")]
+    report = normalize_report(data, version="unknown", failure="command_unavailable", source="platform")
+    assert report["cpu"]["model"]["value"] == "AMD Ryzen 9 7950X"
+    assert report["cpu"]["model"]["evidence_id"] == "platform-cpu"
+    assert report["memory"]["environment_total_bytes"]["value"] == 68719476736
+    assert report["gpu_inventory"] == {"status": "unknown", "evidence_ids": ["platform-gpu"], "devices": []}
+    assert_unknown(report["storage"]["volumes"][0]["medium"], "probe_not_implemented")
+    assert [(error["code"], error["field_paths"]) for error in report["errors"]] == [
+        ("command_unavailable", ["/gpu_inventory"])]
+    assert all(item["id"].startswith("platform-") and "fallback" in item["source"]
+               for item in report["evidence"])
+    with pytest.raises(ValueError):
+        normalize(data, source="private-sentinel")
 
 
 @pytest.mark.parametrize("used", [0, 1, 68719476736, 68719476737, -1, True, None])
@@ -595,13 +648,27 @@ def test_vm_observations_stay_within_guest_scope(normalize_report):
     assert_unknown(report["system"]["physical_host_os_version"], "virtualization_boundary")
 
 
-@pytest.mark.parametrize("signals", [(), ("native_host",), ("private-sentinel",)])
+@pytest.mark.parametrize("signals", [(), ("private-sentinel",)])
 def test_absence_of_positive_virtualization_signal_does_not_prove_native_host(
     normalize_report, signals
 ):
     report = normalize_report(payload(), context_signals=signals)
     assert_unknown(report["system"]["execution_context"], "virtualization_boundary")
     assert "private-sentinel" not in json.dumps(report)
+
+
+@pytest.mark.parametrize("name,signals,expected", [
+    ("linux-x86-nvidia", ("native_host",), "native_host"),
+    ("apple-m5-max-macos", ("native_host",), "native_host"),
+    # Positive VM/container markers outrank an OS statement that may be wrong.
+    ("linux-x86-nvidia", ("vm", "native_host"), "vm"),
+    ("linux-x86-nvidia", ("container", "native_host"), "container"),
+    # The WSL kernel already identifies the boundary.
+    ("wsl-x86-amd-igpu", ("native_host",), "wsl"),
+])
+def test_native_host_only_from_the_os_statement(normalize_report, name, signals, expected):
+    context = normalize_report(payload(name), context_signals=signals)["system"]["execution_context"]
+    assert (context["value"], context["status"], context["confidence"]) == (expected, "observed", "medium")
 
 
 @pytest.mark.parametrize("name", NAMES)

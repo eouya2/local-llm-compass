@@ -40,7 +40,8 @@ try:
     PLATFORM = native_platform()
 except PlanError:
     PLATFORM = None
-PROFILE = select_profile(load_profiles(), PLATFORM)
+TABLE = load_profiles()
+PROFILE = select_profile(TABLE, PLATFORM)
 pytestmark = pytest.mark.skipif(PROFILE is None, reason="no runtime profile for this platform")
 
 
@@ -268,6 +269,9 @@ class FakeRunner:
     def logs(self):
         return {"stdout": self.job_dir / "stdout.log", "stderr": self.job_dir / "stderr.log"}
 
+    def output_path(self):
+        return self.logs()["stdout"]
+
 
 class FakeExecutor:
     def __init__(self, workspace, behavior="succeed", output=None, on_wait=None):
@@ -284,12 +288,17 @@ class FakeExecutor:
         self.calls.append("runtime")
         return self.workspace / "runtime.archive"
 
+    def acquire_runtime_extras(self, spec, digest, cancel_event):
+        self.calls.append("extras")
+        return [self.workspace / f"extra-{index}.archive" for index in range(len(spec["runtime_extras"]))]
+
     def acquire_model(self, spec, digest, cancel_event):
         self.calls.append("model")
         return self.workspace / "model.gguf"
 
-    def runner(self, spec, runtime_path, model_path, digest):
+    def runner(self, spec, runtime_path, model_path, digest, extra_paths=None):
         runner = FakeRunner(self, spec)
+        runner.extra_paths = extra_paths
         self.runners.append(runner)
         return runner
 
@@ -305,8 +314,12 @@ FINAL = {"succeeded", "failed", "cancelled", "lease_lost", "session_lost", "resu
          "start_unconfirmed", "agent_error"}
 
 
-def session(backend, executor, *, until=None, interval=0.02):
-    """Run until a final job event (or ``until``) or a session-ending failure."""
+def session(backend, executor, *, until=None, interval=0.02, accelerator_check=None, platform=None,
+            os_version=lambda: None):
+    """Run until a final job event (or ``until``) or a session-ending failure.
+
+    ``accelerator_check`` stands in for the machine's own GPU re-check (default: no usable GPU).
+    """
     stop, events = threading.Event(), []
     until = until or (lambda event: event.get("schema_version") == "agent-job-v1" and event["state"] in FINAL)
 
@@ -317,7 +330,9 @@ def session(backend, executor, *, until=None, interval=0.02):
 
     def jobs(client, emit, stop, renew_interval):
         return JobWorker(client, executor, SETTINGS, emit=emit, stop=stop,
-                         renew_interval=renew_interval, platform=PLATFORM)
+                         renew_interval=renew_interval, platform=platform or PLATFORM,
+                         accelerator_check=accelerator_check or (lambda accelerator, platform: False),
+                         os_version=os_version)
 
     client = AgentClient(backend.url, "host-1", "runner-1", allow_insecure_loopback=True)
     code = run_session(client, SECRET, interval, diagnose=lambda: pytest.fail("no diagnostics queued"),
@@ -403,6 +418,19 @@ def test_no_job_claims_once_per_cycle_and_never_executes(backend, tmp_path):
     (lambda job, runtime, model: model.update(format="safetensors"), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(checksum="md5:00"), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(source="http://example.com/m.gguf"), "MODEL_NOT_ALLOWED"),
+    # A GGUF source is the revision-pinned Hugging Face resolve URL of one .gguf file.
+    (lambda job, runtime, model: model.update(source="https://example.com/m.gguf"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace(model["revision"], "main")),
+     "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace(model["revision"], "f" * 40)),
+     "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace("/resolve/", "/blob/")),
+     "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace("tinyllamas/", "tinyllamas/../")),
+     "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace(".gguf", ".bin")), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace("huggingface.co", "hf.co")),
+     "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(revision="main"), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(extra=1), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: job["configuration"].update(model_id="other"), "MODEL_NOT_ALLOWED"),
@@ -434,9 +462,9 @@ def test_profile_for_another_platform_is_refused(tmp_path):
     lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
              "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
     with pytest.raises(JobRefused) as caught:
-        authorize(lease, None, PLATFORM, SETTINGS)
+        authorize(lease, [], PLATFORM, SETTINGS)
     assert caught.value.code == "RUNTIME_PLATFORM_UNSUPPORTED"
-    spec, digest = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
     assert validate_request(spec) == digest
 
 
@@ -444,13 +472,71 @@ def test_model_size_ceiling_boundary_is_authorized_then_too_large():
     model = dict(MODEL, size_bytes=MAX_ARTIFACT_BYTES)
     lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
              "runtime": lease_runtime(PROFILE), "model": model}
-    spec, digest = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
     assert spec["model_artifact"]["download_bytes"] == MAX_ARTIFACT_BYTES
     assert validate_request(spec) == digest
     model["size_bytes"] += 1
     with pytest.raises(JobRefused) as caught:
-        authorize(lease, PROFILE, PLATFORM, SETTINGS)
+        authorize(lease, TABLE, PLATFORM, SETTINGS)
     assert caught.value.code == "MODEL_TOO_LARGE"
+
+
+# C9: a GGUF the server discovered on Hugging Face (Qwen/Qwen2.5-0.5B-Instruct-GGUF is not in the curated
+# catalog) is leased with the same 8 keys and pinned the same way: repo commit sha, LFS sha256, file size.
+DISCOVERED_GGUF = {
+    "model_id": "hf-qwen-qwen2-5-0-5b-instruct-gguf-qwen2-5-0-5b-instruct-q8-0",
+    "revision": "9217f5db79a29953eb74d5343926648285ec7e67",
+    "source": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/"
+              "qwen2.5-0.5b-instruct-q8_0.gguf",
+    "checksum": "sha256:ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e",
+    "size_bytes": 675710816, "format": "gguf", "license": "apache-2.0", "gated": False,
+}
+
+
+def discovered_gguf_job():
+    return make_job(model_id=DISCOVERED_GGUF["model_id"], model_revision=DISCOVERED_GGUF["revision"])
+
+
+def test_discovered_gguf_from_another_repo_is_authorized_and_pinned_like_a_curated_one():
+    lease = {"job": discovered_gguf_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": dict(DISCOVERED_GGUF)}
+    spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert validate_request(spec) == digest
+    artifact = spec["model_artifact"]
+    assert (artifact["name"], artifact["version"], artifact["source"], artifact["checksum"],
+            artifact["download_bytes"], artifact["license"]) == (
+        DISCOVERED_GGUF["model_id"], DISCOVERED_GGUF["revision"], DISCOVERED_GGUF["source"],
+        DISCOVERED_GGUF["checksum"], DISCOVERED_GGUF["size_bytes"], "apache-2.0")
+    assert spec["model_layout"]["files"] == [{"path": "model.gguf", "role": "weights",
+                                              "checksum": DISCOVERED_GGUF["checksum"],
+                                              "size_bytes": DISCOVERED_GGUF["size_bytes"]}]
+
+
+def test_discovered_gguf_job_runs_through_the_lease_path(backend, tmp_path):
+    backend.add(discovered_gguf_job(), model=dict(DISCOVERED_GGUF))
+    executor = FakeExecutor(tmp_path)
+    code, events = session(backend, executor)
+    assert code == 0 and job_events(events) == [("claimed", None), ("succeeded", None)]
+    [runner] = executor.runners
+    assert runner.spec["model_artifact"]["checksum"] == DISCOVERED_GGUF["checksum"]
+
+
+@pytest.mark.parametrize("change", [
+    lambda model: model.update(source=model["source"].replace(model["revision"], "main")),
+    lambda model: model.update(source=model["source"].replace("/resolve/", "/tree/")),
+    lambda model: model.update(checksum="sha256:" + "0" * 63),
+    lambda model: model.update(gated=True),
+    lambda model: model.pop("license"),
+])
+def test_discovered_gguf_keeps_the_integrity_refusals(change):
+    model = dict(DISCOVERED_GGUF)
+    change(model)
+    lease = {"job": discovered_gguf_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": model}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert caught.value.code == "MODEL_NOT_ALLOWED"
+
 
 
 def test_every_mapped_failure_code_fits_the_backend_pattern():
@@ -632,7 +718,7 @@ def test_client_refuses_oversized_or_malformed_log_uploads_before_sending(backen
 def test_job_request_is_not_accepted_by_the_development_cli(tmp_path, capsys):
     lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
              "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
-    spec, _ = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    spec, _ = authorize(lease, TABLE, PLATFORM, SETTINGS)
     path = tmp_path / "job.json"
     path.write_text(json.dumps(spec))
     assert runner_cli.main(["review", "--request", str(path)]) == 2
@@ -695,7 +781,7 @@ def test_job_copy_space_is_checked_before_download_only_across_filesystems(
 
     lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
              "runtime": lease_runtime(PROFILE), "model": dict(MODEL)}
-    spec, digest = authorize(lease, PROFILE, PLATFORM, SETTINGS)
+    spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
     monkeypatch.setattr(job_worker, "_same_device", lambda first, second: same_device)
     monkeypatch.setattr(model_cache.shutil, "disk_usage",
                         lambda path: SimpleNamespace(total=1, used=0, free=1))
@@ -703,3 +789,650 @@ def test_job_copy_space_is_checked_before_download_only_across_filesystems(
     with pytest.raises(PlanError) as caught:
         LocalExecutor(tmp_path, SETTINGS).acquire_model(spec, digest, None)
     assert caught.value.code == code
+
+
+LINUX_X64 = ("linux", "x86_64")
+CUDA13_X64 = next(p for p in TABLE if p["id"] == "llama-cpp-b12110-cuda13-linux-x86-64")
+
+
+def linux_x64(monkeypatch):
+    from compass_agent import runner_contract
+
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+
+
+def test_lease_runtime_v2_copies_accelerator_and_extra_archives():
+    cpu = lease_runtime(PROFILE)
+    assert cpu["accelerator"] is None and cpu["extra_artifacts"] == []
+    gpu = lease_runtime(CUDA13_X64)
+    assert gpu["backend"] == "cuda" and gpu["accelerator"] == CUDA13_X64["accelerator"]
+    assert gpu["extra_artifacts"] == CUDA13_X64["extra_artifacts"]
+    gpu["accelerator"]["device"] = "changed"
+    assert CUDA13_X64["accelerator"]["device"] == "CUDA0"  # a copy, never the packaged table
+
+
+@pytest.mark.parametrize("change", [
+    lambda runtime: runtime.pop("accelerator"),  # a v1-shaped lease
+    lambda runtime: runtime.pop("extra_artifacts"),
+    lambda runtime: runtime.update(accelerator=dict(CUDA13_X64["accelerator"])),
+    lambda runtime: runtime.update(extra_artifacts=list(CUDA13_X64["extra_artifacts"])),
+    lambda runtime: runtime.update(backend="cuda"),
+])
+def test_lease_runtime_must_copy_the_v2_profile_exactly(change):
+    runtime = lease_runtime(PROFILE)
+    change(runtime)
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None, "runtime": runtime, "model": dict(MODEL)}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert caught.value.code == "RUNTIME_PROFILE_MISMATCH"
+
+
+def test_gpu_profile_of_another_platform_is_not_accepted():
+    other = next(p for p in TABLE if p["accelerator"] and p["platform"] != PROFILE["platform"])
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(other), "model": dict(MODEL)}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert caught.value.code == "RUNTIME_PROFILE_MISMATCH"
+
+
+def test_gpu_lease_maps_to_a_gpu_runner_request(monkeypatch):
+    linux_x64(monkeypatch)
+    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(CUDA13_X64), "model": dict(MODEL)}
+    spec, digest = authorize(lease, TABLE, LINUX_X64, SETTINGS)
+    assert validate_request(spec) == digest
+    assert spec["schema_version"] == "agent-job-gpu-run-v1" and spec["scope"] == "server_job_lease"
+    assert spec["adapter"] == "llama-completion-gpu-b12110"
+    assert spec["accelerator"] == CUDA13_X64["accelerator"]
+    [extra] = spec["runtime_extras"]
+    pinned = CUDA13_X64["extra_artifacts"][0]
+    assert (extra["source"], extra["checksum"], extra["download_bytes"], extra["installed_bytes"]) == (
+        pinned["source"], pinned["checksum"], pinned["download_bytes"], pinned["installed_bytes"])
+    assert (extra["role"], extra["name"], extra["os"], extra["architecture"]) == (
+        "dependency", "cuda-runtime", "linux", "x86_64")
+
+
+def test_gpu_job_rechecks_the_machine_then_runs_with_extra_archives(backend, tmp_path, monkeypatch):
+    linux_x64(monkeypatch)
+    checks = []
+    backend.add(make_job(), runtime=lease_runtime(CUDA13_X64))
+    executor = FakeExecutor(tmp_path)
+    code, events = session(backend, executor, platform=LINUX_X64,
+                           accelerator_check=lambda accelerator, platform: checks.append(
+                               (accelerator, platform)) or True)
+    assert code == 0 and job_events(events)[-1] == ("succeeded", None)
+    assert checks == [(CUDA13_X64["accelerator"], LINUX_X64)]
+    assert executor.calls == ["runtime", "extras", "model"]
+    [runner] = executor.runners
+    assert runner.extra_paths == [tmp_path / "extra-0.archive"]
+    assert runner.spec["accelerator"]["device"] == "CUDA0"
+    messages = [item["message"] for item in backend.events]
+    assert "GPU inference started (cuda, CUDA0)" in messages
+    assert backend.logs[0]["message"].startswith("GPU (cuda, CUDA0) inference succeeded: runtime "
+                                                 "llama-cpp-b12110-cuda13-linux-x86-64")
+
+
+@pytest.mark.parametrize("check", [lambda accelerator, platform: False,
+                                   lambda accelerator, platform: None,
+                                   lambda accelerator, platform: 1 / 0])
+def test_gpu_job_without_a_usable_gpu_is_refused_before_any_download(backend, tmp_path, monkeypatch, check):
+    linux_x64(monkeypatch)
+    backend.add(make_job(), runtime=lease_runtime(CUDA13_X64))
+    executor = FakeExecutor(tmp_path)
+    code, events = session(backend, executor, platform=LINUX_X64, accelerator_check=check)
+    assert code == 0 and executor.calls == [] and executor.runners == []
+    assert job_events(events) == [("claimed", None), ("refused", "GPU_UNAVAILABLE"), ("failed", "GPU_UNAVAILABLE")]
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"]) == (
+        "failed", "NOT_TESTED", "GPU_UNAVAILABLE")
+
+
+class GpuFailureRunner(FakeRunner):
+    def wait(self):
+        (self.job_dir / "stdout.log").write_bytes(b"")
+        return {"state": "failed", "error": self.executor.error, "runtime_retained": False,
+                "gpu_offload": {"device": None, "offloaded_layers": 3, "total_layers": 29},
+                "process": {"state": "succeeded", "returncode": 0, "stdout_bytes": 0, "stderr_bytes": 0}}
+
+
+class GpuFailureExecutor(FakeExecutor):
+    def __init__(self, workspace, error):
+        super().__init__(workspace)
+        self.error = error
+
+    def runner(self, spec, runtime_path, model_path, digest, extra_paths=None):
+        runner = GpuFailureRunner(self, spec)
+        self.runners.append(runner)
+        return runner
+
+
+@pytest.mark.parametrize("error,code", [("gpu_unavailable", "GPU_UNAVAILABLE"),
+                                        ("gpu_offload_incomplete", "GPU_OFFLOAD_INCOMPLETE")])
+def test_gpu_run_without_full_offload_is_a_failed_validation(backend, tmp_path, monkeypatch, error, code):
+    linux_x64(monkeypatch)
+    backend.add(make_job(), runtime=lease_runtime(CUDA13_X64))
+    code_, events = session(backend, GpuFailureExecutor(tmp_path, error), platform=LINUX_X64,
+                            accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("failed", code)
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"], result["artifacts"]) == (
+        "failed", "FAILED", code, [])
+    assert any(item["message"] == "GPU offload: device not initialized, 3/29 layers" for item in backend.logs)
+
+
+def test_new_failure_codes_fit_the_backend_pattern():
+    from compass_agent.job_worker import _RUN_ERRORS
+
+    pattern = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+    assert all(pattern.fullmatch(code) for code, _ in _RUN_ERRORS.values())
+    assert pattern.fullmatch("GPU_UNAVAILABLE")
+
+
+MACOS_ARM = ("macos", "aarch64")
+MLX = next(p for p in TABLE if p["runtime"]["backend"] == "mlx")
+METAL = next(p for p in TABLE if p["id"] == "llama-cpp-b12110-metal-macos-aarch64")
+
+
+def macos_arm(monkeypatch):
+    from compass_agent import runner_contract
+
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "arm64")
+
+
+def mlx_model():
+    from test_mlx_contract import lease_model
+
+    return lease_model()
+
+
+def mlx_job(**configuration):
+    model = mlx_model()
+    return make_job(**{"backend": "mlx", "backend_version": "0.32.2", "model_id": model["model_id"],
+                       "model_revision": model["revision"], "quantization": "8bit", **configuration})
+
+
+class MlxRunnerFake(FakeRunner):
+    def wait(self):
+        manifest = super().wait()
+        if manifest["state"] == "succeeded":
+            manifest.update(prompt_format={"mode": "chat_template", "thinking": "disabled"}, performance={
+                "load_ms": None, "prompt_tokens": 144, "prompt_tokens_per_second": 312.06, "generated_tokens": 128,
+                "generation_tokens_per_second": 396.37, "offloaded_layers": None, "total_layers": None,
+                "peak_memory_gb": 0.92})
+        return manifest
+
+
+class MlxExecutor(FakeExecutor):
+    def acquire_model_files(self, spec, digest, cancel_event):
+        assert validate_request(spec) == digest
+        self.calls.append("model_files")
+        return [self.workspace / item["path"] for item in spec["model"]["files"]]
+
+    def mlx_runner(self, spec, runtime_path, wheel_paths, model_paths, digest):
+        runner = MlxRunnerFake(self, spec)
+        runner.paths = (runtime_path, wheel_paths, model_paths)
+        self.runners.append(runner)
+        return runner
+
+
+def test_mlx_lease_maps_to_an_mlx_request(monkeypatch):
+    macos_arm(monkeypatch)
+    lease = {"job": mlx_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(MLX), "model": mlx_model()}
+    spec, digest = authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert validate_request(spec) == digest
+    assert spec["schema_version"] == "agent-job-mlx-run-v1" and spec["accelerator"] == MLX["accelerator"]
+    assert len(spec["runtime_extras"]) == len(MLX["extra_artifacts"]) == 38
+    assert spec["model"]["files"] == lease["model"]["files"]
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda job, runtime, model: job["configuration"].update(backend="llama.cpp"), "JOB_BACKEND_UNSUPPORTED"),
+    (lambda job, runtime, model: model.update(format="gguf"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.pop("files"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model["files"][0].update(checksum="sha256:" + "0" * 64), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(size_bytes=model["size_bytes"] + 1), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source="https://huggingface.co/a/b/tree/main"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model["files"].reverse(), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: runtime["extra_artifacts"].pop(), "RUNTIME_PROFILE_MISMATCH"),
+    (lambda job, runtime, model: runtime.update(backend="metal"), "RUNTIME_PROFILE_MISMATCH"),
+])
+def test_mlx_lease_must_pair_the_mlx_profile_with_the_pinned_file_set(monkeypatch, change, code):
+    macos_arm(monkeypatch)
+    job, runtime, model = mlx_job(), lease_runtime(MLX), mlx_model()
+    change(job, runtime, model)
+    lease = {"job": job, "lease_id": "lease-1", "expires_at": None, "runtime": runtime, "model": model}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == code
+
+
+def test_llama_profile_never_runs_an_mlx_job_or_an_mlx_model(monkeypatch):
+    macos_arm(monkeypatch)
+    lease = {"job": mlx_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(METAL), "model": dict(MODEL)}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == "JOB_BACKEND_UNSUPPORTED"
+    lease.update(job=make_job(), model=mlx_model())
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == "MODEL_NOT_ALLOWED"
+
+
+def test_mlx_job_rechecks_gpu_and_macos_then_runs_with_wheels_and_model_files(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    checks = []
+    backend.add(mlx_job(), runtime=lease_runtime(MLX), model=mlx_model())
+    executor = MlxExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM, os_version=lambda: (26, 0),
+                           accelerator_check=lambda accelerator, platform: checks.append(
+                               (accelerator, platform)) or True)
+    assert code == 0 and job_events(events)[-1] == ("succeeded", None)
+    assert checks == [(MLX["accelerator"], MACOS_ARM)]
+    assert executor.calls == ["runtime", "extras", "model_files"]
+    [runner] = executor.runners
+    assert len(runner.paths[1]) == 38 and len(runner.paths[2]) == 9
+    assert [item["message"] for item in backend.events] == [
+        "Agent checks passed; preparing pinned runtime and model", "Pinned Python runtime and wheel closure verified",
+        "Pinned model files verified", "GPU inference started (mlx, gpu)"]
+    messages = [item["message"] for item in backend.logs]
+    assert messages[0].startswith("GPU (mlx, gpu) inference succeeded: runtime mlx-lm-0-32-2-macos-aarch64, "
+                                  "model qwen3-0-6b-mlx@11de96878523501bcaa86104e3c186de07ff9068, context 256 "
+                                  "tokens, max_tokens 16, exit code 0")
+    assert "threads" not in messages[0]
+    assert messages[1] == ("Performance: backend=mlx device=gpu offloaded_layers=unknown prompt_tokens=144 "
+                           "prompt_tokens_per_second=312.06 generated_tokens=128 generation_tokens_per_second=396.37 "
+                           "load_ms=unknown prompt_format=chat_template thinking=disabled speculative=none")
+    assert messages[2] == "MLX peak memory: 0.920 GB"
+    assert not any(message.startswith("GPU offload:") for message in messages)
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], len(result["artifacts"])) == ("succeeded", "PASSED", 1)
+
+
+# C9: an MLX model the server discovered on Hugging Face is not in contracts/mlx-model-manifests.json;
+# the lease's own ``files`` list is its manifest, bound by the catalog checksum (canonical digest).
+DISCOVERED_MLX_REPO, DISCOVERED_MLX_REVISION = "test-only/Discovered-0.5B-Instruct-8bit", "d" * 40
+DISCOVERED_MLX_FILES = {"config.json": 783, "model.safetensors": 525045902, "tokenizer.json": 7031673,
+                        "tokenizer_config.json": 7308}
+
+
+def discovered_mlx_file(path, size):
+    return {"path": path,
+            "source": f"https://huggingface.co/{DISCOVERED_MLX_REPO}/resolve/{DISCOVERED_MLX_REVISION}/{path}",
+            "checksum": "sha256:" + hashlib.sha256(path.encode()).hexdigest(), "size_bytes": size}
+
+
+def discovered_mlx_model(files=None):
+    from compass_agent.mlx_contract import model_checksum
+
+    files = [discovered_mlx_file(path, size) for path, size in sorted(
+        (DISCOVERED_MLX_FILES if files is None else files).items())]
+    return {"model_id": "hf-test-only-discovered-0-5b-instruct-8bit", "revision": DISCOVERED_MLX_REVISION,
+            "source": f"https://huggingface.co/{DISCOVERED_MLX_REPO}/tree/{DISCOVERED_MLX_REVISION}",
+            "checksum": model_checksum(DISCOVERED_MLX_REPO, DISCOVERED_MLX_REVISION, files),
+            "size_bytes": sum(item["size_bytes"] for item in files), "format": "mlx", "license": "apache-2.0",
+            "gated": False, "files": files}
+
+
+def discovered_mlx_lease(model):
+    job = make_job(backend="mlx", backend_version="0.32.2", model_id=model["model_id"],
+                   model_revision=model["revision"], quantization="8bit")
+    return {"job": job, "lease_id": "lease-1", "expires_at": None, "runtime": lease_runtime(MLX), "model": model}
+
+
+def test_discovered_mlx_with_matching_digest_is_authorized(monkeypatch):
+    macos_arm(monkeypatch)
+    model = discovered_mlx_model()
+    spec, digest = authorize(discovered_mlx_lease(model), TABLE, MACOS_ARM, SETTINGS)
+    assert validate_request(spec) == digest
+    assert (spec["model"]["repo"], spec["model"]["checksum"], spec["model"]["files"]) == (
+        DISCOVERED_MLX_REPO, model["checksum"], model["files"])
+
+
+def test_discovered_mlx_job_runs_through_the_lease_path(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    lease = discovered_mlx_lease(discovered_mlx_model())
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    executor = MlxExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM, os_version=lambda: (26, 0),
+                           accelerator_check=lambda accelerator, platform: True)
+    assert code == 0 and job_events(events)[-1] == ("succeeded", None)
+    assert executor.calls == ["runtime", "extras", "model_files"]
+    assert len(executor.runners[0].paths[2]) == len(DISCOVERED_MLX_FILES)
+
+
+def _drop_tokenizer(model):
+    model["files"] = [item for item in model["files"] if item["path"] != "tokenizer.json"]
+    model["size_bytes"] -= DISCOVERED_MLX_FILES["tokenizer.json"]
+
+
+def _add_vocab(model):
+    model["files"].append(discovered_mlx_file("vocab.json", 2776833))
+    model["size_bytes"] += 2776833
+
+
+@pytest.mark.parametrize("change", [
+    # Digest mismatch: one file's sha256 differs from the list the catalog checksum was made from.
+    lambda model: model["files"][1].update(checksum="sha256:" + "0" * 64),
+    lambda model: model.update(checksum="sha256:" + "0" * 64),
+    # Missing file / extra file: the list no longer hashes to the catalog checksum (sizes kept consistent).
+    _drop_tokenizer,
+    _add_vocab,
+    # A self-consistent list (checksum recomputed) that mlx-lm could not load: no config.json / no weights.
+    lambda model: model.update(discovered_mlx_model({"model.safetensors": 1, "tokenizer.json": 1})),
+    lambda model: model.update(discovered_mlx_model({"config.json": 1, "tokenizer.json": 1})),
+    # Unpinned or inconsistent sources.
+    lambda model: model["files"][0].update(source=model["files"][0]["source"].replace(
+        DISCOVERED_MLX_REVISION, "main")),
+    lambda model: model.update(source=f"https://huggingface.co/{DISCOVERED_MLX_REPO}/tree/main"),
+    lambda model: model.update(source=f"https://huggingface.co/other/repo/tree/{DISCOVERED_MLX_REVISION}"),
+    lambda model: model["files"][0].update(size_bytes=MAX_ARTIFACT_BYTES + 1),
+])
+def test_discovered_mlx_without_a_consistent_pinned_file_list_is_refused(monkeypatch, change):
+    macos_arm(monkeypatch)
+    model = discovered_mlx_model()
+    change(model)
+    lease = discovered_mlx_lease(model)
+    lease["job"]["configuration"].update(model_id=model["model_id"], model_revision=model["revision"])
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == "MODEL_NOT_ALLOWED"
+
+
+
+@pytest.mark.parametrize("os_version,gpu", [(lambda: (15, 7), True), (lambda: None, True), (lambda: (27, 2), False),
+                                            (lambda: 1 / 0, True)])
+def test_mlx_job_on_an_older_macos_or_without_the_gpu_is_refused_before_download(
+        backend, tmp_path, monkeypatch, os_version, gpu):
+    macos_arm(monkeypatch)
+    backend.add(mlx_job(), runtime=lease_runtime(MLX), model=mlx_model())
+    executor = MlxExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM, os_version=os_version,
+                           accelerator_check=lambda accelerator, platform: gpu)
+    assert code == 0 and executor.calls == [] and executor.runners == []
+    assert job_events(events) == [("claimed", None), ("refused", "GPU_UNAVAILABLE"), ("failed", "GPU_UNAVAILABLE")]
+
+
+class MlxFailureExecutor(MlxExecutor):
+    def __init__(self, workspace, start_error=None, run_error=None):
+        super().__init__(workspace)
+        self.start_error, self.run_error = start_error, run_error
+
+    def mlx_runner(self, spec, runtime_path, wheel_paths, model_paths, digest):
+        runner = super().mlx_runner(spec, runtime_path, wheel_paths, model_paths, digest)
+        executor = self
+
+        def start():
+            if executor.start_error:
+                raise PlanError(executor.start_error)
+            return runner
+
+        def wait():
+            (runner.job_dir / "stdout.log").write_bytes(b"")
+            return {"state": "failed", "error": executor.run_error, "runtime_retained": False,
+                    "process": {"state": "succeeded", "returncode": 0, "stdout_bytes": 0, "stderr_bytes": 0}}
+
+        runner.start, runner.wait = start, wait
+        return runner
+
+
+@pytest.mark.parametrize("start_error,run_error,code,validation", [
+    ("runtime_install_failed", None, "RUNTIME_INSTALL_FAILED", "NOT_TESTED"),
+    (None, "gpu_unavailable", "GPU_UNAVAILABLE", "FAILED"),
+    (None, "generation_missing", "RUNNER_OUTPUT_INVALID", "FAILED"),
+    (None, "runtime_configuration_mismatch", "RUNTIME_CONFIGURATION_MISMATCH", "FAILED"),
+])
+def test_mlx_failures_report_fixed_codes(backend, tmp_path, monkeypatch, start_error, run_error, code, validation):
+    macos_arm(monkeypatch)
+    backend.add(mlx_job(), runtime=lease_runtime(MLX), model=mlx_model())
+    code_, events = session(backend, MlxFailureExecutor(tmp_path, start_error, run_error), platform=MACOS_ARM,
+                            os_version=lambda: (26, 0), accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("failed", code)
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"], result["artifacts"]) == (
+        "failed", validation, code, [])
+
+
+def speculative_lease(draft_id="qwen3-0-6b-mlx", tokens=3, target="qwen3-8b-mlx"):
+    from test_mlx_contract import lease_model
+
+    model = lease_model(target)
+    job = make_job(backend="mlx", backend_version="0.32.2", model_id=target, model_revision=model["revision"])
+    return {"job": job, "lease_id": "lease-1", "expires_at": None, "runtime": lease_runtime(MLX), "model": model,
+            "speculative": {"draft_model": lease_model(draft_id), "num_draft_tokens": tokens}}
+
+
+def foreign_tokenizer_draft():
+    """A self-consistent MLX lease model whose tokenizer.json differs from Qwen3's.
+
+    Synthetic (test-only repo, fake revision and tokenizer checksum) copy of the qwen3-4b-mlx manifest."""
+    from compass_agent.mlx_contract import model_checksum
+    from test_mlx_contract import MANIFESTS
+
+    repo, revision = "test-only/foreign-tokenizer-4bit", "f" * 40
+    files = [item | {"source": f"https://huggingface.co/{repo}/resolve/{revision}/{item['path']}"}
+             | ({"checksum": "sha256:" + "e" * 64} if item["path"] == "tokenizer.json" else {})
+             for item in MANIFESTS["qwen3-4b-mlx"]["files"]]
+    return {"model_id": "foreign-tokenizer-mlx", "revision": revision,
+            "source": f"https://huggingface.co/{repo}/tree/{revision}",
+            "checksum": model_checksum(repo, revision, files), "size_bytes": sum(item["size_bytes"] for item in files),
+            "format": "mlx", "license": "apache-2.0", "gated": False, "files": files}
+
+
+
+def test_speculative_lease_binds_the_draft_model_into_the_request(monkeypatch):
+    macos_arm(monkeypatch)
+    lease = speculative_lease()
+    spec, digest = authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert validate_request(spec) == digest
+    draft = spec["speculative"]["draft"]
+    assert (draft["name"], spec["speculative"]["num_draft_tokens"]) == ("qwen3-0-6b-mlx", 3)
+    assert draft["files"] == lease["speculative"]["draft_model"]["files"]
+    lease["speculative"] = None
+    assert "speculative" not in authorize(lease, TABLE, MACOS_ARM, SETTINGS)[0]
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda lease: lease["speculative"].update(num_draft_tokens=0), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].update(num_draft_tokens=9), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].update(num_draft_tokens=True), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].update(extra=1), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"]["draft_model"]["files"][0].update(size_bytes=1), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"]["draft_model"].update(format="gguf"), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"].update(draft_model=foreign_tokenizer_draft()), "DRAFT_TOKENIZER_MISMATCH"),
+    # A llama.cpp target takes only a GGUF draft (and an MLX target only an MLX one).
+    (lambda lease: lease.update(runtime=lease_runtime(METAL), model=dict(MODEL), job=make_job()),
+     "DRAFT_MODEL_NOT_ALLOWED"),
+])
+def test_unusable_speculative_settings_are_refused(monkeypatch, change, code):
+    macos_arm(monkeypatch)
+    lease = speculative_lease()
+    change(lease)
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == code
+
+
+class SpeculativeExecutor(MlxExecutor):
+    def acquire_model_files(self, spec, digest, cancel_event, draft=False):
+        self.calls.append("draft_files" if draft else "model_files")
+        model = spec["speculative"]["draft"] if draft else spec["model"]
+        return [self.workspace / ("draft" if draft else "model") / item["path"] for item in model["files"]]
+
+    def mlx_runner(self, spec, runtime_path, wheel_paths, model_paths, digest, draft_paths=()):
+        runner = super().mlx_runner(spec, runtime_path, wheel_paths, model_paths, digest)
+        runner.draft_paths = draft_paths
+        return runner
+
+
+def test_speculative_job_fetches_the_draft_and_reports_it(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    lease = speculative_lease()
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    original = backend.view
+    backend.view = lambda: dict(original(), speculative=lease["speculative"])
+    executor = SpeculativeExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM, os_version=lambda: (26, 0),
+                           accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("succeeded", None)
+    assert executor.calls == ["runtime", "extras", "model_files", "draft_files"]
+    assert len(executor.runners[0].draft_paths) == 9
+    assert "Pinned model and draft model files verified" in [item["message"] for item in backend.events]
+    assert backend.logs[1]["message"].endswith(" speculative=draft:qwen3-0-6b-mlx/3")
+
+
+# --- llama.cpp speculative decoding: GGUF draft model, one-shot llama-server ---------------------
+
+DRAFT = {"model_id": "qwen3-0-6b", "revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+         "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/"
+                   "Qwen3-0.6B-Q8_0.gguf",
+         "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+         "size_bytes": 804753632, "format": "gguf", "license": "apache-2.0", "gated": False}
+
+
+def llama_speculative_lease(runtime=None, tokens=4):
+    return {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
+            "runtime": lease_runtime(METAL) if runtime is None else runtime, "model": dict(MODEL),
+            "speculative": {"draft_model": dict(DRAFT), "num_draft_tokens": tokens}}
+
+
+def test_llama_speculative_lease_maps_to_a_llama_server_request(monkeypatch):
+    macos_arm(monkeypatch)
+    lease = llama_speculative_lease()
+    spec, digest = authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert validate_request(spec) == digest
+    assert spec["adapter"] == "llama-server-gpu-b12110"
+    assert spec["runtime_environment"]["entrypoint"] == "llama-b12110/llama-server"
+    draft = spec["speculative"]["draft"]
+    assert (draft["id"], draft["name"], draft["version"], draft["checksum"], draft["download_bytes"]) == (
+        "draft-model", "qwen3-0-6b", DRAFT["revision"], DRAFT["checksum"], DRAFT["size_bytes"])
+    assert spec["speculative"]["num_draft_tokens"] == 4
+    # The draft is pinned exactly like a target model, so one cache entry serves both uses.
+    assert {key: value for key, value in draft.items() if key != "id"} == {
+        key: value for key, value in authorize(dict(lease, model=dict(DRAFT), speculative=None, job=make_job(
+            model_id=DRAFT["model_id"], model_revision=DRAFT["revision"])), TABLE, MACOS_ARM,
+            SETTINGS)[0]["model_artifact"].items() if key != "id"}
+    cpu = authorize(llama_speculative_lease(lease_runtime(select_profile(TABLE, MACOS_ARM))), TABLE, MACOS_ARM,
+                    SETTINGS)[0]
+    assert cpu["adapter"] == "llama-server-cpu-b12110" and "accelerator" not in cpu
+    lease["speculative"] = None
+    plain = authorize(lease, TABLE, MACOS_ARM, SETTINGS)[0]
+    assert "speculative" not in plain and plain["runtime_environment"]["entrypoint"].endswith("/llama-completion")
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda lease: lease["speculative"].update(num_draft_tokens=0), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].update(num_draft_tokens=9), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"].pop("num_draft_tokens"), "SPECULATIVE_CONFIG_INVALID"),
+    (lambda lease: lease["speculative"]["draft_model"].update(format="mlx"), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"]["draft_model"].update(gated=True), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"]["draft_model"].update(size_bytes=MAX_ARTIFACT_BYTES + 1),
+     "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"]["draft_model"].update(
+        source=DRAFT["source"].replace(DRAFT["revision"], "main")), "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"].update(draft_model=mlx_model()), "DRAFT_MODEL_NOT_ALLOWED"),
+])
+def test_unusable_llama_speculative_settings_are_refused(monkeypatch, change, code):
+    macos_arm(monkeypatch)
+    lease = llama_speculative_lease()
+    change(lease)
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == code
+
+
+class LlamaSpeculativeRunner(FakeRunner):
+    def wait(self):
+        manifest = super().wait()
+        if manifest["state"] == "succeeded":
+            manifest.update(
+                prompt_format={"mode": "chat_template", "thinking": "disabled"}, output_bytes=16,
+                gpu_offload={"device": "MTL0", "offloaded_layers": 37, "total_layers": 37,
+                             "draft": {"device": "MTL0", "offloaded_layers": 29, "total_layers": 29}},
+                performance={"load_ms": None, "prompt_tokens": 23, "prompt_ms": 74.9,
+                             "prompt_tokens_per_second": 306.99, "generated_tokens": 69, "generation_ms": 843.1,
+                             "generation_tokens_per_second": 80.66, "offloaded_layers": 37, "total_layers": 37,
+                             "draft_tokens": 108, "draft_accepted_tokens": 41})
+        return manifest
+
+
+class LlamaSpeculativeExecutor(FakeExecutor):
+    def __init__(self, workspace, start_error=None):
+        super().__init__(workspace)
+        self.start_error = start_error
+
+    def acquire_model(self, spec, digest, cancel_event, draft=False):
+        assert validate_request(spec) == digest
+        self.calls.append("draft" if draft else "model")
+        return self.workspace / ("draft.gguf" if draft else "model.gguf")
+
+    def runner(self, spec, runtime_path, model_path, digest, extra_paths=None, draft_path=None):
+        runner = LlamaSpeculativeRunner(self, spec)
+        runner.draft_path = draft_path
+        if self.start_error:
+            def start():
+                raise PlanError(self.start_error)
+            runner.start = start
+        self.runners.append(runner)
+        return runner
+
+
+def test_llama_speculative_job_fetches_the_draft_and_reports_acceptance(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    lease = llama_speculative_lease()
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    original = backend.view
+    backend.view = lambda: dict(original(), speculative=lease["speculative"])
+    executor = LlamaSpeculativeExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM,
+                           accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("succeeded", None)
+    assert executor.calls == ["runtime", "model", "draft"]
+    assert executor.runners[0].draft_path == tmp_path / "draft.gguf"
+    assert "Pinned model and draft model files verified" in [item["message"] for item in backend.events]
+    messages = [item["message"] for item in backend.logs]
+    assert messages[0].endswith(", output 16 bytes")
+    assert messages[1] == "GPU offload: device MTL0, 37/37 layers; draft device MTL0, 29/29 layers"
+    assert messages[2] == ("Performance: backend=metal device=MTL0 offloaded_layers=37/37 prompt_tokens=23 "
+                           "prompt_tokens_per_second=306.99 generated_tokens=69 generation_tokens_per_second=80.66 "
+                           "load_ms=unknown prompt_format=chat_template thinking=disabled "
+                           "speculative=draft:qwen3-0-6b/4")
+    assert messages[3] == "Draft acceptance: 41/108 drafted tokens accepted (38.0%)"
+
+
+def test_llama_draft_tokenizer_mismatch_is_a_fixed_code(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    lease = llama_speculative_lease()
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    original = backend.view
+    backend.view = lambda: dict(original(), speculative=lease["speculative"])
+    code, events = session(backend, LlamaSpeculativeExecutor(tmp_path, "draft_tokenizer_mismatch"),
+                           platform=MACOS_ARM, accelerator_check=lambda accelerator, platform: True)
+    assert job_events(events)[-1] == ("failed", "DRAFT_TOKENIZER_MISMATCH")
+    [result] = backend.results
+    assert (result["execution_validation"], result["artifacts"]) == ("NOT_TESTED", [])
+
+
+@pytest.mark.parametrize("platform,sysctl,physical,expected", [
+    ("darwin", "6\n", 18, 6),        # M5 Max: the 6 top-tier cores, not all 18
+    ("darwin", "", 10, 10),          # no performance levels reported: physical cores
+    ("linux", None, 8, 8),           # Ryzen 8C/16T: physical cores, no SMT siblings
+    ("linux", None, None, None),     # unknown: logical CPU count
+])
+def test_default_threads_use_the_fastest_core_tier(monkeypatch, platform, sysctl, physical, expected):
+    import os
+    import subprocess
+    import sys
+
+    import psutil
+
+    from compass_agent import job_worker
+
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=sysctl or ""))
+    monkeypatch.setattr(psutil, "cpu_count", lambda logical=True: physical)
+    assert job_worker.default_threads() == (expected or os.cpu_count())

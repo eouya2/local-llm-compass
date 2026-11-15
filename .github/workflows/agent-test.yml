@@ -52,7 +52,7 @@ jobs:
 
       - name: Lint agent
         working-directory: agent
-        run: python -m ruff check src tests
+        run: python -m ruff check --config pyproject.toml src tests ../tools/measure_models.py ../tools/eval_quality.py ../tools/build_rec08_cpu_inputs.py
 
       - name: Upload agent test report
         if: always()

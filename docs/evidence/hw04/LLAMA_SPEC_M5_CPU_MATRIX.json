@@ -1,0 +1,236 @@
+{
+  "schema_version": "hw05-model-matrix-v1",
+  "recorded_at": "2026-11-14T18:59:21Z",
+  "scope": "development measurement on the labelled machine only; not valid for others",
+  "machine_label": "Apple M5 Max (macOS 27.2)",
+  "complete": true,
+  "host": {
+    "os": "macos",
+    "os_version": "27.2",
+    "architecture": "aarch64",
+    "cpu_model": "Apple M5 Max",
+    "physical_cores": 18,
+    "logical_cpus": 18,
+    "ram_total_bytes": 137438953472,
+    "python": "3.13.13"
+  },
+  "runtime": {
+    "name": "llama.cpp",
+    "version": "b12110",
+    "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+    "backend": "cpu",
+    "device": null,
+    "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz",
+    "sha256": "4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+    "extra_artifacts": [],
+    "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+    "executable": "llama-server",
+    "speculative": {
+      "draft_model_id": "qwen3-0.6b-q8_0",
+      "draft_model": "qwen3-0.6b-q8_0",
+      "draft_sha256": "361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+      "num_draft_tokens": 4,
+      "type": "draft-simple"
+    }
+  },
+  "parameters": {
+    "threads": 18,
+    "max_tokens": 128,
+    "seed": 1,
+    "contexts": [
+      2048
+    ],
+    "repeats": 1,
+    "prompt_sha256": "1b6ac1767401bac46a8b2177e8ed945c9b9c60ffc1020a57e31bea65fed20824",
+    "argv_first_context": [
+      "llama-server",
+      "--model",
+      "<model.gguf>",
+      "--model-draft",
+      "<draft.gguf>",
+      "--spec-type",
+      "draft-simple",
+      "--spec-draft-n-max",
+      "4",
+      "--ctx-size",
+      "2048",
+      "--parallel",
+      "1",
+      "--batch-size",
+      "512",
+      "--ubatch-size",
+      "512",
+      "--log-verbosity",
+      "4",
+      "--log-colors",
+      "off",
+      "--threads",
+      "18",
+      "--threads-batch",
+      "18",
+      "--seed",
+      "1",
+      "--device",
+      "none",
+      "--gpu-layers",
+      "0",
+      "--no-op-offload",
+      "--spec-draft-device",
+      "none",
+      "--spec-draft-ngl",
+      "0",
+      "--fit",
+      "off",
+      "--offline",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "0",
+      "--no-webui",
+      "--no-slots",
+      "--cache-ram",
+      "0"
+    ],
+    "notes": [
+      "CPU: --device none --gpu-layers 0; GPU: every layer on the device and a sample counts only when llama reports N/N layers offloaded",
+      "weights are memory-mapped (llama.cpp default)",
+      "peak_rss_bytes is ru_maxrss of the llama process (wait4)",
+      "device_buffers_mib: llama's model+KV+compute buffers per device",
+      "load_ms is llama.cpp's own 'load time' perf line",
+      "summary: max peak RSS, median throughput over samples",
+      "speculative (runtime block): every sample is one llama-server process from the same pinned archive with --model-draft <draft GGUF> --spec-type draft-simple --spec-draft-n-max N, both models on the same device (CPU: none/0 layers; GPU: every layer of both), loopback port picked by the server, -np 1; the target equal to the draft is skipped",
+      "one POST /completion per process: the raw prompt (as llama-completion --no-conversation), n_predict = max_tokens, temperature 0 (greedy), fixed seed, cache_prompt false; then SIGTERM and the server must exit 0",
+      "prompt/eval figures are the server's response timings (prompt_n/prompt_per_second, predicted_n/predicted_per_second); draft_tokens/draft_accepted_tokens are draft_n/draft_n_accepted and draft_acceptance their ratio; load_ms is not reported (null)",
+      "observed_context_tokens is llama-server's n_ctx_slot; on a GPU backend a sample counts only when the log shows N/N layers offloaded for the target AND for the draft (offloaded_layers, draft_offloaded_layers)",
+      "peak_rss_bytes is ru_maxrss of the server process (both models); device_buffers_mib sums the buffers of both models"
+    ]
+  },
+  "models": [
+    {
+      "id": "qwen3-8b-q4_k_m",
+      "repo": "Qwen/Qwen3-8B-GGUF",
+      "file": "Qwen3-8B-Q4_K_M.gguf",
+      "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+      "bytes": 5027783488,
+      "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "license": "apache-2.0"
+    }
+  ],
+  "results": [
+    {
+      "model": "qwen3-8b-q4_k_m",
+      "downloaded_bytes": 0,
+      "cache_hit": true,
+      "fetch_seconds": 1.7,
+      "runs": [
+        {
+          "context_tokens": 2048,
+          "summary": {
+            "samples": 1,
+            "succeeded": 1,
+            "peak_rss_bytes_max": 11187093504,
+            "peak_rss_bytes_min": 11187093504,
+            "load_ms_median": null,
+            "load_ms_range": null,
+            "prompt_tokens_per_second_median": 73.83,
+            "prompt_tokens_per_second_range": [
+              73.83,
+              73.83
+            ],
+            "eval_tokens_per_second_median": 15.9,
+            "eval_tokens_per_second_range": [
+              15.9,
+              15.9
+            ],
+            "wall_seconds_median": 13.874,
+            "wall_seconds_range": [
+              13.874,
+              13.874
+            ],
+            "load_average_1m_before_median": 3.02,
+            "load_average_1m_before_range": [
+              3.02,
+              3.02
+            ],
+            "model_buffer_mib": 5551.02,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 492.95,
+              "CPU_REPACK": 5058.07
+            },
+            "kv_buffer_mib": 512.0,
+            "compute_buffer_mib": 144.04,
+            "output_bytes": 662,
+            "observed_context_tokens": 2048,
+            "offloaded_layers": [
+              0,
+              37
+            ],
+            "device_buffers_mib": {
+              "CPU_Mapped": 492.95,
+              "CPU_REPACK": 5058.07,
+              "CPU": 656.04
+            },
+            "draft_acceptance_median": 0.3663,
+            "draft_acceptance_range": [
+              0.3663,
+              0.3663
+            ],
+            "draft_offloaded_layers": [
+              0,
+              29
+            ]
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 13.874,
+              "peak_rss_bytes": 11187093504,
+              "user_cpu_seconds": 168.908,
+              "system_cpu_seconds": 1.104,
+              "output_bytes": 662,
+              "load_average_1m_before": 3.02,
+              "load_ms": null,
+              "prompt_ms": 1787.88,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 73.83,
+              "eval_ms": 7986.88,
+              "eval_runs": 128,
+              "eval_tokens_per_second": 15.9,
+              "model_buffer_mib": 5551.02,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 492.95,
+                "CPU_REPACK": 5058.07
+              },
+              "kv_buffer_mib": 512.0,
+              "compute_buffer_mib": 144.04,
+              "observed_context_tokens": 2048,
+              "offloaded_layers": [
+                0,
+                37
+              ],
+              "device_buffers_mib": {
+                "CPU_Mapped": 492.95,
+                "CPU_REPACK": 5058.07,
+                "CPU": 656.04
+              },
+              "draft_offloaded_layers": [
+                0,
+                29
+              ],
+              "draft_tokens": 202,
+              "draft_accepted_tokens": 74,
+              "draft_acceptance": 0.3663,
+              "failure": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "downloaded_bytes": 0,
+    "cache_reused_model_bytes": 5027783488,
+    "wall_seconds": 16.0
+  }
+}

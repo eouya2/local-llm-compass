@@ -322,9 +322,10 @@ def main(argv=None):
     connect.add_argument("--job-timeout", default=600, type=_bounded_int("job-timeout", 1, 3600),
                          help="Seconds the inference process may run (1..3600, default: 600)")
     connect.add_argument("--job-download-timeout", default=600.0, type=positive_timeout,
-                         help="Total seconds per pinned runtime/model acquisition (default: 600)")
+                         help="Minimum seconds per pinned runtime/model acquisition; large files get "
+                              "at least size / 512 KiB/s (default: 600)")
     connect.add_argument("--job-threads", type=_bounded_int("job-threads", 1, 256),
-                         help="CPU threads for inference (default: logical CPU count, at most 256)")
+                         help="CPU threads for inference (default: physical cores of the fastest core tier, 'hw.perflevel0' on macOS, at most 256)")
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return _doctor(args)

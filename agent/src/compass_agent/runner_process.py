@@ -10,6 +10,7 @@ import errno
 import math
 import os
 from pathlib import Path
+import re
 import select
 import selectors
 import signal
@@ -48,14 +49,18 @@ class ProcessRunner:
     The first stop/cancel/bound wins. Stored byte counts describe the capped
     files, not discarded output. Calls after completion cannot change a result.
     wait() is repeatable and returns a fresh result dictionary. stop()/cancel()
-    request asynchronous termination; wait() is the cleanup barrier.
+    request asynchronous termination; wait() is the cleanup barrier. ``finish()``
+    ends a server-style process that has done its work: SIGTERM without a stop
+    reason, so its own exit status decides ``succeeded``/``failed``. ``stdin_path``
+    (a regular file, never followed through a symlink) replaces /dev/null as stdin;
+    ``log_prefix`` names the logs ``<prefix>stdout.log``/``<prefix>stderr.log``.
     """
 
     _GRACE_SECONDS = 0.25
     _DRAIN_SECONDS = 0.25
     _POLL_SECONDS = 0.02
 
-    def __init__(self, argv, cwd, env, *, timeout_seconds, log_limit_bytes):
+    def __init__(self, argv, cwd, env, *, timeout_seconds, log_limit_bytes, stdin_path=None, log_prefix=""):
         if (isinstance(timeout_seconds, bool)
                 or not isinstance(timeout_seconds, (int, float))
                 or not math.isfinite(timeout_seconds) or timeout_seconds <= 0
@@ -69,7 +74,10 @@ class ProcessRunner:
         self._env = dict(env) if env is not None else None
         self._timeout = timeout_seconds
         self._limit = log_limit_bytes
-        self._paths = {name: self._cwd / (name + ".log") for name in ("stdout", "stderr")}
+        if not isinstance(log_prefix, str) or not re.fullmatch(r"[a-z0-9-]{0,32}", log_prefix):
+            raise PlanError("invalid_process_arguments")
+        self._stdin = None if stdin_path is None else Path(stdin_path)
+        self._paths = {name: self._cwd / (log_prefix + name + ".log") for name in ("stdout", "stderr")}
         self._counts = {"stdout": 0, "stderr": 0}
         self._lock = threading.RLock()
         self._thread = None
@@ -78,6 +86,7 @@ class ProcessRunner:
         self._error = None
         self._reason = None
         self._exited = False
+        self._finish_grace = None
 
     def logs(self):
         """Paths are reserved at start(), exclusively and with mode 0600."""
@@ -97,14 +106,17 @@ class ProcessRunner:
                     sys.platform == "darwin" and not hasattr(select, "kqueue")):
                 raise PlanError("unsupported_process_platform")
             files = {}
+            stdin = None
             try:
                 for name, path in self._paths.items():
                     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
                                  | os.O_NOFOLLOW, 0o600)
                     files[name] = os.fdopen(fd, "wb", buffering=0)
+                if self._stdin is not None:
+                    stdin = os.open(self._stdin, os.O_RDONLY | os.O_NOFOLLOW)
                 self._process = subprocess.Popen(
                     self._argv, cwd=self._cwd, env=self._env,
-                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                    stdin=subprocess.DEVNULL if stdin is None else stdin, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, shell=False, close_fds=True,
                     start_new_session=True,
                 )
@@ -124,6 +136,9 @@ class ProcessRunner:
                     file.close()
                 self._error = self._error or "process_start_failed"
                 raise PlanError(self._error) from None
+            finally:
+                if stdin is not None:
+                    os.close(stdin)
         return self
 
     def stop(self):
@@ -131,6 +146,20 @@ class ProcessRunner:
 
     def cancel(self):
         self._request("cancelled")
+
+    def finish(self, grace_seconds):
+        """SIGTERM the group, then SIGKILL after ``grace_seconds``; the exit status decides the state."""
+        if (isinstance(grace_seconds, bool) or not isinstance(grace_seconds, (int, float))
+                or not math.isfinite(grace_seconds) or grace_seconds <= 0):
+            raise PlanError("invalid_process_limits")
+        with self._lock:
+            if self._result is None and self._error is None and not self._exited and self._finish_grace is None:
+                self._finish_grace = float(grace_seconds)
+
+    def finished(self):
+        """True once the process has exited (or can no longer run); wait() then returns promptly."""
+        with self._lock:
+            return self._exited or self._result is not None or self._error is not None
 
     def _request(self, reason):
         with self._lock:
@@ -247,11 +276,16 @@ class ProcessRunner:
                     if (self._reason is None and not self._exited
                             and now - self._started >= self._timeout):
                         self._reason = "timed_out"
-                    terminate = self._reason is not None or self._exited
+                    terminate = self._reason is not None or self._exited or self._finish_grace is not None
+                    finishing = self._reason is None and self._finish_grace is not None
+                    grace = self._finish_grace if finishing else self._GRACE_SECONDS
                 if terminate and terminate_at is None:
                     self._signal_group(signal.SIGTERM)
-                    terminate_at = now + self._GRACE_SECONDS
-                if terminate_at is not None and now >= terminate_at and drain_until is None:
+                    terminate_at = now + grace
+                # A finished server's long grace ends as soon as it has exited (its status is kept);
+                # the group KILL then only reaches leftover descendants.
+                if (terminate_at is not None and drain_until is None
+                        and (now >= terminate_at or (finishing and self._exited))):
                     self._signal_group(signal.SIGKILL)
                     drain_until = now + self._DRAIN_SECONDS
                 # The post-KILL deadline also bounds pipes inherited by a child

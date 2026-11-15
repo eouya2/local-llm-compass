@@ -22,7 +22,8 @@ from compass_agent.planning_validation import (
 FIXTURES = Path(__file__).with_name("fixtures")
 NOW = datetime(2026, 11, 7, tzinfo=timezone.utc)
 GIB = 1024 ** 3
-PROFILES = ("cpu-native", "mlx-native", "cuda-worker")
+PROFILES = ("cpu-native", "metal-native", "mlx-native", "cuda-worker")
+GGUF_PROFILES = {"cpu-native", "metal-native"}
 
 
 def make_request(profile="cpu-native", *, now=NOW):
@@ -30,6 +31,7 @@ def make_request(profile="cpu-native", *, now=NOW):
     stamp = now.isoformat().replace("+00:00", "Z")
     filename, backend, hardware_backend, artifact_format = {
         "cpu-native": ("cpu-only-empty-gpu", "llama.cpp", "cpu", "archive"),
+        "metal-native": ("apple-m5-max-macos", "llama.cpp", "metal", "archive"),
         "mlx-native": ("apple-m5-max-macos", "mlx", "metal", "wheel"),
         "cuda-worker": ("linux-x86-nvidia", "pytorch", "cuda", "oci"),
     }[profile]
@@ -75,7 +77,7 @@ def make_request(profile="cpu-native", *, now=NOW):
     }]
     catalog = json.loads((FIXTURES / "planning/catalog.json").read_text(encoding="utf-8"))
     model = catalog["model"]
-    if profile != "cpu-native":
+    if profile not in GGUF_PROFILES:
         model["format"] = "safetensors"
         model["source"] = "https://artifacts.example.org/models/synthetic-snapshot.tar.gz"
         catalog["model_layout"] = {
@@ -131,7 +133,7 @@ def make_request(profile="cpu-native", *, now=NOW):
         runtime["requires"] = [{"name": "numpy", "version": "2.1.0"}]
     model_artifact = dict(platform, id="model", kind="model", role="model", name=model["model_id"],
                           version=model["revision"],
-                          format="file" if profile == "cpu-native" else "archive",
+                          format="file" if profile in GGUF_PROFILES else "archive",
                           source=model["source"], checksum=model["checksum"],
                           download_bytes=model["size_bytes"],
                           installed_bytes=sum(f["size_bytes"] for f in catalog["model_layout"]["files"]),
@@ -212,6 +214,7 @@ def test_complete_profile_plans_without_authorizing_execution(profile):
 
 @pytest.mark.parametrize("profile,required", [
     ("cpu-native", {"extract_archive", "stage_model"}),
+    ("metal-native", {"extract_archive", "stage_model"}),
     ("mlx-native", {"create_venv", "install_wheels", "verify_model_snapshot",
                     "extract_model_snapshot", "stage_model"}),
     ("cuda-worker", {"pull_image", "create_volumes", "verify_model_snapshot",
@@ -242,7 +245,7 @@ def test_operations_verify_before_use_and_have_user_scoped_rollback(profile, req
                                    "verify_model_snapshot", "extract_model_snapshot"}:
             assert ids <= verified
     assert {a["id"] for a in artifacts.values() if a["format"] != "oci"} <= verified
-    if profile != "cpu-native":
+    if profile not in GGUF_PROFILES:
         assert names.index("verify_model_snapshot") < names.index("extract_model_snapshot")
         assert names.index("extract_model_snapshot") < names.index("stage_model")
         for operation in ("verify_model_snapshot", "extract_model_snapshot", "stage_model"):
@@ -954,7 +957,7 @@ def test_wheel_dependency_metadata_cannot_be_omitted():
 @pytest.mark.parametrize("profile", PROFILES)
 def test_runtime_environment_kind_cannot_be_used_for_another_profile(profile):
     request = make_request(profile)
-    other = "mlx-native" if profile == "cpu-native" else "cpu-native"
+    other = "mlx-native" if profile in GGUF_PROFILES else "cpu-native"
     request["catalog"]["runtime_environment"] = make_request(other)["catalog"]["runtime_environment"]
     assert_rejected(request)
 
@@ -985,6 +988,7 @@ def test_same_target_alternative_does_not_require_another_artifact_catalog(profi
 
 @pytest.mark.parametrize("runner,backend,code", [
     ("cuda-worker", "pytorch", "runner_device_mismatch"),
+    ("metal-native", "llama.cpp", "runner_device_mismatch"),
     ("cpu-native", "pytorch", "profile_backend_mismatch"),
 ])
 def test_alternative_cannot_escape_the_single_request_target(runner, backend, code):
@@ -999,3 +1003,28 @@ def test_alternative_cannot_escape_the_single_request_target(runner, backend, co
     assert_no_plan(result, "blocked")
     assert any(issue["code"] == code and issue["field"].startswith(
         "/recommendation_response/alternatives/0/") for issue in result["issues"])
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda request: request["recommendation_response"]["selected"].update(backend="mlx"),
+     "profile_backend_mismatch"),
+    (lambda request: request["hardware"]["gpu_inventory"]["devices"][0]["vendor"].update(value="nvidia"),
+     "profile_vendor_mismatch"),
+    (lambda request: request["hardware"]["runtimes"][0].update(backend="cpu"), "runtime_backend_mismatch"),
+])
+def test_metal_native_requires_llama_cpp_on_an_apple_gpu(change, code):
+    request = make_request("metal-native")
+    assert build_plan(request, now=NOW)["status"] == "planned"
+    change(request)
+    try:
+        result = build_plan(request, now=NOW)
+    except PlanError:
+        return
+    assert_no_plan(result)
+    assert any(issue["code"] == code for issue in result["issues"])
+
+
+def test_metal_native_plan_requires_the_full_gpu_offload_recheck():
+    plan = build_plan(make_request("metal-native"), now=NOW)["plan"]
+    assert plan["profile"] == "metal-native"
+    assert any("Metal device" in item and "never a CPU fallback" in item for item in plan["prerequisites"])

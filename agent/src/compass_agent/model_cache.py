@@ -1,9 +1,11 @@
-"""Explicit acquisition of a request's pinned public single-file model or runtime archive.
+"""Explicit acquisition of a request's pinned public model files (one GGUF or an MLX file set) or runtime archive.
 
 A caller-supplied digest is not server consent, a signature, or a sandbox. HTTPS
 and SHA-256 provide transport/content integrity, not model safety or publisher
 trust. No credentials, cookies, environment proxies, extraction or execution are
 used. Only complete, verified files are published, with a no-clobber hard link.
+An interrupted download leaves an owner-only ``.<cache key>.partial`` prefix that
+the next attempt re-hashes and resumes with an HTTP Range request.
 """
 
 from contextlib import contextmanager
@@ -85,9 +87,10 @@ def _https_url(value, *, redirect=False):
 class _HTTPSRedirects(HTTPRedirectHandler):
     """Follow at most five HTTPS redirects without reading redirect bodies."""
 
-    def __init__(self, deadline, cancel_event=None):
+    def __init__(self, deadline, cancel_event=None, headers=None):
         self.deadline = deadline
         self.cancel_event = cancel_event
+        self.headers = dict(headers or {"Accept-Encoding": "identity"})
         self.followed = 0
 
     def http_error_302(self, request, response, code, message, headers):
@@ -101,8 +104,9 @@ class _HTTPSRedirects(HTTPRedirectHandler):
             self.followed += 1
         finally:
             response.close()
-        # Do not inherit Authorization, cookies, or headers from previous hops.
-        redirected = Request(target, headers={"Accept-Encoding": "identity"}, method="GET")
+        # Do not inherit Authorization or cookies from previous hops; only our own
+        # identity encoding and resume Range travel on.
+        redirected = Request(target, headers=self.headers, method="GET")
         return self.parent.open(redirected, timeout=_remaining(self.deadline, self.cancel_event))
 
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
@@ -114,12 +118,13 @@ def _response_socket(response):
 
 
 @contextmanager
-def _open_url(url, timeout, *, cancel_event=None):
+def _open_url(url, timeout, *, cancel_event=None, start=0):
     """Open HTTPS without ambient proxy/auth/cookie state; replaceable transport seam.
 
     A watchdog interrupts slow-trickling headers/chunk framing as well as body
     reads. OS DNS resolution cannot be forcibly interrupted by urllib; the
-    deadline is checked immediately when that blocking operation returns.
+    deadline is checked immediately when that blocking operation returns. A
+    positive ``start`` asks for the bytes from that offset (``Range: bytes=start-``).
     """
     _https_url(url)
     deadline = time.monotonic() + timeout
@@ -168,11 +173,14 @@ def _open_url(url, timeout, *, cancel_event=None):
                 interrupt()
 
     handler.https_open = https_open
-    opener = build_opener(ProxyHandler({}), handler, _HTTPSRedirects(deadline, cancel_event))
+    headers = {"Accept-Encoding": "identity"}
+    if start:
+        headers["Range"] = f"bytes={start}-"
+    opener = build_opener(ProxyHandler({}), handler, _HTTPSRedirects(deadline, cancel_event, headers))
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
-        request = Request(url, headers={"Accept-Encoding": "identity"}, method="GET")
+        request = Request(url, headers=headers, method="GET")
         response = opener.open(request, timeout=_remaining(deadline, cancel_event))
         responses.append(response)
         with response:
@@ -293,69 +301,137 @@ def _network_failure(error, deadline, cancel_event):
     raise PlanError("_model_download_retry" if retry else "model_download_failed") from None
 
 
-def _headers(response, expected_size):
+def _header_values(headers, name):
+    get_all = getattr(headers, "get_all", None)
+    if get_all is not None:
+        return get_all(name, [])
+    return [headers[name]] if name in headers else []
+
+
+def _headers(response, expected_size, start=0):
+    """Check the response head; return (body start offset, whether its length was declared).
+
+    With ``start`` > 0 a 206 must carry exactly ``bytes start-(size-1)/size``; anything
+    else that claims a range (or a 416) discards the partial (``_model_download_restart``).
+    A 200 is the whole file, so the caller restarts from zero.
+    """
     status = getattr(response, "status", None)
     if status is None:
         getcode = getattr(response, "getcode", None)
         status = getcode() if getcode is not None else 200
-    if status != 200:
+    if start and status == 206:
+        ranges = _header_values(response.headers, "Content-Range")
+        if len(ranges) != 1 or ranges[0].strip() != f"bytes {start}-{expected_size - 1}/{expected_size}":
+            raise PlanError("_model_download_restart")
+        offset = start
+    elif status == 200:
+        offset = 0
+    elif start and status == 416:
+        raise PlanError("_model_download_restart")
+    else:
         retry = status in (408, 429) or isinstance(status, int) and 500 <= status <= 599
         raise PlanError("_model_download_retry" if retry else "model_download_failed")
-    get_all = getattr(response.headers, "get_all", None)
-    encodings = (get_all("Content-Encoding", []) if get_all is not None
-                 else [response.headers.get("Content-Encoding", "identity")])
+    encodings = _header_values(response.headers, "Content-Encoding") or ["identity"]
     if len(encodings) > 1 or any(value.strip().lower() != "identity" for value in encodings):
         raise PlanError("model_download_failed")
-    lengths = (get_all("Content-Length", []) if get_all is not None
-               else [response.headers["Content-Length"]] if "Content-Length" in response.headers
-               else [])
+    lengths = _header_values(response.headers, "Content-Length")
     if lengths:
         if len(lengths) != 1:
             raise PlanError("model_download_failed")
         value = lengths[0].strip()
         if not value or not value.isascii() or not value.isdecimal() or len(value) > 20:
             raise PlanError("model_download_failed")
-        if int(value) != expected_size:
+        if int(value) != expected_size - offset:
             raise PlanError("artifact_size_mismatch")
+    return offset, bool(lengths)
+
+
+def _restart(descriptor):
+    try:
+        os.ftruncate(descriptor, 0)
+        os.lseek(descriptor, 0, os.SEEK_SET)
+    except OSError as error:
+        raise _write_failure(error) from None
+    return hashlib.sha256(), 0
+
+
+def _hash_prefix(descriptor, expected_size, deadline, cancel_event):
+    """Re-hash a claimed partial; an oversize or unreadable one is discarded."""
+    info = os.fstat(descriptor)
+    if not stat.S_ISREG(info.st_mode):
+        raise PlanError("model_cache_io_failed")
+    if info.st_size > expected_size:
+        return _restart(descriptor)
+    digest, total = hashlib.sha256(), 0
+    while total < info.st_size:
+        _remaining(deadline, cancel_event)
+        chunk = os.read(descriptor, min(CHUNK_BYTES, info.st_size - total))
+        if not chunk:
+            break
+        digest.update(chunk)
+        total += len(chunk)
+    try:
+        # Drop anything a concurrent change appended; the next write lands at ``total``.
+        os.ftruncate(descriptor, total)
+        os.lseek(descriptor, total, os.SEEK_SET)
+    except OSError as error:
+        raise _write_failure(error) from None
+    return digest, total
 
 
 def _download(source, destination, expected_size, checksum, deadline, cancel_event):
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    """Fill ``destination`` (empty, or a claimed partial prefix) to the verified artifact."""
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(destination, flags, 0o600)
     with os.fdopen(descriptor, "wb") as output:
         if os.name == "posix":
             os.fchmod(output.fileno(), 0o600)
-        digest = hashlib.sha256()
-        total = 0
-        try:
-            with _open_url(source, _remaining(deadline, cancel_event),
-                           cancel_event=cancel_event) as response:
-                _remaining(deadline, cancel_event)
-                _headers(response, expected_size)
-                reader = getattr(response, "read1", None) or response.read
-                while True:
-                    remaining = _remaining(deadline, cancel_event)
-                    active_socket = _response_socket(response)
-                    if active_socket is not None:
-                        active_socket.settimeout(remaining)
-                    chunk = reader(min(CHUNK_BYTES, expected_size - total + 1))
+        digest, total = _hash_prefix(output.fileno(), expected_size, deadline, cancel_event)
+        if total == expected_size and "sha256:" + digest.hexdigest() != checksum:
+            # A full-size partial that does not verify is corrupt: fetch it again.
+            digest, total = _restart(output.fileno())
+        start = total
+        if start < expected_size:
+            try:
+                with _open_url(source, _remaining(deadline, cancel_event),
+                               cancel_event=cancel_event, start=start) as response:
                     _remaining(deadline, cancel_event)
-                    if not isinstance(chunk, bytes):
-                        raise PlanError("model_download_failed")
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    if total > expected_size:
-                        raise PlanError("artifact_size_mismatch")
-                    try:
-                        output.write(chunk)
-                    except OSError as error:
-                        raise _write_failure(error) from None
-                    digest.update(chunk)
-        except (OSError, URLError, http.client.HTTPException, ValueError) as error:
-            if isinstance(error, PlanError):
-                raise
-            _network_failure(error, deadline, cancel_event)
+                    offset, declared = _headers(response, expected_size, start)
+                    if offset != start:
+                        # Nothing has been written through ``output`` yet, so the
+                        # descriptor can be rewound under its empty buffer.
+                        digest, total = _restart(output.fileno())
+                    reader = getattr(response, "read1", None) or response.read
+                    while True:
+                        remaining = _remaining(deadline, cancel_event)
+                        active_socket = _response_socket(response)
+                        if active_socket is not None:
+                            active_socket.settimeout(remaining)
+                        chunk = reader(min(CHUNK_BYTES, expected_size - total + 1))
+                        _remaining(deadline, cancel_event)
+                        if not isinstance(chunk, bytes):
+                            raise PlanError("model_download_failed")
+                        if not chunk:
+                            if declared and total < expected_size:
+                                # The connection ended before its declared length: a
+                                # transport cut whose prefix the next attempt resumes.
+                                raise PlanError("_model_download_retry")
+                            break
+                        total += len(chunk)
+                        if total > expected_size:
+                            raise PlanError("artifact_size_mismatch")
+                        try:
+                            output.write(chunk)
+                        except OSError as error:
+                            raise _write_failure(error) from None
+                        digest.update(chunk)
+            except (OSError, URLError, http.client.HTTPException, ValueError) as error:
+                if isinstance(error, PlanError):
+                    raise
+                if start and isinstance(error, HTTPError) and error.code == 416:
+                    error.close()
+                    raise PlanError("_model_download_restart") from None
+                _network_failure(error, deadline, cancel_event)
         if total != expected_size:
             raise PlanError("artifact_size_mismatch")
         if "sha256:" + digest.hexdigest() != checksum:
@@ -395,6 +471,41 @@ def _remove_empty_entry(entry, identity):
             raise
 
 
+# Failures that leave the bytes received so far trustworthy as a prefix (still
+# re-hashed and size-checked on resume). Integrity, I/O, disk-full and restart
+# failures discard the partial instead.
+_RESUMABLE = frozenset({"_model_download_retry", "_model_download_retry_timeout",
+                        "model_download_timeout", "model_download_cancelled",
+                        "model_download_failed"})
+
+
+def _claim_partial(partial, destination):
+    """Move this key's kept partial into private staging; return its size (0 = none)."""
+    try:
+        _private_info(partial, directory=False)
+        # Atomic: of concurrent acquisitions exactly one resumes, the rest start at zero.
+        os.rename(partial, destination)
+    except FileNotFoundError:
+        return 0
+    except PlanError:
+        return 0  # not an owner-only regular file: never adopted, left untouched
+    try:
+        return _private_info(destination, directory=False).st_size
+    except PlanError:
+        destination.unlink()
+        return 0
+
+
+def _keep_partial(source, partial):
+    """Keep a non-empty failed download for the next attempt, never replacing another."""
+    try:
+        if _private_info(source, directory=False).st_size == 0:
+            return
+        os.link(source, partial)
+    except (FileNotFoundError, FileExistsError):
+        pass
+
+
 def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event, max_attempts):
     checksum = artifact["checksum"]
     key = canonical_digest(artifact).removeprefix("sha256:")
@@ -406,14 +517,18 @@ def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event,
     # A complete, verified cached artifact needs no new space.
     if _verify_entry(root, root_identity, entry, name, size, checksum, deadline, cancel_event):
         return result
+    partial = root / f".{key}.partial"
     for attempt in range(1, max_attempts + 1):
         _remaining(deadline, cancel_event)
         _check_root(root, root_identity)
-        _check_free_space(root, size)
         staging = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
         staging_identity = _identity(_private_info(staging, directory=True))
         created_entry = None
+        keep = fetching = False
         try:
+            held = _claim_partial(partial, staging / name)
+            _check_free_space(root, max(0, size - held))
+            fetching = True
             _download(artifact["source"], staging / name, size, checksum,
                       deadline, cancel_event)
             _check_root(root, root_identity)
@@ -434,7 +549,9 @@ def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event,
                 result.update(cache_hit=True, attempts=attempt)
             return result
         except PlanError as error:
-            if error.code not in ("_model_download_retry", "_model_download_retry_timeout"):
+            keep = error.code in _RESUMABLE or not fetching
+            if error.code not in ("_model_download_retry", "_model_download_retry_timeout",
+                                  "_model_download_restart"):
                 raise
             _remaining(deadline, cancel_event)
             if attempt == max_attempts:
@@ -444,6 +561,8 @@ def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event,
         finally:
             try:
                 _check_root(root, root_identity)
+                if keep:
+                    _keep_partial(staging / name, partial)
                 _cleanup_staging(staging, staging_identity, name)
                 if created_entry is not None:
                     _remove_empty_entry(entry, created_entry)
@@ -458,7 +577,7 @@ def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event,
 
 
 def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
-                  timeout_seconds=60, max_attempts=3):
+                  timeout_seconds=60, max_attempts=3, draft=False):
     """Acquire public pinned GGUF bytes, requiring approval even on cache hits.
 
     The full request is deep-copied and validated before any network or cache
@@ -470,7 +589,7 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
     attempts (network attempts, zero for a preexisting hit), checksum (sha256:
     digest), size_bytes (int), and server_consent_verified (False).
 
-    HTTPS downloads have one monotonic deadline and at most three fresh attempts.
+    HTTPS downloads have one monotonic deadline and at most three attempts.
     Cancellation interrupts active sockets and is checked between bounded reads
     and during retry waits. Blocking OS DNS and filesystem calls cannot be forcibly
     interrupted. The real transport interrupts slow-trickling sockets at the deadline;
@@ -487,18 +606,43 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
     briefly be empty; readers fail closed rather than trusting incomplete entries.
     Only this call's staging file/directory and its own empty entry are removed.
     SIGKILL/power loss can leave .partial-* directories or an empty entry; these
-    are never automatically adopted or scavenged. Corrupt/foreign entries are
+    are never automatically adopted or scavenged.
+
+    Resume: a transient network failure, timeout or cancellation keeps the bytes
+    received so far as the owner-only regular file ``<root>/.<cache key>.partial``
+    (never served: only a fully verified file is published). The next attempt (in
+    this call or a later one) atomically claims it into its own staging, re-hashes
+    it, truncates an oversize one, and asks for ``Range: bytes=<n>-``. A 206 with
+    exactly ``Content-Range: bytes n-(size-1)/size`` is appended; a 200 restarts
+    from zero; a 416 or any other range answer discards the partial and retries
+    from zero. The final size and SHA-256 are verified as for a fresh download and
+    a mismatch deletes the partial. Integrity, I/O and disk-full failures never
+    keep one. Corrupt/foreign entries are
     preserved and require deliberate operator remediation. Cleanup failures are
     errors, never successful results. No model parsing or execution occurs here.
 
     Size is capped by the request contract (``MAX_ARTIFACT_BYTES``). Before each
-    download attempt the cache volume must have ``required_free_bytes(size)``
-    available (size plus max(1 GiB, 10%)), else ``artifact_insufficient_storage``
-    with nothing fetched; a verified cache hit needs no space. A full disk while
+    download attempt the cache volume must have ``required_free_bytes(size - n)``
+    available (missing bytes plus max(1 GiB, 10% of them); ``n`` = kept partial),
+    else ``artifact_insufficient_storage`` with nothing fetched (the partial is
+    kept); a verified cache hit needs no space. A full disk while
     writing yields the same code and the partial file is removed. Bytes stream in
     ``CHUNK_BYTES`` pieces and are hashed as they arrive; nothing is buffered whole.
+
+    ``draft`` selects the request's speculative draft GGUF instead. Its cache entry
+    is keyed as if it were a target ``model_artifact`` (same pin, ``id`` "model"),
+    so a GGUF already cached as some job's target is only re-verified.
     """
     snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+    if draft:
+        if "speculative" not in snapshot:
+            raise PlanError("invalid_runner_request")
+        artifact = dict(snapshot["speculative"]["draft"], id="model")
+        if artifact["download_bytes"] != artifact["installed_bytes"]:
+            raise PlanError("artifact_size_mismatch")
+        _https_url(artifact["source"])
+        return _acquire_checked(artifact, "model.gguf", "model_path", artifact["installed_bytes"], cache_root,
+                                finite_timeout, cancel_event, max_attempts)
     artifact = snapshot["model_artifact"]
     model_file = snapshot["model_layout"]["files"][0]
     if (artifact["download_bytes"] != artifact["installed_bytes"]
@@ -519,7 +663,7 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
 
 
 def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
-                    timeout_seconds=60, max_attempts=3):
+                    timeout_seconds=60, max_attempts=3, extra_index=None):
     """Acquire the request's pinned runtime archive bytes under acquire_model's rules.
 
     The same approval, deadline, retry, cancellation, privacy, publication and
@@ -528,13 +672,50 @@ def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
     and the same free-space rule). The archive is cached unextracted as
     ``runtime.archive`` with exactly ``download_bytes`` bytes; the runner later
     snapshots, inspects and extracts it per job. Returns ``runtime_path`` instead
-    of ``model_path``; nothing is extracted or executed here.
+    of ``model_path``; nothing is extracted or executed here. ``extra_index``
+    selects one ``runtime_extras`` archive of a GPU request instead (its own
+    cache entry, keyed by that artifact's digest).
     """
     snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
-    artifact = snapshot["runtime_artifact"]
+    if extra_index is None:
+        artifact = snapshot["runtime_artifact"]
+    else:
+        extras = snapshot.get("runtime_extras", [])
+        if type(extra_index) is not int or not 0 <= extra_index < len(extras):
+            raise PlanError("invalid_runner_request")
+        artifact = extras[extra_index]
     _https_url(artifact["source"])
     return _acquire_checked(artifact, "runtime.archive", "runtime_path", artifact["download_bytes"],
                             cache_root, finite_timeout, cancel_event, max_attempts)
+
+
+def acquire_model_files(spec, cache_root, *, approved_digest, cancel_event=None,
+                        timeout_seconds=60, max_attempts=3, draft=False):
+    """Acquire every pinned file of an MLX request's model under acquire_model's rules.
+
+    The request (whose validation already recomputed the model's canonical
+    manifest digest from these files) is approved as a whole; each file then
+    gets its own cache entry keyed by that file's pin, its own deadline of
+    ``timeout_seconds`` and the same free-space, retry, rehash-on-hit and
+    publication rules. Returns ``model_paths`` (one Path per file, in request
+    order) and ``cache_hits`` (how many were already cached and re-verified).
+    ``draft`` selects the speculative draft model instead; a file pinned
+    identically for both (or for an earlier job's target) shares one cache entry.
+    """
+    snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+    model = (snapshot.get("speculative") or {}).get("draft") if draft else snapshot.get("model")
+    files = (model or {}).get("files")
+    if not isinstance(files, list) or not files:
+        raise PlanError("invalid_runner_request")
+    paths, hits = [], 0
+    for item in files:
+        _https_url(item["source"])
+        result = _acquire_checked(item, "model.file", "model_path", item["size_bytes"], cache_root,
+                                  finite_timeout, cancel_event, max_attempts)
+        paths.append(result["model_path"])
+        hits += result["cache_hit"]
+    return {"model_paths": paths, "cache_hits": hits, "checksum": model["checksum"],
+            "size_bytes": model["size_bytes"], "server_consent_verified": False}
 
 
 def _checked_request(spec, approved_digest, timeout_seconds, max_attempts):
@@ -554,8 +735,18 @@ def _checked_request(spec, approved_digest, timeout_seconds, max_attempts):
     return snapshot, finite_timeout
 
 
+# Slowest sustained link still served: a large artifact gets at least size / this rate seconds,
+# so a 9 GB model on a slow home link is not cut off by a fixed per-artifact budget.
+MIN_DOWNLOAD_BYTES_PER_SECOND = 512 * 1024
+
+
+def download_budget(timeout, size):
+    """Seconds allowed for one artifact: the configured timeout or the size at the minimum rate."""
+    return max(timeout, size / MIN_DOWNLOAD_BYTES_PER_SECOND) if isinstance(size, int) and size > 0 else timeout
+
+
 def _acquire_checked(artifact, name, path_key, size, cache_root, timeout, cancel_event, max_attempts):
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + download_budget(timeout, size)
     try:
         return _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event, max_attempts)
     except (OSError, TypeError, ValueError) as error:

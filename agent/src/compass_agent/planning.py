@@ -15,7 +15,7 @@ from .planning_validation import PlanError, canonical_digest, validate, validate
 CONTRACT_REVISIONS = {
     "backend": "94f9523334e7d3911d9bf4177807f8cf882c6829",
     "recommendation": "3f572ba8ae898672ff3170ed3eff82a86effa883",
-    "hardware": "1f99b3140979c8366a1d49ef9c9ad976bfd35919",
+    "hardware": "437b2d7c272b10865e40012084aea7b3d1addcb2",
 }
 _FLOATING = {"latest", "main", "master", "stable", "nightly", "demo", "placeholder"}
 _DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
@@ -265,7 +265,8 @@ def _runtime_environment(request, selected, architecture, blocked, missing, now)
     if environment is None:
         _issue(missing, "runtime_environment_missing", field)
         return
-    expected = {"cpu-native": "prebuilt_archive", "mlx-native": "python_wheels", "cuda-worker": "oci_image"}[selected["runner"]]
+    expected = {"cpu-native": "prebuilt_archive", "metal-native": "prebuilt_archive",
+                "mlx-native": "python_wheels", "cuda-worker": "oci_image"}[selected["runner"]]
     if environment["kind"] != expected:
         _issue(blocked, "runtime_environment_mismatch", field + "/kind")
         return
@@ -386,15 +387,17 @@ def _target(report, rec, selected, blocked, missing, now,
             _issue(blocked, "allocation_limit_mismatch", "/recommendation_request/addressable_memory_limit_bytes")
 
     runner = selected["runner"]
-    expected_backend = {"cpu-native": "cpu", "mlx-native": "metal", "cuda-worker": "cuda"}[runner]
+    expected_backend = {"cpu-native": "cpu", "metal-native": "metal", "mlx-native": "metal",
+                        "cuda-worker": "cuda"}[runner]
     if runtime is not None and runtime["backend"] != expected_backend:
         _issue(blocked, "runtime_backend_mismatch", "/recommendation_request/runtime_id")
     if (runner == "cpu-native") != cpu:
         _issue(blocked, "runner_device_mismatch", choice_field + "/runner")
-    if runner == "cpu-native" and selected["backend"] != "llama.cpp":
+    if runner in {"cpu-native", "metal-native"} and selected["backend"] != "llama.cpp":
         _issue(blocked, "profile_backend_mismatch", choice_field + "/backend")
-    if runner == "mlx-native":
-        if selected["backend"] != "mlx" or (operating_system is not None and operating_system != "macos") or (
+    if runner in {"mlx-native", "metal-native"}:
+        if (runner == "mlx-native" and selected["backend"] != "mlx") or (
+                operating_system is not None and operating_system != "macos") or (
                 architecture is not None and architecture != "aarch64"):
             _issue(blocked, "profile_platform_mismatch", choice_field + "/runner")
         if vendor is not None and vendor != "apple":
@@ -463,7 +466,8 @@ def _manifest(request, selected, operating_system, architecture, blocked, missin
             _issue(missing, "gated_access_conditions_missing", prefix + "/access_conditions")
     if runtime["name"] != selected["backend"] or runtime["version"] != selected["backend_version"]:
         _issue(blocked, "runtime_artifact_mismatch", "/catalog/artifacts/" + str(artifacts.index(runtime)))
-    expected_format = {"cpu-native": "archive", "mlx-native": "wheel", "cuda-worker": "oci"}[selected["runner"]]
+    expected_format = {"cpu-native": "archive", "metal-native": "archive", "mlx-native": "wheel",
+                       "cuda-worker": "oci"}[selected["runner"]]
     expected_kind = "image" if expected_format == "oci" else "package"
     if runtime["format"] != expected_format or runtime["kind"] != expected_kind:
         _issue(blocked, "runtime_artifact_format_mismatch", "/catalog/artifacts")
@@ -499,8 +503,10 @@ def _recipe(request, selected):
         "Executor must confine writes and archive members to the plan-owned workspace, reject traversal and escaping links, and retain pre-existing files.",
         "Catalog metadata is an external claim, not proof that assets, interpreters, or system requirements are installed; verify all claims before installation.",
     ]
-    if selected["runner"] == "cpu-native":
+    if selected["runner"] in {"cpu-native", "metal-native"}:
         prerequisites.append("An approved archive extractor for the target execution environment must already be available; no system packages are installed.")
+        if selected["runner"] == "metal-native":
+            prerequisites.append("Before execution, recheck that the Apple GPU is present and offload every layer to the Metal device; a run that does not prove a full offload is a failure, never a CPU fallback.")
         prerequisites.append("Verify the declared prebuilt runtime entrypoint " + environment["entrypoint"] +
                              " exists within the extracted archive and is compatible with the target; no source build is planned.")
         prerequisites.append("Verify satisfaction of catalog.runtime_environment.system_requirements before use; an empty list is only the catalog's claim of no additional libraries, not host detection.")

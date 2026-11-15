@@ -13,7 +13,8 @@ from types import SimpleNamespace
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
-from compass_agent.gpu_probe import _SCRIPTS, enrich_gpu
+from compass_agent import gpu_probe
+from compass_agent.gpu_probe import _SCRIPTS, enrich_gpu, parse_nvidia_smi
 from compass_agent.normalize import normalize, now
 
 
@@ -49,8 +50,15 @@ def checked():
     return check
 
 
+@pytest.fixture(autouse=True)
+def no_wsl_nvidia_smi(monkeypatch, tmp_path):
+    monkeypatch.setattr(gpu_probe, "WSL_NVIDIA_SMI", str(tmp_path / "absent-nvidia-smi"))
+
+
 def wire(data):
     def run(executable, arguments, timeout):
+        if executable == "nvidia-smi":
+            raise FileNotFoundError("nvidia-smi")  # these fixtures exercise the native-API fallback
         assert executable == sys.executable
         assert arguments[:2] == ["-I", "-c"]
         assert arguments[2] in _SCRIPTS.values()
@@ -63,9 +71,12 @@ def api_run(monkeypatch, modules):
     """Execute the actual child extractor against native API-shaped fixtures.
 
     This tests field selection, bytes conversion, exception isolation and cleanup,
-    not a callback that merely echoes the report we wanted to obtain.
+    not a callback that merely echoes the report we wanted to obtain. nvidia-smi is
+    absent here, so NVIDIA uses the optional NVML fallback.
     """
     def run(executable, arguments, timeout):
+        if executable == "nvidia-smi":
+            raise FileNotFoundError("nvidia-smi")
         assert executable == sys.executable
         assert arguments[:2] == ["-I", "-c"]
         assert timeout == 3
@@ -75,6 +86,27 @@ def api_run(monkeypatch, modules):
                 patch.setitem(sys.modules, name, module)
             exec(arguments[2], {})
         return subprocess.CompletedProcess([], 0, output.getvalue(), "")
+    return run
+
+
+def smi(memory, addressing="0, HMM\n", *, executable="nvidia-smi", calls=None):
+    """nvidia-smi as the driver installs it: exact query arguments, CSV answers.
+
+    ``addressing`` None simulates a driver predating the addressing_mode field
+    (nvidia-smi exits 2 and prints that the field is not valid to query).
+    """
+    def run(name, arguments, timeout):
+        if calls is not None:
+            calls.append((name, list(arguments)))
+        if name != executable:
+            raise FileNotFoundError(name)
+        assert timeout == 3
+        if arguments == gpu_probe.NVIDIA_SMI_MEMORY:
+            return subprocess.CompletedProcess([], 0, memory, "")
+        assert arguments == gpu_probe.NVIDIA_SMI_ADDRESSING
+        if addressing is None:
+            return subprocess.CompletedProcess([], 2, "", 'Field "addressing_mode" is not a valid field to query.\n')
+        return subprocess.CompletedProcess([], 0, addressing, "")
     return run
 
 
@@ -411,3 +443,123 @@ def test_native_nvml_memory_permission_preserves_driver(monkeypatch, checked):
     assert gpu["addressable_memory_limit_bytes"]["reason"] == "permission_denied"
     assert gpu["memory_pool_ids"] == []
     assert state == ["init", "shutdown"]
+
+
+# nvidia-smi --query-gpu=index,name,driver_version,memory.total,memory.free --format=csv,noheader,nounits
+# answers (synthetic values in the driver's output shape; MiB without unit suffix).
+RTX = "0, NVIDIA GeForce RTX 4090, 580.95.05, 24564, 23012\n"
+GB10 = "0, NVIDIA GB10, 580.95.05, [N/A], [N/A]\n"
+MIB = 1024 ** 2
+
+
+@pytest.mark.parametrize("addressing", ["0, HMM\n", "0, None\n", None])
+def test_nvidia_smi_discrete_gpu_gets_a_dedicated_vram_pool(checked, addressing):
+    calls = []
+    result = report()
+    enrich_gpu(result, run=smi(RTX, addressing, calls=calls), timeout=3)
+    checked(result)
+    assert calls == [("nvidia-smi", gpu_probe.NVIDIA_SMI_MEMORY), ("nvidia-smi", gpu_probe.NVIDIA_SMI_ADDRESSING)]
+    pool = result["memory"]["pools"][1]
+    assert (pool["id"], pool["kind"], pool["scope"]) == ("gpu-0-vram", "dedicated_vram", "device")
+    assert pool["total_bytes"]["value"] == 24564 * MIB and pool["total_bytes"]["status"] == "observed"
+    assert pool["available_bytes"]["value"] == 23012 * MIB
+    assert pool["evidence_ids"] == ["gpu-probe-nvidia-smi"]
+    gpu = result["gpu_inventory"]["devices"][0]
+    assert gpu["memory_pool_ids"] == ["gpu-0-vram"]
+    assert gpu["driver_version"]["value"] == "580.95.05"
+    assert gpu["device_kind"]["status"] == "unknown"
+    assert result["cpu"]["memory_pool_ids"] == ["environment-ram"]
+    assert "gpu-probe-nvidia-smi" in result["gpu_inventory"]["evidence_ids"]
+
+
+@pytest.mark.parametrize("memory", [GB10, "0, NVIDIA GB10, 580.95.05, [Not Supported], [Not Supported]\n"])
+def test_gb10_without_framebuffer_and_ats_links_the_shared_system_pool(checked, memory):
+    result = report("linux-arm64-gb10-spark")
+    enrich_gpu(result, run=smi(memory, "0, ATS\n"), timeout=3)
+    checked(result)
+    assert len(result["memory"]["pools"]) == 1
+    pool = result["memory"]["pools"][0]
+    assert (pool["id"], pool["kind"], pool["scope"]) == ("environment-ram", "shared_system", "execution_environment")
+    assert "gpu-probe-nvidia-smi" in pool["evidence_ids"]
+    gpu = result["gpu_inventory"]["devices"][0]
+    assert gpu["memory_pool_ids"] == ["environment-ram"]
+    assert gpu["driver_version"]["value"] == "580.95.05"
+    assert result["cpu"]["memory_pool_ids"] == ["environment-ram"]
+
+
+@pytest.mark.parametrize("addressing", ["0, HMM\n", "0, None\n", "0, [N/A]\n", None])
+def test_missing_framebuffer_without_ats_evidence_stays_unknown(checked, addressing):
+    result = report("linux-arm64-gb10-spark")
+    enrich_gpu(result, run=smi(GB10, addressing), timeout=3)
+    checked(result)
+    assert len(result["memory"]["pools"]) == 1 and result["memory"]["pools"][0]["kind"] == "system_ram"
+    gpu = result["gpu_inventory"]["devices"][0]
+    assert gpu["memory_pool_ids"] == [] and gpu["addressable_memory_limit_bytes"]["reason"] == "not_measured"
+
+
+def test_gb10_across_a_virtualization_boundary_is_not_linked(checked):
+    result = normalize(inventory("linux-arm64-gb10-spark"), context_signals=("container",))
+    enrich_gpu(result, run=smi(GB10, "0, ATS\n"), timeout=3)
+    checked(result)
+    assert all(p["kind"] != "shared_system" for p in result["memory"]["pools"])
+    assert result["gpu_inventory"]["devices"][0]["memory_pool_ids"] == []
+
+
+def test_framebuffer_reported_under_ats_is_not_claimed_dedicated(checked):
+    # Grace Hopper class: coherent CPU/GPU addressing, so the topology of the figure is unproven.
+    result = report()
+    enrich_gpu(result, run=smi(RTX, "0, ATS\n"), timeout=3)
+    checked(result)
+    pool = result["memory"]["pools"][1]
+    assert (pool["id"], pool["kind"]) == ("gpu-0-api-memory", "unknown")
+    assert all(p["kind"] != "dedicated_vram" for p in result["memory"]["pools"])
+
+
+@pytest.mark.parametrize("memory", [
+    "0, NVIDIA GeForce RTX 4090, 580.95.05, 24 GiB, 23012\n",
+    "0, NVIDIA GeForce RTX 4090, 580.95.05, 24564\n",
+    "x, NVIDIA GeForce RTX 4090, 580.95.05, 24564, 23012\n",
+    RTX + RTX,
+])
+def test_unexpected_nvidia_smi_output_is_a_parse_error(checked, memory):
+    result = report()
+    enrich_gpu(result, run=smi(memory), timeout=3)
+    checked(result)
+    assert len(result["memory"]["pools"]) == 1
+    assert result["gpu_inventory"]["devices"][0]["device_kind"]["reason"] == "parse_error"
+
+
+def test_unparsable_addressing_answer_keeps_memory_rows():
+    rows = parse_nvidia_smi(RTX)
+    assert rows == [{"vendor": "nvidia", "name": "NVIDIA GeForce RTX 4090", "driver": "580.95.05",
+                     "addressing": None, "total": 24564 * MIB, "free": 23012 * MIB, "memory_unsupported": False}]
+    run = smi(RTX, "garbage without index\n")
+    assert gpu_probe.query_nvidia_smi(run, 3) == (rows, None)
+
+
+@pytest.mark.parametrize("error,reason", [(PermissionError("/private"), "permission_denied"),
+                                         (subprocess.TimeoutExpired("nvidia-smi", 3), "timeout")])
+def test_nvidia_smi_failure_is_reported_without_nvml_fallback(checked, error, reason):
+    calls = []
+
+    def run(executable, arguments, timeout):
+        calls.append(executable)
+        raise error
+    result = report()
+    enrich_gpu(result, run=run, timeout=3)
+    checked(result)
+    assert calls == ["nvidia-smi"]
+    assert result["gpu_inventory"]["devices"][0]["device_kind"]["reason"] == reason
+    assert "/private" not in json.dumps(result)
+
+
+def test_wsl_driver_nvidia_smi_is_used_when_not_on_path(monkeypatch, checked, tmp_path):
+    wsl = tmp_path / "wsl-nvidia-smi"
+    wsl.write_bytes(b"")
+    monkeypatch.setattr(gpu_probe, "WSL_NVIDIA_SMI", str(wsl))
+    calls = []
+    result = normalize(inventory("linux-x86-nvidia"))
+    enrich_gpu(result, run=smi(RTX, executable=str(wsl), calls=calls), timeout=3)
+    checked(result)
+    assert [name for name, _ in calls] == ["nvidia-smi", str(wsl), str(wsl)]
+    assert result["memory"]["pools"][1]["kind"] == "dedicated_vram"

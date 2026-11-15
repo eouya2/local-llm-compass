@@ -58,6 +58,7 @@
           "enum": [
             "cpu-native",
             "mlx-native",
+            "metal-native",
             "cuda-worker"
           ],
           "title": "Runner",

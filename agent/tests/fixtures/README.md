@@ -9,6 +9,8 @@ normalized reports must not be presented as real hardware observations.
 Each file is a compact Fastfetch-shaped module array (OS, Kernel, CPU, Memory,
 GPU). The CPU model source key is `cpu`. GPU `type`, `platformApi`, and memory
 fields deliberately exercise information that needs a separate verified probe.
+GPU `type` is trusted only in the WSL fixture, whose `platformApi` is the
+`WDDM x.y` form produced by the adapter-flag path.
 
 | Fixture | Parser scenario |
 | --- | --- |

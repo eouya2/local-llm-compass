@@ -312,3 +312,71 @@ def test_darwin_permission_fallback_requires_complete_zombie_only_snapshot(
 
     monkeypatch.setattr(collect, "_run", system_snapshot)
     assert runner_process._darwin_group_has_no_live_members(42) is expected
+
+
+@requires_posix
+def test_stdin_file_feeds_the_child_and_logs_take_the_prefix(tmp_path):
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text("private prompt\n")
+    process = ProcessRunner([sys.executable, "-I", "-c", "import sys; sys.stdout.write(sys.stdin.read().upper())"],
+                            tmp_path, os.environ.copy(), timeout_seconds=5, log_limit_bytes=4096,
+                            stdin_path=prompt, log_prefix="install-")
+    assert process.logs() == {"stdout": tmp_path / "install-stdout.log", "stderr": tmp_path / "install-stderr.log"}
+    result = process.start().wait()
+    assert result["state"] == "succeeded"
+    assert (tmp_path / "install-stdout.log").read_text() == "PRIVATE PROMPT\n"
+    assert not (tmp_path / "stdout.log").exists()
+
+
+@requires_posix
+def test_stdin_symlink_is_never_followed_and_bad_prefix_is_rejected(tmp_path):
+    target = tmp_path / "secret.txt"
+    target.write_text("secret")
+    (tmp_path / "link.txt").symlink_to(target)
+    process = ProcessRunner([sys.executable, "-I", "-c", "pass"], tmp_path, os.environ.copy(), timeout_seconds=5,
+                            log_limit_bytes=4096, stdin_path=tmp_path / "link.txt")
+    with pytest.raises(PlanError, match="process_start_failed"):
+        process.start()
+    with pytest.raises(PlanError, match="invalid_process_arguments"):
+        ProcessRunner(["true"], tmp_path, {}, timeout_seconds=5, log_limit_bytes=1, log_prefix="../x")
+
+
+SERVER_SCRIPT = """
+import signal, sys, time
+def done(signum, frame):
+    print("cleaning up before exit", flush=True)
+    sys.exit({code})
+signal.signal(signal.SIGTERM, done if {handles} else signal.SIG_IGN)
+open({ready!r}, "w").write("ready")
+while True:
+    time.sleep(0.05)
+"""
+
+
+@requires_posix
+@pytest.mark.parametrize("code,handles,state,returncode", [
+    (0, True, "succeeded", 0),  # a server that exits cleanly on SIGTERM
+    (3, True, "failed", 3),
+    (0, False, "failed", -signal.SIGKILL),  # ignores SIGTERM: killed after the grace period
+])
+def test_finish_ends_a_server_and_its_exit_status_decides(tmp_path, code, handles, state, returncode):
+    ready = tmp_path / "ready"
+    process = runner(tmp_path, SERVER_SCRIPT.format(code=code, handles=handles, ready=str(ready)))
+    process.start()
+    await_file(ready)
+    assert process.finished() is False
+    started = time.monotonic()
+    process.finish(30 if handles else 0.5)  # an exited server does not wait out its grace
+    result = process.wait()
+    assert (result["state"], result["returncode"]) == (state, returncode)
+    assert process.finished() is True and time.monotonic() - started < 3
+    process.stop()  # after completion nothing changes
+    assert process.wait()["state"] == state
+
+
+@requires_posix
+def test_finish_rejects_an_invalid_grace(tmp_path):
+    process = runner(tmp_path, "pass")
+    for grace in (0, -1, float("inf"), True, "1"):
+        with pytest.raises(PlanError, match="invalid_process_limits"):
+            process.finish(grace)

@@ -1,0 +1,152 @@
+{
+  "schema_version": "hw05-kv-bytes-per-token-v1",
+  "formula": "2 (K and V) x num_hidden_layers x num_key_value_heads x head_dim x 2 bytes (fp16 cache)",
+  "source": "config.json of each model's pinned MLX snapshot (contracts/mlx-model-manifests.json; checksum = manifest sha256). The GGUF build of the same model has the same attention shape: llama.cpp's own KV buffer on the M5 Metal runs gives the same bytes per token.",
+  "max_context_tokens": {
+    "value": 32768,
+    "reference": "https://huggingface.co/Qwen/Qwen3-8B/blob/b968826d9c46dd6066d109eabc6255188de91218/README.md#processing-long-texts",
+    "note": "Qwen3 natively supports 32,768 tokens (model card); max_position_embeddings 40960 includes room for the output; longer needs YaRN, not used"
+  },
+  "removed": {
+    "smollm3-mlx": {
+      "config": "https://huggingface.co/mlx-community/SmolLM3-3B-4bit/blob/d3a7e0594d6642dbcfb7d149bed8b0bdf49f95ce/config.json",
+      "num_hidden_layers": 36,
+      "num_key_value_heads": 4,
+      "head_dim": 128,
+      "kv_bytes_per_token": 73728,
+      "note": "SmolLM3 is removed from the product; value kept to show the formula reproduces the former mlx_kv_bytes_per_token table (head_dim = hidden_size / num_attention_heads)"
+    }
+  },
+  "models": [
+    {
+      "catalog_model_ids": [
+        "qwen3-0-6b",
+        "qwen3-0-6b-mlx"
+      ],
+      "config": {
+        "source": "https://huggingface.co/mlx-community/Qwen3-0.6B-8bit/blob/11de96878523501bcaa86104e3c186de07ff9068/config.json",
+        "checksum": "sha256:9f387dcb1bf045cadb34a36e67569abd73c00e5322603df2b19d0c0f8cc9d240"
+      },
+      "num_hidden_layers": 28,
+      "num_key_value_heads": 8,
+      "head_dim": 128,
+      "max_position_embeddings": 40960,
+      "kv_bytes_per_token": 114688,
+      "llama_cpp_kv_buffer_check": {
+        "matrix": "docs/evidence/hw05/MODEL_MATRIX_M5_METAL.json",
+        "model": "qwen3-0.6b-q8_0",
+        "kv_buffer_mib": {
+          "2048": 224.0,
+          "8192": 896.0
+        },
+        "bytes_per_token": [
+          114688
+        ]
+      }
+    },
+    {
+      "catalog_model_ids": [
+        "qwen3-1-7b",
+        "qwen3-1-7b-mlx"
+      ],
+      "config": {
+        "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/blob/3b1b1768f8f8cf8351c712464f906e86c2b8269e/config.json",
+        "checksum": "sha256:507a6701220524eb8b283425bf0856a9ae4f21f4052e563896ddd668994b1dc7"
+      },
+      "num_hidden_layers": 28,
+      "num_key_value_heads": 8,
+      "head_dim": 128,
+      "max_position_embeddings": 40960,
+      "kv_bytes_per_token": 114688,
+      "llama_cpp_kv_buffer_check": {
+        "matrix": "docs/evidence/hw05/MODEL_MATRIX_M5_METAL.json",
+        "model": "qwen3-1.7b-q4_k_m",
+        "kv_buffer_mib": {
+          "2048": 224.0,
+          "8192": 896.0
+        },
+        "bytes_per_token": [
+          114688
+        ]
+      }
+    },
+    {
+      "catalog_model_ids": [
+        "qwen3-4b",
+        "qwen3-4b-mlx"
+      ],
+      "config": {
+        "source": "https://huggingface.co/mlx-community/Qwen3-4B-4bit/blob/4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25/config.json",
+        "checksum": "sha256:b5efdcf3b0035a3638e7228dad4d85f5c4a23f156eb7cdb0b44c8366a5d34d9b"
+      },
+      "num_hidden_layers": 36,
+      "num_key_value_heads": 8,
+      "head_dim": 128,
+      "max_position_embeddings": 40960,
+      "kv_bytes_per_token": 147456,
+      "llama_cpp_kv_buffer_check": {
+        "matrix": "docs/evidence/hw05/MODEL_MATRIX_M5_METAL.json",
+        "model": "qwen3-4b-q4_k_m",
+        "kv_buffer_mib": {
+          "2048": 288.0,
+          "8192": 1152.0
+        },
+        "bytes_per_token": [
+          147456
+        ]
+      }
+    },
+    {
+      "catalog_model_ids": [
+        "qwen3-8b",
+        "qwen3-8b-mlx"
+      ],
+      "config": {
+        "source": "https://huggingface.co/mlx-community/Qwen3-8B-4bit/blob/545dc4251c05440727734bcd94334791f6ab0192/config.json",
+        "checksum": "sha256:e5485285fd7e289e76e9cffa112f6dc2e3426519082f7db9b69041589f81a218"
+      },
+      "num_hidden_layers": 36,
+      "num_key_value_heads": 8,
+      "head_dim": 128,
+      "max_position_embeddings": 40960,
+      "kv_bytes_per_token": 147456,
+      "llama_cpp_kv_buffer_check": {
+        "matrix": "docs/evidence/hw05/MODEL_MATRIX_M5_METAL.json",
+        "model": "qwen3-8b-q4_k_m",
+        "kv_buffer_mib": {
+          "2048": 288.0,
+          "8192": 1152.0
+        },
+        "bytes_per_token": [
+          147456
+        ]
+      }
+    },
+    {
+      "catalog_model_ids": [
+        "qwen3-14b",
+        "qwen3-14b-mlx"
+      ],
+      "config": {
+        "source": "https://huggingface.co/mlx-community/Qwen3-14B-4bit/blob/a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4/config.json",
+        "checksum": "sha256:a54ec18ffe24f3c909e9556471dc156ed9b3b61b872008831c7cba9d4768b4a5"
+      },
+      "num_hidden_layers": 40,
+      "num_key_value_heads": 8,
+      "head_dim": 128,
+      "max_position_embeddings": 40960,
+      "kv_bytes_per_token": 163840,
+      "llama_cpp_kv_buffer_check": {
+        "matrix": "docs/evidence/hw05/MODEL_MATRIX_M5_METAL.json",
+        "model": "qwen3-14b-q4_k_m",
+        "kv_buffer_mib": {
+          "2048": 320.0,
+          "8192": 1280.0
+        },
+        "bytes_per_token": [
+          163840
+        ]
+      }
+    }
+  ]
+}
