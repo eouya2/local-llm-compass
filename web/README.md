@@ -38,7 +38,8 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
   macOS), a table of `found` records (parameters, quant/bits, size and the per-record `estimate`
   memory, tok/s and quality) plus `excluded` repos with their reason, then
   `POST /model-discovery/{discovery_id}/import` `{model_ids}`; after a 201 the stored
-  recommendation is dropped and requested again so imported models are ranked.
+  recommendation is dropped and requested again so imported models are ranked. nginx gives the
+  search itself (`= /api/v1/model-discovery`) a 180 s read timeout; a search can take minutes.
 
 Run the full stack with Compose from the repository root and open `http://127.0.0.1:$WEB_PORT`.
 `npm run dev` serves the UI alone; it has no API behind it.

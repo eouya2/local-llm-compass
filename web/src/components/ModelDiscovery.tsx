@@ -140,7 +140,7 @@ export default function ModelDiscovery({ report, reportId, onImported }: Props) 
         <label>검색어 (선택)<input type="search" value={query} maxLength={100} placeholder="예: Qwen3, gemma" onChange={event => setQuery(event.target.value)} disabled={busy !== null} /></label>
         <button type="submit" disabled={busy !== null}>{busy === 'search' ? '검색 중…' : '검색'}</button>
       </form>
-      {busy === 'search' && <p className="notice" role="status">Hugging Face에서 모델 정보를 가져오고 있습니다…</p>}
+      {busy === 'search' && <p className="notice" role="status">Hugging Face에서 모델 정보를 가져오고 있습니다… 저장소마다 파일 정보를 읽어 1–2분 걸릴 수 있습니다.</p>}
       {failure && <ErrorNotice error={failure.error} title={failure.action === 'search' ? '모델을 검색하지 못했습니다.' : '카탈로그에 추가하지 못했습니다.'}
         onRetry={() => void (failure.action === 'search' ? search() : addSelected())}>
         {failure.action === 'import' && failure.error instanceof ApiError && failure.error.status === 404
