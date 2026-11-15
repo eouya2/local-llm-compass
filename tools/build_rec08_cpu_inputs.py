@@ -19,14 +19,32 @@ memory comes from that configuration. The largest such value x 1.2, rounded up t
 architecture and memory model as the platform gives confidence "medium"; anything else
 (e.g. discrete VRAM derived from a unified-memory CUDA run) is "low".
 
+Contexts: every measured context plus the spec's `contexts` up to `max_context_tokens`. A
+context the platform's own machine class did not measure is EXTRAPOLATED from its largest
+measured context below it: that need + the KV cache of the extra tokens (spec
+`kv_bytes_per_token`, from each model's pinned config.json: 2 x layers x KV heads x head dim
+x 2 bytes; the draft's KV too), counted as the measured need counts it (twice for llama.cpp
+on unified memory, whose RSS also holds the device KV; once otherwise), confidence "low". A
+same-class measurement below the context is preferred over another class's measurement at it;
+another class's value is borrowed only when the platform's class measured nothing of that model.
+`--check-extrapolation` predicts each measured context above 8192 from 8192 and compares.
+
 A "medium" option also carries `speed`: the generation tok/s of the configuration it was sized
 from, in a comparison group naming the machine, backend, prompt and token count. REC-08 ranks
 the speed priority by it only when every eligible candidate of a target shares one group, so a
-value borrowed from another machine class ("low") never carries a speed.
+value borrowed from another machine class or extrapolated ("low") never carries a speed.
+
+`quality` (spec `quality`: tools/eval_quality.py evidence) is the measured accuracy of the
+option's exact model file on a fixed eval set; the same on every platform.
+
+Matrix models listed in the spec's `excluded_models` (tool ids, models removed from the
+product) are skipped; any other measured model missing from the catalog is an error.
 
 Usage:
   python tools/build_rec08_cpu_inputs.py --spec docs/evidence/hw05/rec08-targets.json \
       --output config/rec08-cpu-inputs.demo.json
+  python tools/build_rec08_cpu_inputs.py --spec docs/evidence/hw05/rec08-targets.json \
+      --check-extrapolation <report.json>   # predicted vs measured on long contexts
 """
 import argparse
 import datetime as dt
@@ -37,6 +55,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "rec08-cpu-inputs-v1"
+QUALITY_SCHEMA = "hw05-quality-v1"
 MIB = 1024 ** 2
 HALF_GIB = 512 * MIB
 MARGIN = 1.2
@@ -70,7 +89,7 @@ def profile_for(profiles, matrix, path):
     return found[0]
 
 
-def measurements(path, matrix, catalog, profiles):
+def measurements(path, matrix, catalog, profiles, excluded=frozenset()):
     """Yield one dict per valid (model, context) run."""
     if matrix.get("schema_version") != "hw05-model-matrix-v1":
         raise ValueError(f"{path}: unsupported matrix schema")
@@ -91,7 +110,7 @@ def measurements(path, matrix, catalog, profiles):
             raise ValueError(f"{path}: draft {speculative['draft_model_id']} is not in the catalog")
         speculative = {"draft_model_id": draft["model_id"], "num_draft_tokens": speculative["num_draft_tokens"]}
     for result in matrix["results"]:
-        if "error" in result:
+        if "error" in result or result["model"] in excluded:
             continue
         record = by_sha.get("sha256:" + files[result["model"]]["sha256"])
         if record is None:
@@ -121,6 +140,15 @@ def measurements(path, matrix, catalog, profiles):
                    "collected": collected, "path": path}
 
 
+def kv_bytes(run, kv_per_token):
+    """KV cache bytes per token of the run's model plus its draft model."""
+    models = [run["record"]["model_id"]] + ([run["speculative"]["draft_model_id"]] if run["speculative"] else [])
+    missing = [model for model in models if model not in (kv_per_token or {})]
+    if missing:
+        raise ValueError(f"no kv_bytes_per_token for {', '.join(missing)}")
+    return sum(kv_per_token[model] for model in models)
+
+
 def need_bytes(run, memory, kv_per_token=None):
     """Measured memory need; MLX also gets the KV cache of the full context.
 
@@ -129,13 +157,7 @@ def need_bytes(run, memory, kv_per_token=None):
     the KV of a full context. That KV is added from the model's bytes per token
     (2 x layers x KV heads x head dim x 2 bytes, fp16), for the draft model too.
     """
-    extra = 0
-    if run["backend"] == "mlx":
-        models = [run["record"]["model_id"]] + ([run["speculative"]["draft_model_id"]] if run["speculative"] else [])
-        missing = [model for model in models if model not in (kv_per_token or {})]
-        if missing:
-            raise ValueError(f"no mlx_kv_bytes_per_token for {', '.join(missing)}")
-        extra = sum(kv_per_token[model] for model in models) * run["context"]
+    extra = kv_bytes(run, kv_per_token) * run["context"] if run["backend"] == "mlx" else 0
     if memory == "system":
         return run["rss"] + extra
     if memory == "unified":
@@ -145,13 +167,81 @@ def need_bytes(run, memory, kv_per_token=None):
     raise ValueError(f"unknown memory model {memory}")
 
 
-def build(spec, root=ROOT):
+def choose(pool, memory, kv_per_token):
+    """The fastest configuration (with or without a draft), sized by its worst measured need."""
+    fastest = max(pool, key=lambda run: run["tps"])["speculative"]
+    pool = [run for run in pool if run["speculative"] == fastest]
+    chosen = max(pool, key=lambda run: need_bytes(run, memory, kv_per_token))
+    return chosen, need_bytes(chosen, memory, kv_per_token)
+
+
+def kv_counted(run, memory):
+    """How many times one KV byte appears in need_bytes: llama.cpp on unified memory (Metal, Spark
+    CUDA) holds the KV in a device buffer that the process RSS also contains, so the measured
+    need grows by 2x the KV per token (every M5 Metal and Spark CUDA model, 2048 -> 32768);
+    CPU RSS, discrete device buffers and MLX (KV added once by need_bytes) grow by 1x."""
+    return 2 if memory == "unified" and run["backend"] != "mlx" else 1
+
+
+def extrapolate(runs, source, context, memory, kv_per_token):
+    """Need at `context` from the runs measured at `source` + the KV cache of the extra tokens,
+    counted as need_bytes counts it."""
+    chosen, need = choose([run for run in runs if run["context"] == source], memory, kv_per_token)
+    return chosen, need + kv_counted(chosen, memory) * kv_bytes(chosen, kv_per_token) * (context - source)
+
+
+def sized(own, exact_runs, context, memory, kv_per_token):
+    """(chosen run, need bytes, measured on this platform's machine class) for one context.
+
+    Order: measured by this class at the context; extrapolated from this class's largest
+    smaller context; borrowed from another class at the context; extrapolated from another
+    class's largest smaller context.
+    """
+    for runs, measured in ((exact_runs, True), (own, False)):
+        if any(run["context"] == context for run in runs):
+            return (*choose([run for run in runs if run["context"] == context], memory, kv_per_token), measured)
+        if runs is exact_runs and any(run["context"] < context for run in runs):
+            source = max(run["context"] for run in runs if run["context"] < context)
+            return (*extrapolate(runs, source, context, memory, kv_per_token), False)
+    source = max(run["context"] for run in own if run["context"] < context)
+    return (*extrapolate(own, source, context, memory, kv_per_token), False)
+
+
+def quality_scores(spec, root, commit):
+    """model checksum -> option `quality` from the eval evidence named by the spec."""
+    if not spec.get("quality"):
+        return {}
+    report = load(root / spec["quality"])
+    if report.get("schema_version") != QUALITY_SCHEMA:
+        raise ValueError(f"{spec['quality']}: unsupported quality schema")
+    expected = len(report["eval"]["languages"]) * report["eval"]["sample"]["per_language"]
+    reference = REPOSITORY + commit + "/" + spec["quality"]
+    scores = {}
+    for model in report["models"]:
+        if model["total"] != expected or len(model["items"]) != expected:
+            raise ValueError(f"{spec['quality']}: {model['model_id']} did not answer the whole sample")
+        scores[model["model_checksum"]] = {"score": model["accuracy"],
+                                           "comparison_group": report["comparison_group"], "reference": reference}
+    return scores
+
+
+def all_runs(spec, root):
     catalog = load(root / "backend/examples/demo-models.json")
+    profiles = load(root / "contracts/runtime-profiles.json")
+    excluded = frozenset(spec.get("excluded_models", []))
+    return [item for path in spec["matrices"]
+            for item in measurements(path, load(root / path), catalog, profiles, excluded)]
+
+
+def build(spec, root=ROOT):
     profiles = load(root / "contracts/runtime-profiles.json")
     by_id = {profile["id"]: profile for profile in profiles["profiles"]}
     rows = {row["id"]: row for row in load(root / "recommendation/contracts/rec06/catalog.json")["rows"]}
-    runs = [item for path in spec["matrices"] for item in measurements(path, load(root / path), catalog, profiles)]
+    runs = all_runs(spec, root)
     commit = spec["evidence_commit"]
+    quality = quality_scores(spec, root, commit)
+    kv = spec.get("kv_bytes_per_token")
+    limit = spec.get("max_context_tokens")
     sizes = sorted({(run["record"]["size_bytes"], run["record"]["model_id"]) for run in runs}, reverse=True)
     quality_rank = {model_id: index for index, (_, model_id) in enumerate(sizes, 1)}
     speed_rank = {model_id: len(sizes) + 1 - rank for model_id, rank in quality_rank.items()}
@@ -161,71 +251,109 @@ def build(spec, root=ROOT):
         row = rows[platform["row"]]
         references = [REPOSITORY + commit + "/" + path for path in platform["condition_evidence"]]
         usable = [run for run in runs if run["backend"] == backend]
-        keys = sorted({(run["record"]["model_id"], run["context"]) for run in usable})
         for profile_id in platform["profile_ids"]:
             profile = by_id[profile_id]
             if (profile["runtime"]["backend"] != backend
                     or profile["platform"] != {"os": platform["os"], "architecture": platform["architecture"]}):
                 raise ValueError(f"{profile_id} does not run {backend} on {platform['platform_id']}")
-            for model_id, context in keys:
-                matching = [run for run in usable if run["record"]["model_id"] == model_id
-                            and run["context"] == context]
+            for model_id in sorted({run["record"]["model_id"] for run in usable}):
+                own = [run for run in usable if run["record"]["model_id"] == model_id]
                 # Same architecture measured with the same memory model as this platform.
-                exact = [run for run in matching if run["arch"] == platform["architecture"]
-                         and memory in ("system", "unified")]
-                pool = exact or matching
-                # With and without a draft model are separate measured configurations: keep the one
-                # that generated fastest, then size it by its worst measured memory need.
-                fastest = max(pool, key=lambda run: run["tps"])["speculative"]
-                pool = [run for run in pool if run["speculative"] == fastest]
-                kv = spec.get("mlx_kv_bytes_per_token")
-                chosen = max(pool, key=lambda run: need_bytes(run, memory, kv))
-                evidence = REPOSITORY + commit + "/" + chosen["path"]
-                measured_max = max(run["context"] for run in usable if run["record"]["model_id"] == model_id)
-                record = chosen["record"]
-                option = {
-                    "model_id": record["model_id"], "model_revision": record["revision"],
-                    "model_checksum": record["checksum"], "runtime_checksum": profile["artifact"]["checksum"],
-                    "platform_id": platform["platform_id"],
-                    "context_tokens": context, "max_context_tokens": measured_max, "batch_size": min(context, 512),
-                    "memory_bytes": candidate_bytes(need_bytes(chosen, memory, kv)),
-                    "memory_confidence": "medium" if exact else "low",
-                    "memory_reference": evidence, "support_reference": evidence,
-                    "collected": chosen["collected"].isoformat(),
-                    "expires": (chosen["collected"] + dt.timedelta(days=spec["valid_days"])).isoformat(),
-                    "platform_conditions": {condition: references + [evidence] for condition in row["conditions"]},
-                    "quality_rank": quality_rank[model_id], "speed_rank": speed_rank[model_id],
-                }
-                # The adapter's default is cpu; CPU-only inputs therefore also load on adapters
-                # that predate GPU backends.
-                if backend != "cpu":
-                    option["backend"] = backend
-                if chosen["speculative"]:
-                    option["speculative"] = {key: chosen["speculative"][key]
-                                             for key in ("draft_model_id", "num_draft_tokens")}
-                if exact and chosen["speed_group"] and chosen["tps"] > 0:
-                    option["speed"] = {"tokens_per_second": chosen["tps"],
-                                       "comparison_group": chosen["speed_group"], "reference": evidence}
-                options.append(option)
+                exact_runs = [run for run in own if run["arch"] == platform["architecture"]
+                              and memory in ("system", "unified")]
+                smallest = min(run["context"] for run in own)
+                contexts = sorted({run["context"] for run in own}
+                                  | {context for context in spec.get("contexts", []) if context > smallest})
+                for context in contexts:
+                    if limit and context > limit:
+                        continue
+                    chosen, need, measured = sized(own, exact_runs, context, memory, kv)
+                    evidence = REPOSITORY + commit + "/" + chosen["path"]
+                    record = chosen["record"]
+                    option = {
+                        "model_id": record["model_id"], "model_revision": record["revision"],
+                        "model_checksum": record["checksum"], "runtime_checksum": profile["artifact"]["checksum"],
+                        "platform_id": platform["platform_id"],
+                        "context_tokens": context,
+                        "max_context_tokens": limit or max(run["context"] for run in own),
+                        "batch_size": min(context, 512),
+                        "memory_bytes": candidate_bytes(need),
+                        "memory_confidence": "medium" if measured else "low",
+                        "memory_reference": evidence, "support_reference": evidence,
+                        "collected": chosen["collected"].isoformat(),
+                        "expires": (chosen["collected"] + dt.timedelta(days=spec["valid_days"])).isoformat(),
+                        "platform_conditions": {condition: references + [evidence] for condition in row["conditions"]},
+                        "quality_rank": quality_rank[model_id], "speed_rank": speed_rank[model_id],
+                    }
+                    # The adapter's default is cpu; CPU-only inputs therefore also load on adapters
+                    # that predate GPU backends.
+                    if backend != "cpu":
+                        option["backend"] = backend
+                    if chosen["speculative"]:
+                        option["speculative"] = {key: chosen["speculative"][key]
+                                                 for key in ("draft_model_id", "num_draft_tokens")}
+                    if measured and chosen["speed_group"] and chosen["tps"] > 0:
+                        option["speed"] = {"tokens_per_second": chosen["tps"],
+                                           "comparison_group": chosen["speed_group"], "reference": evidence}
+                    if record["checksum"] in quality:
+                        option["quality"] = dict(quality[record["checksum"]])
+                    options.append(option)
     keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"]) for o in options]
     if len(set(keys)) != len(keys):
         raise ValueError("duplicate platform/runtime/model/context option")
     return {"schema_version": SCHEMA, "reserved_bytes": spec["reserved_bytes"], "options": options}
 
 
+def check_extrapolation(spec, root=ROOT, from_context=8192):
+    """Predict every context measured above `from_context` from `from_context`, as a platform
+    without that measurement gets it, and compare with the measured need of the same
+    configuration (with/without draft) on the same machine class."""
+    runs = all_runs(spec, root)
+    kv = spec.get("kv_bytes_per_token")
+    rows, seen = [], set()
+    for platform in spec["platforms"]:
+        backend, memory = platform.get("backend", "cpu"), platform.get("memory", "system")
+        if memory == "discrete" or (backend, platform["architecture"]) in seen:
+            continue
+        seen.add((backend, platform["architecture"]))
+        exact_runs = [run for run in runs if run["backend"] == backend and run["arch"] == platform["architecture"]]
+        for model_id in sorted({run["record"]["model_id"] for run in exact_runs}):
+            for speculative in sorted({json.dumps(run["speculative"], sort_keys=True) for run in exact_runs}):
+                own = [run for run in exact_runs if run["record"]["model_id"] == model_id
+                       and json.dumps(run["speculative"], sort_keys=True) == speculative]
+                if not any(run["context"] == from_context for run in own):
+                    continue
+                for context in sorted({run["context"] for run in own if run["context"] > from_context}):
+                    _, predicted = extrapolate(own, from_context, context, memory, kv)
+                    _, measured = choose([run for run in own if run["context"] == context], memory, kv)
+                    rows.append({"platform_id": platform["platform_id"], "backend": backend, "memory": memory,
+                                 "model_id": model_id, "speculative": json.loads(speculative),
+                                 "from_context": from_context, "context_tokens": context,
+                                 "predicted_need_bytes": predicted, "measured_need_bytes": measured,
+                                 "error_percent": round(100 * (predicted - measured) / measured, 2),
+                                 "predicted_memory_bytes": candidate_bytes(predicted),
+                                 "measured_memory_bytes": candidate_bytes(measured)})
+    return {"from_context": from_context, "kv_bytes_per_token": kv, "rows": rows}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--spec", required=True, type=Path)
-    parser.add_argument("--output", required=True, type=Path)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--output", type=Path)
+    target.add_argument("--check-extrapolation", type=Path, metavar="REPORT")
     args = parser.parse_args(argv)
     try:
-        value = build(load(args.spec))
+        spec = load(args.spec)
+        value = check_extrapolation(spec) if args.check_extrapolation else build(spec)
     except (OSError, ValueError, KeyError) as error:
         print("error:", error, file=sys.stderr)
         return 1
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"{len(value['options'])} options -> {args.output}")
+    output = args.check_extrapolation or args.output
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"{len(value.get('options', value.get('rows', [])))} {'rows' if args.check_extrapolation else 'options'}"
+          f" -> {output}")
     return 0
 
 
