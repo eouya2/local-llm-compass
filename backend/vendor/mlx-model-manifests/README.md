@@ -1,6 +1,6 @@
 # HW MLX 모델 manifest (mlx-model-manifests-v1)
 
-원본은 `feature/15-mlx-runtime`의 `contracts/mlx-model-manifests.json`과 `contracts/mlx-model-manifests.schema.json`이다(revision은 manifest.json).
+원본은 `chore/remove-smollm3-agent`(feature/15-llama-speculative에서 SmolLM3 제거)의 `contracts/mlx-model-manifests.json`과 `contracts/mlx-model-manifests.schema.json`이다(revision은 manifest.json).
 mlx-model-manifests.json ← contracts/mlx-model-manifests.json
 mlx-model-manifests.schema.json ← contracts/mlx-model-manifests.schema.json
 

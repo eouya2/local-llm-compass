@@ -2,7 +2,8 @@
 lease on real PostgreSQL with the real REC-08 selector.
 
 Hardware observations and evidence options are test inputs; the MLX catalog record and its file list are
-the pinned demo record and vendored mlx-model-manifests entry. Nothing is installed or executed.
+the pinned demo record and vendored mlx-model-manifests entry (the tokenizer-mismatch target is a synthetic
+record from synthetic_models). Nothing is installed or executed.
 """
 import json
 
@@ -17,6 +18,7 @@ from gpu_reports import GIB
 import job_control
 import model_manifests
 import runtime_profiles
+from synthetic_models import foreign_tokenizer_mlx
 import test_database
 from test_database import DIGEST, REV, sql
 import test_gpu_dispatch_database
@@ -189,9 +191,11 @@ def demo(model_id):
     return next(record for record in load_demo_models() if record["model_id"] == model_id)
 
 
-def speculative_host(api, target_id, speculative=DRAFT):
+def speculative_host(api, target, speculative=DRAFT):
+    """`target` is a demo model_id or a (synthetic) catalog record."""
     item = fixture(api)
-    target, draft = register_mlx(api, demo(target_id)), register_mlx(api, demo("qwen3-0-6b-mlx"))
+    target = register_mlx(api, target if isinstance(target, dict) else demo(target))
+    draft = register_mlx(api, demo("qwen3-0-6b-mlx"))
     report = gpu_reports.apple()
     store_report(api, item, report)
     write_options(api, report, [(target["model_id"], target["revision"], target["checksum"], "mlx", speculative),
@@ -224,8 +228,8 @@ def test_speculative_mlx_candidate_plans_and_leases_the_draft(api):
     assert plan_digest(digest_input) != plan["digest"]
 
 
-def test_mismatched_tokenizer_drops_speculation_with_a_trace_reason(api):
-    item, target, _, recommendation = speculative_host(api, "smollm3-mlx")
+def test_mismatched_tokenizer_drops_speculation_with_a_trace_reason(api, monkeypatch):
+    item, target, _, recommendation = speculative_host(api, foreign_tokenizer_mlx(monkeypatch))
     mlx = recommendation["candidates"][0]
     assert mlx["configuration"]["model_id"] == target["model_id"] and "speculative" not in mlx
     with api.engine.connect() as connection:
