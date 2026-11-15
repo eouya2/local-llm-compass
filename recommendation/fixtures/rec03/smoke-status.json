@@ -1,0 +1,7 @@
+{
+  "status": "pending",
+  "execution_validation": "NOT_TESTED",
+  "measured_cases": [],
+  "reason": "No independently verified, exact-pin unquantized LoRA training peak and checkpoint evidence has been attached. Synthetic fixtures are arithmetic tests only.",
+  "issue_close_allowed": false
+}

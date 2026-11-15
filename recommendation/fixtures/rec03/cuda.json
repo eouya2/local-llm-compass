@@ -1,0 +1,109 @@
+{
+  "schema_version": "rec03-v1-draft",
+  "as_of": "2026-11-15",
+  "placeholder": true,
+  "model": {
+    "model_id": "synthetic-linear-lora",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "license": "SYNTHETIC_FIXTURE_ONLY",
+    "parameters": 100000,
+    "format": "safetensors",
+    "weight_dtype": "float16",
+    "metadata_reference": "fixture:synthetic-module-dimensions"
+  },
+  "backend": {
+    "runner": "cuda-worker",
+    "name": "pytorch",
+    "version": "synthetic-v1",
+    "os": "linux",
+    "accelerator": "nvidia",
+    "training_library": "peft",
+    "training_library_version": "synthetic-v1"
+  },
+  "training": {
+    "dataset_revision": "cccccccccccccccccccccccccccccccccccccccc",
+    "modules": [
+      {
+        "name": "layers.0.q_proj",
+        "input_features": 64,
+        "output_features": 32,
+        "rank": 8
+      },
+      {
+        "name": "layers.0.v_proj",
+        "input_features": 64,
+        "output_features": 32,
+        "rank": 8
+      }
+    ],
+    "sequence_length": 128,
+    "micro_batch": 2,
+    "gradient_accumulation": 1,
+    "checkpointing": false,
+    "optimizer": "adamw",
+    "adapter_dtype": "float16",
+    "bias": "none",
+    "modules_to_save": []
+  },
+  "profile": {
+    "configuration_checksum": "sha256:898a3244fdfea27e06ef51cb290c78f9b709112544ce423558ccaec47cc6bf35",
+    "revision": "dddddddddddddddddddddddddddddddddddddddd",
+    "reference": "fixture:synthetic-allocation-policy",
+    "assumptions": [
+      "Synthetic arithmetic fixture; not measured on MLX or CUDA.",
+      "Explicit FP32 gradients, two FP32 optimizer moments, FP32 master copy.",
+      "Activation coefficients are illustrative, not a production model formula."
+    ],
+    "gradient_bytes_per_parameter": 4,
+    "optimizer_bytes_per_parameter": 8,
+    "master_bytes_per_parameter": 4,
+    "extra_weight_bytes": 100,
+    "runtime_bytes": 1000,
+    "host_bytes": 2000,
+    "activation_bytes_per_token": 26,
+    "attention_bytes_per_token_squared": 1,
+    "fixed_activation_bytes": 16,
+    "safety_margin_ppm": 200000
+  },
+  "hardware": {
+    "report_id": "synthetic-report",
+    "runtime_id": "synthetic-runtime",
+    "device_id": "gpu-0",
+    "target_pool": {
+      "id": "vram-0",
+      "kind": "dedicated_vram",
+      "scope": "device",
+      "available_bytes": 2000000,
+      "reserved_bytes": 100000
+    },
+    "host_pool": {
+      "id": "ram-0",
+      "kind": "system_ram",
+      "scope": "execution_environment",
+      "available_bytes": 1000000,
+      "reserved_bytes": 100000
+    },
+    "addressable_limit_bytes": 2000000
+  },
+  "evidence": [
+    {
+      "workload": "lora",
+      "runner": "cuda-worker",
+      "os": "linux",
+      "accelerator": "nvidia",
+      "backend": "pytorch",
+      "backend_version": "synthetic-v1",
+      "precision": "float16",
+      "model_id": "synthetic-linear-lora",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "license": "SYNTHETIC_FIXTURE_ONLY",
+      "configuration_checksum": "sha256:898a3244fdfea27e06ef51cb290c78f9b709112544ce423558ccaec47cc6bf35",
+      "support": "supported",
+      "kind": "code",
+      "reference": "fixture:synthetic-lora-support-not-real-backend-evidence",
+      "collected": "2026-11-15",
+      "expires": "2026-11-16"
+    }
+  ]
+}

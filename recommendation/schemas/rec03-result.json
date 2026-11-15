@@ -1,0 +1,211 @@
+{
+  "$defs": {
+    "PoolResult": {
+      "additionalProperties": false,
+      "properties": {
+        "pool_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pool Id",
+          "type": "string"
+        },
+        "required_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Required Bytes"
+        },
+        "budget_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Budget Bytes"
+        },
+        "headroom_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Headroom Bytes"
+        }
+      },
+      "required": [
+        "pool_id",
+        "required_bytes",
+        "budget_bytes",
+        "headroom_bytes"
+      ],
+      "title": "PoolResult",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "rec03-result-v1-draft",
+      "default": "rec03-result-v1-draft",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "fits",
+        "does_not_fit",
+        "needs_information",
+        "unsupported",
+        "invalid_request"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "model_id": {
+      "title": "Model Id",
+      "type": "string"
+    },
+    "model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model Revision"
+    },
+    "license": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "License"
+    },
+    "configuration_checksum": {
+      "title": "Configuration Checksum",
+      "type": "string"
+    },
+    "profile_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Profile Revision"
+    },
+    "support": {
+      "title": "Support",
+      "type": "string"
+    },
+    "execution_validation": {
+      "const": "NOT_TESTED",
+      "default": "NOT_TESTED",
+      "title": "Execution Validation",
+      "type": "string"
+    },
+    "recommendable": {
+      "title": "Recommendable",
+      "type": "boolean"
+    },
+    "components": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Components",
+      "type": "object"
+    },
+    "pools": {
+      "items": {
+        "$ref": "#/$defs/PoolResult"
+      },
+      "title": "Pools",
+      "type": "array"
+    },
+    "recommended_micro_batch": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Recommended Micro Batch"
+    },
+    "assumptions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Assumptions",
+      "type": "array"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "missing": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing",
+      "type": "array"
+    },
+    "references": {
+      "items": {
+        "type": "string"
+      },
+      "title": "References",
+      "type": "array"
+    }
+  },
+  "required": [
+    "status",
+    "model_id",
+    "model_revision",
+    "license",
+    "configuration_checksum",
+    "profile_revision",
+    "support",
+    "recommendable",
+    "components",
+    "pools",
+    "recommended_micro_batch",
+    "assumptions",
+    "reasons",
+    "missing",
+    "references"
+  ],
+  "title": "Result",
+  "type": "object"
+}

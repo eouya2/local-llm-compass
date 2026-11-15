@@ -22,3 +22,7 @@ HW-01(43b2fb9)의 같은 runtime에서 `execution[cell.task].status`를 읽는�
 Cell.backend는 BE Configuration.backend의 실행 프레임워크 이름(llama.cpp, mlx, pytorch 등)이며 backend_version은 독립된 버전이다. 같은 버전이라도 backend가 다르면 근거를 공유하지 않는다. HW runtime의 가속 방식(cpu/metal/cuda 등)은 별도 정보다.
 
 계약 테스트는 BE-01 커밋 1452c2c의 Candidate·JobResult 예제와 HW 실행 상태 스키마를 사용한다. 로컬에서는 test extra를 설치하고 해당 Git 객체가 있어야 한다. CI는 같은 revision을 .contracts에 체크아웃한다.
+
+## REC-03 LoRA 계산기 초안
+
+[REC-03.md](REC-03.md)의 구성요소별 메모리 계산·지원 판정과 [검증 기록](REC03_VERIFICATION.md)을 참고한다. 실제 학습 smoke·checkpoint 검증과 REC-08/BE 연동은 남아 있으며 #19를 닫지 않는다.
