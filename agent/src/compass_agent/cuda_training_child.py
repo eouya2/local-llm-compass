@@ -128,12 +128,14 @@ def run(request):
             bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16)
 
     def base_model():
-        return AutoModelForCausalLM.from_pretrained(model_path, **options)
+        loaded = AutoModelForCausalLM.from_pretrained(model_path, **options)
+        if plan["workload"] == "qlora":
+            # PEFT promotes nonquantized layers to fp32; reload must reproduce that precision.
+            loaded = prepare_model_for_kbit_training(loaded, use_gradient_checkpointing=False)
+        return loaded
 
     model = base_model()
     base_bytes = int(model.get_memory_footprint())
-    if plan["workload"] == "qlora":
-        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=False)
     total_layers = model.config.num_hidden_layers
     if plan["num_layers"] > total_layers:
         raise ValueError("too_many_adapter_layers")
@@ -218,8 +220,7 @@ def run(request):
     model = PeftModel.from_pretrained(base_model(), str(adapters), local_files_only=True,
                                       is_trainable=False)
     reloaded = answers()
-    if reloaded != after:
-        raise RuntimeError("adapter_reload_output_mismatch")
+    reload_matches = reloaded == after
 
     def hits(outputs):
         return sum(any(word.casefold() in output.casefold() for word in item["expect"])
@@ -239,11 +240,14 @@ def run(request):
         "base_memory_bytes": base_bytes, "peak_reserved_bytes": peak_reserved,
         "trainable_parameters": trainable_parameters,
         "learning_rate": plan["learning_rate"], "target_modules": ["q_proj", "v_proj"],
-        "training_losses": training_losses, "adapter_reload_exact_greedy_match": True,
+        "training_losses": training_losses, "adapter_reload_exact_greedy_match": reload_matches,
+        "adapter_reload_outputs": reloaded, "worker_checksum": digest(Path(__file__)),
         "dataset_revision": manifest["revision"], "dataset_manifest_checksum": request["dataset_manifest_checksum"],
         "model_revision": request["model_revision"], "model_files": request["model_files"],
         "product_dispatch": "not_integrated"}}
     Path(request["result"]).write_text(json.dumps(result, ensure_ascii=False, allow_nan=False) + "\n")
+    if not reload_matches:
+        raise RuntimeError("adapter_reload_output_mismatch")
 
 
 if __name__ == "__main__":

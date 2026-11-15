@@ -60,9 +60,9 @@ def main():
         subprocess.run([sys.executable, str(args.worker.resolve(strict=True)), str(request_path)],
                        check=True, timeout=600, env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
         result = json.loads((output / "result.json").read_text())
-        result["evidence"]["container_image_id"] = IMAGE_ID
+        result["evidence"]["expected_container_image_id"] = IMAGE_ID
         result["evidence"]["image_registry_digest"] = None
-        result["evidence"]["image_scope"] = "existing local image ID; not a distributable registry artifact"
+        result["evidence"]["image_scope"] = "Caller must launch this existing local image ID; helper cannot attest container identity"
         (output / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
         metrics = result["metrics"]
         print(json.dumps({"workload": workload, "validation_loss_before": metrics["validation_loss_before"],

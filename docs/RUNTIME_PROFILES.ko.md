@@ -151,3 +151,14 @@ python /job/tools/measure_cuda_training.py --workspace /job \
 기본 측정은 workload별 64회, rank 8, 마지막 8개 layer의 q_proj/v_proj, batch 1, sequence 128, 학습률 0.0005, seed 17입니다. 각 child는 600초로 제한하며 LoRA/QLoRA를 별도 프로세스로 실행합니다. 입력 허용 상한은 200회/rank 32/batch 4/sequence 512/학습률 0.001입니다. 결과의 `metrics`는 현재 C13 `TrainingMetrics` 필드와 같고, 추가 `evidence`에는 버전·정밀도·학습 손실·모델/데이터 무결성·재로딩 결과를 분리합니다.
 
 **제품 dispatch는 연결되지 않았습니다.** 현재 제품 lease는 모델 형식 gguf/mlx와 llama.cpp/mlx-lm runtime만 허용하고 학습 validator는 MLX를 요구합니다. CUDA 후보를 열려면 (1) 공개 safetensors 모델 파일 manifest, (2) 배포 가능한 SHA-256 고정 Python/CUDA wheel closure 또는 registry digest·license·크기·장치 조건을 갖춘 OCI runtime 계약, (3) backend 계획/동의/lease의 명시적인 CUDA 학습 binding, (4) agent의 검증된 데이터 다운로드·bounded process·갱신/취소/result 업로드 dispatch를 함께 구현해야 합니다. 기존 MLX 필드에 CUDA 값을 넣거나 로컬 이미지의 존재만으로 지원 가능 후보를 만들지 않습니다.
+
+측정 이미지 안의 Python은 `3.12.3`입니다(호스트 Python 버전과 별개). `seconds`/`seconds_per_iter`는 GPU 동기화를 포함한 **학습 loop만**의 시간이며 모델 로딩·전후 생성·새 base 재로딩 시간은 포함하지 않습니다. 이 이미지에서는 0.6B 모델의 첫 load/reload도 수분이 걸렸으므로 이 수치를 전체 작업 지연으로 표시하면 안 됩니다. bitsandbytes는 CUDA 13.4 전용 binary가 없어 13.2 binary를 선택했다고 보고했습니다. NF4는 패키지 import가 아니라 실제 학습과 동일 정밀도의 새 base 재로딩까지 성공한 기록만 근거로 삼습니다. 특히 `prepare_model_for_kbit_training`이 비양자화 layer를 fp32로 바꾸므로 reload에도 같은 준비를 적용해야 합니다.
+
+실제 Spark 측정(동일 Qwen3 0.6B revision·CC0 revision·위 기본 64회 설정):
+
+| workload | validation loss 전 → 후 | 키워드 적중 전 → 후 | 학습 s/iter | GPU peak allocated bytes | adapter 파일 합계 bytes | 새 base 재로딩 |
+| --- | --- | --- | --- | --- | --- | --- |
+| LoRA bf16 | 4.43240 → 0.58442 | 0/8 → 5/8 | 0.026730 | 1,440,537,600 | 1,321,253 | greedy 출력 일치 |
+| QLoRA NF4 | 4.62175 → 0.58641 | 0/8 → 6/8 | 0.032439 | 1,115,090,944 | 1,321,253 | greedy 출력 일치 |
+
+원문 응답 쌍·validation loss·학습 손실 64개·adapter 크기/SHA-256·모델 파일 무결성은 [LoRA 기록](evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [NF4 기록](evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json)에 있습니다. [runtime metadata](evidence/hw04/CUDA_TRAINING_SPARK_RUNTIME.json)는 정확한 버전·이미지 ID·두 실행의 worker SHA-256과 제품 dispatch의 남은 계약을 구분합니다. 이 증적은 native framework 실험이지 제품 작업 생성/동의/lease/취소/result 업로드의 종단 간 성공 증거는 아닙니다.
