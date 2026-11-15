@@ -6,7 +6,7 @@ import type { StoredRecommendation } from './RecommendationPage'
 import type { Preferences } from '../types/preferences'
 import { apiError, mockApi } from '../test/mockApi'
 import type { Reply } from '../test/mockApi'
-import { cpuCandidate, metalCandidate, needsInformation, noCandidates, readyRecommendation } from '../test/fixtures'
+import { cpuCandidate, metalCandidate, needsInformation, noCandidates, observedMetal, readyRecommendation } from '../test/fixtures'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -39,6 +39,21 @@ it('ready 추천은 GPU(Metal) 후보를 먼저, CPU 후보를 대안으로 보�
   expect(onChoose).toHaveBeenLastCalledWith(metalCandidate)
   fireEvent.click(screen.getByRole('button', { name: '대안 1 설치 계획 보기' }))
   expect(onChoose).toHaveBeenLastCalledWith(cpuCandidate)
+})
+
+it('이 PC에서 실측한 후보에는 "이 PC 실측 N tok/s"를, 실측이 없는 후보에는 아무것도 보여 주지 않는다', async () => {
+  withReply({ status: 201, body: { ...readyRecommendation, candidates: [observedMetal, { ...cpuCandidate, observed_performance: null }] } })
+  render(<Harness />)
+  const best = await screen.findByRole('region', { name: '가장 적합한 모델' })
+  expect(best.querySelector('.observed-speed')?.textContent).toMatch(/^이 PC 실측 143\.3 tok\/s \(.+ 작업 기준\)$/)
+  expect(screen.getByRole('table').querySelector('.observed-speed')).toBeNull()
+  cleanup()
+  vi.unstubAllGlobals()
+  withReply({ status: 201, body: { ...readyRecommendation, candidates: [metalCandidate, { ...cpuCandidate, observed_performance: { ...observedMetal.observed_performance!, generation_tokens_per_second: 21.96 } }] } })
+  render(<Harness />)
+  const table = await screen.findByRole('table')
+  expect(table.textContent).toContain('이 PC 실측 22.0 tok/s')
+  expect(screen.getByRole('region', { name: '가장 적합한 모델' }).textContent).not.toContain('이 PC 실측')
 })
 
 it('needs_information은 부족한 항목과 다시 진단을 안내한다', async () => {

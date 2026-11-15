@@ -49,6 +49,20 @@ it('로그를 100건 단위로 after_sequence를 이어 가며 모두 가져온�
   expect(mock.calls).toHaveLength(2)
 })
 
+it('대화 메시지는 처음엔 after 없이, 이후엔 ?after=<message_id>로 가져오고 보낼 때는 content만 보낸다', async () => {
+  const mock = mockApi([
+    { method: 'GET', path: '/api/v1/jobs/job_1/chat/messages', reply: { body: { messages: [] } } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/chat/messages?after=msg%2F1', reply: { body: { messages: [] } } },
+    { method: 'POST', path: '/api/v1/jobs/job_1/chat/messages', reply: { status: 201, body: { message_id: 'msg_2' } } },
+  ])
+  expect(await api.getChatMessages('job_1', null)).toEqual({ messages: [] })
+  await api.getChatMessages('job_1', 'msg/1')
+  await api.sendChatMessage('job_1', { content: '안녕' })
+  expect(mock.calls.map(call => call.path)).toEqual(['/api/v1/jobs/job_1/chat/messages', '/api/v1/jobs/job_1/chat/messages?after=msg%2F1', '/api/v1/jobs/job_1/chat/messages'])
+  expect(mock.calls[2].body).toEqual({ content: '안녕' })
+  expect(mock.calls[2].headers['Idempotency-Key']).toMatch(/^[a-f0-9]{32}$/)
+})
+
 it('에이전트 로그에서 성능·GPU 오프로드·출력 미리보기를 읽는다', () => {
   expect(parsePerformance(logs)).toMatchObject({ backend: 'metal', device: 'MTL0', generation_tokens_per_second: '143.27', prompt_tokens_per_second: '812.40', generated_tokens: '96' })
   expect(parseOffload(logs)).toEqual({ device: 'MTL0', offloaded: '29', total: '29' })

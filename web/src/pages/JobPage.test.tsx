@@ -2,10 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import JobPage from './JobPage'
 import { timing } from '../api/client'
+import type { ChatMessage, Job } from '../api/types'
 import { apiError, mockApi, sequence } from '../test/mockApi'
-import { consent, cpuCandidate, failedResult, logs, metalCandidate, mlxCandidate, mlxLogs, mlxPlan, plan, queuedJob, readyRecommendation, runningJob, succeededJob, succeededResult } from '../test/fixtures'
+import type { Call } from '../test/mockApi'
+import { assistantMessage, chatJob, consent, cpuCandidate, failedResult, logs, metalCandidate, mlxCandidate, mlxLogs, mlxPlan, plan, queuedJob, readyRecommendation, runningJob, succeededJob, succeededResult, userMessage } from '../test/fixtures'
 
-beforeEach(() => { timing.pollMs = 1 })
+beforeEach(() => { timing.pollMs = 1; timing.chatPollMs = 1 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function renderJob(candidate = metalCandidate) {
@@ -154,4 +156,140 @@ it('완료 후 로그를 마지막으로 한 번 더 가져온다', async () => 
   fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
   await waitFor(() => expect(screen.getByRole('region', { name: '실행 결과' }).textContent).toContain('143.27'))
   expect(mock.calls.filter(call => call.path.includes('/logs'))).toHaveLength(2)
+})
+
+/** A chat-mode backend: the "agent" answers each pending user message on the next poll. */
+function chatBackend(reply: (message: ChatMessage, n: number) => ChatMessage) {
+  const messages: ChatMessage[] = [userMessage(1, '안녕하세요')]
+  let job: Job = { ...chatJob, status: 'running' }
+  const after = (call: Call) => {
+    const cursor = new URL(call.path, 'http://x').searchParams.get('after')
+    const start = cursor === null ? 0 : messages.findIndex(message => message.message_id === cursor) + 1
+    return messages.slice(start)
+  }
+  const mock = mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: chatJob } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: () => ({ body: job }) },
+    { method: 'GET', path: /\/logs/, reply: { body: [] } },
+    { method: 'GET', path: /^\/api\/v1\/jobs\/job_1\/chat\/messages(\?after=msg_\d+)?$/, reply: call => {
+      const pending = messages.at(-1)
+      if (pending?.role === 'user') messages.push(reply(pending, messages.length + 1))
+      return { body: { messages: after(call) } }
+    } },
+    { method: 'POST', path: '/api/v1/jobs/job_1/chat/messages', reply: call => {
+      const created = userMessage(messages.length + 1, String(call.body?.content))
+      messages.push(created)
+      return { status: 201, body: created }
+    } },
+    { method: 'POST', path: '/api/v1/jobs/job_1/cancel', reply: () => {
+      job = { ...job, status: 'cancelled', cancel_requested: true }
+      return { status: 202, body: job }
+    } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: { ...failedResult, status: 'cancelled', failure_code: null } } },
+  ])
+  return mock
+}
+
+async function startChat() {
+  renderJob()
+  fireEvent.click(screen.getByRole('radio', { name: /대화 모드/ }))
+  fireEvent.change(screen.getByLabelText('첫 메시지'), { target: { value: '안녕하세요' } })
+  fireEvent.change(screen.getByLabelText('대화 대기 시간 (분, 1–60)'), { target: { value: '5' } })
+  fireEvent.click(screen.getByRole('button', { name: '대화 시작' }))
+  return screen.findByRole('region', { name: '대화' })
+}
+
+it('대화 모드는 mode chat·대기 시간으로 작업을 만들고, 답변마다 tok/s를 보여 주며, 대화 종료로 취소한다', async () => {
+  const mock = chatBackend((message, n) => assistantMessage(n, Number(message.message_id.slice(4)), `${message.content}에 대한 답변`, n === 2 ? 143.27 : 151.07))
+  const chat = await startChat()
+  expect(mock.posts('/api/v1/jobs')[0].body?.input).toEqual({ prompt: '안녕하세요', max_tokens: 128, mode: 'chat', idle_timeout_seconds: 300 })
+  await waitFor(() => expect(chat.textContent).toContain('안녕하세요에 대한 답변'))
+  expect(chat.textContent).toContain('생성 143.3 tok/s · 프롬프트 처리 812.4 tok/s · 토큰 42개')
+  expect(chat.textContent).toContain('5분 동안 새 메시지가 없으면')
+  expect(screen.queryByRole('button', { name: '작업 취소' })).toBeNull()
+
+  fireEvent.change(within(chat).getByLabelText('메시지'), { target: { value: '  두 번째 질문 ' } })
+  fireEvent.click(within(chat).getByRole('button', { name: '보내기' }))
+  await waitFor(() => expect(chat.textContent).toContain('두 번째 질문에 대한 답변'))
+  expect(mock.posts('/api/v1/jobs/job_1/chat/messages').map(call => call.body)).toEqual([{ content: '두 번째 질문' }])
+  expect(chat.textContent).toContain('생성 151.1 tok/s')
+  expect(chat.textContent).toContain('답변2개 · 평균 생성 속도 147.2 tok/s')
+  expect(within(within(chat).getByRole('list', { name: '대화 기록' })).getAllByRole('listitem')).toHaveLength(4)
+
+  fireEvent.click(within(chat).getByRole('button', { name: '대화 종료' }))
+  const result = await screen.findByRole('region', { name: '실행 결과' })
+  expect(result.textContent).toContain('취소됨')
+  expect(result.textContent).not.toContain('출력 미리보기')
+  await waitFor(() => expect(chat.textContent).toContain('대화가 끝났습니다.'))
+  expect(within(chat).queryByLabelText('메시지')).toBeNull()
+  expect(mock.posts('/api/v1/jobs/job_1/cancel')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: '새 대화 시작' })).toBeTruthy()
+  // First poll has no cursor; later ones continue after the last message seen, once more after the end.
+  const polls = mock.calls.filter(call => call.method === 'GET' && call.path.includes('/chat/messages')).map(call => call.path)
+  expect(polls[0]).toBe('/api/v1/jobs/job_1/chat/messages')
+  expect(polls).toContain('/api/v1/jobs/job_1/chat/messages?after=msg_2')
+  expect(polls.at(-1)).toBe('/api/v1/jobs/job_1/chat/messages?after=msg_4')
+})
+
+it('답변을 기다리는 동안 보내기를 막고, Enter는 보내되 한글 조합 중 Enter는 보내지 않는다', async () => {
+  let answer = false
+  const mock = chatBackend((message, n) => assistantMessage(n, Number(message.message_id.slice(4)), '답변'))
+  // Hold the first reply until the test releases it.
+  const handler = mock.fetch.getMockImplementation()!
+  mock.fetch.mockImplementation(async (input, init) => {
+    if (!answer && String(input).includes('/chat/messages') && (init?.method ?? 'GET') === 'GET') {
+      return new Response(JSON.stringify({ messages: String(input).includes('after=') ? [] : [userMessage(1, '안녕하세요')] }), { status: 200 })
+    }
+    return handler(input, init)
+  })
+  const chat = await startChat()
+  const box = within(chat).getByLabelText('메시지')
+  fireEvent.change(box, { target: { value: '다음 질문' } })
+  await waitFor(() => expect(chat.textContent).toContain('첫 답변을 만들고 있습니다'))
+  expect((within(chat).getByRole('button', { name: '보내기' }) as HTMLButtonElement).disabled).toBe(true)
+  answer = true
+  await waitFor(() => expect((within(chat).getByRole('button', { name: '보내기' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+  expect(mock.posts('/api/v1/jobs/job_1/chat/messages')).toHaveLength(0)
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(mock.posts('/api/v1/jobs/job_1/chat/messages')).toHaveLength(1))
+})
+
+it('실패한 답변과 보내기 409(CHAT_NOT_AVAILABLE)를 보여 준다', async () => {
+  const mock = chatBackend((message, n) => ({ ...assistantMessage(n, Number(message.message_id.slice(4)), '', null), status: 'failed' }))
+  const chat = await startChat()
+  await waitFor(() => expect(chat.textContent).toContain('답변을 만들지 못했습니다.'))
+  const handler = mock.fetch.getMockImplementation()!
+  mock.fetch.mockImplementation(async (input, init) => init?.method === 'POST' && String(input).endsWith('/chat/messages')
+    ? new Response(JSON.stringify(apiError(409, 'CONFLICT', 'Chat is not available', [{ field: '', code: 'CHAT_NOT_AVAILABLE' }]).body), { status: 409 })
+    : handler(input, init))
+  fireEvent.change(within(chat).getByLabelText('메시지'), { target: { value: '또 질문' } })
+  fireEvent.click(within(chat).getByRole('button', { name: '보내기' }))
+  const alert = await within(chat).findByRole('alert')
+  expect(alert.textContent).toContain('메시지를 보내지 못했습니다.')
+  expect(alert.textContent).toContain('CHAT_NOT_AVAILABLE')
+})
+
+it('대화 대기 시간이 1–60분을 벗어나면 대화를 시작하지 않는다', () => {
+  mockApi([])
+  renderJob()
+  fireEvent.click(screen.getByRole('radio', { name: /대화 모드/ }))
+  expect(screen.getByLabelText('답변당 최대 생성 토큰 (1–1024)')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('대화 대기 시간 (분, 1–60)'), { target: { value: '61' } })
+  expect((screen.getByRole('button', { name: '대화 시작' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('대화 대기 시간 (분, 1–60)'), { target: { value: '60' } })
+  expect((screen.getByRole('button', { name: '대화 시작' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+it('서버가 대화 모드를 돌려주지 않은 작업은 한 번 실행으로 보여 준다', async () => {
+  mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: queuedJob } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: { body: runningJob } },
+    { method: 'GET', path: /\/logs/, reply: { body: [] } },
+  ])
+  renderJob()
+  fireEvent.click(screen.getByRole('radio', { name: /대화 모드/ }))
+  fireEvent.click(screen.getByRole('button', { name: '대화 시작' }))
+  expect(await screen.findByRole('button', { name: '작업 취소' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: '대화' })).toBeNull()
 })
