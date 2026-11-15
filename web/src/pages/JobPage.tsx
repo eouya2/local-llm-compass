@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, fetchLogsAfter, poll, timing } from '../api/client'
+import { api, ApiError, fetchLogsAfter, poll, prepareJobCreation, timing } from '../api/client'
+import type { JobCreationRequest } from '../api/client'
 import { needsFreshReport } from '../api/errors'
 import { backendLabels, deviceLabel, formatBytes, formatTime, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance } from '../api/format'
 import type { Candidate, Consent, Host, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
@@ -57,6 +58,10 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const [result, setResult] = useState<JobResult | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [pendingCreation, setPendingCreation] = useState<JobCreationRequest | null>(null)
+  const creationRequest = useRef<JobCreationRequest | null>(null)
+  const [logError, setLogError] = useState<unknown>(null)
+  const logCursor = useRef(0)
   const [cancelError, setCancelError] = useState<unknown>(null)
   const [hostConnection, setHostConnection] = useState<Host['connection'] | null>(null)
   const [connectionError, setConnectionError] = useState<unknown>(null)
@@ -71,7 +76,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const chatInput = mode === 'chat'
   const validIdle = !chatInput || (Number.isInteger(minutes) && minutes >= 1 && minutes <= 60)
   const validInput = training ? !!trainingConfig && !!recommendation.input.dataset : prompt.trim().length > 0 && prompt.length <= 4096 && Number.isInteger(tokens) && tokens >= 1 && tokens <= replyLimit && validIdle
-  const active = submitting || (job !== null && !TERMINAL.includes(job.status))
+  const active = submitting || pendingCreation !== null || (job !== null && !TERMINAL.includes(job.status))
   // The created job's own input decides: a backend without chat support runs it as a single job.
   const chat = job?.input?.mode === 'chat'
   const agentOffline = hostConnection !== null && hostConnection !== 'online'
@@ -90,60 +95,114 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
     }
   }
 
-  async function run() {
-    if (!validInput || active) return
+  async function moreLogs(jobId: string, signal: AbortSignal) {
+    try {
+      const fresh = await fetchLogsAfter(jobId, logCursor.current, signal)
+      if (signal.aborted) return
+      // Ignore overlapping pages and repeated sequences, including after a manual recovery.
+      const seen = new Set<number>()
+      const unique = fresh.filter(entry => {
+        if (entry.sequence <= logCursor.current || seen.has(entry.sequence)) return false
+        seen.add(entry.sequence)
+        return true
+      })
+      if (unique.length) {
+        logCursor.current = Math.max(...unique.map(entry => entry.sequence))
+        setLogs(previous => [...previous, ...unique])
+      }
+      setLogError(null)
+    } catch (failure) {
+      if (!signal.aborted) setLogError(failure)
+    }
+  }
+
+  async function monitor(existing: Job, knownResult?: JobResult) {
+    // Only one monitor can own state updates; recovery/cancel abort the previous one.
     controller.current?.abort()
     const current = new AbortController()
     controller.current = current
     const { signal } = current
-    setSubmitting(true)
     setError(null)
-    setCancelError(null)
-    setJob(null)
-    setLogs([])
-    setResult(null)
-    setHostConnection(null)
-    setConnectionError(null)
-    let collected: LogEntry[] = []
-    let after = 0
-    async function moreLogs(jobId: string) {
-      const fresh = await fetchLogsAfter(jobId, after, signal)
-      if (fresh.length === 0) return
-      after = fresh[fresh.length - 1].sequence
-      collected = [...collected, ...fresh]
-      setLogs(collected)
-    }
     try {
+      if (!TERMINAL.includes(existing.status)) {
+        const timeout = existing.input?.mode === 'chat' ? Number.POSITIVE_INFINITY : timing.jobTimeoutMs
+        await poll(async () => {
+          const value = await api.getJob(existing.job_id, signal)
+          if (signal.aborted) throw signal.reason
+          setJob(value)
+          if (existing.input?.mode === 'chat' && !TERMINAL.includes(value.status)) await checkConnection(signal)
+          await moreLogs(existing.job_id, signal)
+          return value
+        }, value => TERMINAL.includes(value.status), timeout, signal)
+      }
+      await moreLogs(existing.job_id, signal)
+      const finished = knownResult ?? await api.getJobResult(existing.job_id, signal)
+      if (!signal.aborted) setResult(finished)
+    } catch (failure) {
+      if (!signal.aborted) setError(failure)
+    }
+  }
+
+  async function run() {
+    if (submitting || (job !== null && !TERMINAL.includes(job.status)) || (!creationRequest.current && !validInput)) return
+    controller.current?.abort()
+    const current = new AbortController()
+    controller.current = current
+    const { signal } = current
+    if (!creationRequest.current) {
       const input: JobInput | null = training ? null : chatInput
         ? { prompt, max_tokens: tokens, mode: 'chat', idle_timeout_seconds: minutes * 60 }
         : { prompt, max_tokens: tokens }
-      const created = await api.createJob({
+      creationRequest.current = prepareJobCreation({
         host_id: hostId, recommendation_id: recommendation.recommendation_id, candidate_id: candidate.candidate_id,
         plan_id: plan.plan_id, consent_id: consent.consent_id, configuration: candidate.configuration, dataset: training ? recommendation.input.dataset ?? null : null, input,
       })
+      setPendingCreation(creationRequest.current)
+      setJob(null)
+      setLogs([])
+      logCursor.current = 0
+      setLogError(null)
+      setResult(null)
+      setHostConnection(null)
+      setConnectionError(null)
+    }
+    setSubmitting(true)
+    setError(null)
+    setCancelError(null)
+    try {
+      const created = await api.createJob(creationRequest.current, signal)
+      if (signal.aborted) return
+      creationRequest.current = null
+      setPendingCreation(null)
       setJob(created)
       setSubmitting(false)
-      // A conversation lasts as long as the owner keeps writing; the agent ends it on idle or cancel.
-      const timeout = created.input?.mode === 'chat' ? Number.POSITIVE_INFINITY : timing.jobTimeoutMs
-      await poll(async () => {
-        const value = await api.getJob(created.job_id, signal)
-        if (created.input?.mode === 'chat' && !TERMINAL.includes(value.status)) await checkConnection(signal)
-        await moreLogs(created.job_id)
-        return value
-      }, value => TERMINAL.includes(value.status), timeout, signal, setJob)
-      await moreLogs(created.job_id)
-      setResult(await api.getJobResult(created.job_id, signal))
+      void monitor(created)
     } catch (failure) {
-      if (!signal.aborted) setError(failure)
-    } finally {
-      if (!signal.aborted) setSubmitting(false)
+      if (signal.aborted) return
+      // A definite rejection permits editing; an ambiguous response must retain its identity.
+      if (failure instanceof ApiError && failure.status >= 400 && failure.status < 500) {
+        creationRequest.current = null
+        setPendingCreation(null)
+      }
+      setError(failure)
+      setSubmitting(false)
     }
   }
 
   async function cancel() {
     if (!job) return
+    const signal = controller.current?.signal
     setCancelError(null)
-    try { await api.cancelJob(job.job_id) } catch (failure) { setCancelError(failure) }
+    try {
+      const response = await api.cancelJob(job.job_id, signal)
+      if (signal?.aborted) return
+      const updated = { ...job, ...response }
+      setJob(updated)
+      if ('execution_validation' in response) setResult(response)
+      void monitor(updated, 'execution_validation' in response ? response : undefined)
+    } catch (failure) {
+      if (!signal?.aborted) setCancelError(failure)
+    }
   }
 
   const performance = parsePerformance(logs)
@@ -187,11 +246,13 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       </>}
       <div className="button-group">
         {active && job && !chat && <button type="button" className="cancel-button" disabled={job.cancel_requested} onClick={() => void cancel()}>{job.cancel_requested ? '취소 요청됨' : '작업 취소'}</button>}
-        <button type="button" className="confirm-button" disabled={!validInput || active} onClick={() => void run()}>{submitting ? '작업 생성 중…' : training ? '학습 실행' : chatInput ? (result ? '새 대화 시작' : '대화 시작') : result ? '다시 실행' : '작업 실행'}</button>
+        <button type="button" className="confirm-button" disabled={!validInput || submitting || (job !== null && !TERMINAL.includes(job.status))} onClick={() => void run()}>{submitting ? '작업 생성 중…' : pendingCreation ? '같은 작업 생성 다시 시도' : training ? '학습 실행' : chatInput ? (result ? '새 대화 시작' : '대화 시작') : result ? '다시 실행' : '작업 실행'}</button>
       </div>
-      {error !== null && <ErrorNotice error={error} title={job ? '작업 상태를 확인하지 못했습니다.' : '작업을 시작하지 못했습니다.'} onRetry={job ? undefined : () => void run()}>
-        {needsFreshReport(error) && <button type="button" className="confirm-button" onClick={onRediagnose}>하드웨어 다시 진단</button>}
-        {!job && <button type="button" className="cancel-button" onClick={onChangeCandidate}>다른 후보 선택</button>}
+      {pendingCreation && !submitting && <p className="notice">작업 생성 여부가 확인되지 않았습니다. 입력을 잠근 채 같은 요청만 다시 전달합니다. 확인 전에는 새 작업을 만들지 않습니다.</p>}
+      {error !== null && <ErrorNotice error={error} title={job ? '작업 상태를 확인하지 못했습니다.' : '작업을 시작하지 못했습니다.'}>
+        {job ? <button type="button" onClick={() => void monitor(job)}>상태 다시 확인</button> : <button type="button" disabled={submitting} onClick={() => void run()}>다시 시도</button>}
+        {needsFreshReport(error) && !pendingCreation && <button type="button" className="confirm-button" onClick={onRediagnose}>하드웨어 다시 진단</button>}
+        {!job && !pendingCreation && <button type="button" className="cancel-button" onClick={onChangeCandidate}>다른 후보 선택</button>}
       </ErrorNotice>}
       {cancelError !== null && <ErrorNotice error={cancelError} title="작업을 취소하지 못했습니다." />}
     </section>
@@ -211,6 +272,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       <div className="notice" role="status"><strong>{chat && job.status === 'running' ? chatRunning : statusLabels[job.status]}</strong>{job.cancel_requested && !TERMINAL.includes(job.status) && <p>{chat ? '대화 종료를 요청했습니다. 에이전트가 모델을 내리면 끝납니다.' : '취소를 요청했습니다. 에이전트가 중지를 확인하면 종료됩니다.'}</p>}</div>
       <div className="info-row"><span>작업 식별값</span><strong>{job.job_id}</strong></div>
       <h4 className="section-heading">작업 로그</h4>
+      {logError !== null && <ErrorNotice error={logError} title="작업 로그를 가져오지 못했습니다. 작업 상태 확인은 계속합니다."><button type="button" onClick={() => void monitor(job)}>상태 다시 확인</button></ErrorNotice>}
       {logs.length === 0 ? <p className="field-help">아직 로그가 없습니다.</p> : <ol className="job-logs" aria-label="작업 로그">{logs.map(entry => <li key={entry.log_id} className={`log-${entry.level}`}>
         <span className="log-meta">{levels[entry.level]} · {formatTime(entry.recorded_at)}</span>
         <span className="log-message">{entry.message.startsWith('Output preview') ? entry.message.split('\n')[0] : entry.message}</span>

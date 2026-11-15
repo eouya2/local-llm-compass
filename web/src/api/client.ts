@@ -1,5 +1,5 @@
 // Browser client for the backend API, mirroring tools/demo_flow.py: relative `/api/v1` base,
-// JSON in and out, a fresh Idempotency-Key on every POST and no Authorization header (the web
+// JSON in and out, fresh POST keys by default, and no Authorization header (the web
 // container's nginx adds the local owner credential to header-less requests).
 import type {
   CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, Discovery, DiscoveryCreate, DiscoveryImport, ErrorBody,
@@ -41,6 +41,12 @@ export function idempotencyKey() {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
+/** Keep the exact wire body and key together until job creation is confirmed. */
+export type JobCreationRequest = Readonly<{ body: string; idempotencyKey: string }>
+export function prepareJobCreation(value: JobCreate): JobCreationRequest {
+  return Object.freeze({ body: JSON.stringify(value), idempotencyKey: idempotencyKey() })
+}
+
 async function errorFrom(response: Response) {
   let body: Partial<ErrorBody> | null = null
   try { body = await response.json() as Partial<ErrorBody> } catch { body = null }
@@ -49,13 +55,13 @@ async function errorFrom(response: Response) {
     typeof body?.message === 'string' ? body.message : null, details, typeof body?.request_id === 'string' ? body.request_id : null)
 }
 
-async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal, request?: JobCreationRequest): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   let payload: string | undefined
   if (method === 'POST') {
-    headers['Idempotency-Key'] = idempotencyKey()
+    headers['Idempotency-Key'] = request?.idempotencyKey ?? idempotencyKey()
     headers['Content-Type'] = 'application/json'
-    payload = JSON.stringify(body ?? {})
+    payload = request?.body ?? JSON.stringify(body ?? {})
   }
   let response: Response
   try {
@@ -90,9 +96,9 @@ export const api = {
       { host_id: hostId, recommendation_id: recommendationId, candidate_id: candidateId }, signal),
   createConsent: (plan: Plan) =>
     call<Consent>('POST', `/installation-plans/${id(plan.plan_id)}/consents`, { plan_version: plan.version, plan_digest: plan.digest }),
-  createJob: (value: JobCreate) => call<Job>('POST', '/jobs', value),
+  createJob: (request: JobCreationRequest, signal?: AbortSignal) => call<Job>('POST', '/jobs', undefined, signal, request),
   getJob: (jobId: string, signal?: AbortSignal) => call<Job>('GET', `/jobs/${id(jobId)}`, undefined, signal),
-  cancelJob: (jobId: string) => call<Job | JobResult>('POST', `/jobs/${id(jobId)}/cancel`),
+  cancelJob: (jobId: string, signal?: AbortSignal) => call<Job | JobResult>('POST', `/jobs/${id(jobId)}/cancel`, undefined, signal),
   getJobLogs: (jobId: string, afterSequence: number, signal?: AbortSignal) =>
     call<LogEntry[]>('GET', `/jobs/${id(jobId)}/logs?limit=100&after_sequence=${afterSequence}`, undefined, signal),
   /** One page of this owner's jobs in job-id order (the backend's order; jobs carry no creation time). */

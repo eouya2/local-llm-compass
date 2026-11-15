@@ -186,6 +186,8 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 | lease 갱신 409/403/404·비정상 응답·만료, 다른 runtime/model | process group 정지, **아무 결과도 보고하지 않음**(서버 lease 만료가 처리) |
 | 작업 중 401·credential 만료 | process group 정지, 보고 없음, 세션 종료(exit 2, `auth_required`) |
 
+학습 성공 반환과 로컬 종료가 겹쳐 `RUNNER_STOPPED`로 전환할 때는 adapter 메타데이터와 `training_metrics`를 함께 제외합니다. 성공 artifacts만 제거하고 양의 `adapter_bytes`가 담긴 metrics를 남겨 서버가 종료 결과를 거부하는 불일치를 만들지 않습니다.
+
 진행 이벤트가 409이면 취소인지 lease 상실인지 즉시 lease 갱신으로 확인합니다. 첫 `running` 이벤트가 취소로 거부되면 실행하지 않고 `cancelled`(queued→cancelled)를 보냅니다.
 
 **전송 안전성.** 기존 호출과 같이 timeout·redirect 거부·응답 64 KiB·엄격한 JSON 검사를 적용하고, 작업 POST 본문은 64 KiB, log는 1..100건·항목당 4,096자로 보내기 전에 제한합니다. POST마다 새 Idempotency-Key를 만들고, timeout·연결 끊김·503에 한해 **같은 key와 같은 본문**으로 최대 3회 보내 서버가 저장한 응답을 재생하게 합니다(중복 적용 없음). event/result sequence는 하나의 증가 카운터, LogEntry.sequence는 작업별 1부터의 별도 카운터입니다. 401은 공유 credential을 지워 세션 전체를 끝냅니다.

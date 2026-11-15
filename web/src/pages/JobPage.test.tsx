@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import JobPage from './JobPage'
 import { timing } from '../api/client'
-import type { ChatMessage, Job } from '../api/types'
+import type { ChatMessage, Job, JobCreate } from '../api/types'
 import { apiError, mockApi, sequence } from '../test/mockApi'
 import type { Call } from '../test/mockApi'
 import { assistantMessage, chatJob, consent, cpuCandidate, failedResult, logs, metalCandidate, mlxCandidate, mlxLogs, mlxPlan, onlineHost, plan, queuedJob, readyRecommendation, runningJob, succeededJob, succeededResult, userMessage } from '../test/fixtures'
@@ -156,6 +156,144 @@ it('완료 후 로그를 마지막으로 한 번 더 가져온다', async () => 
   fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
   await waitFor(() => expect(screen.getByRole('region', { name: '실행 결과' }).textContent).toContain('143.27'))
   expect(mock.calls.filter(call => call.path.includes('/logs'))).toHaveLength(2)
+})
+
+it('로그 GET 일시 오류에도 상태 완료를 계속 표시하고 겹친 로그 sequence를 한 번만 보여 준다', async () => {
+  let complete = false
+  const mock = mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: queuedJob } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: () => ({ body: complete ? succeededJob : runningJob }) },
+    { method: 'GET', path: /\/logs/, reply: sequence('network-error', { body: [logs[0], logs[0]] }, { body: [] }) },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
+  ])
+  renderJob()
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('작업 상태 확인은 계속합니다')
+  complete = true
+  expect((await screen.findByRole('region', { name: '실행 결과' })).textContent).toContain('완료 · 실행 검증 통과')
+  expect(mock.calls.filter(call => call.path === '/api/v1/jobs/job_1').length).toBeGreaterThan(1)
+  expect(within(screen.getByRole('list', { name: '작업 로그' })).getAllByRole('listitem')).toHaveLength(1)
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(1)
+})
+
+it('상태 GET 실패 후 상태 다시 확인은 기존 작업만 조회하고 로그 cursor를 보존한다', async () => {
+  const mock = mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: queuedJob } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: sequence({ body: runningJob }, 'network-error', { body: succeededJob }) },
+    { method: 'GET', path: /after_sequence=0$/, reply: { body: [logs[0]] } },
+    { method: 'GET', path: /after_sequence=1$/, reply: { body: [logs[0], logs[1], logs[1]] } },
+    { method: 'GET', path: /after_sequence=2$/, reply: { body: [] } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
+  ])
+  renderJob()
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  const retry = await screen.findByRole('button', { name: '상태 다시 확인' })
+  expect(mock.calls.filter(call => call.path === '/api/v1/jobs/job_1')).toHaveLength(2)
+  fireEvent.click(retry)
+  await screen.findByRole('region', { name: '실행 결과' })
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(1)
+  expect(within(screen.getByRole('list', { name: '작업 로그' })).getAllByRole('listitem')).toHaveLength(2)
+  expect(mock.calls.filter(call => call.path.includes('after_sequence=0'))).toHaveLength(1)
+})
+
+it('조회 중 취소 응답은 즉시 반영되고 늦은 GET 응답이 취소 결과를 되돌리지 않는다', async () => {
+  const mock = mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: queuedJob } },
+    { method: 'POST', path: '/api/v1/jobs/job_1/cancel', reply: { body: { ...failedResult, status: 'cancelled', failure_code: null } } },
+    { method: 'GET', path: /\/logs/, reply: { body: [] } },
+  ])
+  let finishGet: ((response: Response) => void) | undefined
+  let getSignal: AbortSignal | null | undefined
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
+    if (String(input) === '/api/v1/jobs/job_1' && init.method === 'GET') {
+      getSignal = init.signal
+      return new Promise<Response>(resolve => { finishGet = resolve })
+    }
+    return mock.fetch(input, init)
+  }))
+  renderJob()
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  await waitFor(() => expect(finishGet).toBeTypeOf('function'))
+  fireEvent.click(screen.getByRole('button', { name: '작업 취소' }))
+  expect((await screen.findByRole('region', { name: '실행 결과' })).textContent).toContain('취소됨')
+  expect(getSignal?.aborted).toBe(true)
+  await act(async () => { finishGet!(new Response(JSON.stringify(runningJob))) })
+  expect(screen.getByRole('region', { name: '진행 상황' }).textContent).toContain('취소됨')
+  expect(screen.queryByRole('button', { name: '작업 취소' })).toBeNull()
+  expect((screen.getByRole('button', { name: '다시 실행' }) as HTMLButtonElement).disabled).toBe(false)
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(1)
+})
+
+it('생성 commit 후 응답 유실 재시도는 서버 작업 하나를 복구·제어하고 다음 명시 실행만 새 작업을 만든다', async () => {
+  const committed = new Map<string, { body: string; job: Job }>()
+  let loseFirstResponse = true
+  const mock = mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: call => {
+      const key = call.headers['Idempotency-Key']
+      const body = JSON.stringify(call.body)
+      let stored = committed.get(key)
+      if (stored && stored.body !== body) return apiError(409, 'CONFLICT', 'Idempotency body mismatch')
+      if (!stored) {
+        stored = { body, job: { ...queuedJob, ...call.body as JobCreate, job_id: `job_${committed.size + 1}` } }
+        committed.set(key, stored)
+      }
+      if (loseFirstResponse) { loseFirstResponse = false; return 'network-error' }
+      return { status: 201, body: stored.job }
+    } },
+    { method: 'GET', path: /^\/api\/v1\/jobs\/job_\d+$/, reply: call => {
+      const stored = [...committed.values()].find(value => call.path.endsWith(`/${value.job.job_id}`))!
+      if (stored.job.job_id === 'job_2') stored.job = { ...stored.job, status: 'succeeded' }
+      return { body: stored.job }
+    } },
+    { method: 'POST', path: '/api/v1/jobs/job_1/cancel', reply: () => {
+      const stored = [...committed.values()][0]
+      stored.job = { ...stored.job, status: 'cancelled', cancel_requested: true }
+      return { body: stored.job }
+    } },
+    { method: 'GET', path: /\/logs/, reply: { body: [] } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: { ...failedResult, status: 'cancelled', failure_code: null } } },
+    { method: 'GET', path: '/api/v1/jobs/job_2/result', reply: { body: { ...succeededResult, job_id: 'job_2' } } },
+  ])
+  renderJob()
+  fireEvent.change(screen.getByLabelText('프롬프트'), { target: { value: '첫 요청' } })
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  await screen.findByRole('button', { name: '같은 작업 생성 다시 시도' })
+  expect(committed.size).toBe(1)
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(1)
+  expect((screen.getByLabelText('프롬프트') as HTMLTextAreaElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: '← 다른 후보 선택' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '같은 작업 생성 다시 시도' }))
+  fireEvent.click(await screen.findByRole('button', { name: '작업 취소' }))
+  expect((await screen.findByRole('region', { name: '실행 결과' })).textContent).toContain('취소됨')
+  expect(committed.size).toBe(1)
+  expect([...committed.values()][0].job).toMatchObject({ job_id: 'job_1', status: 'cancelled', input: { prompt: '첫 요청' } })
+  expect(mock.posts('/api/v1/jobs/job_1/cancel')).toHaveLength(1)
+  fireEvent.change(screen.getByLabelText('프롬프트'), { target: { value: '다음 요청' } })
+  fireEvent.click(screen.getByRole('button', { name: '다시 실행' }))
+  await waitFor(() => expect(screen.getByRole('region', { name: '실행 결과' }).textContent).toContain('완료 · 실행 검증 통과'))
+  expect(committed.size).toBe(2)
+  expect([...committed.values()][1].job).toMatchObject({ job_id: 'job_2', status: 'succeeded', input: { prompt: '다음 요청' } })
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(3)
+})
+
+it('페이지를 떠나면 진행 중 상태 GET을 abort하고 늦은 응답으로 로그 조회를 시작하지 않는다', async () => {
+  const mock = mockApi([{ method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: queuedJob } }])
+  let finishGet: ((response: Response) => void) | undefined
+  let getSignal: AbortSignal | null | undefined
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
+    if (String(input) === '/api/v1/jobs/job_1') {
+      getSignal = init.signal
+      return new Promise<Response>(resolve => { finishGet = resolve })
+    }
+    return mock.fetch(input, init)
+  }))
+  renderJob()
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  await waitFor(() => expect(finishGet).toBeTypeOf('function'))
+  cleanup()
+  expect(getSignal?.aborted).toBe(true)
+  await act(async () => { finishGet!(new Response(JSON.stringify(succeededJob))) })
+  expect(mock.calls.some(call => call.path.includes('/logs'))).toBe(false)
 })
 
 /** A chat-mode backend: the "agent" answers each pending user message on the next poll. */

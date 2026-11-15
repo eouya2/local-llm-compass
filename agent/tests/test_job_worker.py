@@ -128,6 +128,11 @@ class Backend:
             job["status"] = "running"
             self.events.append(body)
             return 200, json.loads(json.dumps(job))
+        metrics = body.get("training_metrics")
+        if metrics is not None and sum(
+                artifact["size_bytes"] for artifact in body["artifacts"]
+                if artifact["kind"] == "adapter") != metrics["adapter_bytes"]:
+            return 400, error("INVALID_REQUEST")
         if body["status"] == "cancelled" and not job["cancel_requested"]:
             return 409, error("CONFLICT")
         self.last_sequence = body["sequence"]
@@ -1436,3 +1441,32 @@ def test_default_threads_use_the_fastest_core_tier(monkeypatch, platform, sysctl
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=sysctl or ""))
     monkeypatch.setattr(psutil, "cpu_count", lambda logical=True: physical)
     assert job_worker.default_threads() == (expected or os.cpu_count())
+
+
+def test_local_shutdown_after_training_success_reports_consistent_terminal_failure(backend, tmp_path):
+    from compass_agent.job_worker import _Run
+    from test_training import training_lease
+
+    lease = training_lease()
+    metrics = json.loads((ROOT / "backend/examples/api.json").read_text())["TrainingMetrics"]
+    metrics["workload"] = lease["job"]["configuration"]["workload"]
+    artifact = {"artifact_id": "adapter-1", "kind": "adapter", "size_bytes": metrics["adapter_bytes"],
+                "checksum": "sha256:" + "1" * 64, "media_type": "application/octet-stream"}
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    client = AgentClient(backend.url, lease["job"]["host_id"], "runner-1", allow_insecure_loopback=True)
+    client.enroll(SECRET)
+    run = _Run(client.claim_job())
+    run.reasons.add("local")
+    events, stop = [], threading.Event()
+    stop.set()
+    worker = JobWorker(client, FakeExecutor(tmp_path), SETTINGS, emit=events.append, stop=stop,
+                       renew_interval=1, platform=PLATFORM)
+
+    worker._finish(run, "succeeded", "PASSED", None, [], artifacts=[artifact], training_metrics=metrics)
+
+    assert backend.lease["released"]
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"]) == (
+        "failed", "NOT_TESTED", "RUNNER_STOPPED")
+    assert result["artifacts"] == [] and result.get("training_metrics") is None
+    assert job_events(events) == [("failed", "RUNNER_STOPPED")]

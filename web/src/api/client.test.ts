@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { api, ApiError, fetchLogsAfter } from './client'
+import { api, ApiError, fetchLogsAfter, prepareJobCreation } from './client'
 import { modelFiles, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance, pythonWheels, runtimeLabel, summarizeReport } from './format'
 import { apiError, mockApi } from '../test/mockApi'
 import { logs, mlxLogs, mlxPlan, plan, report } from '../test/fixtures'
@@ -27,7 +27,7 @@ it('GET에는 Idempotency-Key가 없다', async () => {
 
 it('오류 응답을 code·message·details가 있는 ApiError로 바꾼다', async () => {
   mockApi([{ method: 'POST', path: '/api/v1/jobs', reply: apiError(409, 'CONFLICT', 'Job does not match the consented plan', [{ field: '/candidate_id', code: 'JOB_REFERENCE_MISMATCH' }]) }])
-  const error = await api.createJob({} as never).catch(failure => failure)
+  const error = await api.createJob(prepareJobCreation({} as never)).catch(failure => failure)
   expect(error).toBeInstanceOf(ApiError)
   expect(error).toMatchObject({ status: 409, code: 'CONFLICT', serverMessage: 'Job does not match the consented plan', details: [{ code: 'JOB_REFERENCE_MISMATCH' }] })
 })

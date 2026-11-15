@@ -819,6 +819,7 @@ class JobWorker:
             return
         if status == "succeeded" and "local" in run.reasons:
             status, validation, code, artifacts = "failed", "NOT_TESTED", "RUNNER_STOPPED", ()
+            training_metrics = None
         attempts = self._attempts()
         if entries:
             try:

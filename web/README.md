@@ -10,8 +10,10 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
 ## API
 
 - `src/api/client.ts` calls the relative base `/api/v1` (see `backend/openapi.json`; the types in
-  `src/api/types.ts` mirror its `components.schemas`). Every POST carries a fresh
-  `Idempotency-Key`. The browser sends no `Authorization` header: the web container's nginx adds
+  `src/api/types.ts` mirror its `components.schemas`). POSTs carry fresh `Idempotency-Key`s by default.
+  Job creation retains the exact serialized body and key until confirmed: after an ambiguous response,
+  inputs stay locked and only an explicit retry resends that same request. A confirmed job's next
+  execution uses a new key. The browser sends no `Authorization` header: the web container's nginx adds
   the local owner credential, and only accepts the page from `http://127.0.0.1:$WEB_PORT` or
   `http://localhost:$WEB_PORT`.
 - Connect requests `POST /hosts/{id}/install-command`. After explicit installation consent it shows
@@ -25,6 +27,11 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
   layer offload); MLX jobs add `MLX peak memory: <X> GB`; the last pair `speculative=none` or
   `speculative=draft:<draft_model_id>/<num_draft_tokens>` shows as a speculative-decoding row when a
   draft model was used; the output text from `Output preview (...)`.
+- A job-status request failure stops that monitor and offers **상태 다시 확인** for the existing job ID,
+  without creating another job. Log failures are reported separately and do not stop status polling;
+  recovered logs are deduplicated by sequence. Cancel responses update the visible job immediately,
+  aborting the stale monitor before continuing to fetch its final result. Leaving the page aborts
+  outstanding creation, monitoring and cancellation requests.
 - A candidate's read-time `observed_performance` (this host's latest succeeded job with the same
   model, backend and context) shows as "이 PC 실측 N tok/s"; candidates without one show nothing.
 - 대화 모드 creates the job with `input.mode: "chat"` and `idle_timeout_seconds` (the form asks for
