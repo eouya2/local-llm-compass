@@ -7,14 +7,31 @@
 1. PC를 연결하고 agent가 최신 하드웨어 진단을 업로드하도록 한다.
 2. 목적을 LoRA 또는 QLoRA로 선택하고, 데이터셋 목록에서 `compass-ko-sample-v1`의 활성 revision을 선택한다.
 3. 추천을 요청한다. 학습 요청의 `min_context_tokens`는 256처럼 학습 옵션에 맞는 최소값을 사용한다. 대화용 8192/16384 최소 문맥을 학습에 그대로 적용하지 않는다.
-4. 후보의 모델 revision·런타임·메모리와 학습 설정을 확인한다. 후보가 없으면 이유를 읽는다. `training_not_measured`는 해당 조합의 학습 실측 부족, `training_runtime_unavailable`은 제품의 고정 학습 런타임·배정 계약 미연결이다. 프레임워크 자체가 CPU/CUDA 학습을 지원하지 않는다는 뜻이 아니다. `insufficient_resources`는 실측 학습 메모리가 진단에서 확인한 예산을 초과했다는 뜻이다.
+4. 후보의 모델 revision·런타임·메모리와 학습 설정을 확인한다. `training_not_measured`는 해당 장비·전체 런타임 bundle·모델·데이터·학습 설정의 실측 부족이며 학습 불가능 판정이 아니다. `insufficient_resources`는 일치하는 실측 학습 메모리가 진단에서 확인한 예산을 초과했다는 뜻이다.
 5. 설치 계획을 생성하고 명시적으로 동의한 뒤 작업을 만든다. 모델/고정 런타임 다운로드와 실행은 agent가 수행한다. 수동 pip 설치는 필요 없다.
 
-현재 제품 dispatch 경로는 Apple Silicon의 고정 `mlx-lm` 0.32.2 런타임이다. **LoRA는 양자화 8bit base**, QLoRA는 4bit base 위에 학습하는 설정이다. LoRA를 bf16 전체 가중치 학습이라고 표시하지 않는다. 추론 성공이나 추론 tok/s를 학습 가능 근거로 사용하지 않는다.
+Apple Silicon은 고정 `mlx-lm` 0.32.2를 사용한다. 이 경로의 **LoRA는 8bit base**, QLoRA는 4bit base이며 bf16 전체 가중치 학습이라고 표시하지 않는다.
 
-Spark에서는 별도로 네이티브 PyTorch/PEFT의 bf16 LoRA와 bitsandbytes NF4 QLoRA를 실행했고, 새 base에 저장 adapter를 재로딩해 greedy 응답 일치까지 확인했다([LoRA 기록](../docs/evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [QLoRA 기록](../docs/evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json)). 이는 **제품의 CUDA 작업 배정 완료가 아니다**. 측정 image에는 배포 가능한 registry digest가 없고, 제품에는 safetensors·고정 CUDA 학습 runtime·plan/lease·취소/결과 dispatch 연결이 필요하다. 직접 재현 도구와 정확한 선행 조건은 [런타임 안내](../docs/RUNTIME_PROFILES.ko.md)를 따른다. CPU/CUDA 제품 경로의 제외 사유는 이 미연결과 자원 부족을 구분한다.
+Linux/WSL x86_64 NVIDIA 외장 GPU에는 별개의 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64` Python-wheel 프로필을 사용한다. CPython 3.13.18, PyTorch 2.9.1+cu130, 사용자 작업 공간의 오프라인 wheel 설치이며 시스템 pip·드라이버·CUDA 시스템 패키지를 변경하지 않는다. native_host/WSL, 관측 드라이버 580.65.06 이상, 실제 전용 VRAM과 BF16 가능한 compute capability 8.0 이상을 요구한다. llama.cpp CUDA 추론과 PyTorch CUDA 학습은 런타임 이름·workload로 구분하며 서로의 근거를 재사용하지 않는다.
 
-학습 설정은 실제 측정 옵션만 전달한다. `Configuration.training`은 `dataset_revision`, `lora_rank`, `num_layers`, `iters`, `max_seq_length`이며 배치 크기는 `Configuration.batch_size`다. 현재 경로는 명시적 rank 8, 8 layers, batch 2를 사용한다. 반복 수·시퀀스 길이도 선택된 실측 옵션을 따른다. UI에서 임의로 바꾼 설정을 조용히 무시하지 않고, 동의한 계획과 다르면 거부한다. 추론용 메모리 추정·생성 속도·추측 디코딩을 학습 후보에 재사용하지 않는다.
+OS 기본 ABI인 glibc 2.28 이상, `libstdc++.so.6`, `libgcc_s.so.1`, `libz.so.1`은 현재 환경에 있어야 한다. 시스템 패키지 자동 설치나 MPI·RDMA/GPUDirect Storage는 제공하지 않는다.
+
+CUDA 모델은 `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca`의 **원본 비양자화 BF16 safetensors snapshot**(`qwen3-0-6b-cuda-training`)이다. `torch-model-manifests-v1`의 파일별 해시·크기 및 canonical manifest digest를 검증하며 MLX snapshot으로 바꿔 부르지 않는다. 다운로드 base의 `Model.quantization="bf16"`과 실행 설정을 분리한다: LoRA `Configuration.quantization="bf16"`, QLoRA `"nf4"`.
+
+CUDA 프로필 v1의 불변 recipe는 마지막 8개 layer의 `q_proj`/`v_proj`, rank 8, alpha=2×rank, dropout 0, lr=5e-4, seed 1, batch 2, seq 512, 120 iterations다. 학습 전후 non-thinking greedy 최대 128 token 평가와 새 base에 저장 PEFT adapter를 reload한 응답 검증까지 포함한다. 이 상수들은 profile_id에 결합되어 plan/consent/lease의 동일 런타임을 통해 고정되며 승인하지 않은 child 설정으로 바꾸지 않는다. `Configuration.training`은 dataset_revision·lora_rank·num_layers·iters·max_seq_length, batch는 `Configuration.batch_size`다.
+
+실제 외장 GPU 제품 학습 실측이 없으면 이 경로는 `training_not_measured`다. Spark의 과거 네이티브 실험([LoRA](../docs/evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [QLoRA](../docs/evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json))은 aarch64/GB10·다른 Torch image의 기록이며 이 x86_64 배포 bundle의 학습 증거가 아니다. RTX의 추론 성공·tok/s·Spark 공유 메모리·RSS도 CUDA 학습 전용 VRAM 증거가 아니다.
+
+### CUDA 측정 근거 등록
+
+전용 CUDA 장비에서 `tools/measure_cuda_training_product.py`로 실제 설치·학습·평가·새 base reload를 완료한 `cuda-training-measurement-v1` JSON만 사용한다. 이 도구는 `--yes`와 예상 다운로드 바이트를 확인하는 **명시적 로컬 측정 승인**을 사용하며 가짜 서버 lease·동의를 만들지 않는다. 결과의 `server_consent_verified:false`는 서버 plan/consent/job E2E를 검증하지 않았음을 뜻한다. 로컬 자원 실측과 제품 E2E 검증을 구분한다. 수동으로 성공 상태를 채운 파일은 실제 증거가 아니다. 측정 환경이 없는 개발 Mac에서는 실장비 검증을 완료했다고 표시하지 않는다.
+
+`tools/build_rec08_cpu_inputs.py --spec <spec.json> --output <inputs.json> --cuda-training-measurement <measurement.json> --cuda-training-reference <HTTPS-원본-근거-URL>`로 옵션에 병합한다(각 쌍 반복 가능). spec의 `cuda_training_measurements:[{path,reference}]`도 같은 입력이다. 생성기는 서버와 같은 검증기를 사용한다.
+
+- 기존 `runtime_checksum`은 주 archive 해시라는 호환 의미를 유지한다. CUDA 학습에는 **추가로** `runtime_bundle_checksum`과 전체 `cuda_training_measurement`가 필수다. 주 CPython archive·모든 wheel·설치 크기·accelerator 정책·entrypoint·recipe/profile_id 전체의 공통 canonical digest가 같아야 한다. wheel 하나만 바뀌어도 구 실측을 재사용하지 않는다.
+- 모델 ID/revision/checksum, 데이터셋 ID/revision/train checksum, workload와 모든 Configuration 값, CPU·GPU 모델·드라이버·OS/architecture·WSL/native context·전용 VRAM 총량을 정확히 맞춘다. 다른 장비의 CUDA 결과를 빌려 후보화하지 않는다.
+- CUDA `memory_metric:"pytorch_cuda_max_memory_reserved"`는 PyTorch allocator의 최대 예약량이다. 전체 장치 VRAM peak나 NVML 실측이 아니며 allocator 밖의 driver/context 메모리를 포함하지 않는다. 이 값에 `max(20%,512 MiB)` 정책 여유를 더하고 512 MiB 단위로 올림한다. 여유분도 실측값으로 표시하지 않는다. 계산은 정수이고 64-bit overflow·0·unknown을 거부한다. 현재 관측된 전용 VRAM 가용량·주소 가능 한도·예약 정책을 적용하며 미실측 학습 옵션을 합성하지 않는다.
+- 성공 JSON에는 `collected_at`, `status:"succeeded"`, `adapter_reload_verified:true`, `server_consent_verified:false`, 비교 `training_metrics`, PEFT `adapter_config.json`/`adapter_model.safetensors`를 포함한 파일별 해시·바이트 크기가 필요하다.
 
 ## 예제 데이터와 비교 질문
 
@@ -35,12 +52,12 @@ Spark에서는 별도로 네이티브 PyTorch/PEFT의 bf16 LoRA와 bitsandbytes 
 작업 결과의 `training_metrics`에는 다음을 기록한다.
 
 - 설정: `workload`, `iters`, `lora_rank`, `num_layers`, `batch_size`, `max_seq_length`
-- 비용: `seconds`, `seconds_per_iter`, `peak_memory_bytes`(MLX 할당), `peak_rss_bytes`(프로세스 RSS)
+- 비용: `seconds`, `seconds_per_iter`, `peak_memory_bytes`(MLX 최대 할당량 또는 CUDA PyTorch allocator 최대 예약량), `peak_rss_bytes`(별도 프로세스 RSS)
 - 비교: `validation_loss_before/after`, `keyword_hits_before/after`, `eval_items`
 - 문항별 원문: `eval_results:[{prompt,expected_keywords,before,after}]`
 - 어댑터 총 크기 `adapter_bytes`, 평가 범위 `evaluation_scope:"training_facts_memorization"`
 
-키워드 적중률은 `keyword_hits / eval_items`로 읽는다. 이는 제한된 문자열 일치 지표여서 답변의 정확성·스타일 전체를 평가하지 않는다. 적중률이 오르지 않거나 loss가 커지는 결과도 그대로 표시하며 성공처럼 바꾸지 않는다. peak MLX 메모리와 RSS는 서로 다른 측정값이므로 합산하지 않는다. `artifacts`의 각 파일은 자체 SHA256과 자체 바이트 크기를 가진다. `adapter_config.json`과 `adapters.safetensors`의 해시는 서로 대체할 수 없다.
+키워드 적중률은 `keyword_hits / eval_items`다. 이는 제한된 문자열 일치 지표여서 답변의 정확성·스타일 전체를 평가하지 않는다. 적중률이 오르지 않거나 loss가 커져도 그대로 표시한다. device allocator peak와 RSS는 합산하지 않는다. 각 artifact는 자체 SHA256/크기를 갖는다. MLX의 `adapters.safetensors`와 PEFT의 `adapter_model.safetensors`는 각각 실제 생성된 파일이며 해시를 다른 파일과 대체하지 않는다.
 
 ## API와 무결성 계약
 

@@ -10,16 +10,18 @@ import pytest
 import datasets as ds
 import gpu_reports
 import models
+import test_gpu_dispatch_database
 from catalog import register
 from catalog_seed import load_demo_models
 from contract import ROOT
 from runtime_profiles import select_runtimes
 from test_database import sql
 from test_job_control_database import backend, db, fixture  # noqa: F401
-from test_gpu_dispatch_database import api, store_report  # noqa: F401
+from test_gpu_dispatch_database import store_report
 from test_job_dispatch_database import call, claim, job_create
 
 pytestmark = pytest.mark.database
+api = test_gpu_dispatch_database.api
 SOURCE = "https://example.com/test-only/training-evidence"
 
 
@@ -170,7 +172,7 @@ def test_changed_dataset_manifest_blocks_claim(api, pinned, tmp_path):
 def test_training_never_borrows_inference_options_and_reports_memory_exclusion(api, pinned):
     _, _, recommendation = prepare(api, pinned, training=False)
     assert recommendation["status"] == "no_candidates"
-    assert {e["reason"] for e in recommendation["exclusions"]} == {"training_not_measured", "training_runtime_unavailable"}
+    assert {e["reason"] for e in recommendation["exclusions"]} == {"training_not_measured"}
     _, _, recommendation = prepare(api, pinned, memory=2**60)
     assert recommendation["status"] == "no_candidates"
     assert any(e["reason"] == "insufficient_resources" for e in recommendation["exclusions"])

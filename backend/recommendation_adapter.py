@@ -24,6 +24,7 @@ from starlette.exceptions import HTTPException
 from contract import ROOT
 from model_manifests import draft_problem
 import models as m
+from cuda_training import DevicePlatform, Measurement, matches_host, memory_budget, runtime_bundle_checksum
 from runtime_profiles import engine, select_runtimes
 
 Reference = Annotated[str, Field(pattern=r"^https://[^\s]+$")]
@@ -79,6 +80,12 @@ class InputOption(m.Contract):
     model_revision: m.Revision
     model_checksum: m.Digest
     runtime_checksum: m.Digest
+    # Legacy inference/MLX evidence keeps runtime_checksum = main archive SHA-256. CUDA training
+    # additionally requires the digest of the entire Python+wheel+recipe/profile closure.
+    runtime_bundle_checksum: m.Digest | None = None
+    cuda_training_measurement: Measurement | None = None
+    # Contributor inference buffers belong only to this exact discrete GPU/driver/context.
+    cuda_inference_device: DevicePlatform | None = None
     platform_id: m.ID
     # Runtime backend this evidence is for; memory_bytes is device memory for a GPU backend.
     backend: m.RuntimeBackend = "cpu"
@@ -112,7 +119,43 @@ class InputOption(m.Contract):
         if self.training is not None and (
                 self.speculative is not None or self.context_tokens != self.training.max_seq_length):
             raise ValueError("training options require their measured sequence length and no speculative draft")
+        if self.cuda_inference_device is not None and (self.backend != "cuda" or self.training is not None):
+            raise ValueError("discrete inference scope cannot become training evidence")
+        cuda_training = self.backend == "cuda" and self.training is not None
+        if cuda_training != (self.cuda_training_measurement is not None):
+            raise ValueError("CUDA training requires its actual product measurement, not inference evidence")
+        if cuda_training:
+            measured = self.cuda_training_measurement
+            config = measured.configuration
+            expected_training = self.training.model_dump(exclude={"workload", "seconds_per_iter", "reference"})
+            if (self.runtime_bundle_checksum != measured.runtime.bundle_checksum
+                    or (self.model_id, self.model_revision, self.model_checksum) != (
+                        measured.model.model_id, measured.model.revision, measured.model.checksum)
+                    or config.training.model_dump() != expected_training
+                    or config.workload != self.training.workload
+                    or config.context_length != self.context_tokens or config.batch_size != self.batch_size
+                    or self.cpu_model != measured.platform.cpu_model
+                    or self.platform_id != ("nvidia-wsl" if measured.platform.execution_context == "wsl" else "nvidia-linux")
+                    or self.memory_bytes != memory_budget(measured.training_metrics.peak_memory_bytes)
+                    or self.training.seconds_per_iter != measured.training_metrics.seconds_per_iter
+                    or self.collected != measured.collected_at.date()
+                    or self.expires < self.collected):
+                raise ValueError("CUDA option differs from its exact model/runtime/dataset/configuration measurement")
         return self
+
+
+def cuda_measurement_matches(option, runtime, request, record, report, selection):
+    """Exact evidence scope; changing any wheel, dataset bytes or GPU/driver invalidates reuse."""
+    measurement = option.cuda_training_measurement
+    dataset = request.get("dataset") or {}
+    return (measurement is not None and record["quantization"] == "bf16"
+            and measurement.runtime.profile_id == runtime["profile_id"]
+            and option.runtime_bundle_checksum == runtime_bundle_checksum(runtime)
+            and measurement.dataset.model_dump() == {
+                "dataset_id": dataset.get("dataset_id"), "revision": dataset.get("revision"),
+                "checksum": dataset.get("checksum")}
+            and measurement.configuration.workload == request["workload"]
+            and matches_host(measurement.platform, report, selection))
 
 
 class MemoryEstimator(m.Contract):
@@ -280,7 +323,7 @@ def gpu_target(report, selection, base):
 
 
 def evaluate(selector, *, request, selection, target_info, inputs, platforms, models, cpu_model, identity,
-             evidence_as_of):
+             evidence_as_of, report):
     """Run REC-08 for one target; returns (entry, response) with response=None when skipped."""
     from rec07_contract import NeedsInformation, Request
     from support_matrix import Evidence, EvidenceKind, Support
@@ -311,16 +354,22 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                         and option.backend == backend and option.runtime_checksum == runtime["checksum"]
                         and option.platform_id in platform_ids
                         and same_cpu(option.cpu_model, cpu_model)
+                        and (option.cuda_inference_device is None
+                             or matches_host(option.cuda_inference_device, report, selection))
                         and option.collected <= evidence_as_of <= option.expires
                         and (option.training.workload if option.training else "inference") == workload
                         and (option.training is None or option.training.dataset_revision == request.get("dataset_revision"))
                         and (not training_request or (
-                            backend == "mlx" and option.speculative is None
-                            and option.cpu_model is not None
+                            option.speculative is None and option.cpu_model is not None
                             and option.training.num_layers == 8 and option.training.lora_rank == 8
                             and option.batch_size == 2
-                            and records[(option.model_id, option.model_revision, option.model_checksum)]["quantization"]
-                                == ("8bit" if workload == "lora" else "4bit")))
+                            and ((runtime["name"] == "mlx-lm"
+                                  and records[(option.model_id, option.model_revision, option.model_checksum)]["quantization"]
+                                      == ("8bit" if workload == "lora" else "4bit"))
+                                 or (runtime["name"] == "pytorch"
+                                     and cuda_measurement_matches(option, runtime, request,
+                                         records[(option.model_id, option.model_revision, option.model_checksum)],
+                                         report, selection)))))
                         and (training_request or option.batch_size == min(option.context_tokens, 512))]
     estimated_options = [] if training_request else synthesize(inputs, records.values(), backend, measured_options)
     options = [(option, False) for option in measured_options] + [(option, True) for option in estimated_options]
@@ -334,12 +383,14 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             license=record["license"], active=True, accessible=True, placeholder=False,
             max_context_tokens=option.max_context_tokens)
         grant, reason = speculation(option, record, models, backend)
+        quantization = (option.cuda_training_measurement.configuration.quantization
+                        if runtime["name"] == "pytorch" else record["quantization"])
         settings = selector.Option.model_validate_json(json.dumps({
             "workload": option.training.workload if option.training else "inference",
             "runner": RUNNERS[backend], "os": target.os,
             "accelerator": TARGET_BACKENDS.get(backend, backend),
             "backend": configuration_backend, "backend_version": runtime["version"],
-            "precision": record["quantization"] or record["format"], "quantization": record["quantization"],
+            "precision": quantization or record["format"], "quantization": quantization,
             "context_tokens": option.context_tokens, "batch_size": option.batch_size,
             "training": None if option.training is None else {
                 "dataset_revision": request["dataset_revision"], "lora_rank": option.training.lora_rank,
@@ -448,7 +499,8 @@ def synthesize(inputs, records, backend, measured_options):
     describe validly (identity, source URL) is left out rather than failing the recommendation."""
     if inputs.estimators is None:
         return []
-    measured_options = [option for option in measured_options if option.training is None]
+    measured_options = [option for option in measured_options
+                        if option.training is None and option.cuda_inference_device is None]
     templates = {}
     for option in sorted(measured_options, key=lambda item: (item.platform_id, item.model_id, item.context_tokens)):
         templates.setdefault(option.platform_id, option)
@@ -612,13 +664,8 @@ def select(selector, *, request, report, models, runtimes, catalog_revision, alg
         targets, responses = [], []
         for selection in runtimes:
             runtime = selection["runtime"]
-            if request["workload"] != "inference" and runtime["backend"] != "mlx":
-                response = identity | {"status": "no_candidates", "reasons": [
-                    f"training_runtime_unavailable: {runtime['backend']} 경로에는 고정 학습 런타임과 작업 배정 계약이 연결되지 않았습니다. "
-                    "프레임워크 자체의 학습 가능 여부나 장비의 자원 부족 판정이 아닙니다."]}
-                targets.append({"runtime_id": runtime["profile_id"], "backend": runtime["backend"],
-                                "status": "excluded", "reason": "training_runtime_unavailable", "response": response})
-                responses.append(response)
+            if (request["workload"] == "inference" and runtime["name"] == "pytorch"
+                    or request["workload"] != "inference" and runtime["name"] not in {"mlx-lm", "pytorch"}):
                 continue
             if runtime["backend"] == "cpu":
                 if cpu_missing:
@@ -640,12 +687,16 @@ def select(selector, *, request, report, models, runtimes, catalog_revision, alg
                     continue
             entry, response = evaluate(selector, request=request, selection=selection, target_info=info,
                                        inputs=inputs, platforms=platforms, models=models, cpu_model=cpu_model,
-                                       identity=identity, evidence_as_of=evidence_as_of)
+                                       identity=identity, evidence_as_of=evidence_as_of, report=report)
             targets.append(entry)
             if response is not None:
                 responses.append(response)
         if not responses:
-            raise ValueError("no CPU target for the report platform")
+            if request["workload"] != "inference":
+                responses.append(identity | {"status": "no_candidates", "reasons": [
+                    "training_not_measured: 관측 장비·런타임·데이터·설정에 일치하는 CUDA/MLX 학습 실측 근거가 없습니다."]})
+            else:
+                raise ValueError("no CPU target for the report platform")
         result = merge(identity, responses, targets, request["priority"])
     except (OSError, ValueError):
         raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
@@ -705,7 +756,8 @@ def estimate_record(record, report, context_length, inputs_path=None, platforms_
             fields = info["fields"]
         for platform_id in selector.matching_platforms(platforms, selector.Target(**fields)):
             if not any(option.platform_id == platform_id and option.backend == backend
-                       and option.runtime_checksum == runtime["checksum"] for option in inputs.options):
+                       and option.runtime_checksum == runtime["checksum"] and option.training is None
+                       and option.cuda_inference_device is None for option in inputs.options):
                 continue
             values = estimate(inputs.estimators, platform_id, backend, record, architecture, context)
             if values is None:

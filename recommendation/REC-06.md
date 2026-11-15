@@ -45,6 +45,8 @@ catalog = load_catalog("contracts/rec06/catalog.json")
 `NOT_TESTED`다. HW-04의 특정 M5 개발용 smoke 결과도 플랫폼 전체의 PASSED로
 복사하지 않는다. 선택 MLX 미설치가 필수 CPU 경로를 막지 않는다.
 
+Linux x86_64/WSL2 NVIDIA의 LoRA·QLoRA 제품 경로는 고정 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64` recipe, safetensors snapshot과 `config-v1` 학습 설정으로 연결한 개발 경로입니다. 해당 네 행의 구현 상태는 `development_only`, 실행 검증은 계속 `NOT_TESTED`입니다. 동일한 전체 runtime bundle·모델·데이터셋·설정·외장 GPU에 묶인 실제 학습 측정이 있어야 후보로 허용하며, RTX의 추론 측정이나 Spark 공유 메모리 학습 결과로 대체하지 않습니다. 버전·바이트 pin은 상위 검토용 소스 commit과 구분해 [학습 안내](../backend/TRAINING.ko.md)와 [실제 wheel receipt](../docs/evidence/hw04/CUDA_LINUX_WHEEL_RECEIPT.json)를 따릅니다.
+
 플랫폼 ID는 조회용 profile이며 HW-01 원본 enum이나 보고서 ID가 아니다.
 BE/HW가 소유권을 검사한 보고서에서 OS/architecture/execution_context,
 runtime backend, GPU vendor/device_kind와 runtime→device→pool 관계를 대조해야 한다.

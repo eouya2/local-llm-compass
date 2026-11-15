@@ -1,7 +1,7 @@
 {
   "reserved_bytes": 2147483648,
   "valid_days": 60,
-  "evidence_commit": "EVIDENCE_COMMIT",
+  "evidence_commit": "892339541b10502456ee600de81383848c28724a",
   "contexts": [
     2048,
     8192,
@@ -30,6 +30,13 @@
     "docs/evidence/hw05/MODEL_MATRIX_M5_MLX_LONGCTX.json",
     "docs/evidence/hw05/MODEL_MATRIX_M5_MLX_DRAFT_LONGCTX.json",
     "docs/evidence/hw05/MODEL_MATRIX_M5_CPU_LONGCTX.json"
+  ],
+  "cuda_inference_measurements": [
+    {
+      "path": "docs/evidence/hw05/rtx-cuda-retry.json",
+      "detection": "docs/evidence/hw02/rtx-cuda-detection-summary.json",
+      "provenance": "docs/evidence/hw05/rtx-cuda-provenance.json"
+    }
   ],
   "platforms": [
     {
@@ -106,7 +113,9 @@
         "llama-cpp-b12110-cuda12-linux-x86-64"
       ],
       "condition_evidence": [
-        "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_1.json",
+        "docs/evidence/hw05/rtx-cuda-retry.json",
+        "docs/evidence/hw02/rtx-cuda-detection-summary.json",
+        "docs/evidence/hw05/rtx-cuda-provenance.json",
         "contracts/runtime-profiles.json"
       ]
     },

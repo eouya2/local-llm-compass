@@ -288,5 +288,34 @@
       "min_p": 0.0,
       "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
     }
+  },
+  {
+    "model_id": "qwen3-0-6b-cuda-training",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "format": "safetensors-snapshot",
+    "quantization": "bf16",
+    "size_bytes": 1514733679,
+    "license": "Apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca",
+    "checksum": "sha256:5f982016de225716bf39c87c33228541bfb3f4ed2c28f146e887a18c142ea82d",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 751632384,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 16.1221
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca#best-practices"
+    }
   }
 ]

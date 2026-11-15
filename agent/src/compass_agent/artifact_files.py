@@ -484,41 +484,61 @@ def verify_linux_native_closure(facts, python_version):
     All ELF metadata is inspected. Only unselected, exact bitsandbytes CUDA
     variant filenames are excluded from resolution; the launcher fixes CUDA130.
     libgomp is deliberately absent: Torch must supply its bundled copy.
+    Wheel paths are mapped into the private CPython site-packages directory;
+    origin-relative lookups may leave that directory, never the runtime root.
     """
+    if (not isinstance(python_version, str)
+            or re.fullmatch(r"3\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]{0,2})", python_version) is None):
+        _fail("invalid_python_runtime")
+    major, minor = python_version.split(".")[:2]
+    site = f"runtime/python/lib/python{major}.{minor}/site-packages"
+
+    def canonical_path(path):
+        if not isinstance(path, str):
+            _fail("unsafe_native_library_path")
+        if path.startswith("wheel/"):
+            return site + "/" + _safe_name(path[len("wheel/"):], False)
+        if path.startswith("runtime/"):
+            return "runtime/" + _safe_name(path[len("runtime/"):], False)
+        _fail("unsafe_native_library_path")
+
+    def origin_path(origin, path):
+        if (not isinstance(path, str)
+                or re.fullmatch(r"\$ORIGIN(?:/[A-Za-z0-9_.+-]+)*", path) is None):
+            _fail("unsafe_native_library_path")
+        resolved = posixpath.normpath(origin + path[len("$ORIGIN"):])
+        if not resolved.startswith("runtime/"):
+            _fail("unsafe_native_library_path")
+        return resolved
+
     libraries = {}
     entries = []
-    search = {"wheel/torch/lib"}
+    search = {site + "/torch/lib"}
     for fact in facts:
         for entry in fact.get("native_libraries", []):
-            path = entry["path"]
+            source_path = entry["path"]
+            path = canonical_path(source_path)
             if path in libraries:
                 _fail("native_library_collision")
             libraries[path] = entry
-            entries.append(entry)
-            if path.startswith("wheel/nvidia/") and posixpath.basename(posixpath.dirname(path)) == "lib":
+            entries.append((entry, path))
+            if path.startswith(site + "/nvidia/") and posixpath.basename(posixpath.dirname(path)) == "lib":
                 search.add(posixpath.dirname(path))
-            if path.startswith("runtime/") and re.search(r"/lib/[^/]+$", path):
+            if source_path.startswith("runtime/") and re.search(r"/lib/[^/]+$", path):
                 search.add(posixpath.dirname(path))
     system = {"libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1",
               "libutil.so.1", "libresolv.so.2", "ld-linux-x86-64.so.2",
+              "libz.so.1",
               "libstdc++.so.6", "libgcc_s.so.1", "libcuda.so.1"}
     excluded_variants = False
-    for entry in entries:
-        origin = posixpath.dirname(entry["path"])
-        paths = []
-        for path in entry["rpath"] + entry["runpath"]:
-            resolved = posixpath.normpath(origin + path[len("$ORIGIN"):])
-            if not resolved.startswith(entry["path"].split("/", 1)[0] + "/"):
-                _fail("unsafe_native_library_path")
-            paths.append(resolved)
+    for entry, path in entries:
+        origin = posixpath.dirname(path)
+        paths = [origin_path(origin, value) for value in entry["rpath"] + entry["runpath"]]
         needed_paths = {}
         for needed in entry["needed"]:
             if needed.startswith("$ORIGIN/"):
-                resolved = posixpath.normpath(origin + needed[len("$ORIGIN"):])
-                if not resolved.startswith(entry["path"].split("/", 1)[0] + "/"):
-                    _fail("unsafe_native_library_path")
-                needed_paths[needed] = resolved
-        variant = re.fullmatch(r"wheel/bitsandbytes/libbitsandbytes_cuda(\d{3})\.so", entry["path"])
+                needed_paths[needed] = origin_path(origin, needed)
+        variant = re.fullmatch(re.escape(site) + r"/bitsandbytes/libbitsandbytes_cuda(\d{3})\.so", path)
         if variant is not None and variant[1] != "130":
             excluded_variants = True
             continue
@@ -599,9 +619,9 @@ def _archive(stream, artifact, layout, environment, budget, libraries=False, lin
             retained_metadata += size
             if retained_metadata > 16 * _CHUNK:
                 _fail("archive_metadata_limit")
-        if linux_native and artifact["format"] != "wheel":
-            # Tar streams cannot rewind to dynamic tables. Use a private,
-            # unlinked file rather than retaining native libraries in memory.
+        if linux_native:
+            # Neither tar streams nor ZipExtFile seeks provide bounded native
+            # random access. Spool in chunks to a private unlinked file first.
             with tempfile.TemporaryFile() as copied:
                 count = 0
                 while block := _read_content(handle, _CHUNK):
@@ -614,17 +634,14 @@ def _archive(stream, artifact, layout, environment, budget, libraries=False, lin
                 copied.seek(0)
                 entry = _measure_member(copied, size, None, capture=capture, binary=True)
                 if entry["body"].startswith(b"\x7fELF") or re.search(r"\.so(?:\.[A-Za-z0-9_.+-]+)?$", name):
-                    entry["native"] = _elf_metadata(copied, size, artifact, None)
+                    entry["native"] = _elf_metadata(copied, size, artifact, None,
+                        cuda_training_wheel_member=name if cuda_training_wheels else None,
+                        cuda_training_cwd_member=name if cuda_training_wheels else None)
                 inventory.files[name] = entry
         else:
             entry = _measure_member(handle, size, member_budget, capture=capture,
-                                    binary=libraries or linux_native or name == entrypoint)
+                                    binary=libraries or name == entrypoint)
             inventory.files[name] = entry
-            if linux_native and (entry["body"].startswith(b"\x7fELF")
-                                 or re.search(r"\.so(?:\.[A-Za-z0-9_.+-]+)?$", name)):
-                entry["native"] = _elf_metadata(handle, size, artifact, member_budget,
-                    cuda_training_wheel_member=name if cuda_training_wheels else None,
-                    cuda_training_cwd_member=name if cuda_training_wheels else None)
         if linux_native:
             magic = inventory.files[name]["body"][:4]
             if magic[:2] == b"MZ" or magic in _FAT or magic in {b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf"}:
@@ -824,11 +841,12 @@ def _wheel(inventory, artifact, environment, artifacts, closure=False):
     directories = set()
     for path in inventory.files:
         components = path.split("/")
-        for index, component in enumerate(components):
-            if component.endswith(".dist-info"):
-                if index != 0 or len(components) < 2:
-                    _fail("invalid_wheel_metadata")
-                directories.add(component)
+        # Vendored nested .dist-info trees are ordinary RECORD-hashed payload.
+        # Only a root directory identifies the distribution being installed.
+        if components[0].endswith(".dist-info"):
+            if len(components) < 2:
+                _fail("invalid_wheel_metadata")
+            directories.add(components[0])
     if len(directories) != 1:
         _fail("invalid_wheel_metadata")
     directory = directories.pop()

@@ -190,7 +190,7 @@ def test_table_shape():
         assert len(cpu) == 1
     for runtime in profiles:
         assert (runtime["accelerator"] is None) == (runtime["backend"] == "cpu")
-        role = "python_wheel" if runtime["backend"] == "mlx" else "cuda_runtime"
+        role = "python_wheel" if runtime["name"] in {"mlx-lm", "pytorch"} else "cuda_runtime"
         assert all(extra["role"] == role for extra in runtime["extra_artifacts"])
 
 

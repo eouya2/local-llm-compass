@@ -156,6 +156,8 @@ PyTorch 자체 라이선스는 **BSD-3-Clause**입니다([v2.9.1 LICENSE](https:
 
 CPython archive SHA-256은 `50c774f6674740739f791c05a9177ed03e2fe02abebda9bca3512eb7309b37cc`, 공식 cu130 Torch cp313 wheel SHA-256은 `bdec3d5e26a472d292ec48d9d56e3feda86f3e60744cb49c92603502ba34d331`입니다. Torch wheel은 12,232 entries이며 가장 큰 단일 member는 547,757,673 bytes입니다. 각 파일의 실제 URL·SHA-256·크기는 고정 표를 따릅니다. Linux amd64 marker 환경에서 받은 전체 closure와 공개 배포 metadata로 pin을 확인했으며, 비압축 payload는 배포물 내부 일반 파일의 합계이지 pip 설치 후 총 디스크 사용량이나 GPU 메모리 요구량이 아닙니다.
 
+[실제 Linux 소프트웨어 검증](evidence/hw04/CUDA_LINUX_SOFTWARE_PROOF.json)은 Apple arm64 호스트의 에뮬레이션된 Linux amd64 컨테이너에서 수행했습니다. 네트워크를 차단한 상태로 위 고정 배포물 전체를 제품 검사·추출·projection 함수로 준비하고, 작은 합성 Qwen3 CPU 구성의 파라미터 업데이트·어댑터 저장·새 base 재로딩 시 logits 일치를 확인했습니다. **NVIDIA 장치 실행, 실제 Qwen3-0.6B 학습, QLoRA/NF4 커널, GPU 자원 실측 및 서버 plan/consent/job E2E 검증은 아닙니다.** 이 JSON을 CUDA 학습 measurement로 등록하지 않습니다.
+
 ### 불변 단일 GPU runtime projection
 
 `cuda-training-runtime-projection-v1`은 고정 CPython의 Tcl/Tk·tkinter·관련 data를 제외합니다.

@@ -1,10 +1,9 @@
-"""Pinned HW contract mlx-model-manifests-v1: the per-file list an MLX model lease carries.
+"""Pinned MLX and native safetensors snapshot files, with independent manifest tables.
 
-A curated catalog record of format "mlx" is dispatchable only when its (model_id, revision) has a
-manifest whose canonical digest equals the record's checksum and whose files add up to its size. A
-discovered record (HF_PLAN C6/C9) carries its own `files`, bound the same way: the canonical digest of
-its repo (from `source`), revision and files must equal its checksum. Otherwise the record is never
-recommended, planned or leased (fail closed).
+Every dispatchable snapshot binds its model ID/revision, canonical checksum, total size and
+tree source. The same file list is pinned in the consented plan and passed to the runner.
+Discovered MLX records can carry their own bound files; curated native PyTorch snapshots
+come from torch-model-manifests-v1 and never masquerade as an MLX conversion.
 """
 import hashlib
 import json
@@ -16,6 +15,7 @@ from contract import ROOT
 import models as m
 
 VENDOR = ROOT / "vendor/mlx-model-manifests"
+TORCH_VENDOR = ROOT / "vendor/torch-model-manifests"
 PAIRS_VENDOR = ROOT / "vendor/speculative-pairs"
 RESOLVE = "https://huggingface.co/{repo}/resolve/{revision}/{path}"
 TREE = "https://huggingface.co/{repo}/tree/{revision}"
@@ -30,13 +30,15 @@ def digest(entry):
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
-def load(table=None):
-    """{(model_id, revision): manifest entry}; an invalid or ambiguous table stops the import."""
-    schema = json.loads((VENDOR / "mlx-model-manifests.schema.json").read_text(encoding="utf-8"))
+def load(table=None, *, family="mlx"):
+    """Pinned snapshot files, independently named for MLX and native PyTorch formats."""
+    vendor = VENDOR if family == "mlx" else TORCH_VENDOR
+    filename = family + "-model-manifests"
+    schema = json.loads((vendor / (filename + ".schema.json")).read_text(encoding="utf-8"))
     if table is None:
-        table = json.loads((VENDOR / "mlx-model-manifests.json").read_text(encoding="utf-8"))
+        table = json.loads((vendor / (filename + ".json")).read_text(encoding="utf-8"))
     if any(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(table)):
-        raise ValueError("MLX model manifest table does not match its schema")
+        raise ValueError("Snapshot model manifest table does not match its schema")
     manifests = {}
     for entry in table["manifests"]:
         key = (entry["model_id"], entry["revision"])
@@ -50,6 +52,7 @@ def load(table=None):
 
 
 MANIFESTS = load()
+TORCH_MANIFESTS = load(family="torch")
 
 
 def record_files(record):
@@ -72,11 +75,11 @@ def record_files(record):
 
 
 def files_for(record, manifests=None):
-    """The lease `files` for one MLX catalog record: its own (discovered) or the pinned manifest's
-    (curated); None when neither binds it."""
+    """The exact files of a discovered or independently pinned curated snapshot, else None."""
     if record.get("files"):
         return record_files(record)
-    entry = (MANIFESTS if manifests is None else manifests).get((record["model_id"], record["revision"]))
+    table = (TORCH_MANIFESTS if record["format"] == "safetensors-snapshot" else MANIFESTS)
+    entry = (table if manifests is None else manifests).get((record["model_id"], record["revision"]))
     if (entry is None or digest(entry) != record["checksum"]
             or sum(item["size_bytes"] for item in entry["files"]) != record["size_bytes"]
             or record["source"] != TREE.format(repo=entry["repo"], revision=entry["revision"])):
@@ -85,8 +88,9 @@ def files_for(record, manifests=None):
 
 
 def dispatchable(record):
-    """GGUF records are single files; MLX records need their files bound by the checksum."""
-    return record["format"] == "gguf" or (record["format"] == "mlx" and files_for(record) is not None)
+    """Single GGUF file or a separately pinned MLX/native safetensors snapshot."""
+    return record["format"] == "gguf" or (
+        record["format"] in {"mlx", "safetensors-snapshot"} and files_for(record) is not None)
 
 
 def lease_model(record):
@@ -95,10 +99,10 @@ def lease_model(record):
     value = {key: record[key] for key in LEASE_FIELDS}
     if record.get("generation_defaults") is not None:
         value["generation_defaults"] = record["generation_defaults"]
-    if value["format"] == "mlx":
+    if value["format"] in {"mlx", "safetensors-snapshot"}:
         files = files_for(record)
         if files is None:
-            raise ValueError("MLX model has no matching pinned manifest")
+            raise ValueError("Snapshot model has no matching pinned manifest")
         value["files"] = files
     return m.LeaseModel.model_validate(value).model_dump()
 

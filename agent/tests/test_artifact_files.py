@@ -315,7 +315,7 @@ def test_model_config_json_must_be_strict_object(tmp_path, body, code):
 
 
 def wheel_fixture(tmp_path, *, dependencies=(), python=">=3.10", changes=None, omit=(), record_change=None,
-                  tag=None, target_os="macos"):
+                  tag=None, target_os="macos", compression=zipfile.ZIP_DEFLATED):
     tag = tag or ("cp313-cp313-manylinux_2_28_x86_64" if target_os == "linux" else "py3-none-any")
     root = "synthetic-1.0.dist-info/"
     metadata = "Metadata-Version: 2.1\nName: synthetic\nVersion: 1.0\nRequires-Python: " + python + "\n"
@@ -337,7 +337,7 @@ def wheel_fixture(tmp_path, *, dependencies=(), python=">=3.10", changes=None, o
     csv.writer(output, lineterminator="\n").writerows(rows)
     files[root + "RECORD"] = output.getvalue().encode()
     path = tmp_path / f"synthetic-1.0-{tag}.whl"
-    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(path, "w", compression=compression) as archive:
         for name, body in files.items():
             archive.writestr(name, body)
     artifact = artifact_for(path, format="wheel", os=target_os,
@@ -561,7 +561,7 @@ def test_linux_native_torch_nvidia_and_bundled_libgomp_closure(tmp_path):
         verify_linux_native_closure([facts], "3.13.1")
 
 
-@pytest.mark.parametrize("rpath", ["/usr/lib", "$ORIGIN:/tmp", "$LIB", "$ORIGIN/../../.."])
+@pytest.mark.parametrize("rpath", ["/usr/lib", "$ORIGIN:/tmp", "$LIB", "$ORIGIN/../../../../../../outside"])
 def test_linux_native_library_paths_cannot_escape(tmp_path, rpath):
     artifact, path, environment = wheel_fixture(
         tmp_path, target_os="linux", changes={"synthetic/native.so": dynamic_elf(rpath=rpath)})
@@ -723,8 +723,8 @@ def test_python_standalone_origin_relative_needed_resolves_inside_runtime(tmp_pa
 
 
 @pytest.mark.parametrize("needed,code", [
-    ("$ORIGIN/../../../libbad.so", "unsafe_native_library_path"),
-    ("$ORIGIN/../../runtime/libbad.so", "unsafe_native_library_path"),
+    ("$ORIGIN/../../../../../../libbad.so", "unsafe_native_library_path"),
+    ("$ORIGIN/../../../../../../../runtime/libbad.so", "unsafe_native_library_path"),
     ("/tmp/libbad.so", "unsupported_native_dependency"),
     ("$LIB/libbad.so", "unsupported_native_dependency"),
     ("$ORIGIN/$UNKNOWN/libbad.so", "unsupported_native_dependency"),
@@ -1052,3 +1052,108 @@ def test_discarded_terminfo_still_rejects_exact_duplicates_and_retained_case_col
     inventory.add("bin/Keep", False, 1)
     with pytest.raises(PlanError):
         inventory.add("bin/keep", False, 1)
+
+
+def test_stored_linux_wheel_spools_large_dynamic_offset_before_native_seeks(tmp_path):
+    # Real ZIP_STORED reads: the old ZipExtFile.seek requested > MAX_READ_BYTES at once.
+    original = dynamic_elf(needed=["libc.so.6"], runpath="$ORIGIN")
+    dynamic_offset = struct.unpack_from("<Q", original, 64 + 56 + 8)[0]
+    dynamic_size = struct.unpack_from("<Q", original, 64 + 56 + 32)[0]
+    relocated_offset = 12 * 1024 * 1024
+    binary = bytearray(original[:dynamic_offset])
+    binary.extend(b"\0" * (relocated_offset - len(binary)))
+    binary.extend(original[dynamic_offset:dynamic_offset + dynamic_size])
+    struct.pack_into("<QQ", binary, 64 + 32, len(binary), len(binary))
+    struct.pack_into("<Q", binary, 64 + 56 + 8, relocated_offset)
+    struct.pack_into("<Q", binary, 64 + 56 + 16, 0x1000 + relocated_offset)
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
+        compression=zipfile.ZIP_STORED, changes={"synthetic/large.so": bytes(binary)})
+    budget = ReadBudget()
+    facts = inspect(artifact, path, environment=environment, budget=budget)
+    assert facts["native_libraries"][0]["needed"] == ["libc.so.6"]
+    assert facts["native_libraries"][0]["runpath"] == ["$ORIGIN"]
+    assert "wheel_record_verified" in facts["checks"]
+    assert budget.consumed <= budget.limit
+
+
+@pytest.mark.parametrize("corrupt_record", [False, True])
+def test_real_wheel_archive_accepts_record_hashed_vendored_dist_info(tmp_path, corrupt_record):
+    # Actual setuptools-style nested metadata: not another installed distribution.
+    nested = ("autocommand-2.2.2", "backports.tarfile-1.2.0", "importlib_metadata-8.7.1",
+              "jaraco.text-4.0.0", "jaraco_context-6.1.0", "jaraco_functools-4.4.0",
+              "more_itertools-10.8.0", "packaging-26.3", "platformdirs-4.4.0",
+              "tomli-2.4.0", "wheel-0.46.3", "zipp-3.23.0")
+    changes = {}
+    for distribution in nested:
+        name, version = distribution.rsplit("-", 1)
+        prefix = "synthetic/_vendor/" + distribution + ".dist-info/"
+        changes[prefix + "METADATA"] = f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n\n".encode()
+        changes[prefix + "WHEEL"] = b"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n"
+        changes[prefix + "RECORD"] = b"original vendored provenance is payload,not recursively parsed\n"
+    def edit_record(rows):
+        if corrupt_record:
+            next(row for row in rows if row[0].startswith("synthetic/_vendor/"))[1] = "sha256:invalid"
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
+        changes=changes, record_change=edit_record)
+    if corrupt_record:
+        rejected("wheel_record_mismatch", artifact, path, environment=environment)
+    else:
+        facts = inspect(artifact, path, environment=environment)
+        assert facts["file_count"] == 4 + 3 * len(nested)
+        assert "wheel_metadata_verified" in facts["checks"]
+        assert "wheel_record_verified" in facts["checks"]
+
+
+def test_torch_parent_rpaths_resolve_within_the_actual_private_runtime(tmp_path):
+    observed_rpath = ":".join([
+        "$ORIGIN/../../nvidia/cudnn/lib", "$ORIGIN/../../nvidia/nvshmem/lib",
+        "$ORIGIN/../../nvidia/nccl/lib", "$ORIGIN/../../nvidia/cusparselt/lib",
+        "$ORIGIN/../../nvidia/cu13/lib", "$ORIGIN", "$ORIGIN/lib",
+    ])
+    files = {
+        "torch/_C.cpython-313-x86_64-linux-gnu.so": dynamic_elf(
+            needed=["libtorch_python.so", "libpthread.so.0", "libc.so.6"], rpath=observed_rpath),
+        "torch/lib/libtorch_python.so": dynamic_elf(needed=["libc.so.6"]),
+        "nvidia/cudnn/lib/libcudnn.so.9": dynamic_elf(needed=["libc.so.6"]),
+    }
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", changes=files)
+    facts = inspect(artifact, path, environment=environment)
+    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([facts], "3.13.18")
+    assert all(entry["path"].startswith("wheel/") for entry in facts["native_libraries"])
+    provider = next(entry for entry in facts["native_libraries"]
+                    if entry["path"] == "wheel/torch/lib/libtorch_python.so")
+    installed_alias = {**provider,
+        "path": "runtime/python/lib/python3.13/site-packages/torch/lib/libtorch_python.so"}
+    with pytest.raises(PlanError, match="native_library_collision"):
+        verify_linux_native_closure([facts, {"native_libraries": [installed_alias]}], "3.13.18")
+
+
+def test_native_parent_needed_can_use_a_verified_private_runtime_library(tmp_path):
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
+        changes={"synthetic/native.so": dynamic_elf(needed=["$ORIGIN/../../../libprivate.so"])})
+    wheel = inspect(artifact, path, environment=environment)
+    runtime_path = archive_file(tmp_path, {
+        "python/bin/python3.13": dynamic_elf(),
+        "python/lib/libprivate.so": dynamic_elf(needed=["libc.so.6"]),
+    }, "tar.gz")
+    runtime = artifact_for(runtime_path, installed=len(dynamic_elf()) + len(dynamic_elf(needed=["libc.so.6"])))
+    runtime_facts = inspect_file_artifact(runtime, runtime_path, model_layout=None, runtime_environment={
+        "kind": "prebuilt_archive", "entrypoint": "python/bin/python3.13"},
+        artifacts=[runtime], budget=ReadBudget(), linux_native=True)
+    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([wheel, runtime_facts], "3.13.18")
+
+
+def test_torch_rpath_still_cannot_escape_the_actual_runtime_root(tmp_path):
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", changes={
+        "torch/_C.cpython-313-x86_64-linux-gnu.so": dynamic_elf(
+            needed=["libc.so.6"], rpath="$ORIGIN/../../../../../../outside"),
+    })
+    facts = inspect(artifact, path, environment=environment)
+    with pytest.raises(PlanError, match="unsafe_native_library_path"):
+        verify_linux_native_closure([facts], "3.13.18")
+
+
+@pytest.mark.parametrize("version", ["3.13.18/../../outside", "3.013.18", "3.13.1000", "9.13.18", None])
+def test_native_physical_layout_rejects_unbounded_or_invalid_python_versions(version):
+    with pytest.raises(PlanError, match="invalid_python_runtime"):
+        verify_linux_native_closure([], version)

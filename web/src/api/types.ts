@@ -233,7 +233,7 @@ export type Discovery = {
 export type DiscoveryImport = { imported: string[] }
 
 // Plan, PlanChange, LeaseModel, LeaseModelFile, LeaseRuntime, LeaseExtraArtifact, Consent
-// MLX model revisions are a pinned file set (mlx-model-manifests-v1); GGUF models carry no `files`.
+// MLX and native safetensors snapshots are pinned file sets; GGUF carries no `files`.
 export type LeaseModelFile = { path: string; source: string; checksum: string; size_bytes: number }
 export type LeaseModel = {
   model_id: string
@@ -241,7 +241,7 @@ export type LeaseModel = {
   source: string
   checksum: string
   size_bytes: number
-  format: string
+  format: 'gguf' | 'mlx' | 'safetensors-snapshot'
   license: string
   gated: boolean
   files?: LeaseModelFile[] | null
@@ -249,29 +249,28 @@ export type LeaseModel = {
 }
 export type LeaseRuntime = {
   profile_id: string
-  name: string
+  name: 'llama.cpp' | 'mlx-lm' | 'pytorch'
   version: string
   backend: RuntimeBackend
   source: string
   checksum: string
   download_bytes: number
   installed_bytes: number
-  format: string
+  format: 'tar.gz'
   entrypoint: string
   source_revision: string
   license: string
   accelerator: { backend: RuntimeBackend; vendors?: string[]; device?: string; [key: string]: unknown } | null
   extra_artifacts: LeaseExtraArtifact[]
 }
-// role: e.g. "cuda_runtime" (llama.cpp CUDA), "python_wheel" (mlx-lm profile, format "wheel").
+// python_wheel belongs to fixed mlx-lm or pytorch Python-wheel profiles; never system pip.
 export type LeaseExtraArtifact = {
-  role?: string
-  source?: string
-  checksum?: string
-  download_bytes?: number
-  installed_bytes?: number
-  format?: string
-  [key: string]: unknown
+  role: 'cuda_runtime' | 'python_wheel'
+  source: string
+  checksum: string
+  download_bytes: number
+  installed_bytes: number
+  format: 'tar.gz' | 'wheel'
 }
 export type PlanChange = {
   kind: 'package' | 'image' | 'model' | 'configuration'

@@ -232,8 +232,7 @@ HFRepo = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0
 
 
 class LeaseModelFile(Contract):
-    """One file of an MLX model snapshot: from the pinned mlx-model-manifests contract (curated) or the
-    catalog record's own `files` (discovered)."""
+    """One pinned snapshot file (MLX or unquantized safetensors), verified before loading."""
     path: Annotated[str, StringConstraints(
         max_length=1024, pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")] = Field(
         description="Relative POSIX path inside the model directory (no dot segments)")
@@ -306,7 +305,7 @@ class Model(Contract):
     architecture: Architecture | None = None
     hf: HFSource | None = None
     files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=64)] | None = Field(
-        default=None, description="Discovered MLX snapshots only; checksum = canonical manifest digest of these")
+        default=None, description="Discovered MLX snapshots only; curated snapshots use pinned manifests")
     generation_defaults: GenerationDefaults | None = Field(
         default=None, description="The model's own sampling recommendation (chat sessions use it)")
 
@@ -708,7 +707,8 @@ class TrainingMetrics(Contract):
     max_seq_length: Annotated[int, Field(gt=0, le=32768)]
     seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)]
     seconds_per_iter: Annotated[float, Field(gt=0, allow_inf_nan=False)]
-    peak_memory_bytes: Annotated[int, Field(ge=0, le=2**63 - 1)]
+    peak_memory_bytes: Annotated[int, Field(ge=0, le=2**63 - 1, description=(
+        "Peak MLX allocation or CUDA PyTorch allocator reservation, not full-device VRAM usage"))]
     peak_rss_bytes: Annotated[int, Field(ge=0, le=2**63 - 1)]
     validation_loss_before: Annotated[float, Field(ge=0, allow_inf_nan=False)]
     validation_loss_after: Annotated[float, Field(ge=0, allow_inf_nan=False)]
@@ -781,9 +781,9 @@ class LeaseExtraArtifact(Contract):
 class LeaseRuntime(Contract):
     """Copied verbatim from the fixed runtime profile chosen for the candidate (CPU, GPU or MLX)."""
     profile_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,127}$")]
-    name: Literal["llama.cpp", "mlx-lm"]
-    version: Annotated[str, StringConstraints(pattern=r"^(b[0-9]{1,8}|[0-9]{1,6}(\.[0-9]{1,6}){1,3})$")] = Field(
-        description="llama.cpp release tag (bNNNN) or the mlx-lm package version")
+    name: Literal["llama.cpp", "mlx-lm", "pytorch"]
+    version: Annotated[str, StringConstraints(pattern=r"^(b[0-9]{1,8}|[0-9]{1,6}(\.[0-9]{1,6}){1,3}(\+cu[0-9]{3})?)$")] = Field(
+        description="llama.cpp release tag or pinned Python framework package version")
     backend: RuntimeBackend
     source: Source
     checksum: Digest
@@ -804,11 +804,20 @@ class LeaseRuntime(Contract):
         if (self.backend == "cpu") != (self.accelerator is None) or (
                 self.accelerator is not None and self.accelerator.backend != self.backend):
             raise ValueError("runtime backend and accelerator disagree")
-        mlx = self.name == "mlx-lm"
-        if mlx != (self.backend == "mlx") or mlx != (self.version[0] != "b"):
-            raise ValueError("mlx-lm runs only the MLX backend with a package version")
+        python = self.name in {"mlx-lm", "pytorch"}
+        if self.name == "pytorch":
+            if (self.profile_id != "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+                    or self.backend != "cuda" or self.version != "2.9.1+cu130"
+                    or self.accelerator.device != "CUDA0"
+                    or self.accelerator.vendors != ["nvidia"]
+                    or self.accelerator.execution_contexts != ["native_host", "wsl"]
+                    or self.accelerator.min_driver_version != "580.65.06"
+                    or self.entrypoint != "python/bin/python3.13" or not self.extra_artifacts):
+                raise ValueError("pytorch requires the fixed CUDA training v1 profile")
+        elif (self.name == "mlx-lm") != (self.backend == "mlx") or python != (self.version[0] != "b"):
+            raise ValueError("runtime name, backend and version disagree")
         roles = {extra.role for extra in self.extra_artifacts}
-        if roles - ({"python_wheel"} if mlx else {"cuda_runtime"}) or (not mlx and len(self.extra_artifacts) > 4):
+        if roles - ({"python_wheel"} if python else {"cuda_runtime"}) or (not python and len(self.extra_artifacts) > 4):
             raise ValueError("extra artifacts do not belong to this runtime")
         return self
 
@@ -816,30 +825,30 @@ class LeaseRuntime(Contract):
 class LeaseModel(Contract):
     """The immutable catalog revision referenced by the job configuration.
 
-    gguf: one file at `source`. mlx: `files` lists every snapshot file; `checksum` is the canonical
-    manifest digest the agent recomputes. GGUF leases carry no `files` key.
+    gguf: one file at `source`. mlx and safetensors-snapshot: `files` lists every snapshot file;
+    `checksum` is its canonical manifest digest. GGUF leases carry no `files` key.
     """
     model_id: ID
     revision: Revision
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
     checksum: Digest
     size_bytes: Annotated[Bytes, Field(le=2**63 - 1)]
-    format: Literal["gguf", "mlx"]
+    format: Literal["gguf", "mlx", "safetensors-snapshot"]
     license: Text
     gated: Literal[False]
     files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=64)] | None = Field(
-        default=None, description="Required for format mlx; absent for gguf")
+        default=None, description="Required for snapshot formats; absent for gguf")
     generation_defaults: GenerationDefaults | None = Field(
         default=None, description="The model's own sampling recommendation; chat sessions use it when present")
 
     @model_validator(mode="after")
     def files_binding(self):
-        if (self.format == "mlx") != (self.files is not None):
-            raise ValueError("only MLX models carry a file list")
+        if (self.format != "gguf") != (self.files is not None):
+            raise ValueError("snapshot models and only snapshot models carry a file list")
         if self.files is not None and (
                 sum(item.size_bytes for item in self.files) != self.size_bytes
                 or len({item.path for item in self.files}) != len(self.files)):
-            raise ValueError("MLX file list does not add up to the model")
+            raise ValueError("snapshot file list does not add up to the model")
         return self
 
     @model_serializer(mode="wrap")
@@ -879,8 +888,19 @@ class Lease(Contract):
         training = self.job is not None and self.job.configuration.workload != "inference"
         if training != (self.dataset_manifest is not None):
             raise ValueError("only training leases require a pinned dataset manifest")
-        if training and (self.runtime.backend != "mlx" or self.speculative is not None):
-            raise ValueError("training requires MLX without speculative decoding")
+        if training and (self.runtime.name not in {"mlx-lm", "pytorch"} or self.speculative is not None):
+            raise ValueError("training requires a fixed Python training runtime without speculative decoding")
+        if self.job is not None and self.runtime.name == "pytorch":
+            config = self.job.configuration
+            if (not training or config.backend != "pytorch" or config.backend_version != self.runtime.version
+                    or self.model.format != "safetensors-snapshot"
+                    or (config.model_id, config.model_revision) != (self.model.model_id, self.model.revision)
+                    or config.quantization != ("bf16" if config.workload == "lora" else "nf4")
+                    or config.model_id != "qwen3-0-6b-cuda-training" or config.batch_size != 2
+                    or config.context_length != 512 or config.training.max_seq_length != 512
+                    or config.training.lora_rank != 8 or config.training.num_layers != 8
+                    or config.training.iters != 120):
+                raise ValueError("CUDA training lease must use the immutable profile v1 recipe and native snapshot")
         if training:
             train = next(item for item in self.dataset_manifest.files if item.path == "train.jsonl")
             if train.checksum != self.job.dataset.checksum:

@@ -178,6 +178,46 @@ def openapi_contract():
             "dataset_manifest": {"$ref": "#/components/schemas/DatasetManifest"}, "speculative": {"type": "null"}}},
         "else": {"properties": {"dataset_manifest": {"type": "null"}}},
     }]
+    schemas["LeaseModel"]["allOf"] = [{
+        "if": {"properties": {"format": {"enum": ["mlx", "safetensors-snapshot"]}}},
+        "then": {"required": ["files"], "properties": {
+            "files": {"type": "array", "minItems": 1, "maxItems": 64,
+                      "items": {"$ref": "#/components/schemas/LeaseModelFile"}}}},
+        "else": {"properties": {"files": {"type": "null"}}},
+    }]
+    schemas["LeaseRuntime"]["allOf"] = [{
+        "if": {"properties": {"name": {"const": "pytorch"}}},
+        "then": {"properties": {
+            "profile_id": {"const": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"},
+            "version": {"const": "2.9.1+cu130"}, "backend": {"const": "cuda"},
+            "entrypoint": {"const": "python/bin/python3.13"},
+            "accelerator": {"allOf": [{"$ref": "#/components/schemas/LeaseAccelerator"},
+                {"properties": {"backend": {"const": "cuda"}, "device": {"const": "CUDA0"},
+                                "vendors": {"const": ["nvidia"]},
+                                "execution_contexts": {"const": ["native_host", "wsl"]},
+                                "min_driver_version": {"const": "580.65.06"}}}]},
+            "extra_artifacts": {"type": "array", "minItems": 1, "maxItems": 64,
+                "items": {"allOf": [{"$ref": "#/components/schemas/LeaseExtraArtifact"},
+                                   {"properties": {"role": {"const": "python_wheel"}, "format": {"const": "wheel"}}}]}}
+        }},
+    }]
+    schemas["Lease"]["allOf"].append({
+        "if": {"properties": {"runtime": {"type": "object", "properties": {"name": {"const": "pytorch"}}}}},
+        "then": {"properties": {
+            "model": {"allOf": [{"$ref": "#/components/schemas/LeaseModel"},
+                               {"properties": {"format": {"const": "safetensors-snapshot"}}}]},
+            "speculative": {"type": "null"},
+            "job": {"allOf": [{"$ref": "#/components/schemas/Job"}, {"properties": {
+                "configuration": {"properties": {
+                    "backend": {"const": "pytorch"}, "backend_version": {"const": "2.9.1+cu130"},
+                    "model_id": {"const": "qwen3-0-6b-cuda-training"},
+                    "workload": {"enum": ["lora", "qlora"]}, "batch_size": {"const": 2},
+                    "context_length": {"const": 512},
+                    "training": {"properties": {"lora_rank": {"const": 8}, "num_layers": {"const": 8},
+                                                "iters": {"const": 120}, "max_seq_length": {"const": 512}}},
+                    "quantization": {"enum": ["bf16", "nf4"]}}}}}]},
+        }},
+    })
     lease_fields = {"job": "Job", "lease_id": None, "expires_at": None, "runtime": "LeaseRuntime", "model": "LeaseModel"}
     schemas["Lease"]["oneOf"] = [
         {"properties": {key: {"type": "null"} for key in lease_fields}},
@@ -191,6 +231,11 @@ def openapi_contract():
     examples = json.loads((ROOT / "examples/api.json").read_text(encoding="utf-8"))
     for name, example in examples.items():
         schemas[name]["examples"] = [example]
+    # Wire examples describe the fixed recipe/model pins, not a claim of a completed GPU run.
+    schemas["Configuration"]["examples"].extend(json.loads(
+        (ROOT / "examples/cuda-training-configurations.json").read_text(encoding="utf-8")))
+    schemas["LeaseModel"]["examples"].append(json.loads(
+        (ROOT / "examples/cuda-training-model.json").read_text(encoding="utf-8")))
     headers = {"X-Request-ID": {"schema": {"type": "string", "format": "uuid"}}}
     paths = {"/health": {"get": {"operationId": "health", "security": [], "responses": {
         "200": {"description": "Contract server health; not business readiness", "headers": headers}}}}}

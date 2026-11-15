@@ -77,17 +77,17 @@ def check_dataset(connection, value, actor):
 
 
 def active_models(connection):
-    """Active ungated GGUF files and MLX snapshots; an MLX record without a matching pinned manifest
-    could never be leased, so it is not offered to the selector either."""
+    """Active ungated GGUF or independently pinned snapshot revisions only."""
     rows = c.execute(connection, c.select_records("models") + """
-        WHERE r.active AND r.format IN ('gguf','mlx') AND NOT r.gated ORDER BY r.model_id,r.revision
+        WHERE r.active AND r.format IN ('gguf','mlx','safetensors-snapshot') AND NOT r.gated ORDER BY r.model_id,r.revision
         FOR SHARE OF r""").mappings()
     return [record for record in (c.serialize_record("models", row) for row in rows) if dispatchable(record)]
 
 
 def validate_decision(decision, value, report, models, runtimes, catalog_revision, algorithm_revision):
     """Check engine output against the exact report, runtimes and catalog sent to it."""
-    by_backend = {selection["runtime"]["backend"]: selection for selection in runtimes}
+    by_family = {(engine(selection["runtime"])[0], selection["runtime"]["version"],
+                  selection["runtime"]["backend"]): selection for selection in runtimes}
     try:
         if not isinstance(decision, dict) or (
             decision.get("contract_version"), decision.get("report_id"), decision.get("placeholder"),
@@ -114,7 +114,8 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
         for choice in [decision["selected"], *decision["alternatives"]]:
             record = catalog[(choice["model_id"], choice["model_revision"])]
             # The runner names the runtime the candidate was evaluated for (GPU or CPU).
-            selection = by_backend[RUNNER_BACKENDS[choice["runner"]]]
+            selection = by_family[(choice["backend"], choice["backend_version"],
+                                   RUNNER_BACKENDS[choice["runner"]])]
             runtime = selection["runtime"]
             configuration_backend, model_format = engine(runtime)
             training = choice["training"]
@@ -122,15 +123,27 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                 raise ValueError
             if (value["workload"] != "inference") != (training is not None):
                 raise ValueError
-            if training is not None and (
-                    training["dataset_revision"] != value["dataset"]["revision"]
-                    or training["lora_rank"] != 8 or training["num_layers"] != 8
-                    or choice["batch_size"] != 2 or runtime["backend"] != "mlx"
-                    or record["quantization"] != ("8bit" if value["workload"] == "lora" else "4bit")):
-                raise ValueError
+            quantization = record["quantization"]
+            if training is not None:
+                if training["dataset_revision"] != value["dataset"]["revision"]:
+                    raise ValueError
+                if runtime["name"] == "pytorch":
+                    from cuda_training import recipe_matches
+
+                    quantization = "bf16" if value["workload"] == "lora" else "nf4"
+                    if record["quantization"] != "bf16" or not recipe_matches({
+                            "backend": choice["backend"], "backend_version": choice["backend_version"],
+                            "model_id": record["model_id"], "workload": choice["workload"],
+                            "quantization": choice["quantization"], "batch_size": choice["batch_size"],
+                            "context_length": choice["context_tokens"], "training": training}, runtime):
+                        raise ValueError
+                elif (runtime["name"] != "mlx-lm" or training["lora_rank"] != 8
+                      or training["num_layers"] != 8 or choice["batch_size"] != 2
+                      or record["quantization"] != ("8bit" if value["workload"] == "lora" else "4bit")):
+                    raise ValueError
             if (choice["backend"], choice["backend_version"], choice["license"], choice["quantization"],
                 choice["execution_validation"], choice["os"], choice["support"], record["format"]
-            ) != (configuration_backend, runtime["version"], record["license"], record["quantization"],
+            ) != (configuration_backend, runtime["version"], record["license"], quantization,
                   "NOT_TESTED", report["system"]["os"]["value"], "supported", model_format):
                 raise ValueError
             grant = grants.get(choice["candidate_id"])
@@ -143,7 +156,7 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                     "backend_version": choice["backend_version"], "model_id": record["model_id"],
                     "model_revision": record["revision"], "workload": choice["workload"],
                     "context_length": choice["context_tokens"], "batch_size": choice["batch_size"],
-                    "quantization": record["quantization"],
+                    "quantization": quantization,
                     **({} if choice["training"] is None else {"training": choice["training"]})},
                 "estimated_memory_bytes": choice["estimated_memory_bytes"], "confidence": choice["confidence"],
                 "reasons": choice["reasons"], "execution_validation": choice["execution_validation"],
@@ -167,7 +180,7 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
 
 def store_recommendation(connection, actor, value, report, *, collection=None):
     records = active_models(connection)
-    runtimes = select_runtimes(report)
+    runtimes = select_runtimes(report, value["workload"])
     metrics, exclusions, live_state = {}, [], {"status": "disabled"}
     notices = []
     if value["workload"] == "inference" and report is not None:
@@ -313,7 +326,7 @@ def create(request: Request, actor: c.Actor, value: Payload):
         records = active_models(connection)
         report_snapshot, catalog_snapshot = c.canonical(report), c.canonical(records)
     try:
-        collection = live.collect(records, select_runtimes(report), value) if report is not None else None
+        collection = live.collect(records, select_runtimes(report, value["workload"]), value) if report is not None else None
     except (OSError, ValueError):
         raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
 

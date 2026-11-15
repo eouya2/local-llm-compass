@@ -22,6 +22,7 @@ PLAN_TTL_SECONDS = 1800
 MODEL_DESCRIPTIONS = {
     "gguf": "등록된 GGUF 파일의 크기와 SHA-256을 확인해 로컬 작업 공간에 저장합니다.",
     "mlx": "고정된 MLX 모델 manifest의 파일마다 크기와 SHA-256을 확인해 로컬 작업 공간의 모델 디렉터리에 저장합니다.",
+    "safetensors-snapshot": "고정된 원본 BF16 safetensors snapshot의 모든 파일 크기·SHA-256을 검증합니다. 실행 BF16/NF4와 학습 recipe는 동의한 PyTorch 런타임 프로필 v1에 별도로 고정됩니다.",
 }
 DRAFT_DESCRIPTIONS = {
     "mlx": ("speculative decoding 초안 모델: 고정된 MLX manifest의 파일마다 크기와 SHA-256을 확인해 저장하고, "
@@ -134,9 +135,10 @@ def speculative_lease(connection, target, grant):
     return pinned_speculative(target, draft, grant["num_draft_tokens"])
 
 
-def runtime_applies(runtime, report):
-    """The bound runtime is still one the latest report selects (driver, context, vendor)."""
-    return runtime is not None and runtime in [entry["runtime"] for entry in select_runtimes(report)]
+def runtime_applies(runtime, report, workload="inference"):
+    """The same workload/runtime family still applies to the latest observed host."""
+    return runtime is not None and runtime in [
+        entry["runtime"] for entry in select_runtimes(report, workload)]
 
 
 def plan_response(row):
@@ -371,7 +373,7 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
             runtime = candidate_runtime(candidate["decision_snapshot"], value["candidate_id"])
             configuration = candidate["configuration"]
             if (candidate["status"] != "ready"
-                or not runtime_applies(runtime, current["report"])
+                or not runtime_applies(runtime, current["report"], configuration["workload"])
                 or configuration["backend"] != engine(runtime)[0]
                 or configuration["backend_version"] != runtime["version"]):
                 raise HTTPException(409, "Candidate has no applicable runtime profile")

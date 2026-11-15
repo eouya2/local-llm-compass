@@ -1,6 +1,6 @@
 // Test-only API payloads shaped like backend/openapi.json responses (Apple Silicon host, Metal first).
 import type {
-  Candidate, CapabilityReport, ChatMessage, Consent, DiscoveredModel, Discovery, Fact, HardwareReport, Host, Job, JobResult, LogEntry, Plan, Recommendation,
+  Candidate, CapabilityReport, ChatMessage, Consent, DiscoveredModel, Discovery, Fact, HardwareReport, Host, Job, JobResult, LeaseExtraArtifact, LogEntry, Plan, Recommendation,
 } from '../api/types'
 
 const GIB = 1024 ** 3
@@ -58,8 +58,8 @@ export const plan: Plan = {
   expires_at: '2026-11-14T10:30:00Z',
   changes: [
     { kind: 'package', name: 'llama.cpp', version: 'b12110', download_bytes: 9 * 1024 ** 2, privilege: 'user', description: 'Pinned llama.cpp runtime',
-      runtime: { profile_id: 'llama-cpp-b12110-metal-macos-aarch64', name: 'llama.cpp', version: 'b12110', backend: 'metal', source: 'https://example.com/llama.zip',
-        checksum: DIGEST, download_bytes: 9 * 1024 ** 2, installed_bytes: 30 * 1024 ** 2, format: 'zip', entrypoint: 'llama-completion', source_revision: 'd'.repeat(40),
+      runtime: { profile_id: 'llama-cpp-b12110-metal-macos-aarch64', name: 'llama.cpp', version: 'b12110', backend: 'metal', source: 'https://example.com/llama.tar.gz',
+        checksum: DIGEST, download_bytes: 9 * 1024 ** 2, installed_bytes: 30 * 1024 ** 2, format: 'tar.gz', entrypoint: 'llama-completion', source_revision: 'd'.repeat(40),
         license: 'MIT', accelerator: { backend: 'metal', vendors: ['apple'], device: 'gpu-0' }, extra_artifacts: [] } },
     { kind: 'model', name: 'qwen3-0-6b', version: REV, download_bytes: 804753632, privilege: 'user', description: 'Pinned GGUF model',
       model: { model_id: 'qwen3-0-6b', revision: REV, source: 'https://example.com/model.gguf', checksum: DIGEST, size_bytes: 804753632, format: 'gguf', license: 'apache-2.0', gated: false } },
@@ -113,7 +113,7 @@ export const mlxCandidate: Candidate = {
   ...metalCandidate, candidate_id: 'cand_mlx', configuration: mlxConfiguration,
   runtime: { profile_id: 'mlx-lm-0.32.2-macos-aarch64', backend: 'mlx', device_id: 'gpu-0' },
 }
-function wheel(name: string, bytes: number) {
+function wheel(name: string, bytes: number): LeaseExtraArtifact {
   return { role: 'python_wheel', source: `https://files.pythonhosted.org/packages/${name}`, checksum: DIGEST, download_bytes: bytes, installed_bytes: bytes, format: 'wheel' }
 }
 const mlxFiles = [

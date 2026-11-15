@@ -1,0 +1,8 @@
+{
+  "repository": "eouya2/local-llm-compass",
+  "revision": "2cc0cfc1aebe335565a3e74f0c62acde717d8ac7",
+  "files": {
+    "cuda_training_contract.py": "1eed194a0e7fc4e03f08c32ca3f713db6ef72b12673bc82b3363a72d79f981e0"
+  },
+  "branch": "feature/15-nvidia-dgpu-training"
+}

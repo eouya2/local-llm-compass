@@ -68,9 +68,9 @@ def test_model_registration_revisions_evidence_and_immutable_conflict(http):
 def test_demo_models_use_the_catalog_contract(http):
     client, _, db = http
     models = load_demo_models()
-    # Five GGUF files for llama.cpp and the five MLX snapshots of the same models.
-    assert len({model["model_id"] for model in models}) == 10
-    assert sorted(model["format"] for model in models) == ["gguf"] * 5 + ["mlx"] * 5
+    # Native BF16 training snapshot is independent of the five GGUF/MLX inference twins.
+    assert len({model["model_id"] for model in models}) == 11
+    assert sorted(model["format"] for model in models) == ["gguf"] * 5 + ["mlx"] * 5 + ["safetensors-snapshot"]
     with db.begin() as connection:
         assert provision_demo_models(connection) == [model | {"active": True} for model in models]
     for model in models:

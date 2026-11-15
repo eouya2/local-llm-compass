@@ -345,7 +345,7 @@ def require_job_snapshot(connection, value):
 
 
 # The model format each dispatchable Configuration.backend executes.
-FORMATS = {"llama.cpp": "gguf", "mlx": "mlx"}
+FORMATS = {"llama.cpp": "gguf", "mlx": "mlx", "pytorch": "safetensors-snapshot"}
 
 
 def lease_model(connection, configuration):
@@ -356,25 +356,31 @@ def lease_model(connection, configuration):
     try:
         if row is None or row["format"] != FORMATS.get(configuration["backend"]):
             raise ValueError("model format does not match the configured backend")
-        # MLX: the file list (pinned manifest or the discovered row's own) must bind the catalog checksum.
+        # Snapshot files (native or MLX) must bind the exact catalog checksum.
         return model_manifests.lease_model(row)
     except ValueError:
-        raise conflict("Model revision is not an ungated GGUF file or pinned MLX snapshot for this backend",
+        raise conflict("Model revision is not an ungated GGUF file or pinned snapshot for this backend",
                        "MODEL_NOT_DISPATCHABLE", "/configuration/model_revision") from None
 
 
 def require_training_runtime(configuration, runtime):
     if configuration["workload"] == "inference":
         return
-    training = configuration.get("training") or {}
-    quantization = "8bit" if configuration["workload"] == "lora" else "4bit"
-    if (runtime["backend"] != "mlx" or configuration["backend"] != "mlx"
-            or configuration["backend_version"] != runtime["version"]
-            or configuration["quantization"] != quantization
-            or training.get("num_layers") != 8 or training.get("lora_rank") != 8
-            or configuration["context_length"] != training.get("max_seq_length")
-            or configuration["batch_size"] != 2):
-        raise conflict("Training requires a measured MLX configuration; this runtime is not measured",
+    from cuda_training import recipe_matches
+
+    if runtime["name"] == "pytorch":
+        valid = recipe_matches(configuration, runtime)
+    else:
+        training = configuration.get("training") or {}
+        quantization = "8bit" if configuration["workload"] == "lora" else "4bit"
+        valid = (runtime["name"] == "mlx-lm" and configuration["backend"] == "mlx"
+                 and configuration["backend_version"] == runtime["version"]
+                 and configuration["quantization"] == quantization
+                 and training.get("num_layers") == 8 and training.get("lora_rank") == 8
+                 and configuration["context_length"] == training.get("max_seq_length")
+                 and configuration["batch_size"] == 2)
+    if not valid:
+        raise conflict("Training requires the exact measured configuration and fixed runtime recipe",
                        "TRAINING_NOT_MEASURED", "/configuration")
 
 
@@ -391,7 +397,7 @@ def pinned_training_dataset(dataset, configuration):
 
 def runtime_for_job(connection, job, report):
     """The runtime the consented plan (or, without structured artifacts, the candidate) bound."""
-    if not select_runtimes(report):
+    if not select_runtimes(report, job["configuration"]["workload"]):
         raise conflict("No fixed runtime profile matches the host's latest capability report",
                        "RUNTIME_PROFILE_UNAVAILABLE", "/host_id")
     changes = c.execute(connection, "SELECT changes FROM installation_plans WHERE id=:id",
@@ -402,7 +408,7 @@ def runtime_for_job(connection, job, report):
         expected_model = [change["model"] for change in bindings if change.get("model")]
         model = lease_model(connection, job["configuration"])
         runtime = expected_runtime[0] if len(expected_runtime) == 1 else None
-        if (not runtime_applies(runtime, report) or expected_model != [model]
+        if (not runtime_applies(runtime, report, job["configuration"]["workload"]) or expected_model != [model]
                 or engine(runtime)[0] != job["configuration"]["backend"]
                 or not speculative_still_valid(connection, changes, job["configuration"])):
             raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
@@ -411,7 +417,7 @@ def runtime_for_job(connection, job, report):
     snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
                          id=job["recommendation_id"]).scalar_one()
     runtime = candidate_runtime(snapshot, job["candidate_id"])
-    if not runtime_applies(runtime, report):
+    if not runtime_applies(runtime, report, job["configuration"]["workload"]):
         raise conflict("The candidate's runtime profile does not apply to the host's latest capability report",
                        "RUNTIME_PROFILE_UNAVAILABLE", "/candidate_id")
     if engine(runtime)[0] != job["configuration"]["backend"]:
@@ -530,7 +536,9 @@ def claim_job(runner_id: m.ID, request: Request, actor: c.Actor, value: Payload,
                     AND ((j.configuration->>'backend'='llama.cpp' AND mr.format='gguf')
                       OR (j.configuration->>'backend'='mlx' AND mr.format='mlx')))
                     OR (j.configuration->>'workload' IN ('lora','qlora') AND j.input IS NULL
-                      AND j.dataset_manifest IS NOT NULL AND j.configuration->>'backend'='mlx' AND mr.format='mlx'))
+                      AND j.dataset_manifest IS NOT NULL
+                      AND ((j.configuration->>'backend'='mlx' AND mr.format='mlx')
+                        OR (j.configuration->>'backend'='pytorch' AND mr.format='safetensors-snapshot'))))
                   AND mr.active AND NOT mr.gated
                   AND s.status='active' AND least(s.expires_at,p.expires_at)>clock_timestamp()
                   AND r.report_id=:report

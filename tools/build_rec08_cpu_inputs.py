@@ -1,9 +1,9 @@
 """Build the REC-08 inputs file (`rec08-cpu-inputs-v1`) from HW-05 model matrix evidence.
 
-Options are per REC-06 platform and runtime backend, never per CPU or GPU model: any
-machine on a supported platform gets every model whose memory need fits its own
-observed budget (the backend adapter picks the budget pool: system RAM, a unified
-GPU pool or dedicated VRAM).
+Legacy options are per REC-06 platform/runtime, not per CPU/GPU model. Submitted discrete
+CUDA inference receipts additionally bind CPU, GPU, driver, WSL/native context and VRAM total:
+their exact runs take precedence over borrowed Spark buffers on that scope only. Buffers plus
+policy overhead are not a measured full-device VRAM peak; no speculative draft is invented.
 
 Memory need per model and context, from runs where every sample exited 0, ran at the
 requested n_ctx, generated tokens and (GPU) offloaded every layer (tools/measure_models.py):
@@ -65,9 +65,20 @@ Usage:
       --check-extrapolation <report.json>   # predicted vs measured on long contexts
   python tools/build_rec08_cpu_inputs.py --spec docs/evidence/hw05/rec08-targets.json \
       --check-estimators docs/evidence/hw05/ESTIMATOR_VALIDATION.json   # leave-one-out rows
+
+`cuda_inference_measurements:[{path,detection,provenance}]` imports original matrix bytes with
+SHA-256 receipt checks and observed dedicated-VRAM topology. RTX4080SUPER has 12/12 source
+runs; the retired SmolLM3 model remains excluded (five admitted models, ten measured contexts).
+Scoped receipts never become generic estimators or training options.
+
+`cuda_training_measurements:[{path,reference}]` imports actual product training-tool JSON.
+The repeated CLI pair --cuda-training-measurement/--cuda-training-reference is equivalent.
+CUDA training binds the complete Python/wheel/recipe bundle, not only runtime_checksum
+(the legacy main archive hash), and uses its own exact configuration/device evidence.
 """
 import argparse
 import datetime as dt
+import hashlib
 import json
 import math
 import sys
@@ -117,11 +128,17 @@ def profile_for(profiles, matrix, path):
     return found[0]
 
 
-def measurements(path, matrix, catalog, profiles, excluded=frozenset()):
+def measurements(path, matrix, catalog, profiles, excluded=frozenset(), device_scope=None):
     """Yield one dict per valid (model, context) run."""
     if matrix.get("schema_version") != "hw05-model-matrix-v1":
         raise ValueError(f"{path}: unsupported matrix schema")
     profile = profile_for(profiles, matrix, path)
+    if device_scope is not None:
+        expected = {(item["source"], item["checksum"].removeprefix("sha256:"))
+                    for item in profile["extra_artifacts"]}
+        actual = {(item["source"], item["sha256"]) for item in matrix["runtime"].get("extra_artifacts", [])}
+        if actual != expected:
+            raise ValueError(f"{path}: discrete inference CUDA dependency pins differ from its runtime")
     by_sha = {record["checksum"]: record for record in catalog}
     files = {model["id"]: model for model in matrix["models"]}
     collected = dt.date.fromisoformat(matrix["recorded_at"][:10])
@@ -158,6 +175,7 @@ def measurements(path, matrix, catalog, profiles, excluded=frozenset()):
             elif backend != "cpu" and (not layers or layers[0] != layers[1]):
                 continue
             yield {"arch": matrix["host"]["architecture"], "backend": profile["runtime"]["backend"],
+                   "profile_id": profile["id"], "device_scope": device_scope,
                    "record": record, "context": context, "rss": summary["peak_rss_bytes_max"],
                    "gpu_mib": gpu_buffers(summary.get("device_buffers_mib")),
                    # MLX allocates model/KV in Metal unified memory, reported separately from RSS.
@@ -283,12 +301,101 @@ def report_date(report):
     return dt.date.fromisoformat(report["recorded_at"][:10])
 
 
+
+def cuda_training_options(spec, root, profiles, catalog, rows):
+    """Import real product-tool outputs; never infer training from an inference matrix."""
+    entries = spec.get("cuda_training_measurements", [])
+    if not entries:
+        return []
+    # The backend validator is the admission contract too, not an independent approximation.
+    sys.path.insert(0, str(ROOT / "backend"))
+    from cuda_training import Measurement, memory_budget, runtime_bundle_checksum
+    from model_manifests import dispatchable
+    from recommendation_adapter import InputOption
+    from runtime_profiles import lease_runtime
+
+    by_id = {profile["id"]: profile for profile in profiles["profiles"]}
+    records = {(item["model_id"], item["revision"], item["checksum"]): item for item in catalog}
+    result = []
+    for entry in entries:
+        path, reference = entry["path"], entry["reference"]
+        measurement = Measurement.model_validate_json((root / path).read_bytes())
+        profile = by_id[measurement.runtime.profile_id]
+        runtime = lease_runtime(profile)
+        if measurement.runtime.bundle_checksum != runtime_bundle_checksum(runtime):
+            raise ValueError(f"{path}: CUDA training runtime bundle (archive, wheels and recipe) changed")
+        record = records.get((measurement.model.model_id, measurement.model.revision, measurement.model.checksum))
+        if record is None or record["quantization"] != "bf16" or not dispatchable(record):
+            raise ValueError(f"{path}: CUDA training base snapshot does not match the pinned catalog")
+        config, metrics = measurement.configuration, measurement.training_metrics
+        platform_id = "nvidia-wsl" if measurement.platform.execution_context == "wsl" else "nvidia-linux"
+        row = rows[platform_id + "-" + config.workload]
+        collected = measurement.collected_at.date()
+        option = {
+            "model_id": record["model_id"], "model_revision": record["revision"],
+            "model_checksum": record["checksum"], "runtime_checksum": runtime["checksum"],
+            "runtime_bundle_checksum": measurement.runtime.bundle_checksum,
+            "cuda_training_measurement": measurement.model_dump(mode="json"),
+            "platform_id": platform_id, "backend": "cuda", "cpu_model": measurement.platform.cpu_model,
+            "context_tokens": config.context_length, "max_context_tokens": config.context_length,
+            "batch_size": config.batch_size, "memory_bytes": memory_budget(metrics.peak_memory_bytes),
+            "memory_confidence": "medium", "memory_reference": reference, "support_reference": reference,
+            "collected": collected.isoformat(),
+            "expires": (collected + dt.timedelta(days=spec["valid_days"])).isoformat(),
+            "platform_conditions": {condition: [reference] for condition in row["conditions"]},
+            "quality_rank": 1, "speed_rank": 1,
+            "training": config.training.model_dump() | {
+                "workload": config.workload, "seconds_per_iter": metrics.seconds_per_iter, "reference": reference},
+        }
+        # JSON mode is intentional: strict date/datetime wire fields must be parsed as JSON.
+        result.append(InputOption.model_validate_json(json.dumps(option)).model_dump(mode="json", exclude_none=True))
+    return result
+
+def discrete_inference_runs(spec, root, catalog, profiles, excluded):
+    """Keep the submitted original bytes, and scope device-buffer evidence to its detection receipt."""
+    for entry in spec.get("cuda_inference_measurements", []):
+        path, detection_path = entry["path"], entry["detection"]
+        provenance = load(root / entry["provenance"])
+        pins = provenance["source_member_sha256"]
+        for name in (path, detection_path):
+            if hashlib.sha256((root / name).read_bytes()).hexdigest() != pins[Path(name).name]:
+                raise ValueError(f"{name}: submitted discrete inference bytes changed")
+        matrix, detection = load(root / path), load(root / detection_path)
+        nvidia = [item for item in detection["gpus"]
+                  if item["vendor"] == {"value": "nvidia", "status": "observed", "reason": None}]
+        if len(nvidia) != 1 or detection["context"]["status"] != "observed":
+            raise ValueError(f"{path}: discrete inference device/context is not unambiguous")
+        device = nvidia[0]
+        pools = [pool for pool in detection["pools"] if pool["id"] in device["pools"]
+                 and pool["kind"] == "dedicated_vram" and pool["scope"] == "device"]
+        if (len(pools) != 1 or pools[0]["total"]["status"] != "observed"
+                or device["model"]["status"] != "observed" or device["driver"]["status"] != "observed"):
+            raise ValueError(f"{path}: discrete inference VRAM/model/driver are not observed")
+        scope = {"os": matrix["host"]["os"], "architecture": matrix["host"]["architecture"],
+                 "execution_context": detection["context"]["value"], "cpu_model": matrix["host"]["cpu_model"],
+                 "gpu_model": device["model"]["value"], "driver_version": device["driver"]["value"],
+                 "device_kind": "discrete", "dedicated_vram_total_bytes": pools[0]["total"]["value"]}
+        yield from measurements(path, matrix, catalog, profiles, excluded, scope)
+
+
+def platform_runs(runs, platform):
+    """Scoped RTX receipts never leak to Linux-native, Spark, another architecture or memory model."""
+    context = "wsl" if platform["platform_id"] == "nvidia-wsl" else "native_host"
+    return [run for run in runs if run["backend"] == platform.get("backend", "cpu") and (
+        run.get("device_scope") is None or (
+            platform.get("memory") == "discrete"
+            and run["device_scope"]["os"] == platform["os"]
+            and run["arch"] == platform["architecture"]
+            and run["device_scope"]["execution_context"] == context))]
+
+
 def all_runs(spec, root):
     catalog = load(root / "backend/examples/demo-models.json")
     profiles = load(root / "contracts/runtime-profiles.json")
     excluded = frozenset(spec.get("excluded_models", []))
-    return [item for path in spec["matrices"]
-            for item in measurements(path, load(root / path), catalog, profiles, excluded)]
+    return ([item for path in spec["matrices"]
+             for item in measurements(path, load(root / path), catalog, profiles, excluded)]
+            + list(discrete_inference_runs(spec, root, catalog, profiles, excluded)))
 
 
 def build(spec, root=ROOT):
@@ -309,17 +416,20 @@ def build(spec, root=ROOT):
         backend, memory = platform.get("backend", "cpu"), platform.get("memory", "system")
         row = rows[platform["row"]]
         references = [REPOSITORY + commit + "/" + path for path in platform["condition_evidence"]]
-        usable = [run for run in runs if run["backend"] == backend]
+        usable = platform_runs(runs, platform)
         for profile_id in platform["profile_ids"]:
             profile = by_id[profile_id]
             if (profile["runtime"]["backend"] != backend
                     or profile["platform"] != {"os": platform["os"], "architecture": platform["architecture"]}):
                 raise ValueError(f"{profile_id} does not run {backend} on {platform['platform_id']}")
             for model_id in sorted({run["record"]["model_id"] for run in usable}):
-                own = [run for run in usable if run["record"]["model_id"] == model_id]
-                # Same architecture measured with the same memory model as this platform.
+                own = [run for run in usable if run["record"]["model_id"] == model_id
+                       and (run.get("device_scope") is None or run["profile_id"] == profile_id)]
+                if not own:
+                    continue
                 exact_runs = [run for run in own if run["arch"] == platform["architecture"]
-                              and memory in ("system", "unified")]
+                              and ((memory in ("system", "unified") and run.get("device_scope") is None)
+                                   or (memory == "discrete" and run.get("device_scope") is not None))]
                 smallest = min(run["context"] for run in own)
                 contexts = sorted({run["context"] for run in own}
                                   | {context for context in spec.get("contexts", []) if context > smallest})
@@ -344,6 +454,9 @@ def build(spec, root=ROOT):
                         "platform_conditions": {condition: references + [evidence] for condition in row["conditions"]},
                         "quality_rank": quality_rank[model_id], "speed_rank": speed_rank[model_id],
                     }
+                    if chosen.get("device_scope") is not None:
+                        option["cuda_inference_device"] = chosen["device_scope"]
+                        option["cpu_model"] = chosen["device_scope"]["cpu_model"]
                     # The adapter's default is cpu; CPU-only inputs therefore also load on adapters
                     # that predate GPU backends.
                     if backend != "cpu":
@@ -389,8 +502,11 @@ def build(spec, root=ROOT):
             "speed_rank": 1 + sum(item["seconds_per_iter"] < result["seconds_per_iter"]
                                   for item in load(root / spec["training"])["results"]),
             "training": training_option})
-    keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"],
-             (o.get("training") or {}).get("workload", "inference")) for o in options]
+    options.extend(cuda_training_options(
+        spec, root, profiles, load(root / "backend/examples/demo-models.json"), rows))
+    keys = [(o["platform_id"], o.get("runtime_bundle_checksum", o["runtime_checksum"]),
+             o["model_id"], o["context_tokens"], (o.get("training") or {}).get("workload", "inference"))
+            for o in options]
     if len(set(keys)) != len(keys):
         raise ValueError("duplicate platform/runtime/model/context option")
     value = {"schema_version": SCHEMA, "reserved_bytes": spec["reserved_bytes"], "options": options}
@@ -566,7 +682,8 @@ def estimators(spec, root, runs):
     for platform in spec["platforms"]:
         backend, kind = platform.get("backend", "cpu"), platform.get("memory", "system")
         key = f"{platform['platform_id']}/{backend}"
-        usable = [run for run in runs if run["backend"] == backend and not run["speculative"]]
+        usable = [run for run in runs if run["backend"] == backend and not run["speculative"]
+                  and run.get("device_scope") is None]
         own = [run for run in usable if run["arch"] == platform["architecture"] and kind in ("system", "unified")]
         pool = own or usable
         if key in memory or len({run["record"]["model_id"] for run in pool}) < MIN_ESTIMATOR_MODELS:
@@ -661,6 +778,10 @@ def check_estimators(spec, root=ROOT):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--spec", required=True, type=Path)
+    parser.add_argument("--cuda-training-measurement", action="append", default=[], type=Path,
+                        help="Actual measure_cuda_training_product.py JSON output; repeat for LoRA/QLoRA")
+    parser.add_argument("--cuda-training-reference", action="append", default=[],
+                        help="HTTPS evidence URL for each --cuda-training-measurement, in the same order")
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--output", type=Path)
     target.add_argument("--check-extrapolation", type=Path, metavar="REPORT")
@@ -668,6 +789,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         spec = load(args.spec)
+        if len(args.cuda_training_measurement) != len(args.cuda_training_reference):
+            raise ValueError("each CUDA training measurement requires its own HTTPS evidence reference")
+        spec = spec | {"cuda_training_measurements": [
+            *spec.get("cuda_training_measurements", []),
+            *({"path": str(path.resolve()), "reference": reference} for path, reference in
+              zip(args.cuda_training_measurement, args.cuda_training_reference, strict=True))]}
         if args.check_extrapolation:
             value = check_extrapolation(spec)
         elif args.check_estimators:

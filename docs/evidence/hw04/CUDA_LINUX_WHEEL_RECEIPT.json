@@ -4,7 +4,7 @@
   "total_download_bytes": 2827989649,
   "total_unpacked_bytes": 4915235344,
   "artifact_source": "local profile contains official artifact URL/SHA256/size; all downloaded files matched authoritative metadata",
-  "runtime_execution": "not yet executed; this receipt verifies Linux x86_64 dependency resolution and exact bytes, not GPU availability or training",
+  "runtime_execution": "Actual pinned Linux x86_64 CPython + all 58 wheels inspected, installed offline and projected with product functions; synthetic tiny Qwen3 CPU forward/backward and saved-adapter fresh-base reload passed. NVIDIA GPU/NF4/production-model training/resource measurement and server consent/job E2E remain unverified.",
   "wheels": [
     {
       "name": "accelerate",
@@ -803,5 +803,6 @@
         "typing_inspection-0.4.5.dist-info/licenses/LICENSE"
       ]
     }
-  ]
+  ],
+  "software_proof": "CUDA_LINUX_SOFTWARE_PROOF.json"
 }

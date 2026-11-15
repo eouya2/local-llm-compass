@@ -51,9 +51,9 @@ def load_demo_models():
         raise ValueError("Demo models are curated and record their architecture")
     if any(model["generation_defaults"] is None for model in models):
         raise ValueError("Demo models record their generation defaults")
-    # Every demo model must be leasable: MLX snapshots need their pinned manifest (canonical digest).
+    # Snapshot formats require their own pinned native/MLX manifest and canonical digest.
     if not all(dispatchable(model) for model in models):
-        raise ValueError("Demo MLX model does not match its pinned manifest")
+        raise ValueError("Demo snapshot model does not match its pinned manifest")
     return models
 
 
@@ -66,7 +66,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--deactivate", action="store_true", help="Preserve the public example revision but exclude it from active lists")
     mode.add_argument("--demo-models", action="store_true",
-                      help="Register the pinned demo model records (six GGUF files, six MLX snapshots)")
+                      help="Register pinned demo GGUF, MLX and native CUDA-training model records")
     args = parser.parse_args()
     engine = None
     try:

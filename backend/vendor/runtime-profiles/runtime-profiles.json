@@ -752,6 +752,513 @@
         "url": "https://github.com/ml-explore/mlx-lm/blob/v0.32.2/LICENSE"
       },
       "verified": []
+    },
+    {
+      "id": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64",
+      "platform": {
+        "os": "linux",
+        "architecture": "x86_64"
+      },
+      "runtime": {
+        "kind": "python-wheels",
+        "name": "pytorch",
+        "version": "2.9.1+cu130",
+        "backend": "cuda",
+        "source_revision": "d38164a545b4a4e4e0cf73ce67173f70574890b6"
+      },
+      "accelerator": {
+        "backend": "cuda",
+        "vendors": [
+          "nvidia"
+        ],
+        "execution_contexts": [
+          "native_host",
+          "wsl"
+        ],
+        "min_driver_version": "580.65.06",
+        "device": "CUDA0"
+      },
+      "artifact": {
+        "source": "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18%2B20261110-x86_64-unknown-linux-gnu-install_only.tar.gz",
+        "checksum": "sha256:50c774f6674740739f791c05a9177ed03e2fe02abebda9bca3512eb7309b37cc",
+        "download_bytes": 77155083,
+        "installed_bytes": 264234651,
+        "format": "tar.gz"
+      },
+      "extra_artifacts": [
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/8a/4c/34f0450479d01195027260da68d8a3880683f1640c3ca5adf64acb3185f1/accelerate-1.15.0-py3-none-any.whl",
+          "checksum": "sha256:97eacca0b73e45cb867dbf8c5d5d4dc32219544300e0c8992c7334dc2ef33cec",
+          "download_bytes": 394295,
+          "installed_bytes": 1553934,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/cd/f5/3dd85d583e55be76cd02b1fc9bbec771b12d63124b01661d9535ccf8721f/annotated_doc-0.0.6-py3-none-any.whl",
+          "checksum": "sha256:361ca0950cc7082f53fa69e9328409f40a62c61e57e0a47e1825a08078a58a53",
+          "download_bytes": 5293,
+          "installed_bytes": 9499,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl",
+          "checksum": "sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+          "download_bytes": 13427,
+          "installed_bytes": 36347,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl",
+          "checksum": "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+          "download_bytes": 134521,
+          "installed_bytes": 553035,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/a5/6e/e4e8b75716dbe5e50964f070266e06f4e6806ce051bfb97f52ee162b9310/bitsandbytes-0.50.2-py3-none-manylinux_2_24_x86_64.whl",
+          "checksum": "sha256:55348a9a4a21bfd99cf8c7b32fe67b4030ae5c2a05738e03c1747f65fa6ec283",
+          "download_bytes": 43139553,
+          "installed_bytes": 129151546,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl",
+          "checksum": "sha256:e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1",
+          "download_bytes": 135082,
+          "installed_bytes": 244625,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl",
+          "checksum": "sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+          "download_bytes": 126163,
+          "installed_bytes": 449840,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/ef/90/5d0096a325aa0f83ba7a3968bfb485b67e32c947bdf9cd0fcb4b485be718/filelock-4.2.10-py3-none-any.whl",
+          "checksum": "sha256:9479aaeb4db20b5a53e3da28493edd24720b66b8a0b84030aa56ccdf243d6857",
+          "download_bytes": 218040,
+          "installed_bytes": 1086615,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl",
+          "checksum": "sha256:8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+          "download_bytes": 221738,
+          "installed_bytes": 810582,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl",
+          "checksum": "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+          "download_bytes": 37515,
+          "installed_bytes": 103935,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/f8/1e/1e8ecc05ef034e9a95c18ed32d2ec07905a7cd2ca611a9d88e25ee1f4850/hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "checksum": "sha256:29dab7c904cd1914a0439c6e1306c12c7497c8bd32290fbe563ebf51ca4b6d6d",
+          "download_bytes": 4292483,
+          "installed_bytes": 11727276,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl",
+          "checksum": "sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+          "download_bytes": 78784,
+          "installed_bytes": 288016,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl",
+          "checksum": "sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+          "download_bytes": 73517,
+          "installed_bytes": 295303,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/fc/16/963096d224b80909432dc16561a615fd33d2d13beef3ce4c63fa25e40867/huggingface_hub-1.33.0-py3-none-any.whl",
+          "checksum": "sha256:04e434b06e100eddbce9a6e817d72693a7884b10a79bd67ab48080d5c07eb899",
+          "download_bytes": 846435,
+          "installed_bytes": 3291113,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+          "checksum": "sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+          "download_bytes": 69583,
+          "installed_bytes": 342091,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl",
+          "checksum": "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+          "download_bytes": 134899,
+          "installed_bytes": 496892,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/c9/31/5f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70/markdown_it_py-4.3.0-py3-none-any.whl",
+          "checksum": "sha256:7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+          "download_bytes": 96951,
+          "installed_bytes": 258772,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/63/e0/cec6865dfe88cb48fedd4b20aed6af5158e41092adcbf3e028bcc6ec2108/markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "checksum": "sha256:434139499bb20b502ed3baa1f169e618f924a97e7a777fea1a49446d80106cf6",
+          "download_bytes": 23017,
+          "installed_bytes": 67142,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl",
+          "checksum": "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+          "download_bytes": 9979,
+          "installed_bytes": 23308,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl",
+          "checksum": "sha256:a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c",
+          "download_bytes": 536198,
+          "installed_bytes": 1950197,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/7e/cd/fe58041e9011f307c490e3e17dd48cc516448f7c698a3f2d9d9d65d7e6a8/networkx-3.7-py3-none-any.whl",
+          "checksum": "sha256:e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0",
+          "download_bytes": 2142205,
+          "installed_bytes": 7298220,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/da/24/3bd070f3269dc609d8f26b2643f62ef91bb415841c0b294805aaf7fe06da/numpy-2.5.4-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "checksum": "sha256:6ffa07666f8da0eef81d149934a626d0d95fbd6838432a33e66245423a9062c0",
+          "download_bytes": 16718044,
+          "installed_bytes": 56386428,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/5a/99/210e113dde53955e97042bd76dc4ad927eca04c5b4645ec157cc59f4f3ae/nvidia_cublas-13.0.0.19-py3-none-manylinux_2_27_x86_64.whl",
+          "checksum": "sha256:f6723af2e8e2600a11dc384037d90d9bf93070e346c24ef2e8f9001658c99896",
+          "download_bytes": 419392356,
+          "installed_bytes": 593170080,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/ba/28/e37d62ff27b4462953fdd5713d8a78760578dfa12685c30b71b55fab57b1/nvidia_cuda_cupti-13.0.48-py3-none-manylinux_2_25_x86_64.whl",
+          "checksum": "sha256:417699e216b23d81bc0bbcb7032352f81b9c5372ef73c097a01abb83125a3d09",
+          "download_bytes": 10718148,
+          "installed_bytes": 45238029,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/be/5b/f7636b3d66caefade6a0a0dc5b705c259a2062c20ad18b432b3129d348e0/nvidia_cuda_nvrtc-13.0.48-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+          "checksum": "sha256:87e13d186905a35e7c04ad553a2abded0fba22f93b43d02e5da6f6cf73fb4d0a",
+          "download_bytes": 90214268,
+          "installed_bytes": 228003150,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/cc/78/edb119083ca2ff0f09ab0cd597e97775ac3f575b8aa0caf10d68ed49e032/nvidia_cuda_runtime-13.0.48-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "checksum": "sha256:5b54d12087a1abff81a4cbfa6556876e3afea1fc60da2e0816da374619810c89",
+          "download_bytes": 2242632,
+          "installed_bytes": 7249025,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/cf/68/2712854561170b2a81bea7b6b35cc1ae264d9794c0c218986e5c685d45f7/nvidia_cudnn_cu13-9.13.0.50-py3-none-manylinux_2_27_x86_64.whl",
+          "checksum": "sha256:2150b4850725d30653ec3e365f0732e3e2e3eb8633cf3bd2d3117628dea8b4f9",
+          "download_bytes": 348571624,
+          "installed_bytes": 468635073,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/9b/9f/e298b66e584ad25bd78ad4a45b061fe7bb57a1ec011128089404ce3fcc7d/nvidia_cufft-12.0.0.15-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "checksum": "sha256:9f160b1f018e80bcb0d7c0fa50564b042fa26b13edc1b1ff14b6375a9edd2812",
+          "download_bytes": 214085489,
+          "installed_bytes": 287646258,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/ad/0a/4adf0c9bb1241cd1314fc923fde00f3749c7fc785b1e3b3f4a104cd3090c/nvidia_cufile-1.15.0.42-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "checksum": "sha256:c8f9813eff24d61586699c615e39817e2b4e4f642cace32733c2ab6f663a7eab",
+          "download_bytes": 1223104,
+          "installed_bytes": 3321519,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/a5/9f/be0a41ca4a4917abf5cb9ae0daff1a6060cc5de950aec0396de9f3b52bc5/nvidia_curand-10.4.0.35-py3-none-manylinux_2_27_x86_64.whl",
+          "checksum": "sha256:1aee33a5da6e1db083fe2b90082def8915f30f3248d5896bcec36a579d941bfc",
+          "download_bytes": 59544258,
+          "installed_bytes": 134866646,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/a5/87/e3c9ee227b750e5b61572e7509f586cc8d494a4f7874b5163e734ed852c2/nvidia_cusolver-12.0.3.29-py3-none-manylinux_2_27_x86_64.whl",
+          "checksum": "sha256:6f54c2eed5edab54c224dd1852dde80ba76b2b78e6d3ce7344fef5dfc66d16ab",
+          "download_bytes": 193474165,
+          "installed_bytes": 237808196,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/ba/e8/b3f7a87cc719dca926c7baee92f2544de8909573a4126c85a9f1625431e8/nvidia_cusparse-12.6.2.49-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "checksum": "sha256:efcf0b01e3a0827c144feff5391456b8a06e9ce63dcd51c0943e32e605251952",
+          "download_bytes": 140247612,
+          "installed_bytes": 156575325,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/fd/53/43b0d71f4e702fa9733f8b4571fdca50a8813f1e450b656c239beff12315/nvidia_cusparselt_cu13-0.8.0-py3-none-manylinux2014_x86_64.whl",
+          "checksum": "sha256:25e30a8a7323935d4ad0340b95a0b69926eee755767e8e0b1cf8dd85b197d3fd",
+          "download_bytes": 169884119,
+          "installed_bytes": 233662662,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/f1/3a/dabb10684e60edfaf1a1c9984d12a668bc1091582099d4e03ac5b9983b51/nvidia_nccl_cu13-2.27.7-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "checksum": "sha256:b28a524abd8389b76a4a3f133c76a7aaa7005e47fcaa9d9603b90103927a3f93",
+          "download_bytes": 193901479,
+          "installed_bytes": 210679358,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/95/39/726edebeb76f3efc25c79f885429fa1227c9d200e20ea219bf724b382e19/nvidia_nvjitlink-13.0.39-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+          "checksum": "sha256:bc3179be558329ef9687884c6faa27cdc0659bdbc642432ec8cc6cc00d182627",
+          "download_bytes": 40709605,
+          "installed_bytes": 98881619,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/6f/e9/8530afb8ed38d16bbc89cec80a4dd6a52dbf59bc93e546c3658cfa8b1f9b/nvidia_nvshmem_cu13-3.3.24-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "checksum": "sha256:c14d09571697d2e57cb079c8daec88ab1c68cb3586532bfbd4886125a08339b7",
+          "download_bytes": 60390470,
+          "installed_bytes": 80903781,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/38/37/0d103c84e7884382a79a569b720965141f83dd1c5df9e3e00cbc02d7099c/nvidia_nvtx-13.0.39-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+          "checksum": "sha256:cc113127785c96db8a0fe715df92db9788777b4b3d1bd713d42f75969201b5ce",
+          "download_bytes": 147197,
+          "installed_bytes": 587165,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl",
+          "checksum": "sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c",
+          "download_bytes": 129956,
+          "installed_bytes": 499179,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/70/0b/59441cdbfdd342ed03c08af90a2fe16173f0cd48ab219f523b39ca059a79/peft-0.21.2-py3-none-any.whl",
+          "checksum": "sha256:106ab6077ff72c54d21577f9af5970e34bac7582cb14209f7b2b511e322a4eae",
+          "download_bytes": 835427,
+          "installed_bytes": 2969354,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/b5/70/5d8df3b09e25bce090399cf48e452d25c935ab72dad19406c77f4e828045/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl",
+          "checksum": "sha256:076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9",
+          "download_bytes": 155560,
+          "installed_bytes": 520630,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/72/b8/b864503789ef5c58597d2a7b4adbee62c26440ab1e682581fc6838df8947/pydantic-2.14.3-py3-none-any.whl",
+          "checksum": "sha256:3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8",
+          "download_bytes": 494071,
+          "installed_bytes": 1987038,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/2b/c0/1c8f2c8f1b03d3fe2fdd7962df8f5a744fe48c90b4c49615e4eb77d04141/pydantic_core-2.50.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "checksum": "sha256:fb2bb5b557080da398b866408117d98fe9731a12334afd0cdff221b458cdc5dc",
+          "download_bytes": 2260946,
+          "installed_bytes": 5401447,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl",
+          "checksum": "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+          "download_bytes": 1250147,
+          "installed_bytes": 4621166,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/74/27/e5b8f34d02d9995b80abcef563ea1f8b56d20134d8f4e5e81733b1feceb2/pyyaml-6.0.3-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "checksum": "sha256:0f29edc409a6392443abf94b9cf89ce99889a1dd5376d94316ae5145dfedd5d6",
+          "download_bytes": 801626,
+          "installed_bytes": 2877432,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/35/3c/d6f2b69b141b3d0aa82d69fbbfe2b38dc49138e3f6843cc763774202d024/regex-2026.11.9-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "checksum": "sha256:32183c31b090e1ee2bbb60898d236addc0029bf04a6def37175c2bb5419dcfb5",
+          "download_bytes": 808929,
+          "installed_bytes": 3058885,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl",
+          "checksum": "sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+          "download_bytes": 310654,
+          "installed_bytes": 1245816,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/28/50/f203ff3a3ddfe19308efc83c5a3a29ed02bf786732ec35e68bf9162f3365/safetensors-0.8.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "checksum": "sha256:fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774",
+          "download_bytes": 516040,
+          "installed_bytes": 1337729,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl",
+          "checksum": "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+          "download_bytes": 876263,
+          "installed_bytes": 3002768,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/e0/f9/0595336914c5619e5f28a1fb793285925a8cd4b432c9da0a987836c7f822/shellingham-1.5.4-py2.py3-none-any.whl",
+          "checksum": "sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+          "download_bytes": 9755,
+          "installed_bytes": 18479,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl",
+          "checksum": "sha256:e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+          "download_bytes": 6299353,
+          "installed_bytes": 26841861,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/2c/ca/ca6b93c7820df123b2662a9469e8facc826ccc94e98fdd0d615f6431e73a/tokenizers-0.23.2-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "checksum": "sha256:41c2f84d172449b4dadb9cdc508e3e364076613c35b16e76ecfe47a60d1e3305",
+          "download_bytes": 3386843,
+          "installed_bytes": 11701061,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://download-r2.pytorch.org/whl/cu130/torch-2.9.1%2Bcu130-cp313-cp313-manylinux_2_28_x86_64.whl",
+          "checksum": "sha256:bdec3d5e26a472d292ec48d9d56e3feda86f3e60744cb49c92603502ba34d331",
+          "download_bytes": 612632573,
+          "installed_bytes": 1176035008,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl",
+          "checksum": "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+          "download_bytes": 80199,
+          "installed_bytes": 233479,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/e8/d0/c502b60d684adbd98a8dc7d5bb866842772b816ac4354e4608be240041ae/transformers-5.17.0-py3-none-any.whl",
+          "checksum": "sha256:78ec1ce21579b38dfb83950a0658cd119f87212a2fcfdff478096ce9d6c03801",
+          "download_bytes": 12295140,
+          "installed_bytes": 49373988,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/27/46/8c3bbb5b0a19313f50edcaa363b599e5a1a5ac9683ead82b9b80fe497c8d/triton-3.5.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "checksum": "sha256:f3f4346b6ebbd4fad18773f5ba839114f4826037c9f2f34e0148894cd5dd3dba",
+          "download_bytes": 170470410,
+          "installed_bytes": 619148024,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/05/ff/51969745f31cea6bcd12151e668febcf979656316e67a7755942267c1273/typer-0.29.1-py3-none-any.whl",
+          "checksum": "sha256:00dbc549c13428bec1be55fe1f4d0fb8c6637a310e4f178ef14abe9534ee7b58",
+          "download_bytes": 121064,
+          "installed_bytes": 471365,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+          "checksum": "sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+          "download_bytes": 45571,
+          "installed_bytes": 182767,
+          "format": "wheel"
+        },
+        {
+          "role": "python_wheel",
+          "source": "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl",
+          "checksum": "sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+          "download_bytes": 14874,
+          "installed_bytes": 55266,
+          "format": "wheel"
+        }
+      ],
+      "entrypoint": "python/bin/python3.13",
+      "privilege": "user",
+      "description": "Pinned native CUDA training recipe v1: CPython3.13.18, PyTorch2.9.1+cu130, Transformers5.17.0, PEFT0.21.2, bitsandbytes0.50.2 and complete offline wheel closure. Qwen3 base bf16 LoRA / NF4 QLoRA, q_proj/v_proj, alpha=2*rank, dropout0, lr5e-4, seed1. Immutable single-GPU projection: omit Python Tcl/Tk GUI and unused headless terminfo data, six unused pip and eight setuptools Windows launchers, and unused CUDA/ROCm/XPU/MPI transport DSOs with exact pinned source/member ownership; rewrite only two declared MIT/BSD installed ELF RUNPATH slots with retained notices and derivative hashes. NVIDIA cuSPARSELt bytes remain unchanged; its exact trailing-empty RUNPATH is admitted only with a verified private empty owner-only 0500 framework cwd. Revalidate native closure before framework import. Original archives and wheel hashes/RECORD are preserved. NVIDIA CUDA driver and BF16-capable device required; no system package or driver modification. Primary runtime is BSD-3-Clause; dependencies retain their own licenses including NVIDIA CUDA terms. Discrete-GPU training measurements and product E2E remain required.",
+      "license": {
+        "spdx_id": "BSD-3-Clause",
+        "url": "https://github.com/pytorch/pytorch/blob/v2.9.1/LICENSE"
+      },
+      "verified": []
     }
   ]
 }

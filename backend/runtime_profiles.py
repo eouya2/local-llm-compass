@@ -19,9 +19,9 @@ DRIVER = re.compile(r"[0-9]+(\.[0-9]+)*")
 
 
 def engine(runtime):
-    """(Configuration.backend, catalog model format) a Lease.runtime executes: MLX runs MLX snapshots,
-    every llama.cpp build runs GGUF files. No other pairing is recommended, planned or leased."""
-    return ("mlx", "mlx") if runtime["backend"] == "mlx" else ("llama.cpp", "gguf")
+    """Configuration backend and actual model format, keyed by runtime family, never accelerator."""
+    return {"mlx-lm": ("mlx", "mlx"), "llama.cpp": ("llama.cpp", "gguf"),
+            "pytorch": ("pytorch", "safetensors-snapshot")}[runtime["name"]]
 
 
 def lease_runtime(profile):
@@ -50,8 +50,9 @@ def load(table=None):
         backend, accelerator = profile["runtime"]["backend"], profile["accelerator"]
         if (backend == "cpu") != (accelerator is None) or (accelerator and accelerator["backend"] != backend):
             raise ValueError("Runtime profile backend and accelerator disagree")
-        # Exactly one CPU profile per platform; GPU profiles unique per backend and driver floor.
-        key = platform + ((backend,) if backend == "cpu" else (backend, accelerator["min_driver_version"]))
+        # CUDA inference and training are distinct families on the same platform/device.
+        key = platform + (backend, profile["runtime"]["name"],
+                          None if accelerator is None else accelerator["min_driver_version"])
         if key in keys:
             raise ValueError("Runtime profile table maps one platform to several profiles")
         keys.add(key)
@@ -97,12 +98,11 @@ def applies(accelerator, device, os_name, context):
             and driver_at_least(observed(device.get("driver_version")), accelerator["min_driver_version"]))
 
 
-def select_runtimes(report):
-    """Applicable runtimes for one stored HW-01 report, GPU first then the platform's CPU profile.
+def select_runtimes(report, workload="inference"):
+    """Fixed runtimes for this workload, GPU first. CUDA families never overwrite each other.
 
-    Each entry is {"runtime": Lease.runtime, "device_id": GPU device id or "cpu"}. A GPU profile
-    binds the first inventory device it applies to; per backend only the profile with the highest
-    applicable min_driver_version is kept (CUDA 13 over CUDA 12). Empty when the platform is unknown.
+    Highest applicable driver floor wins within (runtime name, backend). PyTorch is training-only;
+    llama.cpp is inference-only. MLX supports both. Unknown platform/context/driver fails closed.
     """
     try:
         system = report["system"]
@@ -116,18 +116,23 @@ def select_runtimes(report):
     devices = inventory.get("devices", []) if isinstance(inventory, dict) else []
     chosen = {}
     for runtime in PROFILES:
+        if (runtime["name"] == "pytorch" and workload == "inference"
+                or runtime["name"] == "llama.cpp" and workload != "inference"):
+            continue
         if PLATFORMS[runtime["profile_id"]] != (os_name, architecture):
             continue
         accelerator = runtime["accelerator"]
         if accelerator is None:
-            chosen["cpu"] = {"runtime": runtime, "device_id": "cpu"}
+            chosen[(runtime["name"], "cpu")] = {"runtime": runtime, "device_id": "cpu"}
             continue
         device = next((item for item in devices if isinstance(item, dict)
                        and applies(accelerator, item, os_name, context)), None)
         if device is None:
             continue
-        current = chosen.get(accelerator["backend"])
+        key = (runtime["name"], accelerator["backend"])
+        current = chosen.get(key)
         if current is None or driver_at_least(accelerator["min_driver_version"] or "0",
                                               current["runtime"]["accelerator"]["min_driver_version"] or "0"):
-            chosen[accelerator["backend"]] = {"runtime": runtime, "device_id": device["id"]}
-    return [copy.deepcopy(chosen[backend]) for backend in BACKEND_ORDER if backend in chosen]
+            chosen[key] = {"runtime": runtime, "device_id": device["id"]}
+    return [copy.deepcopy(selection) for _, selection in sorted(
+        chosen.items(), key=lambda item: (BACKEND_ORDER.index(item[0][1]), item[0][0]))]

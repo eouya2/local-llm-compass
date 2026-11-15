@@ -1,9 +1,9 @@
 {
   "repository": "eouya2/local-llm-compass",
-  "revision": "d64a880f6fce33e0eda2b32d04682ba627e4c52d",
+  "revision": "892339541b10502456ee600de81383848c28724a",
   "files": {
-    "runtime-profiles.json": "4107fce152ee2afc2e8d02460a49a505d7924defd97634daf2a70ae4830d02d4",
-    "runtime-profiles.schema.json": "20fd4b7df6975519e6987adc8bc790d2f0f97394a25f69245bc456a79c845fa3"
+    "runtime-profiles.json": "526589be15b0f8c7ca9bda532472e46eeece27b7d57dde27ec9a9ca95cadd220",
+    "runtime-profiles.schema.json": "0304aa56b348b5f20cc2de4f6ccbd1382478f6de6a7bcc464e5f2cf6b8c0b686"
   },
-  "branch": "feature/15-mlx-runtime"
+  "branch": "feature/15-nvidia-dgpu-training"
 }

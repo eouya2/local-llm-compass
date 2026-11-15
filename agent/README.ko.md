@@ -615,7 +615,7 @@ CUDA의 `TrainingMetrics.peak_memory_bytes`는 `torch.cuda.max_memory_reserved()
 보수적 admission 정책이며 별도로 측정한 물리 메모리 peak로 표현하지 않습니다.
 
 실제 대상 장비에서 다음 도구가 **제품과 같은 snapshot·recipe 검증·캐시·staging·runner**로 실행합니다.
-별도 Torch 수동 설치나 이미지 변경은 필요하지 않습니다. agent의 기존 `plan` 의존성이 설치된 Python을 사용합니다.
+별도 Torch 수동 설치나 이미지 변경은 필요하지 않습니다. 현재 checkout의 agent와 `plan` 의존성을 설치한 Python(`pip install -e './agent[plan]'`)을 사용합니다.
 작업 디렉터리와 출력 상위 디렉터리는 미리 준비해야 하며 출력은 기존 파일을 덮어쓰지 않습니다.
 최대 다운로드 bytes(현재 CPython·전체 wheel·모델 합계 약 4.42 GB)를 출력하고 `--yes`로 로컬 실행을
 명시적으로 승인해야 취득을 시작합니다. 캐시에 있는 파일도 재검증하므로 실제 네트워크 전송량은 더 적을 수 있습니다.
