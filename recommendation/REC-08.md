@@ -86,6 +86,10 @@ M5 메모리·속도 측정값을 Spark/WSL 실측값으로 재사용하지 않�
 실측으로 정렬하면 trace의 `ranking_policy`는 `measured_quality`/`measured_speed`이고 reasons에
 "같은 평가 세트에서 실측한 정답률 순" 또는 "같은 비교군에서 실측한 생성 속도(tok/s) 순"을 남긴다.
 비교군은 adapter가 같은 평가 세트·장비/설정/측정 조건으로 비교 가능함을 확인해야 한다.
+`speed`·`quality`·`memory`에 `estimated: true`가 있으면 그 값은 측정이 아니라 HW-05 측정으로 맞춘
+추정식의 값이다(C8: 측정하지 않은 카탈로그 모델, 예: Hugging Face에서 가져온 모델). 같은 단위·같은
+비교군이면 실측값과 함께 정렬하며, 그 경우 정렬 reasons는 "실측·추정 … 순"으로 바뀌고, 추정값을 쓴
+후보에는 메모리·순위 값이 추정임을 밝히는 reasons를 더한다. `estimated`는 후보 ID에 들어가지 않는다.
 공통 tie-break는 설치 항목 수 → 예상 bytes → candidate_id 오름차순이다.
 
 카탈로그가 FAILED를 보고한 후보는 제외한다. PASSED를 받더라도 선택기는 실제 실행 증거의

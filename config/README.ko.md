@@ -48,4 +48,17 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 | `reserved_bytes` | 모든 host에 같은 값 적용(OS·다른 앱 여유) |
 | `speculative` | 같은 모델·문맥을 draft 있음/없음으로 모두 측정했고 draft 쪽 생성 속도가 더 빠를 때만 붙음. 메모리는 draft를 포함한 측정값. 현재는 MLX·CUDA의 Qwen3 8B/14B(draft Qwen3-0.6B)만 해당 |
 
+### 추정식 (`estimators`, C8)
+
+최상위 `estimators`(`version: estimate-v1`)는 같은 생성기가 같은 증적에서 맞춘 추정식이다. 측정하지 않은 카탈로그 모델(예: Hugging Face에서 가져온 모델, C6 `architecture` 필요)에 서버가 추정 option을 만들 때 쓴다(`backend/RECOMMENDATIONS.md`). 실측 option이 있는 모델에는 쓰지 않는다.
+
+| 값 | 내용 |
+| --- | --- |
+| `memory["<platform_id>/<backend>"]` | 필요량 = `weights_factor` × 파일 바이트 + `overhead_bytes` + `kv_factor` × KV 바이트/토큰 × 문맥. 그 플랫폼 option과 같은 측정(draft 없음)으로 맞춘 식, × `margin`(1.2) 후 `round_bytes`(0.5 GiB) 올림 |
+| `speed["<platform_id>/<backend>"]` | 생성 tok/s ~ 파일 바이트(`latency` / `bandwidth` / `power`), 그 플랫폼 실측 `speed`와 같은 `comparison_group`. 같은 장비 계열의 속도 실측이 없는 플랫폼은 없음 |
+| `quality` | 정답률 = `intercept` + `per_log_parameter` × ln(파라미터 수), [0, 1]. 실측 `quality`와 같은 `comparison_group` |
+| `validation` | 식마다 leave-one-model-out 오차(선택한 식과 다른 후보 식). 모든 행은 `docs/evidence/hw05/ESTIMATOR_VALIDATION.json` |
+
+식의 형태는 leave-one-out 평균 절대 오차가 가장 작은 것을 고른다. 근거(`reference`)는 검증 보고서다. 생성 시 spec의 `architectures`(`docs/evidence/hw05/MODEL_ARCHITECTURE.json`)와 `estimator_validation`이 필요하다.
+
 측정 장비: [`docs/evidence/hw05/MODEL_MATRIX.ko.md`](../docs/evidence/hw05/MODEL_MATRIX.ko.md).
