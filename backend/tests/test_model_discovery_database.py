@@ -14,9 +14,11 @@ import catalog
 from catalog_seed import provision_demo_models
 from contract import ROOT
 from hf_fixtures import FakeHub, serving
+import gpu_reports
 import job_control
 import model_manifests
 import models as m
+import recommendation_adapter
 import recommendations_api
 import test_database
 from test_database import sql
@@ -168,6 +170,37 @@ def test_import_refuses_unknown_foreign_expired_and_mismatched_selections(http):
         assert search(client, invalid).status_code == 400, invalid
     with serving(gguf_hub()):
         assert search(client, {"format": "gguf", "report_id": "report-missing"}).status_code == 404
+
+
+@pytest.mark.skipif(not (ROOT.parent / "recommendation/rec08_selector.py").is_file(),
+                    reason="REC-08 sources are outside the backend-only build context")
+def test_report_id_adds_c8_estimates_for_that_host(http, monkeypatch):
+    client, _, db = http
+    monkeypatch.syspath_prepend(str(ROOT.parent / "recommendation"))
+    monkeypatch.setenv("REC08_CPU_INPUTS", str(ROOT.parent / "config/rec08-cpu-inputs.demo.json"))
+    report = gpu_reports.apple()
+    with db.begin() as connection:
+        sql(connection, "INSERT INTO diagnostics(id,host_id,owner_id,status) VALUES ('diag-hf','host1','alice','succeeded')")
+        sql(connection, """INSERT INTO capability_reports(id,host_id,owner_id,diagnostic_id,runner_id,schema_version,report)
+            VALUES (:id,'host1','alice','diag-hf','runner1',:version,CAST(:report AS jsonb))""",
+            id=report["report_id"], version=report["schema_version"], report=json.dumps(report))
+    with serving(gguf_hub()):
+        body = search(client, {"format": "gguf", "query": "qwen3", "report_id": report["report_id"],
+                               "context_length": 16384}).json()
+    for item in body["found"]:
+        record = {key: value for key, value in item.items() if key not in ("in_catalog", "estimate")}
+        assert item["estimate"] == recommendation_adapter.estimate_record(record, report, 16384)
+        estimate = item["estimate"]
+        assert (estimate["platform_id"], estimate["backend"], estimate["context_length"]) == (
+            "apple-metal", "metal", 16384)
+        assert estimate["memory_bytes"] > item["size_bytes"] and estimate["generation_tokens_per_second"] > 0
+        assert 0 < estimate["quality_score"] < 1
+    # bob cannot use alice's report.
+    actor = http[1]
+    actor[0] = catalog.Principal("bob", permissions=frozenset({"catalog:write"}))
+    with serving(gguf_hub()):
+        assert search(client, {"format": "gguf", "report_id": report["report_id"]}).status_code == 404
+    actor[0] = WRITER
 
 
 def test_owner_credential_is_required(http, monkeypatch):

@@ -105,6 +105,7 @@ python model_discovery.py ../config/model-discovery.json --llama-arch <llama.cpp
   ModelInfo가 읽는 필드만)과 합성 GGUF/safetensors 헤더로 검색·정렬·선택, 모든 제외 코드, 헤더 파싱·Range 증가·상한,
   MLX digest·lease, HF 장애(5xx·429·연결 오류) 처리, 정책 생성, curated architecture와 migration backfill.
 - `tests/test_model_discovery_database.py`(PostgreSQL): 저장·가져오기·재전송·멱등성, 기존 파일 재사용, MLX lease,
-  소유자 인증(권한 없음·runner 403, LOCAL_OWNER_TOKEN 401/200), 502 시 무기록, 불변성.
+  소유자 인증(권한 없음·runner 403, LOCAL_OWNER_TOKEN 401/200), `report_id` 추정치(C8 `estimate_record`와 같은 값, 타인 report 404),
+  502 시 무기록, 불변성.
 - 실제 실행(2026-11-15, huggingface.co): curated 10개를 고정 revision에서 다시 읽어 revision·checksum(MLX digest 포함)·
   크기·양자화·architecture가 모두 같음을 확인했습니다.

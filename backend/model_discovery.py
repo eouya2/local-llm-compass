@@ -31,6 +31,7 @@ import catalog as c
 from contract import ROOT
 import models as m
 from model_manifests import RESOLVE, TREE, digest
+from recommendation_adapter import estimate_record
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 
@@ -622,7 +623,6 @@ def estimates(found, report, context_length):
     """Per-record C8 estimates for the owner's capability report; None without a report."""
     if report is None:
         return [None] * len(found)
-    from recommendation_adapter import estimate_record
     return [estimate_record(record, report, context_length) for record in found]
 
 
