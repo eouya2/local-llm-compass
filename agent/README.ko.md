@@ -136,7 +136,7 @@ agent/.venv/bin/llm-compass-agent connect \
 | `job.configuration.backend == "llama.cpp"` | `JOB_BACKEND_UNSUPPORTED` |
 | 이 장비의 HW-01 os/architecture에 맞는 패키지 내 runtime profile(CPU·GPU)이 하나 이상 존재 | `RUNTIME_PLATFORM_UNSUPPORTED` |
 | `lease.runtime.profile_id`가 이 플랫폼의 profile이고, `lease.runtime`이 그 profile에서 만든 v2 값과 **정확히** 같음(`license`=profile `license.spdx_id`, `accelerator`·`extra_artifacts` 포함, true≠1 구분) | `RUNTIME_PROFILE_MISMATCH` |
-| `lease.model`: 정확한 8개 필드, `format=gguf`, `gated=false`, sha256 checksum, 40/64-hex revision, https source(query·userinfo·fragment 없음), configuration의 model_id/revision 일치 | `MODEL_NOT_ALLOWED` |
+| `lease.model`: 정확한 8개 필드, `format=gguf`, `gated=false`, sha256 checksum, 40/64-hex revision, source는 그 revision에 고정된 Hugging Face 파일 URL `https://huggingface.co/<owner>/<repo>/resolve/<revision>/<경로>.gguf`(query·userinfo·fragment·`..`·dot 파일 없음), configuration의 model_id/revision 일치. 큐레이션 카탈로그와 서버가 Hugging Face에서 발견해 추가한 모델(C9)을 같은 규칙으로 검사하며 agent는 모델 목록을 따로 대조하지 않습니다. MLX(`format=mlx`)는 `files` 목록의 canonical digest가 checksum과 같고 `config.json`과 최상위 `*.safetensors`가 있어야 함([RUNTIME_PROFILES](../docs/RUNTIME_PROFILES.ko.md)) | `MODEL_NOT_ALLOWED` |
 | `model.size_bytes` ≤ 실행기 artifact 절대 상한(48 GiB, [크기 상한과 디스크 여유 공간](#크기-상한과-디스크-여유-공간)) | `MODEL_TOO_LARGE` |
 | `job.input`: prompt 1..4096자(NUL 없음), max_tokens 1..1024, dataset=null, 선택 `mode` ∈ `single`(기본)·`chat`, 선택 `idle_timeout_seconds` 60..3600(기본 600), 그 밖의 키 없음 | `JOB_INPUT_INVALID` |
 | `configuration.context_length`: 256..32768, 256 배수, max_tokens보다 큼 | `JOB_CONTEXT_UNSUPPORTED` |

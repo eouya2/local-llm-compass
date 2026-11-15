@@ -9,8 +9,8 @@ import pytest
 
 from compass_agent.job_worker import lease_runtime, load_profiles
 from compass_agent.mlx_contract import (
-    JOB_MLX_REQUEST, MLX_ADAPTER, MLX_SOURCE_REVISION, build_mlx_request, check_model_files, minimum_macos,
-    model_checksum, model_repo, validate_mlx_request,
+    JOB_MLX_REQUEST, MLX_ADAPTER, MLX_SOURCE_REVISION, build_mlx_request, check_model_files, gguf_repo,
+    minimum_macos, model_checksum, model_repo, validate_mlx_request,
 )
 from compass_agent.planning_validation import PlanError
 from compass_agent.runner_contract import validate_request
@@ -43,6 +43,36 @@ def test_agent_checksum_rule_matches_the_catalog_records():
         assert (entry["repo"], entry["revision"]) == (repo, revision)
         assert model_checksum(repo, revision, entry["files"]) == checksum
         check_model_files(repo, revision, entry["files"], size, checksum)
+
+
+def test_a_self_consistent_file_list_must_still_be_loadable_by_mlx_lm():
+    """config.json plus top-level weights; a discovered list without them is refused before any download."""
+    repo, revision = "test-only/discovered-8bit", "d" * 40
+    for paths in (["model.safetensors", "tokenizer.json"], ["config.json", "tokenizer.json"],
+                  ["config.json", "weights/model.safetensors"]):
+        files = [{"path": path, "source": f"https://huggingface.co/{repo}/resolve/{revision}/{path}",
+                  "checksum": "sha256:" + "a" * 64, "size_bytes": 1} for path in paths]
+        with pytest.raises(PlanError, match="^invalid_model_files$"):
+            check_model_files(repo, revision, files, len(files), model_checksum(repo, revision, files))
+
+
+@pytest.mark.parametrize("source,repo", [
+    ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/" + "a" * 40 + "/qwen2.5-0.5b-instruct-q8_0.gguf",
+     "Qwen/Qwen2.5-0.5B-Instruct-GGUF"),
+    ("https://huggingface.co/ggml-org/models/resolve/" + "a" * 40 + "/tinyllamas/stories260K.gguf", "ggml-org/models"),
+    ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/q8_0.gguf", None),
+    ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/" + "b" * 40 + "/q8_0.gguf", None),
+    ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/" + "a" * 40, None),
+    ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/" + "a" * 40 + "/q8_0.safetensors", None),
+    ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/" + "a" * 40 + "/../q8_0.gguf", None),
+    ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/" + "a" * 40 + "/.hidden.gguf", None),
+    ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/" + "a" * 40 + "/q8_0.gguf?download=1", None),
+    ("https://hf.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/" + "a" * 40 + "/q8_0.gguf", None),
+    ("https://huggingface.co/Qwen/resolve/" + "a" * 40 + "/q8_0.gguf", None),
+    (None, None),
+])
+def test_gguf_source_is_a_revision_pinned_huggingface_file(source, repo):
+    assert gguf_repo(source, "a" * 40) == repo
 
 
 def test_profile_maps_to_a_valid_mlx_request_bound_by_its_digest():

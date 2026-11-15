@@ -5,7 +5,9 @@ server lease (job_worker), like the llama.cpp job requests. Its digest binds the
 interpreter archive, every wheel, every model file, the accelerator and all
 generation parameters. The model's catalog checksum is the SHA-256 of its
 canonical manifest entry (contracts/mlx-model-manifests.schema.json); the agent
-recomputes it from the leased file list, so a lease cannot swap one file.
+recomputes it from the leased file list, so a lease cannot swap one file. The
+same rule covers curated models (contracts/mlx-model-manifests.json) and models
+the server discovered on Hugging Face: the lease's file list is the manifest.
 """
 
 import hashlib
@@ -40,8 +42,9 @@ _PYTHON_ARCHIVE = re.compile(
     r"cpython-(3\.(?:0|[1-9][0-9]?)\.(?:0|[1-9][0-9]{0,2}))\+[0-9]{8}-aarch64-apple-darwin-install_only\.tar\.gz\Z")
 _PYPI_WHEEL = re.compile(r"https://files\.pythonhosted\.org/packages/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{60}/"
                          r"[A-Za-z0-9._+-]+\.whl\Z")
-_HF_TREE = re.compile(r"https://huggingface\.co/([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)"
-                      r"/tree/([a-f0-9]{40})\Z")
+_HF_REPO = r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*"
+_HF_TREE = re.compile(r"https://huggingface\.co/(" + _HF_REPO + r")/tree/([a-f0-9]{40})\Z")
+_HF_GGUF = re.compile(r"https://huggingface\.co/(" + _HF_REPO + r")/resolve/([a-f0-9]{40})/(.{1,256}\.gguf)\Z")
 _MODEL_PATH = re.compile(r"(?!.*(^|/)\.{1,2}(/|$))[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\Z")
 _CHECKSUM = re.compile(r"sha256:[a-f0-9]{64}\Z")
 _FILE_KEYS = frozenset({"path", "source", "checksum", "size_bytes"})
@@ -78,12 +81,24 @@ def model_repo(source, revision):
     return match[1] if match and match[2] == revision else None
 
 
+def gguf_repo(source, revision):
+    """The repository of a ``https://huggingface.co/<repo>/resolve/<revision>/<path>.gguf`` source, or None.
+
+    A leased GGUF (curated or discovered, target or draft) is one file of a Hugging Face
+    repository at the leased commit; its checksum and size then pin the bytes.
+    """
+    match = _HF_GGUF.fullmatch(source) if isinstance(source, str) else None
+    return match[1] if match and match[2] == revision and _MODEL_PATH.fullmatch(match[3]) else None
+
+
 def check_model_files(repo, revision, files, size_bytes, checksum):
     """Raise PlanError unless ``files`` is the exact pinned manifest behind ``checksum``.
 
     Paths are unique, sorted and relative; each source is that repository's
-    ``resolve/<revision>/<path>`` URL; sizes sum to ``size_bytes``; and the
-    canonical digest of the list equals the catalog ``checksum``.
+    ``resolve/<revision>/<path>`` URL; sizes sum to ``size_bytes``; the
+    canonical digest of the list equals the catalog ``checksum``; and the set is
+    loadable by mlx-lm (``config.json`` plus top-level ``*.safetensors`` weights),
+    so an incomplete discovered file list is refused before anything is fetched.
     """
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_MODEL_FILES:
         raise PlanError("invalid_model_files")
@@ -104,6 +119,9 @@ def check_model_files(repo, revision, files, size_bytes, checksum):
         raise PlanError("model_size_mismatch")
     if model_checksum(repo, revision, files) != checksum:
         raise PlanError("model_checksum_mismatch")
+    paths = {item["path"] for item in files}
+    if "config.json" not in paths or not any("/" not in path and path.endswith(".safetensors") for path in paths):
+        raise PlanError("invalid_model_files")
 
 
 def python_version(source):
