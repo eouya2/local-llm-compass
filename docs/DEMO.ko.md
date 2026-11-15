@@ -4,7 +4,7 @@
 
 ## 시연 장비와 실측 기대값
 
-전제: #77–#81이 모두 병합된 스택이다(MLX 런타임, llama.cpp 추측 디코딩, 추천 입력 `8be1ace`).
+전제: #77–#81이 모두 병합된 스택이다(MLX 런타임, llama.cpp 추측 디코딩, 대화 모드, 추천 입력 `9f2003f`).
 
 | 장비 | 감지 | 추천 1순위 (quality) | 실측 (HW-05, `docs/evidence/hw05/MODEL_MATRIX.ko.md`) |
 | --- | --- | --- | --- |
@@ -15,6 +15,8 @@
 - 엔진은 같은 장비에서 측정한 속도로 정했다. Apple은 MLX가 모든 크기에서 llama.cpp Metal보다 15–46% 빠르다.
 - draft(추측 디코딩)는 측정상 빨라진 8B·14B에만 붙는다.
 - 코드처럼 예측하기 쉬운 출력에서는 효과가 더 크다. Spark 14B는 52.5 tok/s, M5 Metal 8B는 136 tok/s였다.
+- **순위도 실측으로 정한다.** quality 우선은 우리 장비에서 각 모델 파일로 Global-MMLU 한국어·영어 400문항을 풀린 정답률 순이다(14B MLX 0.693, 14B GGUF 0.685, 4B GGUF 0.625, 0.6B GGUF 0.418). speed 우선은 같은 장비에서 잰 생성 tok/s 순이다. 근거가 없는 장비(외장 NVIDIA)만 기존 크기 순서를 쓴다.
+- 문맥 16k·32k 후보도 나온다. M5는 실측이고, 다른 장비는 KV 크기로 외삽한 값이라 신뢰도가 `low`다.
 
 모델 다운로드가 가장 오래 걸린다(14B MLX 8.3 GB와 draft 0.6 GB, 14B GGUF 9 GB). **리허설 때 각 장비에서 한 번씩 실행해 agent 캐시를 채워 둔다.** 대용량 다운로드의 시간 제한은 파일 크기에 비례해 늘어난다(최소 512 KiB/s 기준). 이미 시작한 작업은 동의 만료(30분) 뒤에도 끊기지 않는다.
 
@@ -78,6 +80,9 @@ python3 -m venv /tmp/llmc-venv && /tmp/llmc-venv/bin/pip install './agent[plan]'
 ```bash
 WEB_PORT=18080 python3 tools/demo_flow.py register --name <장비> --secret-file <파일>
 WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority quality --yes
+# 대화 모드: 첫 메시지 뒤 --message 순서대로 주고받고 세션을 끝낸다(--message 없이 실행하면 터미널에서 입력)
+WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority quality --yes --chat \
+  --prompt "한국의 수도는 어디야?" --message "그곳에서 가 볼 만한 곳 하나만 추천해줘."
 ```
 
 진단부터 추천, 계획, 동의, 작업, 결과(tok/s, offload)까지 같은 단계를 터미널에 출력한다.
@@ -85,4 +90,5 @@ WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority qualit
 ## 알려진 한계
 - **Windows 네이티브 실행기 없음:** WSL2에서 실행한다. WSL2의 AMD/Intel GPU는 사용하지 않는다(REC-06).
 - **NVIDIA 외장 GPU 메모리 근거:** Spark CUDA 버퍼에서 빌려 와서 신뢰도가 `low`다. RTX 4080 실측은 #62에서 진행한다.
-- **작은 모델의 품질:** 0.6B 같은 작은 모델은 답변 품질이 낮다. 시연에는 quality 우선 결과(14B/4B)를 쓴다.
+- **작은 모델의 품질:** 0.6B 같은 작은 모델은 답변 품질이 낮다(정답률 0.42). 시연에는 quality 우선 결과(14B/4B)를 쓴다.
+- **품질 점수의 해상도:** 표본 400문항이라 4B와 8B, 8B와 14B는 95% 신뢰구간이 겹친다. 한국어 정답률은 모든 모델에서 영어보다 5.5–14점 낮다.
