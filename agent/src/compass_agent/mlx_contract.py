@@ -253,16 +253,29 @@ def request_schema():
     })
     # Optional: a chat session (absent = one generation); mlx-lm's server instead of ``generate``.
     schema["properties"]["session"] = session_schema()
+    from .runner_contract import generation_defaults_schema
+
+    schema["properties"]["generation_defaults"] = generation_defaults_schema()
     # Optional: training (lora/qlora) with a pinned dataset fetched over the runner channel.
     schema["properties"]["training"] = _object({
         "workload": {"enum": ["lora", "qlora"]},
         "lora_rank": {"type": "integer", "minimum": 1, "maximum": 256},
+        "num_layers": {"type": "integer", "minimum": 1, "maximum": 128},
+        "batch_size": {"type": "integer", "minimum": 1, "maximum": 64},
         "iters": {"type": "integer", "minimum": 1, "maximum": 10000},
         "max_seq_length": {"type": "integer", "minimum": 1, "maximum": 32768},
         "dataset": _object({
-            "dataset_id": {"type": "string", "minLength": 3, "maxLength": 128},
+            "dataset_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"},
             "revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
-            "license": {"type": "string"},
+            "license": {"type": "string", "minLength": 1},
+            "checksum": checksum,
+            "manifest_checksum": checksum,
+            "manifest_size_bytes": {"type": "integer", "minimum": 1, "maximum": 65536},
+            "files": {"type": "array", "minItems": 4, "maxItems": 4, "items": _object({
+                "path": {"enum": ["train.jsonl", "valid.jsonl", "test.jsonl", "eval_prompts.json"]},
+                "checksum": checksum,
+                "size_bytes": {"type": "integer", "minimum": 1, "maximum": 64 * 1024 * 1024},
+            })},
         }),
     })
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
@@ -284,12 +297,21 @@ def validate_mlx_request(spec):
     digest = canonical_digest(spec)
     if next(StrictValidator(request_schema(), format_checker=FormatChecker()).iter_errors(spec), None) is not None:
         raise PlanError("invalid_runner_request")
-    kinds = (MLX_SERVER_ADAPTER if "session" in spec else MLX_ADAPTER) if "training" not in spec \
-        else MLX_TRAIN_ADAPTER
-    if spec["adapter"] != kinds or ("training" in spec and "session" in spec):
+    training = spec.get("training")
+    expected = MLX_TRAIN_ADAPTER if training else MLX_SERVER_ADAPTER if "session" in spec else MLX_ADAPTER
+    if spec["adapter"] != expected:
         raise PlanError("invalid_runner_request")
-    if "training" in spec and (spec["parameters"].get("prompt") is not None
-                               or spec["parameters"].get("max_tokens") is not None):
+    if training:
+        if ("session" in spec or "speculative" in spec or spec["parameters"]["prompt"] is not None
+                or spec["parameters"]["max_tokens"] is not None
+                or training["max_seq_length"] != spec["parameters"]["context_tokens"]):
+            raise PlanError("invalid_runner_request")
+        files = training["dataset"]["files"]
+        if (len({item["path"] for item in files}) != 4
+                or next(item["checksum"] for item in files if item["path"] == "train.jsonl")
+                != training["dataset"]["checksum"]):
+            raise PlanError("invalid_runner_request")
+    elif spec["parameters"]["prompt"] is None or spec["parameters"]["max_tokens"] is None:
         raise PlanError("invalid_runner_request")
     runtime, wheels, model = spec["runtime_artifact"], spec["runtime_extras"], spec["model"]
     version = python_version(runtime["source"])
@@ -415,6 +437,8 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings, spe
                                   "num_draft_tokens": speculative["num_draft_tokens"]}
     if session is not None:
         request["session"] = dict(session)
+        if model.get("generation_defaults") is not None:
+            request["generation_defaults"] = json.loads(json.dumps(model["generation_defaults"]))
     return request
 
 

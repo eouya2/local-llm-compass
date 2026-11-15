@@ -146,9 +146,25 @@ def request_schema(gpu=False):
     })
     # Optional: a chat session (absent = one generation); always llama-server.
     schema["properties"]["session"] = session_schema()
+    schema["properties"]["generation_defaults"] = generation_defaults_schema()
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$defs"] = definitions
     return schema
+
+
+def generation_defaults_schema():
+    """Source-linked published sampling values (optional on job requests)."""
+    return {"type": "object", "additionalProperties": False, "required": ["temperature", "top_p", "source"],
+            "properties": {
+                "temperature": {"type": "number", "minimum": 0},
+                "top_p": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+                "top_k": {"type": "integer", "minimum": 0},
+                "min_p": {"type": "number", "minimum": 0, "maximum": 1},
+                "repetition_penalty": {"type": "number", "exclusiveMinimum": 0},
+                "presence_penalty": {"type": "number", "minimum": -2, "maximum": 2},
+                "max_new_tokens_hint": {"type": "integer", "minimum": 1, "maximum": 32768},
+                "source": {"type": "string", "pattern": r"^https://[^\s]+$"},
+            }}
 
 
 def session_schema():

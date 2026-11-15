@@ -151,9 +151,10 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 
 1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 `llama-completion` 실행 → 50%. 캐시에 완성본이 없는 artifact는 받기 전에 `<workspace>/cache` volume의 여유 공간이 `크기 + max(1 GiB, 10%)` 이상인지 확인합니다.
 2. 실행 기본값: threads=가장 빠른 코어 계층의 물리 코어 수(macOS `hw.perflevel0`, 그 외 SMT를 뺀 물리 코어, 최대 256), seed=1, 실행 timeout 600초(`--job-timeout`, 최대 3600), 출력 로그 합계 1 MiB, artifact당 다운로드 기한 600초 또는 `크기 / 512 KiB/s` 중 긴 쪽(`--job-download-timeout`이 최솟값). 스레드를 코어 수 전부로 늘리면 오히려 느려집니다. M5 Max(6+12코어)에서 18스레드는 상위 6코어보다 Qwen3-0.6B 4.7배, 8B 1.8배 느렸습니다.
-**학습(LoRA/QLoRA).** `workload`가 `lora`/`qlora`인 작업은 MLX 런타임의 `mlx_lm.lora`로 실행한다. 입력 프롬프트는 없고(`input: null`), 대신 고정된 데이터셋(`job.dataset`, sha256 pin)을 runner 자격으로 서버에서 내려받아 모든 파일의 해시를 검증한다. 같은 평가 프롬프트를 학습 전·후로 greedy 생성해 정답 키워드 적중 수를 비교하고, 반복당 시간과 adapter의 sha256·크기를 결과에 남긴다(adapter는 작업 디렉터리 안에만 있다). CPU·CUDA 학습은 측정 근거가 없어 실행기를 두지 않았다(`JOB_WORKLOAD_UNSUPPORTED`).
 
-**모델별 샘플링.** 대화 세션은 lease가 `generation_defaults`를 실어 오면 그 모델이 스스로 권장한 값(temperature·top_p·top_k·min_p, 출처 URL)을 쓰고, 없으면 Qwen3 카드의 비사고 프리셋(0.7/0.8/20/0)을 쓴다. 세션 로그의 `session.sampling`/`sampling_source`에 실제 값과 출처만 기록된다(내용 없음). 단발 측정 작업은 여전히 greedy다.
+**학습(LoRA/QLoRA).** `lora`/`qlora` 작업은 고정 MLX 런타임의 학습 API를 사용합니다. `input: null`과 동의한 데이터셋 revision·파일별 SHA-256을 받아, 해당 작업의 유효한 lease로만 데이터를 내려받습니다. rank·학습 층 수·batch·반복 횟수·시퀀스 길이를 그대로 적용하고, 학습 전후 검증 손실·답변·키워드 적중·MLX 메모리·시간을 `training_metrics`로 저장합니다. adapter 두 파일은 각각 실제 SHA-256과 크기를 기록하고 PC의 private 작업 디렉터리에 남습니다. 취소·기한·출력 한도는 추론과 같은 `ProcessRunner`로 강제합니다. 예제는 8bit base의 LoRA와 4bit base의 QLoRA이며, 동일 사실을 반복한 **암기 확인용**입니다. CUDA·CPU 학습은 미검증이므로 리소스 부족으로 단정하지 않고 지원 후보에서 제외합니다.
+
+**모델별 샘플링.** 대화 세션은 `Lease.model.generation_defaults`를 검증한 뒤 실행 요청에 포함합니다. 모델이 게시한 temperature·top_p·top_k·min_p·반복/등장 페널티를 적용하고, 세션 manifest와 `Chat sampling:` 로그에 실제 값과 출처만 남깁니다. llama.cpp의 반복 페널티는 `repeat_penalty`, MLX는 `repetition_penalty`로 전달합니다. 게시된 값이 없으면 출처가 표시된 프리셋을 사용하며 최적값으로 주장하지 않습니다. 단발 측정 작업은 여전히 greedy입니다.
 
 3. 종료 후 log 업로드: 요약 1건(profile, model@revision, context, max_tokens, threads, exit code, 소요 시간, 출력 bytes), GPU면 `GPU offload: device <dev>, N/M layers`, 성공한 실행의 `Performance:` 1건, stdout 앞부분 최대 2,000자 미리보기. 미리보기는 workspace·home·작업 경로를 `[local path]`로 바꾼 뒤 제어 문자와 chat 표식(맨 앞의 빈 `<think></think>`, 끝의 `[end of text]`)을 제거하고 자릅니다(output artifact checksum은 원본 stdout 기준). prompt·stderr·로컬 경로·토큰은 올리지 않습니다. 실패 시 `Job failed: CODE` error 항목이 추가됩니다.
 

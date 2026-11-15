@@ -262,8 +262,8 @@ def _leased_model_ok(model, mlx):
     table. A GGUF source must be the revision-pinned Hugging Face ``resolve`` URL of one ``.gguf``
     file at the leased revision; its checksum and size then pin the bytes.
     """
-    return (isinstance(model, dict) and model.keys() <= _OPTIONAL_MODEL_KEYS
-            and model.keys() >= (_MLX_MODEL_KEYS if mlx else _MODEL_KEYS)
+    keys = _MLX_MODEL_KEYS if mlx else _MODEL_KEYS
+    return (isinstance(model, dict) and keys <= model.keys() <= (keys | {"generation_defaults"})
             and _generation_defaults_ok(model.get("generation_defaults"))
             and model["format"] == ("mlx" if mlx else "gguf") and model["gated"] is False
             and isinstance(model["model_id"], str) and bool(_ID.fullmatch(model["model_id"]))
@@ -279,15 +279,19 @@ def _generation_defaults_ok(value):
     if value is None:
         return True
     if not isinstance(value, dict) or set(value) - {"temperature", "top_p", "top_k", "min_p",
-                                                   "repetition_penalty", "max_new_tokens_hint", "source"}:
+                                                   "repetition_penalty", "presence_penalty",
+                                                   "max_new_tokens_hint", "source"}:
         return False
-    bounds = {"temperature": (0.0, 2.0), "top_p": (0.0, 1.0), "top_k": (1, 1000),
-              "min_p": (0.0, 1.0), "repetition_penalty": (1.0, 2.0), "max_new_tokens_hint": (1, 32768)}
+    bounds = {"temperature": (0.0, float("inf")), "top_p": (1e-9, 1.0), "top_k": (0, float("inf")),
+              "min_p": (0.0, 1.0), "repetition_penalty": (1e-9, float("inf")),
+              "presence_penalty": (-2.0, 2.0), "max_new_tokens_hint": (1, 32768)}
     for key, (low, high) in bounds.items():
         if key not in value:
             continue
         item = value[key]
-        if not isinstance(item, (int, float)) or isinstance(item, bool) or not low <= item <= high:
+        integer = key in ("top_k", "max_new_tokens_hint")
+        if ((integer and type(item) is not int) or not isinstance(item, (int, float))
+                or isinstance(item, bool) or not math.isfinite(item) or not low <= item <= high):
             return False
     return "temperature" in value and "top_p" in value and _https(value.get("source", ""))
 
@@ -327,27 +331,26 @@ def _check_speculative(speculative, model, mlx):
             raise JobRefused("DRAFT_TOKENIZER_MISMATCH") from None
 
 
-def _training_settings(configuration, dataset):
-    """The lease's training plan (REC-03/04) or None; MLX-only until another backend is measured."""
+def _training_settings(configuration, dataset, manifest):
+    """The consented training settings and dataset byte pins; no estimates become execution grants."""
     settings = configuration.get("training")
     if configuration.get("workload") not in ("lora", "qlora"):
+        if settings is not None or manifest is not None:
+            raise JobRefused("JOB_INPUT_INVALID")
         return None
     if (not isinstance(settings, dict) or configuration.get("backend") != "mlx"
-            or not isinstance(dataset, dict)):
+            or not isinstance(dataset, dict) or not isinstance(manifest, dict)):
         raise JobRefused("JOB_WORKLOAD_UNSUPPORTED")
     plan = {"workload": configuration["workload"], "lora_rank": settings.get("lora_rank"),
+            "num_layers": settings.get("num_layers"), "batch_size": configuration.get("batch_size"),
             "iters": settings.get("iters"), "max_seq_length": settings.get("max_seq_length")}
-    if any(not _int(plan[key]) or plan[key] < 1 for key in
-           ("lora_rank", "iters", "max_seq_length")) or plan["max_seq_length"] > _MAX_CONTEXT:
-        raise JobRefused("JOB_INPUT_INVALID")
     revision = dataset.get("revision")
     if (not isinstance(revision, str) or not _REVISION.fullmatch(revision)
-            or settings.get("dataset_revision") != revision):
+            or settings.get("dataset_revision") != revision
+            or configuration.get("context_length") != plan["max_seq_length"]):
         raise JobRefused("JOB_INPUT_INVALID")
-    plan["dataset"] = {"dataset_id": dataset.get("dataset_id"), "revision": revision,
-                       "license": dataset.get("license")}
-    if not isinstance(plan["dataset"]["dataset_id"], str) or not 3 <= len(plan["dataset"]["dataset_id"]) <= 128:
-        raise JobRefused("JOB_INPUT_INVALID")
+    plan["dataset"] = {key: dataset.get(key) for key in ("dataset_id", "revision", "license", "checksum")}
+    plan["dataset"].update(manifest)
     return plan
 
 
@@ -360,7 +363,7 @@ def authorize(lease, profiles, platform, settings):
     """
     job = lease["job"]
     configuration = job["configuration"]
-    training = _training_settings(configuration, job.get("dataset"))
+    training = _training_settings(configuration, job.get("dataset"), lease.get("dataset_manifest"))
     if configuration.get("workload") != "inference" and training is None:
         raise JobRefused("JOB_WORKLOAD_UNSUPPORTED")
     backends = _JOB_BACKENDS.get(configuration.get("backend"))
@@ -500,6 +503,8 @@ def build_request(runtime, model, supplied, context, platform, settings, specula
                                   "num_draft_tokens": speculative["num_draft_tokens"]}
     if session is not None:
         request["session"] = dict(session)
+        if model.get("generation_defaults") is not None:
+            request["generation_defaults"] = json.loads(json.dumps(model["generation_defaults"]))
     return request
 
 
@@ -807,7 +812,7 @@ class JobWorker:
         return {"log_id": "log_" + uuid.uuid4().hex, "sequence": run.log_sequence,
                 "recorded_at": _stamp(), "level": level, "message": message[:4096]}
 
-    def _finish(self, run, status, validation, code, entries, artifacts=()):
+    def _finish(self, run, status, validation, code, entries, artifacts=(), training_metrics=None):
         if run.lost():
             self._emit(job_event(run.job_id, "session_lost" if "session" in run.reasons else "lease_lost"))
             return
@@ -825,8 +830,9 @@ class JobWorker:
                 self._emit(job_event(run.job_id, "logs_unreported", reason=exc.code,
                                      http_status=exc.http_status))
         try:
+            extra = {} if training_metrics is None else {"training_metrics": training_metrics}
             self._client.submit_result(run.job_id, run.lease_id, run.next_sequence(), status, validation,
-                                       code, list(artifacts), attempts=attempts)
+                                       code, list(artifacts), attempts=attempts, **extra)
         except ConnectionFailure as exc:
             if exc.code in SESSION_ENDING:
                 self._session_lost(run, exc)
@@ -939,23 +945,33 @@ class JobWorker:
         try:
             if run.abort.is_set():
                 return None, None, None
-            runtime_path, extra_paths, model, draft = self._acquire(run, spec, digest)
+            runtime_path, extra_paths, model, _ = self._acquire(run, spec, digest)
+            self._executor.jobs.mkdir(mode=0o700, exist_ok=True)
+            def fetch(name, limit):
+                return self._client.fetch_dataset_file(run.job_id, run.lease_id, name, limit)
+
             runner = MlxTrainingRunner(spec, runtime_path, extra_paths, model, self._executor.jobs,
-                                       self._client, approved_digest=digest)
+                                       fetch, approved_digest=digest)
             self._attach(run, runner)
             started = time.monotonic()
             runner.start()
-            self._progress(run, 50, "Training started (dataset verified, evaluating the base model)")
-            metrics = runner.wait()
+            self._progress(run, 50, "Pinned dataset verified; evaluating and training on MLX")
+            manifest = runner.wait()
             run.duration = time.monotonic() - started
-            manifest = {"state": "succeeded", "training": metrics}
             return manifest, None, runner
         except DatasetDownloadFailed:
-            return None, "dataset_download_failed", runner
+            return runner.wait() if runner and runner.job_dir else None, "dataset_download_failed", runner
+        except ConnectionFailure as error:
+            if error.code in SESSION_ENDING:
+                self._session_lost(run, error)
+            return runner.wait() if runner and runner.job_dir else None, "dataset_download_failed", runner
         except PlanError as error:
-            return None, error.code, runner
+            return runner.wait() if runner and runner.job_dir else None, error.code, runner
         except OSError:
-            return None, "runner_io_failed", runner
+            return runner.wait() if runner and runner.job_dir else None, "runner_io_failed", runner
+        finally:
+            if runner is not None:
+                runner.close()
 
     def _inference(self, run, spec, digest):
         runner = None
@@ -1133,6 +1149,11 @@ class JobWorker:
             answered=stats.answered, failed=stats.failed, code=process.get("returncode", "unknown"),
             duration="unknown" if run.duration is None else "%.1f s" % run.duration)
         entries = [self._entry(run, level, summary)]
+        from .chat_session import sampling_of
+
+        values, source = sampling_of(spec)
+        entries.append(self._entry(run, "info", "Chat sampling: " + json.dumps(
+            {"source": source, **values}, sort_keys=True, ensure_ascii=False)))
         line = _offload_line(gpu, manifest)
         if line is not None:
             entries.append(self._entry(run, level, line))
@@ -1176,12 +1197,9 @@ class JobWorker:
                     before=metrics["keyword_hits_before"], after=metrics["keyword_hits_after"],
                     items=metrics["eval_items"], seconds=metrics["seconds"], iters=metrics["iters"],
                     spi=metrics["seconds_per_iter"], kib=metrics["adapter_bytes"] // 1024)))
-            for label, answers in (("before", metrics["before"]), ("after", metrics["after"])):
-                preview = " | ".join(answer.strip().replace("\n", " ")[:80] for answer in answers[:3])
-                entries.append(self._entry(run, "info", "Training eval {} (first 3): {}".format(label, preview)))
-            for path in getattr(runner, "adapter_paths", lambda: [])():
+            for item in runner.adapter_artifacts():
                 artifacts.append({"artifact_id": "adapter_" + uuid.uuid4().hex, "kind": "adapter",
-                                  "checksum": metrics["adapter_checksum"], "size_bytes": path.stat().st_size,
+                                  "checksum": item["checksum"], "size_bytes": item["size_bytes"],
                                   "media_type": "application/octet-stream"})
         return entries
 
@@ -1212,7 +1230,8 @@ class JobWorker:
                 entries.extend(self._run_entries(run, spec, manifest, runner, artifacts))
             if code is not None:
                 entries.append(self._entry(run, "error", "Job " + status + ": " + code))
-            self._finish(run, status, validation, code, entries, artifacts if status == "succeeded" else ())
+            self._finish(run, status, validation, code, entries, artifacts if status == "succeeded" else (),
+                         training_metrics=(manifest.get("training") if manifest and status == "succeeded" else None))
         else:
             self._emit(job_event(run.job_id, "session_lost" if "session" in reasons else "lease_lost"))
         if runner is not None and manifest is not None and manifest.get("runtime_retained"):

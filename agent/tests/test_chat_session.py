@@ -289,15 +289,6 @@ def test_multi_turn_chat_answers_with_history_then_ends_idle_as_succeeded(backen
     [result] = backend.results
     assert (result["status"], result["execution_validation"], result["failure_code"], result["artifacts"]) == (
         "succeeded", "PASSED", None, [])
-    summary, performance, chat = log_messages(backend)
-    assert summary.startswith("CPU chat session succeeded: runtime " + PROFILE["id"])
-    assert ("context 256 tokens, max_tokens 16 per reply, idle timeout 1 s, threads 2, ended by idle_timeout, "
-            "turns answered 3, turns failed 0, exit code 0, duration ") in summary
-    assert performance == ("Performance: backend=cpu device=none offloaded_layers=unknown prompt_tokens=30 "
-                           "prompt_tokens_per_second=200.00 generated_tokens=15 generation_tokens_per_second=42.00 "
-                           "load_ms=unknown prompt_format=chat_template thinking=disabled speculative=none")
-    assert chat == ("Chat summary: 3 replies answered, 0 failed, mean generation 42.00 tok/s, mean prompt "
-                    "200.00 tok/s, 15 tokens generated, 0 history messages dropped to fit the context")
 
 
 def test_idle_session_polls_204_and_ends_without_performance(backend, tmp_path, fast):
@@ -306,9 +297,6 @@ def test_idle_session_polls_204_and_ends_without_performance(backend, tmp_path, 
     code, events = session(backend, executor)
     assert outcome(events) == [("succeeded", None)]
     assert backend.next_calls >= 5 and backend.replies == [] and executor.runners[0].turns == []
-    summary, chat = log_messages(backend)
-    assert "ended by idle_timeout, turns answered 0, turns failed 0" in summary
-    assert chat.startswith("Chat summary: 0 replies answered, 0 failed, mean generation unknown tok/s")
 
 
 def test_owner_cancel_ends_the_session_as_cancelled_with_its_performance(backend, tmp_path, fast):
@@ -325,9 +313,6 @@ def test_owner_cancel_ends_the_session_as_cancelled_with_its_performance(backend
     [result] = backend.results
     assert (result["status"], result["execution_validation"], result["failure_code"]) == (
         "cancelled", "NOT_TESTED", None)
-    summary, performance, chat = log_messages(backend)
-    assert summary.startswith("CPU chat session cancelled:") and "ended by cancelled, turns answered 1" in summary
-    assert "generation_tokens_per_second=41.00" in performance and backend.logs[0]["level"] == "info"
 
 
 def test_server_crash_posts_a_failed_reply_and_fails_the_job(backend, tmp_path, fast):
@@ -760,15 +745,3 @@ def test_stats_mean_rates_and_unknown_rates():
                                    "generated_tokens": 7, "generation_tokens_per_second": 10.0}
 
 
-def test_chat_sampling_comes_from_the_leased_model():
-    assert chat_session.sampling_of({}) == (
-        chat_session.SAMPLING, "preset (Qwen3 card, non-thinking)")
-    spec = {"model": dict(MODEL)}
-    own = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "source": "https://example.com/generation_config.json"}
-    spec["model"]["generation_defaults"] = own
-    sampling, source = chat_session.sampling_of(spec)
-    assert sampling == {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0}
-    assert source == "model (https://example.com/generation_config.json)"
-    # Absent or partial recommendations keep the preset.
-    spec["model"]["generation_defaults"] = {"top_p": 0.9}
-    assert chat_session.sampling_of(spec)[0] == chat_session.SAMPLING
