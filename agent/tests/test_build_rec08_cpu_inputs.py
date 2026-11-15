@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -322,3 +323,113 @@ def test_extrapolated_kv_is_counted_as_the_memory_model_counts_it(tmp_path):
     assert (got[("nvidia-spark", LARGE, 6144)]["memory_bytes"], got[("nvidia-wsl", LARGE, 6144)]["memory_bytes"]) == (
         5 * GIB, 3 * GIB)
     assert all(got[(platform, LARGE, 6144)]["memory_confidence"] == "low" for platform in ("nvidia-spark", "nvidia-wsl"))
+
+
+ESTIMATED = ("qwen3-0-6b", "qwen3-4b", "qwen3-8b", "qwen3-14b")
+
+
+def architecture_report(models):
+    """models: {model_id: (base_model, parameters)}; bits per weight from the catalog size."""
+    return {"schema_version": "hw05-model-architecture-v1", "models": [
+        {"catalog_model_id": model_id, "base_model": base, "family": "qwen3", "parameters": parameters,
+         "bits_per_weight": round(CATALOG[model_id]["size_bytes"] * 8 / parameters, 4),
+         "checksum": CATALOG[model_id]["checksum"]} for model_id, (base, parameters) in models.items()]}
+
+
+def estimator_tree(tmp_path, rss, tps=None, platforms=(CPU_APPLE, CPU_WSL), quality=None):
+    """One labelled arm64 CPU matrix measuring every model at 2048 and 8192 tokens."""
+    runs = {(model_id, context): {"peak_rss_bytes_max": rss(model_id, context),
+                                  "eval_tokens_per_second_median": (tps or (lambda m: 10.0))(model_id)}
+            for model_id in ESTIMATED for context in (2048, 8192)}
+    arm = matrix("macos", "aarch64", runs) | {
+        "machine_label": "m5", "parameters": {"prompt_sha256": "ab" * 32, "max_tokens": 128}}
+    files = {"arm.json": arm, "arch.json": architecture_report(
+        {model_id: (model_id, 2 ** index * 10 ** 9) for index, model_id in enumerate(ESTIMATED)})}
+    if quality:
+        files["quality.json"] = quality_report(quality)
+    spec = write_tree(tmp_path, files, list(platforms))
+    spec["matrices"] = ["arm.json"]
+    spec |= {"architectures": "arch.json", "estimator_validation": "docs/evidence/hw05/ESTIMATOR_VALIDATION.json",
+             "kv_bytes_per_token": {model_id: 64 * 1024 for model_id in ESTIMATED}}
+    if quality:
+        spec["quality"] = "quality.json"
+    return spec
+
+
+def test_memory_estimator_recovers_the_measured_relation_and_publishes_leave_one_out_errors(tmp_path):
+    # Need = 1.5 x file bytes + KV of the context (CPU RSS counts it once): the affine form is exact.
+    spec = estimator_tree(tmp_path, lambda m, context: int(1.5 * CATALOG[m]["size_bytes"]) + 64 * 1024 * context)
+    estimators = build_inputs.build(spec, root=tmp_path)["estimators"]
+    fit = estimators["memory"]["cpu-apple/cpu"]
+    # affine and proportional are both exact here; either recovers the factor and no overhead.
+    assert fit["form"] in ("affine", "proportional") and abs(fit["overhead_bytes"]) <= 1
+    assert (fit["weights_factor"], fit["kv_factor"], fit["margin"]) == (1.5, 1, 1.2)
+    assert fit["reference"] == ("https://github.com/eouya2/local-llm-compass/blob/" + "0" * 40
+                                + "/docs/evidence/hw05/ESTIMATOR_VALIDATION.json")
+    summary = estimators["validation"]["memory"]["cpu-apple/cpu"]
+    assert (summary["models"], summary["points"], summary["memory_bytes_cover_measured_need"]) == (4, 8, "8/8")
+    assert summary["max_abs_error_percent"] < 0.01 and set(summary["alternatives"]) == {
+        "affine", "unit_weights", "proportional"}
+    # The x86 platform measured nothing: it is sized from the arm64 class like its borrowed options,
+    # but gets no speed estimator (no measurement of its own class).
+    assert estimators["memory"]["cpu-wsl/cpu"]["weights_factor"] == 1.5
+    assert set(estimators["speed"]) == {"cpu-apple/cpu"}
+    report = build_inputs.check_estimators(spec, root=tmp_path)
+    rows = [row for row in report["rows"] if row["estimator"] == "memory" and row["key"] == "cpu-apple/cpu"]
+    assert len(rows) == 8 and all(row["covers_measured_need"] for row in rows)
+    assert "reference" not in report["fits"]["memory"]["cpu-apple/cpu"]
+
+
+def test_leave_one_out_picks_the_form_that_predicts_unseen_models_best(tmp_path):
+    # A fixed 1 GiB overhead on top of the file: unit_weights and affine are exact, proportional is not.
+    spec = estimator_tree(tmp_path, lambda m, context: CATALOG[m]["size_bytes"] + GIB + 64 * 1024 * context)
+    estimators = build_inputs.build(spec, root=tmp_path)["estimators"]
+    fit = estimators["memory"]["cpu-apple/cpu"]
+    assert fit["form"] in ("affine", "unit_weights") and abs(fit["overhead_bytes"] - GIB) <= 2
+    summary = estimators["validation"]["memory"]["cpu-apple/cpu"]
+    assert summary["alternatives"]["proportional"] > 1 > summary["mean_abs_error_percent"]
+
+
+def test_speed_estimator_fits_tokens_per_second_against_file_bytes_in_the_measured_group(tmp_path):
+    bandwidth = 100 * GIB  # tok/s = bytes per second / file bytes
+    spec = estimator_tree(tmp_path, lambda m, context: 2 * CATALOG[m]["size_bytes"],
+                          tps=lambda m: bandwidth / CATALOG[m]["size_bytes"])
+    value = build_inputs.build(spec, root=tmp_path)
+    fit = value["estimators"]["speed"]["cpu-apple/cpu"]
+    measured_group = value["options"][0]["speed"]["comparison_group"]
+    # Every form contains this relation (latency with no fixed cost, power with exponent -1).
+    assert fit["comparison_group"] == measured_group
+    assert build_inputs.predict_speed(fit["form"], fit, 2 * GIB) == pytest.approx(50.0, rel=1e-4)
+    assert value["estimators"]["validation"]["speed"]["cpu-apple/cpu"]["max_abs_error_percent"] < 0.01
+
+
+def test_quality_estimator_is_a_log_parameter_trend_left_out_per_base_model(tmp_path):
+    # Accuracy = 0.1 + 0.05 x ln(parameters / 1e9); parameters 1, 2, 4, 8 billion.
+    scores = {model_id: round(0.1 + 0.05 * math.log(2 ** index), 6) for index, model_id in enumerate(ESTIMATED)}
+    spec = estimator_tree(tmp_path, lambda m, context: 2 * CATALOG[m]["size_bytes"], quality=scores)
+    estimators = build_inputs.build(spec, root=tmp_path)["estimators"]
+    fit = estimators["quality"]
+    assert fit["form"] == "log_parameters" and fit["comparison_group"].startswith("global-mmlu@")
+    assert fit["per_log_parameter"] == pytest.approx(0.05, rel=1e-4)
+    assert build_inputs.predict_quality(fit, {"parameters": 16 * 10 ** 9, "bits_per_weight": 4.5}) == pytest.approx(
+        0.1 + 0.05 * math.log(16), abs=1e-4)
+    # Clamped to an accuracy.
+    assert build_inputs.predict_quality(fit, {"parameters": 10 ** 30, "bits_per_weight": 4.5}) == 1.0
+    summary = estimators["validation"]["quality"]
+    assert (summary["models"], summary["files"]) == (4, 4) and summary["max_abs_error"] < 1e-4
+
+
+def test_estimators_need_three_models_and_architecture_of_the_catalog_file(tmp_path):
+    spec = estimator_tree(tmp_path, lambda m, context: 2 * CATALOG[m]["size_bytes"])
+    arm = json.loads((tmp_path / "arm.json").read_text())
+    arm["results"] = arm["results"][:2]
+    (tmp_path / "arm.json").write_text(json.dumps(arm))
+    estimators = build_inputs.build(spec, root=tmp_path)["estimators"]
+    assert (estimators["memory"], estimators["speed"]) == ({}, {})
+    report = json.loads((tmp_path / "arch.json").read_text())
+    report["models"][0]["checksum"] = "sha256:" + "f" * 64
+    (tmp_path / "arch.json").write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="is not that catalog file"):
+        build_inputs.build(spec, root=tmp_path)
+    del spec["architectures"]
+    assert "estimators" not in build_inputs.build(spec, root=tmp_path)

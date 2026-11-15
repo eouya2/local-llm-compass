@@ -1,0 +1,2270 @@
+{
+  "schema_version": "hw05-estimator-validation-v1",
+  "scheme": "leave-one-model-out: every measured model (quality: every base model with all its files) is predicted by the form fitted on the other models only",
+  "fits": {
+    "memory": {
+      "apple-metal/mlx": {
+        "memory": "unified",
+        "form": "unit_weights",
+        "weights_factor": 1.0,
+        "overhead_bytes": 350481934,
+        "kv_factor": 1,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      },
+      "apple-metal/metal": {
+        "memory": "unified",
+        "form": "affine",
+        "weights_factor": 1.00565,
+        "overhead_bytes": 483777036,
+        "kv_factor": 2,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      },
+      "nvidia-spark/cuda": {
+        "memory": "unified",
+        "form": "affine",
+        "weights_factor": 1.96416,
+        "overhead_bytes": 1378146301,
+        "kv_factor": 2,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      },
+      "nvidia-linux/cuda": {
+        "memory": "discrete",
+        "form": "affine",
+        "weights_factor": 0.96304,
+        "overhead_bytes": 783668250,
+        "kv_factor": 1,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      },
+      "nvidia-wsl/cuda": {
+        "memory": "discrete",
+        "form": "affine",
+        "weights_factor": 0.96304,
+        "overhead_bytes": 783668250,
+        "kv_factor": 1,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      },
+      "cpu-apple/cpu": {
+        "memory": "system",
+        "form": "proportional",
+        "weights_factor": 1.90001,
+        "overhead_bytes": 0,
+        "kv_factor": 1,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      },
+      "cpu-linux-aarch64/cpu": {
+        "memory": "system",
+        "form": "proportional",
+        "weights_factor": 1.90001,
+        "overhead_bytes": 0,
+        "kv_factor": 1,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      },
+      "cpu-linux/cpu": {
+        "memory": "system",
+        "form": "proportional",
+        "weights_factor": 1.6201,
+        "overhead_bytes": 0,
+        "kv_factor": 1,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      },
+      "cpu-wsl/cpu": {
+        "memory": "system",
+        "form": "proportional",
+        "weights_factor": 1.6201,
+        "overhead_bytes": 0,
+        "kv_factor": 1,
+        "margin": 1.2,
+        "round_bytes": 536870912
+      }
+    },
+    "speed": {
+      "apple-metal/mlx": {
+        "form": "latency",
+        "seconds_per_token": 0.00100105,
+        "seconds_per_byte": 1.958e-12,
+        "comparison_group": "hw05:apple-m5-max-128gb:mlx:prompt-1b6ac1767401:128tok"
+      },
+      "apple-metal/metal": {
+        "form": "power",
+        "log_coefficient": 22.5135,
+        "exponent": -0.809373,
+        "comparison_group": "hw05:apple-m5-max-128gb:metal:prompt-1b6ac1767401:128tok"
+      },
+      "nvidia-spark/cuda": {
+        "form": "bandwidth",
+        "bytes_per_second": 229179000000.0,
+        "comparison_group": "hw05:dgx-spark-gb10-128gb:cuda:prompt-1b6ac1767401:128tok"
+      },
+      "cpu-apple/cpu": {
+        "form": "bandwidth",
+        "bytes_per_second": 151645000000.0,
+        "comparison_group": "hw05:apple-m5-max-128gb:cpu:prompt-1b6ac1767401:128tok"
+      },
+      "cpu-linux-aarch64/cpu": {
+        "form": "bandwidth",
+        "bytes_per_second": 151645000000.0,
+        "comparison_group": "hw05:apple-m5-max-128gb:cpu:prompt-1b6ac1767401:128tok"
+      },
+      "cpu-linux/cpu": {
+        "form": "bandwidth",
+        "bytes_per_second": 60305400000.0,
+        "comparison_group": "hw05:wsl2-ryzen7-8745hs-16gb:cpu:prompt-1b6ac1767401:128tok"
+      },
+      "cpu-wsl/cpu": {
+        "form": "bandwidth",
+        "bytes_per_second": 60305400000.0,
+        "comparison_group": "hw05:wsl2-ryzen7-8745hs-16gb:cpu:prompt-1b6ac1767401:128tok"
+      }
+    },
+    "quality": {
+      "form": "log_parameters",
+      "intercept": -1.3778,
+      "per_log_parameter": 0.0885365,
+      "range": [
+        0.0,
+        1.0
+      ],
+      "comparison_group": "global-mmlu@0e619dbeb342:test:ko200+en200:seed20261115:v1"
+    }
+  },
+  "summary": {
+    "memory": {
+      "apple-metal/mlx": {
+        "form": "unit_weights",
+        "models": 5,
+        "points": 20,
+        "mean_abs_error_percent": 0.1885,
+        "max_abs_error_percent": 0.62,
+        "memory_bytes_cover_measured_need": "20/20",
+        "alternatives": {
+          "affine": 0.2325,
+          "unit_weights": 0.1885,
+          "proportional": 7.5838
+        }
+      },
+      "apple-metal/metal": {
+        "form": "affine",
+        "models": 5,
+        "points": 20,
+        "mean_abs_error_percent": 0.2527,
+        "max_abs_error_percent": 1.58,
+        "memory_bytes_cover_measured_need": "20/20",
+        "alternatives": {
+          "affine": 0.2527,
+          "unit_weights": 0.448,
+          "proportional": 6.8275
+        }
+      },
+      "nvidia-spark/cuda": {
+        "form": "affine",
+        "models": 5,
+        "points": 10,
+        "mean_abs_error_percent": 3.9435,
+        "max_abs_error_percent": 8.76,
+        "memory_bytes_cover_measured_need": "10/10",
+        "alternatives": {
+          "affine": 3.9435,
+          "unit_weights": 42.9612,
+          "proportional": 15.1355
+        }
+      },
+      "nvidia-linux/cuda": {
+        "form": "affine",
+        "models": 5,
+        "points": 10,
+        "mean_abs_error_percent": 3.015,
+        "max_abs_error_percent": 6.21,
+        "memory_bytes_cover_measured_need": "10/10",
+        "alternatives": {
+          "affine": 3.015,
+          "unit_weights": 3.2647,
+          "proportional": 16.8123
+        }
+      },
+      "nvidia-wsl/cuda": {
+        "form": "affine",
+        "models": 5,
+        "points": 10,
+        "mean_abs_error_percent": 3.015,
+        "max_abs_error_percent": 6.21,
+        "memory_bytes_cover_measured_need": "10/10",
+        "alternatives": {
+          "affine": 3.015,
+          "unit_weights": 3.2647,
+          "proportional": 16.8123
+        }
+      },
+      "cpu-apple/cpu": {
+        "form": "proportional",
+        "models": 5,
+        "points": 20,
+        "mean_abs_error_percent": 3.4185,
+        "max_abs_error_percent": 7.62,
+        "memory_bytes_cover_measured_need": "20/20",
+        "alternatives": {
+          "affine": 4.4102,
+          "unit_weights": 53.3554,
+          "proportional": 3.4185
+        }
+      },
+      "cpu-linux-aarch64/cpu": {
+        "form": "proportional",
+        "models": 5,
+        "points": 20,
+        "mean_abs_error_percent": 3.4185,
+        "max_abs_error_percent": 7.62,
+        "memory_bytes_cover_measured_need": "20/20",
+        "alternatives": {
+          "affine": 4.4102,
+          "unit_weights": 53.3554,
+          "proportional": 3.4185
+        }
+      },
+      "cpu-linux/cpu": {
+        "form": "proportional",
+        "models": 4,
+        "points": 8,
+        "mean_abs_error_percent": 11.153,
+        "max_abs_error_percent": 39.13,
+        "memory_bytes_cover_measured_need": "8/8",
+        "alternatives": {
+          "affine": 17.3209,
+          "unit_weights": 50.4224,
+          "proportional": 11.153
+        }
+      },
+      "cpu-wsl/cpu": {
+        "form": "proportional",
+        "models": 4,
+        "points": 8,
+        "mean_abs_error_percent": 11.153,
+        "max_abs_error_percent": 39.13,
+        "memory_bytes_cover_measured_need": "8/8",
+        "alternatives": {
+          "affine": 17.3209,
+          "unit_weights": 50.4224,
+          "proportional": 11.153
+        }
+      }
+    },
+    "speed": {
+      "apple-metal/mlx": {
+        "form": "latency",
+        "models": 5,
+        "mean_abs_error_percent": 4.663,
+        "max_abs_error_percent": 8.55,
+        "alternatives": {
+          "latency": 4.663,
+          "bandwidth": 22.4501,
+          "power": 7.9343
+        }
+      },
+      "apple-metal/metal": {
+        "form": "power",
+        "models": 5,
+        "mean_abs_error_percent": 4.6135,
+        "max_abs_error_percent": 11.0,
+        "alternatives": {
+          "latency": 10.855,
+          "bandwidth": 20.807,
+          "power": 4.6135
+        }
+      },
+      "nvidia-spark/cuda": {
+        "form": "bandwidth",
+        "models": 5,
+        "mean_abs_error_percent": 5.3795,
+        "max_abs_error_percent": 12.61,
+        "alternatives": {
+          "latency": 8.1474,
+          "bandwidth": 5.3795,
+          "power": 6.8285
+        }
+      },
+      "cpu-apple/cpu": {
+        "form": "bandwidth",
+        "models": 5,
+        "mean_abs_error_percent": 9.8231,
+        "max_abs_error_percent": 14.89,
+        "alternatives": {
+          "latency": 10.7072,
+          "bandwidth": 9.8231,
+          "power": 13.7035
+        }
+      },
+      "cpu-linux-aarch64/cpu": {
+        "form": "bandwidth",
+        "models": 5,
+        "mean_abs_error_percent": 9.8231,
+        "max_abs_error_percent": 14.89,
+        "alternatives": {
+          "latency": 10.7072,
+          "bandwidth": 9.8231,
+          "power": 13.7035
+        }
+      },
+      "cpu-linux/cpu": {
+        "form": "bandwidth",
+        "models": 4,
+        "mean_abs_error_percent": 6.2519,
+        "max_abs_error_percent": 13.29,
+        "alternatives": {
+          "latency": 13.5729,
+          "bandwidth": 6.2519,
+          "power": 9.8959
+        }
+      },
+      "cpu-wsl/cpu": {
+        "form": "bandwidth",
+        "models": 4,
+        "mean_abs_error_percent": 6.2519,
+        "max_abs_error_percent": 13.29,
+        "alternatives": {
+          "latency": 13.5729,
+          "bandwidth": 6.2519,
+          "power": 9.8959
+        }
+      }
+    },
+    "quality": {
+      "form": "log_parameters",
+      "models": 5,
+      "files": 10,
+      "mean_abs_error": 0.0263,
+      "max_abs_error": 0.0546,
+      "alternatives": {
+        "log_parameters": 0.0263,
+        "log_parameters_bits": 0.0503
+      }
+    }
+  },
+  "rows": [
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-0-6b-mlx",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1233879040,
+      "predicted_need_bytes": 1235631478,
+      "error_percent": 0.14,
+      "predicted_memory_bytes": 1610612736,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-0-6b-mlx",
+      "context_tokens": 8192,
+      "measured_need_bytes": 1934163968,
+      "predicted_need_bytes": 1940274550,
+      "error_percent": 0.32,
+      "predicted_memory_bytes": 2684354560,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-0-6b-mlx",
+      "context_tokens": 16384,
+      "measured_need_bytes": 2877095936,
+      "predicted_need_bytes": 2879798646,
+      "error_percent": 0.09,
+      "predicted_memory_bytes": 3758096384,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-0-6b-mlx",
+      "context_tokens": 32768,
+      "measured_need_bytes": 4751572992,
+      "predicted_need_bytes": 4758846838,
+      "error_percent": 0.15,
+      "predicted_memory_bytes": 5905580032,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-1-7b-mlx",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1564721152,
+      "predicted_need_bytes": 1570538940,
+      "error_percent": 0.37,
+      "predicted_memory_bytes": 2147483648,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-1-7b-mlx",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2268872704,
+      "predicted_need_bytes": 2275182012,
+      "error_percent": 0.28,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-1-7b-mlx",
+      "context_tokens": 16384,
+      "measured_need_bytes": 3208560640,
+      "predicted_need_bytes": 3214706108,
+      "error_percent": 0.19,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-1-7b-mlx",
+      "context_tokens": 32768,
+      "measured_need_bytes": 5088772096,
+      "predicted_need_bytes": 5093754300,
+      "error_percent": 0.1,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-14b-mlx",
+      "context_tokens": 2048,
+      "measured_need_bytes": 9006465024,
+      "predicted_need_bytes": 9010420916,
+      "error_percent": 0.04,
+      "predicted_memory_bytes": 11274289152,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-14b-mlx",
+      "context_tokens": 8192,
+      "measured_need_bytes": 10013097984,
+      "predicted_need_bytes": 10017053876,
+      "error_percent": 0.04,
+      "predicted_memory_bytes": 12348030976,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-14b-mlx",
+      "context_tokens": 16384,
+      "measured_need_bytes": 11355340800,
+      "predicted_need_bytes": 11359231156,
+      "error_percent": 0.03,
+      "predicted_memory_bytes": 13958643712,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-14b-mlx",
+      "context_tokens": 32768,
+      "measured_need_bytes": 14044856320,
+      "predicted_need_bytes": 14043585716,
+      "error_percent": -0.01,
+      "predicted_memory_bytes": 17179869184,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-4b-mlx",
+      "context_tokens": 2048,
+      "measured_need_bytes": 2945989888,
+      "predicted_need_bytes": 2927804500,
+      "error_percent": -0.62,
+      "predicted_memory_bytes": 3758096384,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-4b-mlx",
+      "context_tokens": 8192,
+      "measured_need_bytes": 3851959552,
+      "predicted_need_bytes": 3833774164,
+      "error_percent": -0.47,
+      "predicted_memory_bytes": 4831838208,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-4b-mlx",
+      "context_tokens": 16384,
+      "measured_need_bytes": 5059919104,
+      "predicted_need_bytes": 5041733716,
+      "error_percent": -0.36,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-4b-mlx",
+      "context_tokens": 32768,
+      "measured_need_bytes": 7475838208,
+      "predicted_need_bytes": 7457652820,
+      "error_percent": -0.24,
+      "predicted_memory_bytes": 9126805504,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-8b-mlx",
+      "context_tokens": 2048,
+      "measured_need_bytes": 5272240128,
+      "predicted_need_bytes": 5277310150,
+      "error_percent": 0.1,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-8b-mlx",
+      "context_tokens": 8192,
+      "measured_need_bytes": 6178144256,
+      "predicted_need_bytes": 6183279814,
+      "error_percent": 0.08,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-8b-mlx",
+      "context_tokens": 16384,
+      "measured_need_bytes": 7386234880,
+      "predicted_need_bytes": 7391239366,
+      "error_percent": 0.07,
+      "predicted_memory_bytes": 9126805504,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/mlx",
+      "form": "unit_weights",
+      "model_id": "qwen3-8b-mlx",
+      "context_tokens": 32768,
+      "measured_need_bytes": 9801252864,
+      "predicted_need_bytes": 9807158470,
+      "error_percent": 0.06,
+      "predicted_memory_bytes": 11811160064,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/mlx",
+      "form": "latency",
+      "model_id": "qwen3-0-6b-mlx",
+      "measured_tokens_per_second": 447.18,
+      "predicted_tokens_per_second": 435.71,
+      "error_percent": -2.56
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/mlx",
+      "form": "latency",
+      "model_id": "qwen3-1-7b-mlx",
+      "measured_tokens_per_second": 342.298,
+      "predicted_tokens_per_second": 341.18,
+      "error_percent": -0.33
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/mlx",
+      "form": "latency",
+      "model_id": "qwen3-14b-mlx",
+      "measured_tokens_per_second": 57.216,
+      "predicted_tokens_per_second": 60.41,
+      "error_percent": 5.59
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/mlx",
+      "form": "latency",
+      "model_id": "qwen3-4b-mlx",
+      "measured_tokens_per_second": 171.935,
+      "predicted_tokens_per_second": 186.63,
+      "error_percent": 8.55
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/mlx",
+      "form": "latency",
+      "model_id": "qwen3-8b-mlx",
+      "measured_tokens_per_second": 104.54,
+      "predicted_tokens_per_second": 97.96,
+      "error_percent": -6.29
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1740231147,
+      "predicted_need_bytes": 1767750229,
+      "error_percent": 1.58,
+      "predicted_memory_bytes": 2147483648,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 3157283307,
+      "predicted_need_bytes": 3177036373,
+      "error_percent": 0.63,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 5045801451,
+      "predicted_need_bytes": 5056084565,
+      "error_percent": 0.2,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 8820937195,
+      "predicted_need_bytes": 8814180949,
+      "error_percent": -0.08,
+      "predicted_memory_bytes": 10737418240,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 2231783915,
+      "predicted_need_bytes": 2241829680,
+      "error_percent": 0.45,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 3648066027,
+      "predicted_need_bytes": 3651115824,
+      "error_percent": 0.08,
+      "predicted_memory_bytes": 4831838208,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 5535896043,
+      "predicted_need_bytes": 5530164016,
+      "error_percent": -0.1,
+      "predicted_memory_bytes": 6979321856,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 9312424427,
+      "predicted_need_bytes": 9288260400,
+      "error_percent": -0.26,
+      "predicted_memory_bytes": 11274289152,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 10189459947,
+      "predicted_need_bytes": 10224154260,
+      "error_percent": 0.34,
+      "predicted_memory_bytes": 12348030976,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 12210016747,
+      "predicted_need_bytes": 12237420180,
+      "error_percent": 0.22,
+      "predicted_memory_bytes": 15032385536,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 14902546923,
+      "predicted_need_bytes": 14921774740,
+      "error_percent": 0.13,
+      "predicted_memory_bytes": 18253611008,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 20289589739,
+      "predicted_need_bytes": 20290483860,
+      "error_percent": 0.0,
+      "predicted_memory_bytes": 24696061952,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 3587854827,
+      "predicted_need_bytes": 3598309120,
+      "error_percent": 0.29,
+      "predicted_memory_bytes": 4831838208,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 5406904811,
+      "predicted_need_bytes": 5410248448,
+      "error_percent": 0.06,
+      "predicted_memory_bytes": 6979321856,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 7830540779,
+      "predicted_need_bytes": 7826167552,
+      "error_percent": -0.06,
+      "predicted_memory_bytes": 9663676416,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 12681875947,
+      "predicted_need_bytes": 12658005760,
+      "error_percent": -0.19,
+      "predicted_memory_bytes": 15569256448,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 6136140267,
+      "predicted_need_bytes": 6142049576,
+      "error_percent": 0.1,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 7954797035,
+      "predicted_need_bytes": 7953988904,
+      "error_percent": -0.01,
+      "predicted_memory_bytes": 9663676416,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 10378498539,
+      "predicted_need_bytes": 10369908008,
+      "error_percent": -0.08,
+      "predicted_memory_bytes": 12884901888,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "apple-metal/metal",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 15230030315,
+      "predicted_need_bytes": 15201746216,
+      "error_percent": -0.19,
+      "predicted_memory_bytes": 18253611008,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/metal",
+      "form": "power",
+      "model_id": "qwen3-0-6b",
+      "measured_tokens_per_second": 370.97,
+      "predicted_tokens_per_second": 371.26,
+      "error_percent": 0.08
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/metal",
+      "form": "power",
+      "model_id": "qwen3-1-7b",
+      "measured_tokens_per_second": 265.76,
+      "predicted_tokens_per_second": 249.18,
+      "error_percent": -6.24
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/metal",
+      "form": "power",
+      "model_id": "qwen3-14b",
+      "measured_tokens_per_second": 52.58,
+      "predicted_tokens_per_second": 52.55,
+      "error_percent": -0.05
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/metal",
+      "form": "power",
+      "model_id": "qwen3-4b",
+      "measured_tokens_per_second": 136.53,
+      "predicted_tokens_per_second": 151.54,
+      "error_percent": 11.0
+    },
+    {
+      "estimator": "speed",
+      "key": "apple-metal/metal",
+      "form": "power",
+      "model_id": "qwen3-8b",
+      "measured_tokens_per_second": 87.69,
+      "predicted_tokens_per_second": 82.69,
+      "error_percent": -5.7
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 3250325585,
+      "predicted_need_bytes": 3535140833,
+      "error_percent": 8.76,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 4678473809,
+      "predicted_need_bytes": 4944426977,
+      "error_percent": 5.68,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 4233499443,
+      "predicted_need_bytes": 4428100510,
+      "error_percent": 4.6,
+      "predicted_memory_bytes": 5368709120,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 5661508403,
+      "predicted_need_bytes": 5837386654,
+      "error_percent": 3.11,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 19697054187,
+      "predicted_need_bytes": 19831904923,
+      "error_percent": 0.68,
+      "predicted_memory_bytes": 24159191040,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 21729337835,
+      "predicted_need_bytes": 21845170843,
+      "error_percent": 0.53,
+      "predicted_memory_bytes": 26306674688,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 7305830727,
+      "predicted_need_bytes": 6757117152,
+      "error_percent": -7.51,
+      "predicted_memory_bytes": 8589934592,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 9136877895,
+      "predicted_need_bytes": 8569056480,
+      "error_percent": -6.21,
+      "predicted_memory_bytes": 10737418240,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 11736121999,
+      "predicted_need_bytes": 11892301174,
+      "error_percent": 1.33,
+      "predicted_memory_bytes": 14495514624,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-spark/cuda",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 13567140495,
+      "predicted_need_bytes": 13704240502,
+      "error_percent": 1.01,
+      "predicted_memory_bytes": 16642998272,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "speed",
+      "key": "nvidia-spark/cuda",
+      "form": "bandwidth",
+      "model_id": "qwen3-0-6b",
+      "measured_tokens_per_second": 296.47,
+      "predicted_tokens_per_second": 281.86,
+      "error_percent": -4.93
+    },
+    {
+      "estimator": "speed",
+      "key": "nvidia-spark/cuda",
+      "form": "bandwidth",
+      "model_id": "qwen3-1-7b",
+      "measured_tokens_per_second": 176.38,
+      "predicted_tokens_per_second": 179.29,
+      "error_percent": 1.65
+    },
+    {
+      "estimator": "speed",
+      "key": "nvidia-spark/cuda",
+      "form": "bandwidth",
+      "model_id": "qwen3-14b",
+      "measured_tokens_per_second": 26.31,
+      "predicted_tokens_per_second": 25.25,
+      "error_percent": -4.04
+    },
+    {
+      "estimator": "speed",
+      "key": "nvidia-spark/cuda",
+      "form": "bandwidth",
+      "model_id": "qwen3-4b",
+      "measured_tokens_per_second": 83.36,
+      "predicted_tokens_per_second": 93.87,
+      "error_percent": 12.61
+    },
+    {
+      "estimator": "speed",
+      "key": "nvidia-spark/cuda",
+      "form": "bandwidth",
+      "model_id": "qwen3-8b",
+      "measured_tokens_per_second": 46.96,
+      "predicted_tokens_per_second": 45.24,
+      "error_percent": -3.67
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1726920785,
+      "predicted_need_bytes": 1833638475,
+      "error_percent": 6.18,
+      "predicted_memory_bytes": 2684354560,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2437855313,
+      "predicted_need_bytes": 2538281547,
+      "error_percent": 4.12,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 2203267891,
+      "predicted_need_bytes": 2276906677,
+      "error_percent": 3.34,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2914202419,
+      "predicted_need_bytes": 2981549749,
+      "error_percent": 2.31,
+      "predicted_memory_bytes": 3758096384,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 9785856491,
+      "predicted_need_bytes": 9785081531,
+      "error_percent": -0.01,
+      "predicted_memory_bytes": 11811160064,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 10798780907,
+      "predicted_need_bytes": 10791714491,
+      "error_percent": -0.07,
+      "predicted_memory_bytes": 13421772800,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 3664437575,
+      "predicted_need_bytes": 3436894845,
+      "error_percent": -6.21,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 4576698695,
+      "predicted_need_bytes": 4342864509,
+      "error_percent": -5.11,
+      "predicted_memory_bytes": 5368709120,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 5857460879,
+      "predicted_need_bytes": 5948475318,
+      "error_percent": 1.55,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-linux/cuda",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 6769721999,
+      "predicted_need_bytes": 6854444982,
+      "error_percent": 1.25,
+      "predicted_memory_bytes": 8589934592,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1726920785,
+      "predicted_need_bytes": 1833638475,
+      "error_percent": 6.18,
+      "predicted_memory_bytes": 2684354560,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2437855313,
+      "predicted_need_bytes": 2538281547,
+      "error_percent": 4.12,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 2203267891,
+      "predicted_need_bytes": 2276906677,
+      "error_percent": 3.34,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2914202419,
+      "predicted_need_bytes": 2981549749,
+      "error_percent": 2.31,
+      "predicted_memory_bytes": 3758096384,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 9785856491,
+      "predicted_need_bytes": 9785081531,
+      "error_percent": -0.01,
+      "predicted_memory_bytes": 11811160064,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-14b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 10798780907,
+      "predicted_need_bytes": 10791714491,
+      "error_percent": -0.07,
+      "predicted_memory_bytes": 13421772800,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 3664437575,
+      "predicted_need_bytes": 3436894845,
+      "error_percent": -6.21,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-4b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 4576698695,
+      "predicted_need_bytes": 4342864509,
+      "error_percent": -5.11,
+      "predicted_memory_bytes": 5368709120,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 5857460879,
+      "predicted_need_bytes": 5948475318,
+      "error_percent": 1.55,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "nvidia-wsl/cuda",
+      "form": "affine",
+      "model_id": "qwen3-8b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 6769721999,
+      "predicted_need_bytes": 6854444982,
+      "error_percent": 1.25,
+      "predicted_memory_bytes": 8589934592,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1651687424,
+      "predicted_need_bytes": 1764564775,
+      "error_percent": 6.83,
+      "predicted_memory_bytes": 2147483648,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2355691520,
+      "predicted_need_bytes": 2469207847,
+      "error_percent": 4.82,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 3295576064,
+      "predicted_need_bytes": 3408731943,
+      "error_percent": 3.43,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 5175279616,
+      "predicted_need_bytes": 5287780135,
+      "error_percent": 2.17,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 2519105536,
+      "predicted_need_bytes": 2673849665,
+      "error_percent": 6.14,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 3214180352,
+      "predicted_need_bytes": 3378492737,
+      "error_percent": 5.11,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 4153655296,
+      "predicted_need_bytes": 4318016833,
+      "error_percent": 3.96,
+      "predicted_memory_bytes": 5368709120,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 6033981440,
+      "predicted_need_bytes": 6197065025,
+      "error_percent": 2.7,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-14b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 17695260672,
+      "predicted_need_bytes": 17388465915,
+      "error_percent": -1.73,
+      "predicted_memory_bytes": 20937965568,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-14b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 18388008960,
+      "predicted_need_bytes": 18395098875,
+      "error_percent": 0.04,
+      "predicted_memory_bytes": 22548578304,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-14b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 19730448384,
+      "predicted_need_bytes": 19737276155,
+      "error_percent": 0.03,
+      "predicted_memory_bytes": 24159191040,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-14b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 22415212544,
+      "predicted_need_bytes": 22421630715,
+      "error_percent": 0.03,
+      "predicted_memory_bytes": 27380416512,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 5438832640,
+      "predicted_need_bytes": 5024347578,
+      "error_percent": -7.62,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 6343622656,
+      "predicted_need_bytes": 5930317242,
+      "error_percent": -6.52,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 7552516096,
+      "predicted_need_bytes": 7138276794,
+      "error_percent": -5.48,
+      "predicted_memory_bytes": 8589934592,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 9969238016,
+      "predicted_need_bytes": 9554195898,
+      "error_percent": -4.16,
+      "predicted_memory_bytes": 11811160064,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 9833578496,
+      "predicted_need_bytes": 9903899960,
+      "error_percent": 0.72,
+      "predicted_memory_bytes": 12348030976,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 10535485440,
+      "predicted_need_bytes": 10809869624,
+      "error_percent": 2.6,
+      "predicted_memory_bytes": 13421772800,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 11743723520,
+      "predicted_need_bytes": 12017829176,
+      "error_percent": 2.33,
+      "predicted_memory_bytes": 14495514624,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-apple/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 14161461248,
+      "predicted_need_bytes": 14433748280,
+      "error_percent": 1.92,
+      "predicted_memory_bytes": 17716740096,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-apple/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-0-6b",
+      "measured_tokens_per_second": 213.05,
+      "predicted_tokens_per_second": 182.28,
+      "error_percent": -14.44
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-apple/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-1-7b",
+      "measured_tokens_per_second": 107.83,
+      "predicted_tokens_per_second": 120.85,
+      "error_percent": 12.08
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-apple/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-14b",
+      "measured_tokens_per_second": 17.6,
+      "predicted_tokens_per_second": 16.66,
+      "error_percent": -5.35
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-apple/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-4b",
+      "measured_tokens_per_second": 54.26,
+      "predicted_tokens_per_second": 62.34,
+      "error_percent": 14.89
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-apple/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-8b",
+      "measured_tokens_per_second": 30.74,
+      "predicted_tokens_per_second": 30.02,
+      "error_percent": -2.35
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1651687424,
+      "predicted_need_bytes": 1764564775,
+      "error_percent": 6.83,
+      "predicted_memory_bytes": 2147483648,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2355691520,
+      "predicted_need_bytes": 2469207847,
+      "error_percent": 4.82,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 3295576064,
+      "predicted_need_bytes": 3408731943,
+      "error_percent": 3.43,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 5175279616,
+      "predicted_need_bytes": 5287780135,
+      "error_percent": 2.17,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 2519105536,
+      "predicted_need_bytes": 2673849665,
+      "error_percent": 6.14,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 3214180352,
+      "predicted_need_bytes": 3378492737,
+      "error_percent": 5.11,
+      "predicted_memory_bytes": 4294967296,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 4153655296,
+      "predicted_need_bytes": 4318016833,
+      "error_percent": 3.96,
+      "predicted_memory_bytes": 5368709120,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 6033981440,
+      "predicted_need_bytes": 6197065025,
+      "error_percent": 2.7,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-14b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 17695260672,
+      "predicted_need_bytes": 17388465915,
+      "error_percent": -1.73,
+      "predicted_memory_bytes": 20937965568,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-14b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 18388008960,
+      "predicted_need_bytes": 18395098875,
+      "error_percent": 0.04,
+      "predicted_memory_bytes": 22548578304,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-14b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 19730448384,
+      "predicted_need_bytes": 19737276155,
+      "error_percent": 0.03,
+      "predicted_memory_bytes": 24159191040,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-14b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 22415212544,
+      "predicted_need_bytes": 22421630715,
+      "error_percent": 0.03,
+      "predicted_memory_bytes": 27380416512,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 5438832640,
+      "predicted_need_bytes": 5024347578,
+      "error_percent": -7.62,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 6343622656,
+      "predicted_need_bytes": 5930317242,
+      "error_percent": -6.52,
+      "predicted_memory_bytes": 7516192768,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 7552516096,
+      "predicted_need_bytes": 7138276794,
+      "error_percent": -5.48,
+      "predicted_memory_bytes": 8589934592,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 9969238016,
+      "predicted_need_bytes": 9554195898,
+      "error_percent": -4.16,
+      "predicted_memory_bytes": 11811160064,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 9833578496,
+      "predicted_need_bytes": 9903899960,
+      "error_percent": 0.72,
+      "predicted_memory_bytes": 12348030976,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 10535485440,
+      "predicted_need_bytes": 10809869624,
+      "error_percent": 2.6,
+      "predicted_memory_bytes": 13421772800,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 16384,
+      "measured_need_bytes": 11743723520,
+      "predicted_need_bytes": 12017829176,
+      "error_percent": 2.33,
+      "predicted_memory_bytes": 14495514624,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 32768,
+      "measured_need_bytes": 14161461248,
+      "predicted_need_bytes": 14433748280,
+      "error_percent": 1.92,
+      "predicted_memory_bytes": 17716740096,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-0-6b",
+      "measured_tokens_per_second": 213.05,
+      "predicted_tokens_per_second": 182.28,
+      "error_percent": -14.44
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-1-7b",
+      "measured_tokens_per_second": 107.83,
+      "predicted_tokens_per_second": 120.85,
+      "error_percent": 12.08
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-14b",
+      "measured_tokens_per_second": 17.6,
+      "predicted_tokens_per_second": 16.66,
+      "error_percent": -5.35
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-4b",
+      "measured_tokens_per_second": 54.26,
+      "predicted_tokens_per_second": 62.34,
+      "error_percent": 14.89
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux-aarch64/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-8b",
+      "measured_tokens_per_second": 30.74,
+      "predicted_tokens_per_second": 30.02,
+      "error_percent": -2.35
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1111937024,
+      "predicted_need_bytes": 1546999631,
+      "error_percent": 39.13,
+      "predicted_memory_bytes": 2147483648,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 1816354816,
+      "predicted_need_bytes": 2251642703,
+      "error_percent": 23.96,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 2268655616,
+      "predicted_need_bytes": 2314792320,
+      "error_percent": 2.03,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2973945856,
+      "predicted_need_bytes": 3019435392,
+      "error_percent": 1.53,
+      "predicted_memory_bytes": 3758096384,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 4640927744,
+      "predicted_need_bytes": 4281506479,
+      "error_percent": -7.74,
+      "predicted_memory_bytes": 5368709120,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 5547290624,
+      "predicted_need_bytes": 5187476143,
+      "error_percent": -6.49,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 8752001024,
+      "predicted_need_bytes": 8643836862,
+      "error_percent": -1.24,
+      "predicted_memory_bytes": 10737418240,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-linux/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 8916533248,
+      "predicted_need_bytes": 9549806526,
+      "error_percent": 7.1,
+      "predicted_memory_bytes": 11811160064,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-0-6b",
+      "measured_tokens_per_second": 77.18,
+      "predicted_tokens_per_second": 74.19,
+      "error_percent": -3.88
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-1-7b",
+      "measured_tokens_per_second": 48.17,
+      "predicted_tokens_per_second": 46.64,
+      "error_percent": -3.17
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-4b",
+      "measured_tokens_per_second": 21.96,
+      "predicted_tokens_per_second": 24.88,
+      "error_percent": 13.29
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-linux/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-8b",
+      "measured_tokens_per_second": 12.43,
+      "predicted_tokens_per_second": 11.85,
+      "error_percent": -4.67
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-wsl/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 1111937024,
+      "predicted_need_bytes": 1546999631,
+      "error_percent": 39.13,
+      "predicted_memory_bytes": 2147483648,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-wsl/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-0-6b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 1816354816,
+      "predicted_need_bytes": 2251642703,
+      "error_percent": 23.96,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-wsl/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 2268655616,
+      "predicted_need_bytes": 2314792320,
+      "error_percent": 2.03,
+      "predicted_memory_bytes": 3221225472,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-wsl/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-1-7b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 2973945856,
+      "predicted_need_bytes": 3019435392,
+      "error_percent": 1.53,
+      "predicted_memory_bytes": 3758096384,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-wsl/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 4640927744,
+      "predicted_need_bytes": 4281506479,
+      "error_percent": -7.74,
+      "predicted_memory_bytes": 5368709120,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-wsl/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-4b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 5547290624,
+      "predicted_need_bytes": 5187476143,
+      "error_percent": -6.49,
+      "predicted_memory_bytes": 6442450944,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-wsl/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 2048,
+      "measured_need_bytes": 8752001024,
+      "predicted_need_bytes": 8643836862,
+      "error_percent": -1.24,
+      "predicted_memory_bytes": 10737418240,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "memory",
+      "key": "cpu-wsl/cpu",
+      "form": "proportional",
+      "model_id": "qwen3-8b",
+      "context_tokens": 8192,
+      "measured_need_bytes": 8916533248,
+      "predicted_need_bytes": 9549806526,
+      "error_percent": 7.1,
+      "predicted_memory_bytes": 11811160064,
+      "covers_measured_need": true
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-wsl/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-0-6b",
+      "measured_tokens_per_second": 77.18,
+      "predicted_tokens_per_second": 74.19,
+      "error_percent": -3.88
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-wsl/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-1-7b",
+      "measured_tokens_per_second": 48.17,
+      "predicted_tokens_per_second": 46.64,
+      "error_percent": -3.17
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-wsl/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-4b",
+      "measured_tokens_per_second": 21.96,
+      "predicted_tokens_per_second": 24.88,
+      "error_percent": 13.29
+    },
+    {
+      "estimator": "speed",
+      "key": "cpu-wsl/cpu",
+      "form": "bandwidth",
+      "model_id": "qwen3-8b",
+      "measured_tokens_per_second": 12.43,
+      "predicted_tokens_per_second": 11.85,
+      "error_percent": -4.67
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-0-6b",
+      "base_model": "Qwen/Qwen3-0.6B",
+      "parameters": 751632384,
+      "bits_per_weight": 8.5654,
+      "measured_score": 0.4175,
+      "predicted_score": 0.4516,
+      "error": 0.0341
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-0-6b-mlx",
+      "base_model": "Qwen/Qwen3-0.6B",
+      "parameters": 596049920,
+      "bits_per_weight": 8.7157,
+      "measured_score": 0.405,
+      "predicted_score": 0.433,
+      "error": 0.028
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-1-7b",
+      "base_model": "Qwen/Qwen3-1.7B",
+      "parameters": 2031739904,
+      "bits_per_weight": 5.0496,
+      "measured_score": 0.5275,
+      "predicted_score": 0.5212,
+      "error": -0.0063
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-1-7b-mlx",
+      "base_model": "Qwen/Qwen3-1.7B",
+      "parameters": 1720574976,
+      "bits_per_weight": 4.5753,
+      "measured_score": 0.49,
+      "predicted_score": 0.5066,
+      "error": 0.0166
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-14b",
+      "base_model": "Qwen/Qwen3-14B",
+      "parameters": 14768307200,
+      "bits_per_weight": 4.8763,
+      "measured_score": 0.685,
+      "predicted_score": 0.7029,
+      "error": 0.0179
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-14b-mlx",
+      "base_model": "Qwen/Qwen3-14B",
+      "parameters": 14768307200,
+      "bits_per_weight": 4.509,
+      "measured_score": 0.6925,
+      "predicted_score": 0.7029,
+      "error": 0.0104
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-4b",
+      "base_model": "Qwen/Qwen3-4B",
+      "parameters": 4022468096,
+      "bits_per_weight": 4.9667,
+      "measured_score": 0.625,
+      "predicted_score": 0.5704,
+      "error": -0.0546
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-4b-mlx",
+      "base_model": "Qwen/Qwen3-4B",
+      "parameters": 4022468096,
+      "bits_per_weight": 4.5325,
+      "measured_score": 0.6125,
+      "predicted_score": 0.5704,
+      "error": -0.0421
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-8b",
+      "base_model": "Qwen/Qwen3-8B",
+      "parameters": 8190735360,
+      "bits_per_weight": 4.9107,
+      "measured_score": 0.63,
+      "predicted_score": 0.6514,
+      "error": 0.0214
+    },
+    {
+      "estimator": "quality",
+      "form": "log_parameters",
+      "model_id": "qwen3-8b-mlx",
+      "base_model": "Qwen/Qwen3-8B",
+      "parameters": 8190735360,
+      "bits_per_weight": 4.5161,
+      "measured_score": 0.62,
+      "predicted_score": 0.6514,
+      "error": 0.0314
+    }
+  ]
+}
