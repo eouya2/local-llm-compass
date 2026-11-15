@@ -45,6 +45,7 @@
 | GET | /api/v1/jobs/{job_id}/logs | user | owner | - |
 | POST | /api/v1/jobs/{job_id}/logs | agent, worker | assigned_runner | - |
 | GET | /api/v1/jobs/{job_id}/result | user | owner | - |
+| POST | /api/v1/jobs/{job_id}/evidence-bundle | user | owner | - |
 | POST | /api/v1/jobs/{job_id}/result | agent, worker | assigned_runner | - |
 | POST | /api/v1/runners/{runner_id}/jobs/claim | agent, worker | runner_scope | - |
 | POST | /api/v1/jobs/{job_id}/lease | agent, worker | assigned_runner | - |

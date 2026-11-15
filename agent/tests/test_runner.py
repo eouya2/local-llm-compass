@@ -298,3 +298,116 @@ def test_cli_reports_persistent_manifest_write_failure_once(tmp_path, monkeypatc
     assert json.loads((job / "manifest.json").read_text())["state"] == "running"
     with pytest.raises(PlanError, match="job_not_finished"):
         cleanup_run(job)
+
+
+def _fake_process(monkeypatch, runner_module, on_wait=None, state="succeeded"):
+    result = {"state": state, "returncode": 0, "stdout_bytes": 0, "stderr_bytes": 0}
+    launched = []
+
+    def wait(self):
+        if on_wait is not None:
+            on_wait()
+        return result
+
+    monkeypatch.setattr(runner_module.ProcessRunner, "start", lambda self: launched.append(1) or self)
+    monkeypatch.setattr(runner_module.ProcessRunner, "wait", wait)
+    return launched
+
+
+def _tamper(path):
+    with open(path, "ab") as stream:
+        stream.write(b"tampered")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_linked_model_change_before_launch_never_starts_the_process(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    launched = _fake_process(monkeypatch, runner_module)
+    stage = runner_module.stage_artifacts
+
+    def stage_then_tamper(*args):
+        staged = stage(*args)
+        assert staged["measurements"]["model_staging"] == "hard_link"
+        _tamper(model)  # the cache/source inode is the staged inode
+        return staged
+
+    monkeypatch.setattr(runner_module, "stage_artifacts", stage_then_tamper)
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    with pytest.raises(PlanError, match="^staged_model_modified$"):
+        runner.start()
+    assert launched == []
+    manifest = json.loads((runner.job_dir / "manifest.json").read_text())
+    assert (manifest["state"], manifest["error"]) == ("failed", "staged_model_modified")
+    assert not (runner.job_dir / "model").exists() and model.stat().st_nlink == 1
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_linked_model_change_during_the_run_fails_it(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    _fake_process(monkeypatch, runner_module, on_wait=lambda: _tamper(model))
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner.start()
+    assert (runner.job_dir / "model/model.gguf").stat().st_ino == model.stat().st_ino
+    runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
+    manifest = runner.wait()
+    assert (manifest["state"], manifest["error"]) == ("failed", "staged_model_modified")
+    assert manifest["runtime_retained"] is False
+    assert not (runner.job_dir / "model").exists()
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_unchanged_linked_model_succeeds_and_cleanup_keeps_the_source(tmp_path, monkeypatch):
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    _fake_process(monkeypatch, runner_module)
+    original = model.read_bytes()
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner.start()
+    runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
+    manifest = runner.wait()
+    assert manifest["state"] == "succeeded" and manifest["artifacts"]["model_staging"] == "hard_link"
+    assert model.stat().st_nlink == 2
+    cleanup_run(runner.job_dir)
+    assert model.stat().st_nlink == 1 and model.read_bytes() == original
+    runner.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
+def test_workspace_check_no_longer_reserves_space_for_the_model(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from compass_agent import runner as runner_module
+
+    spec, runtime, model = request(tmp_path)
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "x86_64")
+    _fake_process(monkeypatch, runner_module)
+    artifact = spec["runtime_artifact"]
+    needed = (artifact["download_bytes"] + artifact["installed_bytes"]
+              + spec["parameters"]["log_limit_bytes"] + 1024 * 1024)
+    usage = runner_module.shutil.disk_usage
+    seen = []
+
+    def runtime_only(path):
+        seen.append(path)
+        return SimpleNamespace(total=needed, used=0, free=needed) if len(seen) == 1 else usage(path)
+
+    monkeypatch.setattr(runner_module.shutil, "disk_usage", runtime_only)
+    runner = CpuRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
+    runner.start()
+    assert len(seen) == 1  # linked: no second (copy) check
+    runner.logs()["stderr"].write_text("generate: n_ctx = 256,\n")
+    assert runner.wait()["state"] == "succeeded"
