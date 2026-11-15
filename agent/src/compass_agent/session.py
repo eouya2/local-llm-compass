@@ -103,7 +103,8 @@ def _serialized(emit):
     return write
 
 
-def run_session(client, secret, heartbeat_interval, *, diagnose, emit, once=False, stop=None, jobs=None):
+def run_session(client, secret, heartbeat_interval, *, diagnose, emit, once=False, stop=None, jobs=None,
+                resume=False):
     """Enroll once; maintain heartbeats, serve diagnostics and leased jobs until stopped or rejected.
 
     The interval must be supplied from an agreed deployment policy. After each
@@ -131,7 +132,8 @@ def run_session(client, secret, heartbeat_interval, *, diagnose, emit, once=Fals
         if stop.is_set():
             emit(connection_event("closed", reason="user_stop"))
             return 0
-        client.enroll(secret)
+        if not resume:
+            client.enroll(secret)
         secret = None
         if jobs is not None and not once:
             worker = jobs(client, emit, stop, heartbeat_interval)

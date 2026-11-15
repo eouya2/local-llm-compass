@@ -326,7 +326,13 @@ def main(argv=None):
                               "at least size / 512 KiB/s (default: 600)")
     connect.add_argument("--job-threads", type=_bounded_int("job-threads", 1, 256),
                          help="CPU threads for inference (default: physical cores of the fastest core tier, 'hw.perflevel0' on macOS, at most 256)")
+    service = commands.add_parser("service", help="Run an explicitly installed user service until credential expiry")
+    service.add_argument("--config", required=True, type=Path)
+    service.add_argument("--enroll", action="store_true", help="Read enrollment JSON from stdin and save a private credential")
     args = parser.parse_args(argv)
+    if args.command == "service":
+        from .service import run
+        return run(args.config, enroll=args.enroll)
     if args.command == "doctor":
         return _doctor(args)
     if args.command == "connect":

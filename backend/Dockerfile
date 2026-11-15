@@ -12,6 +12,9 @@ COPY . /src
 COPY --from=recommendation . /rec
 RUN /opt/venv/bin/pip install /src /rec \
     && /opt/venv/bin/pip uninstall --yes local-llm-compass-backend
+COPY --from=agent . /agent
+COPY --from=install_scripts build-agent-install.py /build-agent-install.py
+RUN /opt/venv/bin/python /build-agent-install.py --agent /agent --output /opt/agent-install
 
 
 FROM python:3.13-slim
@@ -24,6 +27,8 @@ RUN groupadd --system --gid 10001 compass \
     && useradd --system --uid 10001 --gid compass --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin compass
 
 COPY --from=deps /opt/venv /opt/venv
+COPY --from=deps /opt/agent-install /opt/agent-install
+ENV AGENT_INSTALL_ASSETS=/opt/agent-install
 # REC-06 platform catalog with its license snapshots (checked by SHA-256 at load).
 COPY --from=recommendation contracts/rec06 /opt/compass/rec06
 ENV REC08_PLATFORMS_PATH=/opt/compass/rec06/catalog.json

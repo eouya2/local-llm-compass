@@ -101,24 +101,17 @@ docker compose up --build --wait
 
 ### 지금 실행할 수 있는 하드웨어 진단
 
-Python 3.9 이상과 Fastfetch가 설치된 macOS/Linux에서 저장소 루트 기준:
+웹의 **이 PC 연결**에서 host를 만든 뒤 10분 일회용 코드를 발급하고, 해당 OS의 명령을 복사하거나 `.command`/`.sh`를 다운로드해 실행합니다. 코드는 셸 명령이 아니라 터미널의 숨김 입력창에 입력합니다. 설치기는 고정 SHA-256의 독립 CPython·venv·서버 제공 agent wheel과 고정 의존성을 사용자 디렉터리에 설치하고 진단/작업용 사용자 서비스를 시작합니다. 수동 패키지 설치는 필요하지 않습니다.
 
-```sh
-python3 -m venv agent/.venv
-agent/.venv/bin/python -m pip install -e './agent[memory]'
-mkdir -p artifacts/hardware
-agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
-```
-
-Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max](docs/evidence/hw02/M5_MAX.ko.md)와 [Spark·WSL2 기록](docs/evidence/hw02/REMOTE.ko.md)에 있습니다. OS·CPU·RAM·GPU 기본 정보에 psutil 가용 RAM, NVML/AMD 메모리 API, Apple 공유 pool 연결, 제한된 runtime 설치 정보를 보강합니다. 도구 부재·불명확한 경계는 unknown이며 모든 모델 실행 상태는 `NOT_TESTED`입니다. `--inventory-only`로 Fastfetch만 사용할 수 있습니다. CPU-only·Apple·NVIDIA·Spark·AMD·Intel·WSL fixture 검사와 실제 장비 검증은 구분합니다.
+브라우저는 직접 셸을 실행할 수 없습니다. macOS 파일은 실행 권한/Gatekeeper 승인이 필요할 수 있고 Windows는 WSL 안에서 실행합니다. macOS/Linux glibc arm64·x86_64만 지원하며 curl·tar·인터넷이 필요합니다. 연결 자격 증명은 서버 정책(기본 1시간)에 따라 만료되고 자동 갱신하지 않습니다. 만료 시 새 코드를 발급해 다시 실행합니다. 서비스 관리자가 없으면 로그인 세션 한정 백그라운드 실행입니다. 설치 API·경로·정확한 제한은 [runner 설치 설명](backend/RUNNER_LIFECYCLE.md#한-명령-설치-c14)을 따릅니다.
 
 ### 진단 전 준비와 agent 연결
 
-우선 **웹 UI + 네이티브 로컬 agent**를 제공합니다. 진단 도구 준비와 추천 이후 모델 실행 환경 설치는 별개입니다. Fastfetch·psutil·필요한 Python 실행 환경을 사용자용 패키지에 포함하는 방향은 INF-08에서 검토하며, 현재 검증된 범용 설치 파일이 배포되었다는 뜻은 아닙니다. 모든 제조사 probe나 CUDA·ROCm·PyTorch를 진단 선행 설치로 요구하지 않습니다. macOS 진단은 Docker 없이 실행하고, Compose의 web/api/db 구조는 유지합니다. 설치형 데스크톱 앱은 공통 UI/agent를 재사용하는 후속 선택지입니다.
+**웹 UI + 네이티브 로컬 agent**를 제공합니다. 설치기에 독립 Python과 psutil을 포함하며 Fastfetch가 없으면 진단의 해당 항목은 unknown으로 남습니다. CUDA·ROCm·PyTorch나 드라이버를 진단 선행 설치로 요구하지 않습니다. macOS agent는 호스트에서 실행하고 Compose의 web/api/db 구조는 유지합니다.
 
 이 브랜치의 `llm-compass-agent doctor`는 설치된 Fastfetch·psutil의 준비 상태를 로컬 JSON으로 반환합니다. `connect`는 고정 BE 계약의 일회용 enrollment와 인증 heartbeat를 수행하는 foreground 클라이언트입니다. 상태는 [로컬 온보딩 스키마](contracts/agent-onboarding.schema.json)로 분리하며 HW-01 보고서나 서버의 host 상태로 덮어쓰지 않습니다.
 
-**제품 서버 연결은 아직 미완료입니다.** 등록·heartbeat는 BE #47에서 구현 중이며, 이 client를 해당 revision의 로컬 서버에 연결해 등록·heartbeat·secret 재사용 거부·폐기 후 `offline`을 확인했습니다. 다만 사용자 신원은 테스트용 주입이었고 제품 사용자 인증·HTTPS는 정해지지 않았습니다. 등록 API가 없는 서버의 501은 `not_implemented`로 표시하고 종료합니다. 로컬 준비 완료/heartbeat 성공은 GPU 접근·모델 실행·설치 동의가 아니고, 이 클라이언트는 진단 자동 배정·보고서 업로드나 모델 실행을 하지 않습니다. FE 설치 화면, INF 배포 패키지, 실제 인증·lifecycle/보고서 연결 완료 전에는 #13을 닫지 않습니다. 실행법과 검증 경계는 [agent 안내](agent/README.ko.md)를 따릅니다.
+등록·heartbeat·일회용 코드 소비는 실제 DB 기반 인증 경로입니다. 브라우저는 host의 서버 연결 상태를 확인합니다. 준비 완료/heartbeat 성공은 GPU 접근·모델 실행 성공이나 설치 동의를 뜻하지 않습니다. agent의 진단 업로드와 동의받은 leased 작업 실행도 각각 별도 검증합니다. [agent 안내](agent/README.ko.md)와 [runner lifecycle](backend/RUNNER_LIFECYCLE.md)을 참고하세요.
 
 ### 설치하지 않고 계획 생성하기
 

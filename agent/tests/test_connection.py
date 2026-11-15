@@ -86,6 +86,7 @@ def endpoint():
                         self.wfile.write(body)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
+            do_GET = do_POST
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
@@ -444,3 +445,48 @@ def test_chunked_valid_response_and_timezone_offset(endpoint):
 def test_invalid_response_request_id_is_rejected(endpoint, headers):
     target = endpoint({"payload": credential(), "headers": headers})
     assert_failure("invalid_response", lambda: client_at(target).enroll(SECRET), 200)
+
+
+def test_service_credential_resume_has_no_enrollment_or_implicit_renewal(endpoint, monkeypatch):
+    target = endpoint({"payload": runner()})
+    client = client_at(target)
+    saved = credential()
+    client.resume(saved)
+    assert client.credential() == saved
+    client.heartbeat()
+    assert [request["path"] for request in target.requests] == ["/api/v1/runners/runner-1/heartbeat"]
+    monkeypatch.setattr(connection, "_utcnow", lambda: client.expires_at)
+    assert_failure("credential_expired", client.credential)
+    assert client.expires_at is None
+
+
+@pytest.mark.parametrize("reply,limit,code,status", [
+    ({"status": 302, "body": b"", "headers": [("Location", "https://untrusted.invalid")]}, 20, "redirect_refused", 302),
+    ({"status": 401, "body": b"denied"}, 20, "auth_required", 401),
+    ({"body": b"x" * 21}, 20, "response_too_large", 200),
+    ({"body": b"ok", "delay": 0.15}, 20, "timeout", None),
+])
+def test_dataset_raw_download_bounds_and_auth(endpoint, reply, limit, code, status):
+    target = endpoint(reply)
+    client = client_at(target, timeout=0.05)
+    client.resume(credential())
+    assert_failure(code, lambda: client.fetch_dataset_file("job-1", "lease-1", "train.jsonl", limit), status)
+    if status == 401:
+        assert client.expires_at is None
+    assert len(target.requests) == 1
+
+
+def test_raw_dataset_and_training_result_wire_contract(endpoint):
+    result = {"job_id": "job-1", "status": "succeeded", "execution_validation": "PASSED",
+              "failure_code": None, "artifacts": [], "training_metrics": {"keyword_hit_rate": 0.5}}
+    target = endpoint({"body": b'{"text":"example"}\n', "headers": [("Content-Type", "application/x-ndjson")]},
+                      {"payload": result})
+    client = client_at(target)
+    client.resume(credential())
+    status, headers, body = client.fetch_dataset_file("job-1", "lease-1", "train.jsonl", 100)
+    assert status == 200 and headers["content-type"] == "application/x-ndjson"
+    assert body == b'{"text":"example"}\n'
+    assert target.requests[0]["path"] == "/api/v1/jobs/job-1/dataset/files/train.jsonl?lease_id=lease-1"
+    assert client.submit_result("job-1", "lease-1", 1, "succeeded", "PASSED", None, [],
+                                training_metrics=result["training_metrics"]) == result
+    assert json.loads(target.requests[1]["body"])["training_metrics"] == result["training_metrics"]
