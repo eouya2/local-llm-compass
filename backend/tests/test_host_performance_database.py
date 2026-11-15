@@ -10,7 +10,7 @@ from test_database import REV, sql
 import test_job_control_database
 import test_job_dispatch_database
 from test_job_dispatch_database import call, claim, entry, job_create
-from test_recommendations_api_database import engine, request_for
+from test_recommendations_api_database import engine, request_for, fixture_figures  # noqa: F401 (pytest fixture)
 
 pytestmark = pytest.mark.database
 db = test_database.db

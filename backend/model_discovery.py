@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import time
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -23,6 +24,7 @@ from fastapi import APIRouter, Depends, Request
 import httpx2
 from huggingface_hub import HfApi, get_session, set_client_factory
 from huggingface_hub.errors import HfHubHTTPError
+from huggingface_hub.hf_api import ModelInfo
 from huggingface_hub.utils import build_hf_headers
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from starlette.exceptions import HTTPException
@@ -143,20 +145,41 @@ def unavailable(error):
 class Hub:
     """The only code that talks to huggingface.co (huggingface_hub's HfApi and HTTP session)."""
 
-    def __init__(self):
-        self.api = HfApi(token=False)  # public metadata only; never a local user token
+    def __init__(self, deadline_seconds=None):
+        self.token = os.environ.get("HF_TOKEN") or False
+        self.api = HfApi(token=self.token)
+        self.deadline = None if deadline_seconds is None else time.monotonic() + deadline_seconds
 
-    def search(self, author, model_format, query, limit):
+    def check_deadline(self):
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise HubUnavailable
+
+    def timeout(self):
+        self.check_deadline()
+        return TIMEOUT_SECONDS if self.deadline is None else min(5, max(0.1, self.deadline - time.monotonic()))
+
+    def search(self, author, model_format, query, limit, sort="downloads"):
+        self.check_deadline()
         try:
+            if self.deadline is not None:
+                # list_models uses retry/backoff pagination, which can exceed an interactive deadline.
+                # A single bounded public API page still uses HF's ModelInfo metadata representation.
+                response = get_session().get(f"{HF}/api/models", params={
+                    "author": author, "search": query or "", "filter": model_format,
+                    "pipeline_tag": "text-generation", "sort": sort, "direction": -1, "limit": limit},
+                    headers=build_hf_headers(token=self.token), timeout=self.timeout())
+                response.raise_for_status()
+                return [ModelInfo(**item) for item in response.json()]
             return list(self.api.list_models(author=author, search=query or None, filter=model_format,
-                                             pipeline_tag="text-generation", sort="downloads", limit=limit,
-                                             token=False))
+                                             pipeline_tag="text-generation", sort=sort, limit=limit,
+                                             token=self.token))
         except (httpx2.HTTPError, OSError, ValueError):
             raise HubUnavailable from None
 
     def info(self, repo):
+        self.check_deadline()
         try:
-            return self.api.model_info(repo, files_metadata=True, token=False)
+            return self.api.model_info(repo, files_metadata=True, token=self.token, timeout=self.timeout())
         except HfHubHTTPError as error:
             if unavailable(error):
                 raise HubUnavailable from None
@@ -167,10 +190,11 @@ class Hub:
     def read(self, url, start, end):
         """Bytes start..end (inclusive) of a file, b"" past its end. Never reads more than asked, even
         when a server ignores Range."""
+        self.check_deadline()
         want = end - start + 1
-        headers = build_hf_headers(token=False) | {"Range": f"bytes={start}-{end}"}
+        headers = build_hf_headers(token=self.token) | {"Range": f"bytes={start}-{end}"}
         try:
-            with get_session().stream("GET", url, headers=headers) as response:
+            with get_session().stream("GET", url, headers=headers, timeout=self.timeout()) as response:
                 if response.status_code == 416:
                     return b""
                 if response.status_code not in (200, 206):
@@ -180,6 +204,7 @@ class Hub:
                 content = bytearray()
                 skip = start if response.status_code == 200 else 0
                 for chunk in response.iter_bytes():
+                    self.check_deadline()
                     if skip:
                         dropped = min(skip, len(chunk))
                         chunk, skip = chunk[dropped:], skip - dropped
@@ -445,6 +470,26 @@ def hf_block(info, fetched_at):
 def gguf_header(hub, url):
     return parse_gguf(Ranged(lambda start, end: hub.read(url, start, end), FIRST_CHUNK, HEADER_CAP))
 
+def trusted_base_repo(info, policy=None):
+    """Card metadata is untrusted data, never executable code or a URL to follow.
+
+    Only an unambiguous repo id belonging to an approved publisher may supply a base card/config.
+    No remote Python, auto_map, README links, or arbitrary download URLs are evaluated.
+    """
+    card = getattr(info, "cardData", None)
+    bases = card.get("base_model") if isinstance(card, dict) else getattr(card, "base_model", None)
+    if isinstance(bases, list):
+        if len(bases) != 1:
+            return None
+        bases = bases[0]
+    repo = bases.get("repoId") if isinstance(bases, dict) else bases
+    if not isinstance(repo, str) or not REPO.fullmatch(repo):
+        return None
+    policy = policy or load_policy()
+    publishers = {name.lower() for names in policy.publishers.values() for name in names}
+    return repo if repo.split("/", 1)[0].lower() in publishers else None
+
+
 def sampling(hub, info, family):
     """The model's own sampling recommendation (C12), or None when it publishes none.
 
@@ -467,30 +512,35 @@ def sampling(hub, info, family):
             value = json.loads(download(hub, url, size) or b"null")
             if not isinstance(value, dict) or "temperature" not in value or "top_p" not in value:
                 return None
-            defaults = {"temperature": float(value["temperature"]), "top_p": float(value["top_p"]),
-                        "source": url}
-            for key, cast in (("top_k", int), ("min_p", float), ("repetition_penalty", float)):
-                if value.get(key) is not None:
-                    defaults[key] = cast(value[key])
+            defaults = m.GenerationDefaults.model_validate({
+                "temperature": value["temperature"], "top_p": value["top_p"], "source": url
+            }).model_dump(exclude_none=True)
+            for source_key, key in (("top_k", "top_k"), ("min_p", "min_p"),
+                                    ("repetition_penalty", "repetition_penalty"),
+                                    ("presence_penalty", "presence_penalty"),
+                                    ("max_new_tokens", "max_new_tokens_hint")):
+                if value.get(source_key) is not None:
+                    try:
+                        defaults = m.GenerationDefaults.model_validate(
+                            defaults | {key: value[source_key]}).model_dump(exclude_none=True)
+                    except ValidationError:
+                        continue  # Optional unsupported values do not invalidate a model or valid defaults.
             return defaults
-        except (Excluded, ValueError, TypeError):
+        except (Excluded, ValueError, TypeError, OverflowError):
             return None
 
     defaults = from_repo(info.id, info.sha, info.siblings or [])
     if defaults is not None:
         return defaults
-    # card metadata writes base_model as a repo string, a list of strings or of {repoId} objects.
-    bases = getattr(getattr(info, "cardData", None), "base_model", None) or []
-    base = bases[0] if isinstance(bases, list) and bases else bases
-    repo = getattr(base, "repoId", None) or (base if isinstance(base, str) else None)
-    if repo is None or not REPO.fullmatch(repo):
+    repo = trusted_base_repo(info)
+    if repo is None:
         return None
     try:
         base_info = hub.info(repo)
+        if base_info.id != repo or not re.fullmatch(r"[a-f0-9]{40}", base_info.sha or ""):
+            return None
         return from_repo(base_info.id, base_info.sha, base_info.siblings or [])
-    except (Excluded, HubUnavailable):
-        raise
-    except Exception:
+    except Excluded:
         return None
 
 

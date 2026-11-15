@@ -18,6 +18,15 @@ backend = test_job_control_database.backend
 db = test_database.db
 
 
+@pytest.fixture(autouse=True)
+def fixture_figures(monkeypatch):
+    """Legacy dispatch fixtures supply synthetic figures, never query the real HF service."""
+    monkeypatch.setattr(api.live, "measured_metrics", lambda records, path: {
+        record["model_id"]: [{"benchmark": "fixture_accuracy", "value": 0.5, "source": "measured",
+            "url": "https://example.com/test-only/quality-fixture", "comparison_group": "fixture-only"}]
+        for record in records})
+
+
 def engine(**inputs):
     request = inputs["request"]
     runtime = next(entry["runtime"] for entry in inputs["runtimes"] if entry["device_id"] == "cpu")
@@ -43,7 +52,7 @@ def request_for(backend, item):
         report_id = sql(connection, "SELECT report_id FROM recommendations WHERE id=:id",
                         id=item.recommendation).scalar_one()
     return {"host_id": item.host, "report_id": report_id, "workload": "inference",
-            "priority": "memory", "min_context_tokens": 1024}
+            "priority": "memory", "min_context_tokens": 1024, "purpose": "docs", "live_search": False}
 
 
 def test_recommendation_snapshot_plan_consent_and_claim(backend, monkeypatch):

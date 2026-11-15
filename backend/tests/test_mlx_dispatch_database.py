@@ -32,6 +32,7 @@ pytestmark = pytest.mark.database
 db = test_database.db
 backend = test_job_control_database.backend
 api = test_gpu_dispatch_database.api
+fixture_figures = test_gpu_dispatch_database.fixture_figures
 REC = ROOT.parent / "recommendation"
 SOURCE = "https://example.com/test-only/mlx-evidence"
 MLX_PROFILE = "mlx-lm-0-32-2-macos-aarch64"

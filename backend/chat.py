@@ -58,7 +58,8 @@ def post_message(job_id: m.ID, request: Request, actor: c.Actor, value: OwnerMes
             row = c.execute(connection, f"""INSERT INTO chat_messages(id,job_id,role,content,status,max_tokens)
                 VALUES (:id,:job,'user',:content,'pending',:max_tokens) RETURNING {COLUMNS}""",
                 id="msg_" + uuid4().hex, job=job_id, content=value["content"],
-                max_tokens=value["max_tokens"] or job["input"]["max_tokens"]).mappings().one()
+                max_tokens=min(value["max_tokens"] or job["input"]["max_tokens"],
+                               job["configuration"]["context_length"] // 4)).mappings().one()
             return view(row)
 
         return c.replayable(connection, request, actor, value, 201, create)

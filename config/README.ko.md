@@ -26,7 +26,7 @@ option은 **CPU 모델이 아니라 실행 플랫폼 단위**입니다(`cpu_mode
 | `cpu-linux` | Linux x86_64 | b12110 Ubuntu x64 |
 | `cpu-wsl` | Windows의 WSL2 (x86_64) | b12110 Ubuntu x64 |
 
-서버는 GPU 대상(MLX → Metal → CUDA)을 먼저, CPU 대상을 마지막에 평가합니다. 같은 장비에서 측정한 속도 순서(`docs/evidence/hw05/MODEL_MATRIX.ko.md`의 엔진 선택 표)와 같습니다.
+서버는 GPU 대상(MLX → Metal → CUDA)을 먼저, CPU 대상을 마지막에 평가합니다. 같은 장비·프롬프트·생성 토큰 수의 HW-05 실측이 있으면 speed 우선순위는 엔진 사이에서도 실제 tok/s 순이며, quality는 같은 모델·문맥에서 더 빠른 실측 엔진을 먼저 둡니다. 비교 근거가 없을 때만 MLX를 우선하므로 MLX가 항상 빠르다고 단정하지 않습니다.
 
 Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습니다(REC-06 `cpu-windows` 조건). Windows 사용자는 WSL2에서 agent를 실행합니다. 컨테이너 안의 agent는 어댑터가 막습니다.
 
@@ -76,3 +76,11 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 |`runtimes`|llama.cpp b12110·mlx-lm 0.32.2가 읽는 아키텍처 이름, MoE 계열, 제외 계열과 근거 URL|
 
 `architectures`와 재귀/하이브리드/diffusion 제외 목록은 고정 소스에서 생성합니다(`moe_architectures`, `non_generative`만 수동). 방법은 [`backend/MODEL_DISCOVERY.md`](../backend/MODEL_DISCOVERY.md).
+
+## 실시간 목적 추천과 HF 토큰 (C11/C12)
+
+추천 요청은 `purpose`(`chat_ko` 기본, `chat`, `coding`, `reasoning`, `docs`)와 `live_search`(기본 true)를 받습니다. 보고서의 실행 가능한 형식만 검색합니다(Apple: MLX 먼저, 그다음 GGUF; 나머지: GGUF). 허용 게시자마다 `trendingScore`와 다운로드 두 정렬을 조회하고 각 형식에서 최대 6개 저장소를 상세 확인하는 제한된 표본 검색입니다. 전체 HF의 순위나 완전 탐색이 아닙니다. `live_search.status`와 `message`에서 완료·비활성·장애 및 이 범위를 확인합니다.
+
+토큰 없이 공개 모델을 검색할 수 있습니다. 필요하면 https://huggingface.co/join 에서 가입한 다음 Settings → Access Tokens(https://huggingface.co/settings/tokens) → New token → Read를 선택합니다. `.env`에 `HF_TOKEN=...`을 넣고 `docker compose up -d --force-recreate api`로 API 컨테이너를 재시작합니다. 공식 단계 확인: https://huggingface.co/docs/hub/security-tokens . 토큰은 서버의 HF 요청에만 쓰며 웹·agent에는 보내지 않습니다. 토큰이 있어도 gated·비허용 라이선스 모델은 제외합니다.
+
+실시간 수집은 25초 공유 기한과 개별 요청 최대 5초 제한을 적용하며 백오프 재시도를 하지 않습니다(이미 진행 중인 요청은 제한 시간까지 마무리하므로 종료에 최대 약 5초가 더 걸릴 수 있음). 장애 시 부분 모델은 등록하지 않고 `unavailable`과 안내를 보여 주며 자체 실측 모델만 유지합니다. 수치 출처와 목적별 가중치는 [`backend/RECOMMENDATIONS.md`](../backend/RECOMMENDATIONS.md)를 참고하세요.

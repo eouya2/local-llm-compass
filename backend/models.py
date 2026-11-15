@@ -204,18 +204,19 @@ class GenerationDefaults(Contract):
     Qwen3's card prescribes different values for non-thinking mode than its generation_config.json
     (0.7/0.8/20/0 vs 0.6/0.95/20), so the card wins for that family; chat sessions disable thinking.
     """
-    temperature: Annotated[float, Field(ge=0, le=2, allow_inf_nan=False)]
+    temperature: Annotated[float, Field(ge=0, allow_inf_nan=False)]
     top_p: Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)]
-    top_k: Annotated[int, Field(ge=1, le=1000)] | None = None
+    top_k: Annotated[int, Field(ge=0)] | None = None
     min_p: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)] | None = None
-    repetition_penalty: Annotated[float, Field(ge=1, le=2, allow_inf_nan=False)] | None = None
+    repetition_penalty: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None
+    presence_penalty: Annotated[float, Field(ge=-2, le=2, allow_inf_nan=False)] | None = None
     max_new_tokens_hint: Annotated[int, Field(ge=1, le=32768)] | None = None
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
 
     @model_serializer(mode="wrap")
     def omit_absent(self, handler):
         value = handler(self)
-        for key in ("top_k", "min_p", "repetition_penalty", "max_new_tokens_hint"):
+        for key in ("top_k", "min_p", "repetition_penalty", "presence_penalty", "max_new_tokens_hint"):
             if getattr(self, key) is None:
                 value.pop(key, None)
         return value
@@ -327,6 +328,8 @@ class RecommendationCreate(Contract):
     snapshot_id: ID | None = None
     workload: Workload
     priority: Literal["quality", "speed", "memory"]
+    purpose: Literal["chat_ko", "chat", "coding", "reasoning", "docs"] = "chat_ko"
+    live_search: bool = True
     dataset: Dataset | None = None
     min_context_tokens: Annotated[int, Field(gt=0, le=2**31 - 1)] | None = None
 
@@ -385,6 +388,36 @@ class CandidateEvidence(Contract):
         description="Eval-set accuracy used for quality ranking; null when the option carries none")
 
 
+class PerformanceMetric(Contract):
+    benchmark: Text
+    value: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+    source: Literal["measured", "leaderboard", "model_card"]
+    url: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
+    comparison_group: Text
+
+
+class PurposeScore(Contract):
+    value: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+    source: Literal["measured", "leaderboard", "model_card"]
+    comparison_group: Text
+    benchmarks: list[Text]
+
+
+class RecommendationExclusion(Contract):
+    model_id: ID | None = None
+    repo: HFRepo | None = None
+    reason: Text
+    backend: RuntimeBackend | None = None
+    detail: Text | None = None
+
+
+class LiveSearchStatus(Contract):
+    status: Literal["completed", "disabled", "unavailable"] = "disabled"
+    formats: list[Literal["mlx", "gguf"]] = Field(default_factory=list)
+    fetched_at: str | None = None
+    message: str | None = None
+
+
 class Candidate(Contract):
     candidate_id: ID
     configuration: Configuration
@@ -393,6 +426,9 @@ class Candidate(Contract):
     reasons: list[Text]
     execution_validation: Literal["PASSED", "FAILED", "NOT_TESTED"]
     runtime: CandidateRuntime
+    source: Literal["curated", "live"] = "curated"
+    metrics: list[PerformanceMetric] = Field(default_factory=list)
+    purpose_score: PurposeScore | None = None
     speculative: CandidateSpeculative | None = Field(
         default=None, description="Absent when the candidate runs without a draft model")
     observed_performance: ObservedPerformance | None = Field(
@@ -422,6 +458,9 @@ class Recommendation(Contract):
     candidates: list[Candidate]
     algorithm_revision: Revision
     catalog_revision: Revision
+    notices: list[Text] = Field(default_factory=list)
+    exclusions: list[RecommendationExclusion] = Field(default_factory=list)
+    live_search: LiveSearchStatus = Field(default_factory=LiveSearchStatus)
 
     @model_validator(mode="after")
     def training_snapshot(self):
@@ -483,7 +522,7 @@ class Consent(ConsentCreate):
 
 class JobInput(Contract):
     prompt: Text = Field(description="Inference prompt (chat: the first user message); never written to server logs")
-    max_tokens: Annotated[int, Field(ge=1, le=1024)] = Field(description="Generation cap (chat: per-reply default)")
+    max_tokens: Annotated[int, Field(ge=1, le=1024)] = Field(1024, description="Generation cap (chat: per-reply default)")
     mode: Literal["single", "chat"] = Field(
         "single", description="chat keeps the model loaded for follow-up messages; absent on the wire means single")
     idle_timeout_seconds: Annotated[int, Field(ge=60, le=3600)] = Field(
@@ -517,6 +556,10 @@ class JobCreate(Contract):
             raise ValueError("inference must not attach training data")
         if (self.configuration.workload == "inference") != (self.input is not None):
             raise ValueError("Only an inference job carries an inference input")
+        if self.input is not None and self.input.mode == "chat":
+            if self.configuration.context_length < 4:
+                raise ValueError("Chat needs at least four context tokens")
+            self.input.max_tokens = min(self.input.max_tokens, self.configuration.context_length // 4)
         return self
 
 

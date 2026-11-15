@@ -45,6 +45,7 @@ services:
       # Hugging Face discovery policy (publishers, licenses, runtime architectures); see config/README.ko.md.
       MODEL_DISCOVERY_POLICY: /etc/compass/model-discovery.json
       HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_TOKEN: ${HF_TOKEN:-}
       # 1 = register the six pinned demo GGUF models at start (idempotent).
       SEED_DEMO_MODELS: ${SEED_DEMO_MODELS:-1}
     volumes:
