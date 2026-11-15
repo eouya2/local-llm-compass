@@ -23,6 +23,8 @@ from .runner_contract import MAX_ARTIFACT_BYTES, MAX_DRAFT_TOKENS, MIN_DRAFT_TOK
 MLX_ADAPTER = "mlx-lm-generate-0.32.2"
 # A chat request (``session``) serves one conversation with mlx-lm's own HTTP server (chat_session).
 MLX_SERVER_ADAPTER = "mlx-lm-server-0.32.2"
+# A training request runs mlx_lm.lora (LoRA) or the same on a quantized snapshot (QLoRA).
+MLX_TRAIN_ADAPTER = "mlx-lm-lora-0.32.2"
 MLX_RUNTIME = "mlx-lm"
 MLX_VERSION = "0.32.2"
 # Commit of the ml-explore/mlx-lm tag v0.32.2 (GitHub ref API, lightweight tag).
@@ -211,7 +213,7 @@ def request_schema():
     schema = _object({
         "schema_version": {"const": JOB_MLX_REQUEST},
         "scope": {"const": MLX_REQUEST_KINDS[JOB_MLX_REQUEST][0]},
-        "adapter": {"enum": [MLX_ADAPTER, MLX_SERVER_ADAPTER]},
+        "adapter": {"enum": [MLX_ADAPTER, MLX_SERVER_ADAPTER, MLX_TRAIN_ADAPTER]},
         "runtime_artifact": _artifact(id="runtime", role="runtime", kind="package", name="cpython",
                                       format="archive", license=PYTHON_LICENSE),
         "runtime_extras": {"type": "array", "minItems": 1, "maxItems": MAX_WHEELS,
@@ -236,8 +238,8 @@ def request_schema():
             "provenance_url": {"const": "https://github.com/ml-explore/mlx-lm/tree/" + MLX_SOURCE_REVISION},
         }),
         "parameters": _object({
-            "prompt": {"type": "string", "minLength": 1, "maxLength": 4096},
-            "max_tokens": {"type": "integer", "minimum": 1, "maximum": 1024},
+            "prompt": {"type": ["string", "null"], "minLength": 1, "maxLength": 4096},
+            "max_tokens": {"type": ["integer", "null"], "minimum": 1, "maximum": 1024},
             "context_tokens": {"type": "integer", "minimum": 256, "maximum": 32768, "multipleOf": 256},
             "seed": {"type": "integer", "minimum": 0, "maximum": 2 ** 32 - 2},
             "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600},
@@ -251,6 +253,18 @@ def request_schema():
     })
     # Optional: a chat session (absent = one generation); mlx-lm's server instead of ``generate``.
     schema["properties"]["session"] = session_schema()
+    # Optional: training (lora/qlora) with a pinned dataset fetched over the runner channel.
+    schema["properties"]["training"] = _object({
+        "workload": {"enum": ["lora", "qlora"]},
+        "lora_rank": {"type": "integer", "minimum": 1, "maximum": 256},
+        "iters": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "max_seq_length": {"type": "integer", "minimum": 1, "maximum": 32768},
+        "dataset": _object({
+            "dataset_id": {"type": "string", "minLength": 3, "maxLength": 128},
+            "revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+            "license": {"type": "string"},
+        }),
+    })
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$defs"] = definitions
     return schema
@@ -270,7 +284,12 @@ def validate_mlx_request(spec):
     digest = canonical_digest(spec)
     if next(StrictValidator(request_schema(), format_checker=FormatChecker()).iter_errors(spec), None) is not None:
         raise PlanError("invalid_runner_request")
-    if spec["adapter"] != (MLX_SERVER_ADAPTER if "session" in spec else MLX_ADAPTER):
+    kinds = (MLX_SERVER_ADAPTER if "session" in spec else MLX_ADAPTER) if "training" not in spec \
+        else MLX_TRAIN_ADAPTER
+    if spec["adapter"] != kinds or ("training" in spec and "session" in spec):
+        raise PlanError("invalid_runner_request")
+    if "training" in spec and (spec["parameters"].get("prompt") is not None
+                               or spec["parameters"].get("max_tokens") is not None):
         raise PlanError("invalid_runner_request")
     runtime, wheels, model = spec["runtime_artifact"], spec["runtime_extras"], spec["model"]
     version = python_version(runtime["source"])
@@ -318,9 +337,10 @@ def validate_mlx_request(spec):
                                              *(item["source"] for item in (*model["files"], *draft_files)))):
         raise PlanError("invalid_provenance_url")
     parameters = spec["parameters"]
-    if "\x00" in parameters["prompt"]:
-        raise PlanError("invalid_prompt")
-    if parameters["max_tokens"] >= parameters["context_tokens"]:
+    if parameters["prompt"] is not None:
+        if "\x00" in parameters["prompt"]:
+            raise PlanError("invalid_prompt")
+    if parameters["max_tokens"] is not None and parameters["max_tokens"] >= parameters["context_tokens"]:
         raise PlanError("generation_exceeds_context")
     return digest
 
@@ -340,12 +360,14 @@ def _request_model(model):
             "gated": False, "files": json.loads(json.dumps(model["files"]))}
 
 
-def build_mlx_request(runtime, model, supplied, context, platform, settings, speculative=None, session=None):
+def build_mlx_request(runtime, model, supplied, context, platform, settings, speculative=None, session=None,
+                      training=None):
     """Map a checked MLX lease (runtime copied from the profile, model with ``files``) onto a request.
 
     ``speculative`` is the lease's ``{draft_model, num_draft_tokens}`` (None = no draft model);
-    ``session`` (None = one generation) makes it a chat request served by mlx-lm's server.
-    Raises PlanError when the leased pins cannot form a valid request.
+    ``session`` (None = one generation) makes it a chat request served by mlx-lm's server;
+    ``training`` (the lease's measured plan + dataset identity) makes it a LoRA/QLoRA request
+    whose parameters carry no prompt (``None``) and no max_tokens.
     """
     version = python_version(runtime["source"])
     if version is None:
@@ -364,7 +386,8 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings, spe
                        "installed_bytes": extra["installed_bytes"], "license": WHEEL_LICENSE, **common})
     request = {
         "schema_version": JOB_MLX_REQUEST, "scope": MLX_REQUEST_KINDS[JOB_MLX_REQUEST][0],
-        "adapter": MLX_ADAPTER if session is None else MLX_SERVER_ADAPTER,
+        "adapter": (MLX_TRAIN_ADAPTER if training is not None
+                    else MLX_ADAPTER if session is None else MLX_SERVER_ADAPTER),
         "runtime_artifact": {
             "id": "runtime", "kind": "package", "role": "runtime", "name": "cpython", "version": version,
             "format": "archive", "source": runtime["source"], "checksum": runtime["checksum"],
@@ -379,11 +402,14 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings, spe
         "model": _request_model(model),
         "build": {"runtime": MLX_RUNTIME, "version": MLX_VERSION, "source_revision": MLX_SOURCE_REVISION,
                   "provenance_url": "https://github.com/ml-explore/mlx-lm/tree/" + MLX_SOURCE_REVISION},
-        "parameters": {"prompt": supplied["prompt"], "max_tokens": supplied["max_tokens"],
+        "parameters": {"prompt": None if training is not None else supplied["prompt"],
+                       "max_tokens": None if training is not None else supplied["max_tokens"],
                        "context_tokens": context, "seed": settings.seed,
                        "timeout_seconds": settings.run_timeout_seconds,
                        "log_limit_bytes": settings.log_limit_bytes},
     }
+    if training is not None:
+        request["training"] = training
     if speculative is not None:
         request["speculative"] = {"draft": _request_model(speculative["draft_model"]),
                                   "num_draft_tokens": speculative["num_draft_tokens"]}
