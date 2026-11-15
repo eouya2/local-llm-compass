@@ -138,6 +138,9 @@ PYTHONUTF8=1 PYTHONPATH=agent/src python -m pytest agent/tests/test_runtime_prof
 ## CUDA 학습 제품 프로필 v1
 
 고정 ID는 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64`, runtime은 `kind=python-wheels`, `name=pytorch`, `backend=cuda`, `version=2.9.1+cu130`입니다. Linux x86_64의 native host 또는 WSL에서 NVIDIA driver **580.65.06 이상**, 관측 compute capability **8.0 이상**을 요구합니다. Linux aarch64/Spark의 기존 이미지, 네이티브 Windows, 컨테이너를 이 프로필로 대체하지 않습니다.
+
+OS 기본 ABI는 glibc 2.28 이상과 `libstdc++.so.6`, `libgcc_s.so.1`, `libz.so.1`입니다. 호스트 패키지를 자동 설치하지 않습니다. MPI·RDMA/GPUDirect Storage는 지원 범위가 아닙니다.
+
   기존 archive 기본 entry 상한 4096은 유지합니다. 별도 PyTorch CUDA 요청은 불변 profile의 SHA-256·개별 크기·총 payload를 검증한 뒤에만 CPython archive 8192 / wheel 32768의 유한 상한을 사용합니다. 실제 Linux CPython archive는 4563 entries이므로 기존 기본 상한으로는 준비할 수 없습니다. 전역 설정 변경이나 검사 생략은 없습니다.
 
 준비는 사용자 권한 작업 공간에서 **standalone CPython과 전체 고정 wheel을 자동 다운로드**하고 SHA-256·크기·archive/wheel 구조와 의존성을 확인한 다음, 해당 Python 안에 offline 설치하는 방식입니다. 시스템 Python, `apt`, 시스템 CUDA toolkit 설치, driver 수정은 필요하지 않습니다. CPython은 `python-build-standalone`의 `x86_64-unknown-linux-gnu-install_only.tar.gz`이며, Torch wheel은 공식 `https://download.pytorch.org/whl/cu130/` 또는 공식 배포 mirror `https://download-r2.pytorch.org/whl/cu130/`의 URL-encoded local version `2.9.1%2Bcu130`을 사용합니다. NVIDIA 라이브러리도 `python_wheel`이지 llama.cpp의 `cuda_runtime` archive가 아닙니다.
@@ -174,8 +177,8 @@ CPython archive SHA-256은 `50c774f6674740739f791c05a9177ed03e2fe02abebda9bca351
 원본 wheel의 모든 byte·RECORD는 검사하고 실제 설치본에서 import 전에 제거합니다. 각 제외 경로는
 고정 wheel 이름·버전 및 profile의 source/hash와 함께 검증하므로 다른 wheel의 동명 파일을 허용하지 않습니다.
 
-사용하지 않는 bitsandbytes CUDA/ROCm/XPU DSO와 외부 MPI/PMIx/InfiniBand/libfabric/UCX가 필요한 선택 NVSHMEM
-plugin은 정확한 고정 경로 목록으로 제외합니다. 원본 wheel은 SHA-256·전체 파일 크기·RECORD를 먼저 검증합니다.
+사용하지 않는 bitsandbytes CUDA/ROCm/XPU DSO, 외부 MPI/PMIx/InfiniBand/libfabric/UCX가 필요한 선택 NVSHMEM
+plugin과 `nvidia-cufile==1.15.0.42`의 `libcufile_rdma.so.1`은 정확한 고정 source/경로로 제외합니다. 원본 wheel은 SHA-256·전체 파일 크기·RECORD를 먼저 검증합니다.
 offline pip 후, 첫 framework import 전에 MIT/BSD 배포물인 다음 **두 DT_RUNPATH 슬롯만** 동일 길이 안에서
 짧은 값과 NUL padding으로 재작성합니다. 원본 license notice와 파생 수정 고지·전후 해시를 보존하고
 선택된 실제 ELF의 ABI·경로·의존성 closure를 엄격하게 재검사합니다.

@@ -37,12 +37,14 @@ CUDA_TRAINING_WHEEL_EXCLUDED_PATHS = (
     "nvidia/nvshmem/lib/nvshmem_transport_ibgda.so.3",
     "nvidia/nvshmem/lib/nvshmem_transport_libfabric.so.3",
     "nvidia/nvshmem/lib/nvshmem_transport_ucx.so.3",
+    "nvidia/cu13/lib/libcufile_rdma.so.1",
     "setuptools/cli-32.exe", "setuptools/cli-64.exe", "setuptools/cli-arm64.exe", "setuptools/cli.exe",
     "setuptools/gui-32.exe", "setuptools/gui-64.exe", "setuptools/gui-arm64.exe", "setuptools/gui.exe",
 )
 CUDA_TRAINING_WHEEL_EXCLUSION_OWNERS = {
     "bitsandbytes/": ("bitsandbytes", "0.50.2"),
     "nvidia/nvshmem/": ("nvidia-nvshmem-cu13", "3.3.24"),
+    "nvidia/cu13/lib/libcufile_rdma.so.1": ("nvidia-cufile", "1.15.0.42"),
     "setuptools/": ("setuptools", "84.2.1"),
 }
 CUDA_TRAINING_WHEEL_RUNPATH_REWRITES = {

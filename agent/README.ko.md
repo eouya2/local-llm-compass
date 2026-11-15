@@ -581,12 +581,13 @@ Apple MLX 요청을 재사용하는 척하지 않습니다. 검증된 CPython 3.
 사용자 작업 디렉터리에 취득하고 해시·RECORD·Linux ABI·ELF 의존성을 검사한 뒤, 해당 인터프리터에
 `pip --isolated --no-index --no-deps --require-hashes`로 설치합니다. 시스템 Python·apt·드라이버는 변경하지 않습니다.
 PyTorch는 BSD-3-Clause이고 NVIDIA CUDA 라이브러리와 bitsandbytes 등은 각 배포물의 별도 라이선스를 따릅니다.
+OS 기본 ABI인 glibc 2.28 이상, `libstdc++.so.6`, `libgcc_s.so.1`, `libz.so.1`은 현재 Linux/WSL에 있어야 합니다. 시스템 패키지를 자동 설치하지 않으며 MPI·RDMA/GPUDirect Storage는 이 단일 GPU 학습 프로필의 범위가 아닙니다.
 
 이 고정 profile은 `cuda-training-runtime-projection-v1` 단일 GPU runtime projection도 동의 대상에 포함합니다.
 정확한 CPython archive에서 Tcl/Tk·tkinter 관련 data, headless 학습에서 쓰지 않는 고정 `python/share/terminfo` subtree,
 **실물에서 확인한 pip distlib Windows launcher 6개**를
 제외하고, setuptools 84.2.1의 확인된 Windows launcher 8개 및 wheel의 사용하지 않는 CUDA/ROCm/XPU variant와
-외부 MPI/PMIx/InfiniBand/libfabric/UCX가 필요한 선택 NVSHMEM plugin만 정확한 source/member 소유권으로 제외합니다.
+외부 MPI/PMIx/InfiniBand/libfabric/UCX가 필요한 선택 NVSHMEM plugin과 GPUDirect Storage의 `libcufile_rdma.so.1`만 정확한 source/member 소유권으로 제외합니다.
 bitsandbytes CUDA130(MIT)·functorch(BSD)의 **두 RUNPATH 슬롯만** private 설치본에서 안전한 `$ORIGIN` 경로로
 축소하고 license notice와 전후 파생 해시를 기록합니다. **NVIDIA cuSPARSELt 바이너리는 변경하지 않습니다.**
 해당 고정 파일의 `$ORIGIN:` trailing-empty 검색만 metadata view에서 제외하되, 실제 framework child는

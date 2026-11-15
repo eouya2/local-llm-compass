@@ -146,7 +146,7 @@ def build_cuda_training_request(runtime, model, training, context, platform, set
             "license": PYTHON_LICENSE, **common}, "runtime_extras": extras,
         "accelerator": copy.deepcopy(runtime["accelerator"]),
         "runtime_environment": {"kind": "prebuilt_archive", "prebuilt": True, "entrypoint": runtime["entrypoint"],
-            "system_requirements": ["Linux x86_64 glibc >= 2.28; NVIDIA driver >= 580.65.06; CUDA capability >= 8.0; BF16"]},
+            "system_requirements": ["Linux x86_64 glibc >= 2.28; libstdc++.so.6, libgcc_s.so.1, libz.so.1; NVIDIA driver >= 580.65.06; CUDA capability >= 8.0; BF16"]},
         "python_environment": {"kind": "python_wheels", "python_version": version, "abi": "cp313",
             "platform_tag": "manylinux_2_28_x86_64", "dependencies_complete": True},
         "model": _request_model(model), "build": {"runtime": "pytorch", "version": runtime["version"],
