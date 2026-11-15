@@ -418,6 +418,19 @@ def test_no_job_claims_once_per_cycle_and_never_executes(backend, tmp_path):
     (lambda job, runtime, model: model.update(format="safetensors"), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(checksum="md5:00"), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(source="http://example.com/m.gguf"), "MODEL_NOT_ALLOWED"),
+    # A GGUF source is the revision-pinned Hugging Face resolve URL of one .gguf file.
+    (lambda job, runtime, model: model.update(source="https://example.com/m.gguf"), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace(model["revision"], "main")),
+     "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace(model["revision"], "f" * 40)),
+     "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace("/resolve/", "/blob/")),
+     "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace("tinyllamas/", "tinyllamas/../")),
+     "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace(".gguf", ".bin")), "MODEL_NOT_ALLOWED"),
+    (lambda job, runtime, model: model.update(source=model["source"].replace("huggingface.co", "hf.co")),
+     "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(revision="main"), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(extra=1), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: job["configuration"].update(model_id="other"), "MODEL_NOT_ALLOWED"),
@@ -466,6 +479,64 @@ def test_model_size_ceiling_boundary_is_authorized_then_too_large():
     with pytest.raises(JobRefused) as caught:
         authorize(lease, TABLE, PLATFORM, SETTINGS)
     assert caught.value.code == "MODEL_TOO_LARGE"
+
+
+# C9: a GGUF the server discovered on Hugging Face (Qwen/Qwen2.5-0.5B-Instruct-GGUF is not in the curated
+# catalog) is leased with the same 8 keys and pinned the same way: repo commit sha, LFS sha256, file size.
+DISCOVERED_GGUF = {
+    "model_id": "hf-qwen-qwen2-5-0-5b-instruct-gguf-qwen2-5-0-5b-instruct-q8-0",
+    "revision": "9217f5db79a29953eb74d5343926648285ec7e67",
+    "source": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/"
+              "qwen2.5-0.5b-instruct-q8_0.gguf",
+    "checksum": "sha256:ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e",
+    "size_bytes": 675710816, "format": "gguf", "license": "apache-2.0", "gated": False,
+}
+
+
+def discovered_gguf_job():
+    return make_job(model_id=DISCOVERED_GGUF["model_id"], model_revision=DISCOVERED_GGUF["revision"])
+
+
+def test_discovered_gguf_from_another_repo_is_authorized_and_pinned_like_a_curated_one():
+    lease = {"job": discovered_gguf_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": dict(DISCOVERED_GGUF)}
+    spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert validate_request(spec) == digest
+    artifact = spec["model_artifact"]
+    assert (artifact["name"], artifact["version"], artifact["source"], artifact["checksum"],
+            artifact["download_bytes"], artifact["license"]) == (
+        DISCOVERED_GGUF["model_id"], DISCOVERED_GGUF["revision"], DISCOVERED_GGUF["source"],
+        DISCOVERED_GGUF["checksum"], DISCOVERED_GGUF["size_bytes"], "apache-2.0")
+    assert spec["model_layout"]["files"] == [{"path": "model.gguf", "role": "weights",
+                                              "checksum": DISCOVERED_GGUF["checksum"],
+                                              "size_bytes": DISCOVERED_GGUF["size_bytes"]}]
+
+
+def test_discovered_gguf_job_runs_through_the_lease_path(backend, tmp_path):
+    backend.add(discovered_gguf_job(), model=dict(DISCOVERED_GGUF))
+    executor = FakeExecutor(tmp_path)
+    code, events = session(backend, executor)
+    assert code == 0 and job_events(events) == [("claimed", None), ("succeeded", None)]
+    [runner] = executor.runners
+    assert runner.spec["model_artifact"]["checksum"] == DISCOVERED_GGUF["checksum"]
+
+
+@pytest.mark.parametrize("change", [
+    lambda model: model.update(source=model["source"].replace(model["revision"], "main")),
+    lambda model: model.update(source=model["source"].replace("/resolve/", "/tree/")),
+    lambda model: model.update(checksum="sha256:" + "0" * 63),
+    lambda model: model.update(gated=True),
+    lambda model: model.pop("license"),
+])
+def test_discovered_gguf_keeps_the_integrity_refusals(change):
+    model = dict(DISCOVERED_GGUF)
+    change(model)
+    lease = {"job": discovered_gguf_job(), "lease_id": "lease-1", "expires_at": None,
+             "runtime": lease_runtime(PROFILE), "model": model}
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, PLATFORM, SETTINGS)
+    assert caught.value.code == "MODEL_NOT_ALLOWED"
+
 
 
 def test_every_mapped_failure_code_fits_the_backend_pattern():
@@ -982,6 +1053,97 @@ def test_mlx_job_rechecks_gpu_and_macos_then_runs_with_wheels_and_model_files(ba
     assert (result["status"], result["execution_validation"], len(result["artifacts"])) == ("succeeded", "PASSED", 1)
 
 
+# C9: an MLX model the server discovered on Hugging Face is not in contracts/mlx-model-manifests.json;
+# the lease's own ``files`` list is its manifest, bound by the catalog checksum (canonical digest).
+DISCOVERED_MLX_REPO, DISCOVERED_MLX_REVISION = "test-only/Discovered-0.5B-Instruct-8bit", "d" * 40
+DISCOVERED_MLX_FILES = {"config.json": 783, "model.safetensors": 525045902, "tokenizer.json": 7031673,
+                        "tokenizer_config.json": 7308}
+
+
+def discovered_mlx_file(path, size):
+    return {"path": path,
+            "source": f"https://huggingface.co/{DISCOVERED_MLX_REPO}/resolve/{DISCOVERED_MLX_REVISION}/{path}",
+            "checksum": "sha256:" + hashlib.sha256(path.encode()).hexdigest(), "size_bytes": size}
+
+
+def discovered_mlx_model(files=None):
+    from compass_agent.mlx_contract import model_checksum
+
+    files = [discovered_mlx_file(path, size) for path, size in sorted(
+        (DISCOVERED_MLX_FILES if files is None else files).items())]
+    return {"model_id": "hf-test-only-discovered-0-5b-instruct-8bit", "revision": DISCOVERED_MLX_REVISION,
+            "source": f"https://huggingface.co/{DISCOVERED_MLX_REPO}/tree/{DISCOVERED_MLX_REVISION}",
+            "checksum": model_checksum(DISCOVERED_MLX_REPO, DISCOVERED_MLX_REVISION, files),
+            "size_bytes": sum(item["size_bytes"] for item in files), "format": "mlx", "license": "apache-2.0",
+            "gated": False, "files": files}
+
+
+def discovered_mlx_lease(model):
+    job = make_job(backend="mlx", backend_version="0.32.2", model_id=model["model_id"],
+                   model_revision=model["revision"], quantization="8bit")
+    return {"job": job, "lease_id": "lease-1", "expires_at": None, "runtime": lease_runtime(MLX), "model": model}
+
+
+def test_discovered_mlx_with_matching_digest_is_authorized(monkeypatch):
+    macos_arm(monkeypatch)
+    model = discovered_mlx_model()
+    spec, digest = authorize(discovered_mlx_lease(model), TABLE, MACOS_ARM, SETTINGS)
+    assert validate_request(spec) == digest
+    assert (spec["model"]["repo"], spec["model"]["checksum"], spec["model"]["files"]) == (
+        DISCOVERED_MLX_REPO, model["checksum"], model["files"])
+
+
+def test_discovered_mlx_job_runs_through_the_lease_path(backend, tmp_path, monkeypatch):
+    macos_arm(monkeypatch)
+    lease = discovered_mlx_lease(discovered_mlx_model())
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    executor = MlxExecutor(tmp_path)
+    code, events = session(backend, executor, platform=MACOS_ARM, os_version=lambda: (26, 0),
+                           accelerator_check=lambda accelerator, platform: True)
+    assert code == 0 and job_events(events)[-1] == ("succeeded", None)
+    assert executor.calls == ["runtime", "extras", "model_files"]
+    assert len(executor.runners[0].paths[2]) == len(DISCOVERED_MLX_FILES)
+
+
+def _drop_tokenizer(model):
+    model["files"] = [item for item in model["files"] if item["path"] != "tokenizer.json"]
+    model["size_bytes"] -= DISCOVERED_MLX_FILES["tokenizer.json"]
+
+
+def _add_vocab(model):
+    model["files"].append(discovered_mlx_file("vocab.json", 2776833))
+    model["size_bytes"] += 2776833
+
+
+@pytest.mark.parametrize("change", [
+    # Digest mismatch: one file's sha256 differs from the list the catalog checksum was made from.
+    lambda model: model["files"][1].update(checksum="sha256:" + "0" * 64),
+    lambda model: model.update(checksum="sha256:" + "0" * 64),
+    # Missing file / extra file: the list no longer hashes to the catalog checksum (sizes kept consistent).
+    _drop_tokenizer,
+    _add_vocab,
+    # A self-consistent list (checksum recomputed) that mlx-lm could not load: no config.json / no weights.
+    lambda model: model.update(discovered_mlx_model({"model.safetensors": 1, "tokenizer.json": 1})),
+    lambda model: model.update(discovered_mlx_model({"config.json": 1, "tokenizer.json": 1})),
+    # Unpinned or inconsistent sources.
+    lambda model: model["files"][0].update(source=model["files"][0]["source"].replace(
+        DISCOVERED_MLX_REVISION, "main")),
+    lambda model: model.update(source=f"https://huggingface.co/{DISCOVERED_MLX_REPO}/tree/main"),
+    lambda model: model.update(source=f"https://huggingface.co/other/repo/tree/{DISCOVERED_MLX_REVISION}"),
+    lambda model: model["files"][0].update(size_bytes=MAX_ARTIFACT_BYTES + 1),
+])
+def test_discovered_mlx_without_a_consistent_pinned_file_list_is_refused(monkeypatch, change):
+    macos_arm(monkeypatch)
+    model = discovered_mlx_model()
+    change(model)
+    lease = discovered_mlx_lease(model)
+    lease["job"]["configuration"].update(model_id=model["model_id"], model_revision=model["revision"])
+    with pytest.raises(JobRefused) as caught:
+        authorize(lease, TABLE, MACOS_ARM, SETTINGS)
+    assert caught.value.code == "MODEL_NOT_ALLOWED"
+
+
+
 @pytest.mark.parametrize("os_version,gpu", [(lambda: (15, 7), True), (lambda: None, True), (lambda: (27, 2), False),
                                             (lambda: 1 / 0, True)])
 def test_mlx_job_on_an_older_macos_or_without_the_gpu_is_refused_before_download(
@@ -1170,6 +1332,8 @@ def test_llama_speculative_lease_maps_to_a_llama_server_request(monkeypatch):
     (lambda lease: lease["speculative"]["draft_model"].update(gated=True), "DRAFT_MODEL_NOT_ALLOWED"),
     (lambda lease: lease["speculative"]["draft_model"].update(size_bytes=MAX_ARTIFACT_BYTES + 1),
      "DRAFT_MODEL_NOT_ALLOWED"),
+    (lambda lease: lease["speculative"]["draft_model"].update(
+        source=DRAFT["source"].replace(DRAFT["revision"], "main")), "DRAFT_MODEL_NOT_ALLOWED"),
     (lambda lease: lease["speculative"].update(draft_model=mlx_model()), "DRAFT_MODEL_NOT_ALLOWED"),
 ])
 def test_unusable_llama_speculative_settings_are_refused(monkeypatch, change, code):

@@ -31,7 +31,9 @@ from urllib.parse import urlsplit
 
 from .connection import JOB_ATTEMPTS, ConnectionFailure
 from .planning_validation import CONTRACTS, PlanError, load_json
-from .mlx_contract import build_mlx_request, check_draft_tokenizer, check_model_files, is_mlx_request, macos_version, model_repo
+from .mlx_contract import (
+    build_mlx_request, check_draft_tokenizer, check_model_files, gguf_repo, is_mlx_request, macos_version, model_repo,
+)
 from .runner_contract import (
     ADAPTER, COMPLETION, GPU_ADAPTER, GPU_SERVER_ADAPTER, JOB_GPU_REQUEST, JOB_REQUEST, MAX_ARTIFACT_BYTES,
     MAX_DRAFT_TOKENS, MAX_IDLE_SECONDS, MAX_SESSION_SECONDS, MIN_DRAFT_TOKENS, MIN_IDLE_SECONDS, REQUEST_KINDS,
@@ -252,18 +254,24 @@ def _https(value):
 
 
 def _leased_model_ok(model, mlx):
-    """Shape of a leased GGUF model, or of an MLX model with its pinned ``files`` (checked separately)."""
+    """Shape of a leased GGUF model, or of an MLX model with its pinned ``files`` (checked separately).
+
+    Curated and server-discovered models pass the same checks: nothing here consults a model
+    table. A GGUF source must be the revision-pinned Hugging Face ``resolve`` URL of one ``.gguf``
+    file at the leased revision; its checksum and size then pin the bytes.
+    """
     return (isinstance(model, dict) and model.keys() == (_MLX_MODEL_KEYS if mlx else _MODEL_KEYS)
             and model["format"] == ("mlx" if mlx else "gguf") and model["gated"] is False
             and isinstance(model["model_id"], str) and bool(_ID.fullmatch(model["model_id"]))
             and isinstance(model["revision"], str) and bool(_REVISION.fullmatch(model["revision"]))
             and isinstance(model["checksum"], str) and bool(_CHECKSUM.fullmatch(model["checksum"]))
             and _https(model["source"]) and _text(model["license"])
-            and _int(model["size_bytes"]) and model["size_bytes"] > 0)
+            and _int(model["size_bytes"]) and model["size_bytes"] > 0
+            and (mlx or gguf_repo(model["source"], model["revision"]) is not None))
 
 
 def _mlx_files_ok(model):
-    """The leased file list is exactly the manifest behind the model's catalog checksum."""
+    """The leased file list is exactly the manifest behind the model's catalog checksum (curated or discovered)."""
     repo = model_repo(model["source"], model["revision"])
     try:
         if repo is None:
