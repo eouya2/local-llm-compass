@@ -138,6 +138,13 @@ class PoolResult(Contract):
     headroom_bytes: int | None
 
 
+class ExcludedEvidence(Contract):
+    input_index: Bytes
+    reference: str
+    reason: Literal["configuration_mismatch", "workload_mismatch", "cell_mismatch",
+                    "invalid_date_range", "not_yet_collected", "expired"]
+
+
 class Result(Contract):
     schema_version: Literal["rec03-result-v1-draft"] = "rec03-result-v1-draft"
     status: Literal["fits", "does_not_fit", "needs_information", "unsupported", "invalid_request"]
@@ -156,6 +163,10 @@ class Result(Contract):
     reasons: list[str]
     missing: list[str]
     references: list[str]
+    support_references: list[str]
+    estimate_references: list[str]
+    used_evidence_indices: list[int]
+    excluded_evidence: list[ExcludedEvidence]
 
 
 def configuration_checksum(request: Request) -> str:
@@ -170,12 +181,32 @@ def _support(request: Request, fingerprint: str):
     m, b = request.model, request.backend
     cell = Cell(Task.LORA, b.runner or "", b.os or "", b.accelerator or "", b.name or "",
                 b.version or "", m.weight_dtype or "", m.model_id, m.revision, m.license)
-    evidence = [Evidence(
-        Cell(Task(c.workload), c.runner, c.os, c.accelerator, c.backend, c.backend_version,
-             c.precision, c.model_id, c.revision, c.license), EvidenceKind(c.kind),
-        Support(c.support), c.reference, c.collected, c.expires)
-        for c in request.evidence if c.configuration_checksum == fingerprint and c.expires >= c.collected]
-    return evaluate(cell, evidence, as_of=request.as_of, placeholder=request.placeholder)
+    evidence, used, excluded = [], [], []
+    for index, claim in enumerate(request.evidence):
+        claim_cell = Cell(Task(claim.workload), claim.runner, claim.os, claim.accelerator,
+                          claim.backend, claim.backend_version, claim.precision,
+                          claim.model_id, claim.revision, claim.license)
+        reason = None
+        if claim.configuration_checksum != fingerprint:
+            reason = "configuration_mismatch"
+        elif claim.workload != "lora":
+            reason = "workload_mismatch"
+        elif claim_cell != cell:
+            reason = "cell_mismatch"
+        elif claim.expires < claim.collected:
+            reason = "invalid_date_range"
+        elif claim.collected > request.as_of:
+            reason = "not_yet_collected"
+        elif claim.expires < request.as_of:
+            reason = "expired"
+        if reason:
+            excluded.append(ExcludedEvidence(input_index=index, reference=claim.reference, reason=reason))
+            continue
+        used.append(index)
+        evidence.append(Evidence(claim_cell, EvidenceKind(claim.kind), Support(claim.support),
+                                 claim.reference, claim.collected, claim.expires))
+    decision = evaluate(cell, evidence, as_of=request.as_of, placeholder=request.placeholder)
+    return decision, used, excluded
 
 
 def estimate(request: Request) -> Result:
@@ -185,7 +216,7 @@ def estimate(request: Request) -> Result:
     """
     m, t, b, h, p = request.model, request.training, request.backend, request.hardware, request.profile
     fingerprint = configuration_checksum(request)
-    support = _support(request, fingerprint)
+    support, used_evidence, excluded_evidence = _support(request, fingerprint)
     missing, invalid, unsupported = [], [], []
     for prefix, fields in (("model", m.model_dump()), ("backend", b.model_dump())):
         missing.extend(f"{prefix}.{name}" for name, value in fields.items() if value is None)
@@ -213,6 +244,10 @@ def estimate(request: Request) -> Result:
     cuda = b.runner == "cuda-worker" and b.name == "pytorch" and b.training_library == "peft"
     if not (mlx or cuda):
         missing.append("backend.supported_training_path")
+    if mlx and b.accelerator is not None and b.accelerator != "apple":
+        unsupported.append("MLX 학습 경로는 Apple 가속기가 필요합니다.")
+    if cuda and b.accelerator is not None and b.accelerator != "nvidia":
+        unsupported.append("CUDA PEFT 학습 경로는 NVIDIA 가속기가 필요합니다.")
     if mlx and b.os is not None and b.os != "macos":
         unsupported.append("MLX 경로는 macOS 계약입니다.")
     if cuda and b.os is not None and b.os != "linux":
@@ -317,13 +352,15 @@ def estimate(request: Request) -> Result:
                    "권장 micro-batch는 fits인 요청값만 반환하며 더 작은 값의 성공을 추측하지 않습니다."]
     if p:
         assumptions += p.assumptions + [f"안전 여유 정책: {p.safety_margin_ppm} ppm; profile {p.revision}."]
+    support_references = sorted({request.evidence[i].reference for i in used_evidence})
+    estimate_references = sorted(({p.reference} if profile_matches else set())
+                                 | ({m.metadata_reference} if m.metadata_reference else set()))
     return Result(status=status, model_id=m.model_id, model_revision=m.revision, license=m.license,
                   configuration_checksum=fingerprint, profile_revision=p.revision if p else None,
                   support=support.support.value, recommendable=status == "fits" and not request.placeholder,
                   components=components, pools=pools,
                   recommended_micro_batch=t.micro_batch if status == "fits" else None,
                   assumptions=assumptions, reasons=reasons, missing=sorted(set(missing)),
-                  references=sorted({c.reference for c in request.evidence
-                                     if c.configuration_checksum == fingerprint}
-                                    | ({p.reference} if p else set())
-                                    | ({m.metadata_reference} if m.metadata_reference else set())))
+                  references=sorted(set(support_references + estimate_references)),
+                  support_references=support_references, estimate_references=estimate_references,
+                  used_evidence_indices=used_evidence, excluded_evidence=excluded_evidence)

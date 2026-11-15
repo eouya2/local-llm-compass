@@ -1,5 +1,28 @@
 # REC-03 verification — 2026-11-15 KST
 
+## Backend review follow-up on PR head 644f778
+
+17 regression cases added: valid Apple/NVIDIA controls, CPU/AMD/opposite-vendor contradictions
+with matching claims and recalculated fingerprints, absent accelerator, used/excluded evidence
+including expired/future/inference/mismatched claims, duplicate URLs with distinct indices,
+active conflicts, inclusive dates and stale profile references.
+
+Separate Windows / Python 3.13.4 workspace results after the review changes:
+
+```text
+python -m pytest tests -q
+159 passed in 3.31s
+python -m ruff check rec03_lora_memory.py tests/test_rec03_lora_memory.py
+All checks passed!
+```
+
+The result wire schema has additive provenance fields; request schema and arithmetic are unchanged.
+Dataset ID/checksum mapping is documented as a separate unresolved integration item. No training
+was executed and no GPU/runtime/library installation was performed. User-checkout/current-head
+tests and commit remain to be done; no GitHub CI success is claimed for this patch.
+
+## Initial implementation verification
+
 Base: develop `f5cd1ca15ffbf4aaa691c4e033db0b88a4902514`, supplied Git archive.
 Prepared on a separate workspace; no commit/push/PR creation has been performed.
 

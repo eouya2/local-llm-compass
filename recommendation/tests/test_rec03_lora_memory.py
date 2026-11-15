@@ -272,3 +272,104 @@ def test_non_placeholder_still_does_not_claim_execution():
     result = estimate(request(data))
     assert result.recommendable and result.execution_validation == "NOT_TESTED"
     assert request(data).as_of == date(2026, 11, 15)
+
+
+@pytest.mark.parametrize("name,accelerator", [("mlx","apple"),("cuda","nvidia")])
+def test_accelerator_positive_controls(name, accelerator):
+    data = payload(name)
+    data["placeholder"] = False
+    result = estimate(bind(data))
+    assert data["backend"]["accelerator"] == accelerator
+    assert result.status == "fits" and result.recommendable
+
+
+@pytest.mark.parametrize("name", ["mlx","cuda"])
+@pytest.mark.parametrize("accelerator", ["cpu","amd"])
+def test_matching_claim_cannot_authorize_wrong_accelerator(name, accelerator):
+    data = payload(name)
+    data["placeholder"] = False
+    data["backend"]["accelerator"] = accelerator
+    data["evidence"][0]["accelerator"] = accelerator
+    result = estimate(bind(data))
+    assert result.status == "unsupported" and not result.recommendable
+    assert result.recommended_micro_batch is None
+
+
+@pytest.mark.parametrize("name", ["mlx","cuda"])
+def test_other_gpu_vendor_does_not_cross_training_paths(name):
+    data = payload(name)
+    data["backend"]["accelerator"] = "nvidia" if name == "mlx" else "apple"
+    data["evidence"][0]["accelerator"] = data["backend"]["accelerator"]
+    assert estimate(bind(data)).status == "unsupported"
+
+
+@pytest.mark.parametrize("name", ["mlx","cuda"])
+def test_absent_accelerator_is_missing_not_unsupported(name):
+    data = payload(name)
+    data["backend"]["accelerator"] = None
+    result = estimate(bind(data))
+    assert result.status == "needs_information"
+    assert "backend.accelerator" in result.missing
+    assert not result.recommendable
+
+
+@pytest.mark.parametrize("include_valid", [False, True])
+def test_used_and_excluded_support_references(include_valid):
+    data = payload()
+    template = deepcopy(data["evidence"][0])
+    data["evidence"] = []
+    changes = [
+        ("inference", {"workload":"inference"}, "workload_mismatch"),
+        ("expired", {"expires":"2026-11-14","collected":"2026-11-13"}, "expired"),
+        ("future", {"collected":"2026-11-16"}, "not_yet_collected"),
+        ("wrong-cell", {"backend_version":"different"}, "cell_mismatch"),
+        ("wrong-config", {"configuration_checksum":"sha256:" + "0"*64}, "configuration_mismatch"),
+        ("invalid-dates", {"expires":"2026-11-13"}, "invalid_date_range"),
+    ]
+    for label, change, _ in changes:
+        data["evidence"].append(template | change | {"reference":"fixture:"+label})
+    if include_valid:
+        data["evidence"].append(template | {"reference":"fixture:valid"})
+    result = estimate(request(data))
+    assert result.status == ("fits" if include_valid else "needs_information")
+    assert result.support_references == (["fixture:valid"] if include_valid else [])
+    assert result.used_evidence_indices == ([6] if include_valid else [])
+    assert [(x.input_index,x.reference,x.reason) for x in result.excluded_evidence] == [
+        (i,"fixture:"+label,reason) for i,(label,_,reason) in enumerate(changes)]
+    assert not set(result.references) & {"fixture:"+label for label,_,_ in changes}
+    assert set(result.references) == set(result.support_references + result.estimate_references)
+
+
+def test_same_url_can_identify_distinct_claims_by_input_index():
+    data = payload()
+    data["evidence"].append(data["evidence"][0] | {"workload":"inference"})
+    result = estimate(request(data))
+    assert result.used_evidence_indices == [0]
+    assert result.excluded_evidence[0].input_index == 1
+    assert result.excluded_evidence[0].reason == "workload_mismatch"
+    assert len(result.support_references) == 1
+
+
+def test_conflicting_active_claims_are_both_used():
+    data = payload()
+    data["evidence"].append(data["evidence"][0] | {"support":"unsupported","reference":"fixture:conflict"})
+    result = estimate(request(data))
+    assert result.support == "unknown"
+    assert result.used_evidence_indices == [0,1] and result.excluded_evidence == []
+    assert "fixture:conflict" in result.support_references
+
+
+@pytest.mark.parametrize("as_of", ["2026-11-15","2026-11-16"])
+def test_evidence_window_endpoints_inclusive(as_of):
+    data = payload()
+    data["as_of"] = as_of
+    result = estimate(request(data))
+    assert result.used_evidence_indices == [0] and result.excluded_evidence == []
+
+
+def test_stale_profile_not_in_estimate_references():
+    data = payload()
+    data["profile"]["configuration_checksum"] = "sha256:" + "0"*64
+    result = estimate(request(data))
+    assert data["profile"]["reference"] not in result.estimate_references
+    assert data["profile"]["reference"] not in result.references

@@ -20,6 +20,16 @@ The schemas validate field structure; semantic checks in `estimate` are also req
 This is not a new REC-07 Response union. A later REC-08 adapter must preserve these component,
 pool and assumption results in its decision trace, and map uncertainty to `needs_information`.
 
+Backend review update: the result schema adds `support_references`, `estimate_references`,
+`used_evidence_indices` and `excluded_evidence` (input_index, reference, reason). `references`
+is the deduplicated union of used support and estimate references, not every supplied URL.
+Support indices identify exact input claims even when two claims share a URL. All active,
+matching claims participating in a conflict are used; their conflict still yields unknown.
+Excluded reasons are configuration_mismatch, workload_mismatch, cell_mismatch,
+invalid_date_range, not_yet_collected, expired (checked in that order). Evidence windows are
+inclusive. A stale allocation profile is not included in estimate_references.
+This additive draft result change requires REC-08/BE consumers to update strict result readers.
+
 `configuration_checksum(request)` binds model ID/revision/checksum/license/metadata reference,
 resolved module dimensions/ranks, dtype, dataset revision, sequence, micro-batch, accumulation,
 checkpointing, optimizer and exact backend/training library versions. The caller supplies an
@@ -68,6 +78,11 @@ support record. `fits` is not a guarantee against OOM. Every result remains `NOT
 - NVIDIA: `cuda-worker`, `backend.name=pytorch`, `training_library=peft`, Linux (including
   the Linux environment inside WSL), distinct `dedicated_vram/device` and host RAM pools.
   Both budgets must pass; VRAM cannot compensate for insufficient host RAM or vice versa.
+- `backend.accelerator` uses normalized vendor values: MLX requires `apple`, CUDA PEFT
+  requires `nvidia`. A missing value is needs_information; an explicit contradictory value
+  (including cpu or the other vendor) is unsupported even if a matching claim says supported.
+  The support field reports REC-01 evidence resolution; final status/recommendable also apply
+  these path constraints. Input normalization from REC-06/HW remains the adapter's responsibility.
 - Exact backend/library versions and support records are required; these identifiers do NOT
   by themselves assert support. Unknown optimizer/library/backend or memory stays unknown.
 - Current numerical scope: safetensors, unquantized float16/bfloat16/float32 frozen base,
@@ -102,6 +117,12 @@ The current #68 training summary is not imported as a calibrated profile: its mo
 binding was under review, and its quantized base models are outside this unquantized calculator.
 Never relabel its measured RSS as CUDA VRAM, a full unified peak, or a nonquantized LoRA run.
 Synthetic unit-test success must not be presented as real MLX/CUDA training or checkpoint evidence.
+
+Dataset integration is still pending: this draft hashes dataset_revision only. It must NOT be
+used as a complete backend dataset identity or as a server plan/consent digest. Before execution
+handoff, agree a versioned mapping that binds server-resolved dataset_id + immutable revision +
+artifact checksum/snapshot with ownership validation. Equal revisions across different datasets
+must remain distinct. No adapter that guesses an ID from a revision is provided by this change.
 
 ## Formula references (read 2026-11-15; not version-specific support grants)
 

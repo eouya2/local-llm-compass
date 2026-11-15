@@ -1,5 +1,38 @@
 {
   "$defs": {
+    "ExcludedEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "input_index": {
+          "minimum": 0,
+          "title": "Input Index",
+          "type": "integer"
+        },
+        "reference": {
+          "title": "Reference",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "configuration_mismatch",
+            "workload_mismatch",
+            "cell_mismatch",
+            "invalid_date_range",
+            "not_yet_collected",
+            "expired"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "input_index",
+        "reference",
+        "reason"
+      ],
+      "title": "ExcludedEvidence",
+      "type": "object"
+    },
     "PoolResult": {
       "additionalProperties": false,
       "properties": {
@@ -187,6 +220,34 @@
       },
       "title": "References",
       "type": "array"
+    },
+    "support_references": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Support References",
+      "type": "array"
+    },
+    "estimate_references": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Estimate References",
+      "type": "array"
+    },
+    "used_evidence_indices": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Used Evidence Indices",
+      "type": "array"
+    },
+    "excluded_evidence": {
+      "items": {
+        "$ref": "#/$defs/ExcludedEvidence"
+      },
+      "title": "Excluded Evidence",
+      "type": "array"
     }
   },
   "required": [
@@ -204,7 +265,11 @@
     "assumptions",
     "reasons",
     "missing",
-    "references"
+    "references",
+    "support_references",
+    "estimate_references",
+    "used_evidence_indices",
+    "excluded_evidence"
   ],
   "title": "Result",
   "type": "object"
