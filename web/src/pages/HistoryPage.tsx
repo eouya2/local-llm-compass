@@ -8,6 +8,7 @@ import type { Candidate, HardwareReport, Host, Job, JobResult, JobStatus, LogEnt
 import ErrorNotice from '../components/ErrorNotice'
 import Guide, { FailureHelp } from '../components/Guide'
 import RuntimeBadge from '../components/RuntimeBadge'
+import { memoryEvidenceNote } from '../guide/content'
 import type { Diagnosis } from './HardwarePage'
 import './HistoryPage.css'
 
@@ -177,7 +178,7 @@ function JobDetail({ job, hostName, onRerun }: { job: Job; hostName: string; onR
       <Row label="문맥 길이">{configuration.context_length.toLocaleString('ko-KR')} 토큰</Row>
       <Row label="배치 크기">{configuration.batch_size}</Row>
       {candidate?.speculative && <Row label="추측 디코딩">초안 모델 {candidate.speculative.draft_model_id} · 초안 토큰 {candidate.speculative.num_draft_tokens}개</Row>}
-      {candidate && <Row label="예상 메모리 (추정)">{formatBytes(candidate.estimated_memory_bytes)}</Row>}
+      {candidate && <Row label="예상 메모리">{formatBytes(candidate.estimated_memory_bytes)} · {memoryEvidenceNote(candidate.evidence)}</Row>}
       {job.input && <Row label="실행 방식">{job.input.mode === 'chat' ? '대화 모드' : '한 번 실행'} · 최대 생성 토큰 {job.input.max_tokens}</Row>}
       {job.retry_of_job_id && <Row label="재시도 원본">{job.retry_of_job_id}</Row>}
     </section>

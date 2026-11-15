@@ -2,6 +2,7 @@
 // here is a guess. Failure codes: the fixed set the agent (agent/src/compass_agent/job_worker.py
 // _ERROR_CODES, _RUN_ERRORS, _RUNNER_STATES, JobRefused) and the backend (backend/job_control.py
 // expire_leases) put into a job result. Verification: docs/evidence (HW-04 jobs, HW-05 model matrix).
+import type { CandidateEvidence, EvidenceKind } from '../api/types'
 
 export type FailureEntry = { code: string; title: string; cause: string; action: string; source: string }
 
@@ -118,6 +119,20 @@ export function failureEntry(code: string) {
 
 export function guideAnchor(code: string) {
   return `guide-error-${code}`
+}
+
+// C8 candidate `evidence`: where a candidate's memory, speed and quality figures come from. `measured`
+// = that exact model file measured on our hardware (REC08 evidence), `estimated` = computed from
+// parameter count and quantization; null/absent = the server sent no basis for that figure.
+export const memoryEvidenceNotes: Record<EvidenceKind, string> = { measured: '실측 근거 기반 예상치', estimated: '추정치 · 파라미터·양자화로 계산' }
+export const UNSTATED_MEMORY_NOTE = '추정치 · 실측값 아님'
+export const speedEvidenceNotes: Record<EvidenceKind, string> = {
+  measured: '실측 · 우리 장비에서 이 모델 파일로 잰 생성 속도', estimated: '추정 · 파라미터·양자화로 계산' }
+export const qualityEvidenceNotes: Record<EvidenceKind, string> = {
+  measured: '실측 · 우리 장비에서 이 모델 파일로 푼 Global-MMLU 정답률', estimated: '추정 · 파라미터·양자화로 계산' }
+
+export function memoryEvidenceNote(evidence: CandidateEvidence | null | undefined) {
+  return evidence?.memory ? memoryEvidenceNotes[evidence.memory] : UNSTATED_MEMORY_NOTE
 }
 
 export type Verification = {

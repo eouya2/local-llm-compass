@@ -14,7 +14,7 @@ function section(name: string) {
 it('MLX 후보는 Python wheel·모델 파일 수·작업 폴더 위치와 MLX 실기기 검증을 보여 주고 오프로드·수락률은 해당 없음으로 안내한다', () => {
   render(<Guide configuration={mlxCandidate.configuration} candidate={mlxCandidate} plan={mlxPlan} report={report} failureCode={null} />)
   const summary = section('이 설정 한눈에 보기')
-  for (const text of ['macOS 27.2 aarch64', 'GPU · MLX', 'mlx 0.32.2', '8bit', '4,096 토큰', '사용 안 함', '2.0 GiB · 추정 신뢰도 낮음', '96.0 GiB / 128.0 GiB']) {
+  for (const text of ['macOS 27.2 aarch64', 'GPU · MLX', 'mlx 0.32.2', '8bit', '4,096 토큰', '사용 안 함', '2.0 GiB · 추정치 · 실측값 아님 · 추정 신뢰도 낮음', '96.0 GiB / 128.0 GiB']) {
     expect(summary.textContent).toContain(text)
   }
   const install = section('설치되는 것')
@@ -25,6 +25,22 @@ it('MLX 후보는 Python wheel·모델 파일 수·작업 폴더 위치와 MLX �
   expect(section('결과 보는 법').textContent).toContain('수락률은 기록하지 않습니다')
   expect(section('검증 여부').textContent).toContain('macOS Apple Silicon · MLX (mlx-lm 0.32.2) — 실기기 검증됨')
   expect(section('실행 방법').textContent).toContain('tools/demo_flow.py run --host-id <host> --priority quality --yes')
+})
+
+it('후보의 C8 근거(evidence)에 따라 메모리·속도·품질을 실측/추정으로 표시하고, 근거가 없는 수치는 행을 두지 않는다', () => {
+  const candidate: Candidate = { ...metalCandidate, evidence: { memory: 'measured', speed: 'estimated', quality: null } }
+  render(<Guide configuration={candidate.configuration} candidate={candidate} plan={plan} report={report} failureCode={null} />)
+  const summary = section('이 설정 한눈에 보기')
+  expect(summary.textContent).toContain('2.0 GiB · 실측 근거 기반 예상치')
+  expect(summary.textContent).toContain('속도 근거추정 · 파라미터·양자화로 계산')
+  expect(summary.textContent).not.toContain('품질 근거')
+  cleanup()
+  const measured: Candidate = { ...metalCandidate, evidence: { memory: 'estimated', speed: 'measured', quality: 'measured' } }
+  render(<Guide configuration={measured.configuration} candidate={measured} plan={plan} report={report} failureCode={null} />)
+  const again = section('이 설정 한눈에 보기')
+  expect(again.textContent).toContain('2.0 GiB · 추정치 · 파라미터·양자화로 계산')
+  expect(again.textContent).toContain('속도 근거실측 · 우리 장비에서 이 모델 파일로 잰 생성 속도')
+  expect(again.textContent).toContain('품질 근거실측 · 우리 장비에서 이 모델 파일로 푼 Global-MMLU 정답률')
 })
 
 it('초안 모델이 붙은 llama.cpp 후보는 초안 모델·다운로드 크기와 수락률 읽는 법을 보여 준다', () => {

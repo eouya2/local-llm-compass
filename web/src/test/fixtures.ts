@@ -1,6 +1,6 @@
 // Test-only API payloads shaped like backend/openapi.json responses (Apple Silicon host, Metal first).
 import type {
-  Candidate, CapabilityReport, ChatMessage, Consent, Fact, HardwareReport, Host, Job, JobResult, LogEntry, Plan, Recommendation,
+  Candidate, CapabilityReport, ChatMessage, Consent, DiscoveredModel, Discovery, Fact, HardwareReport, Host, Job, JobResult, LogEntry, Plan, Recommendation,
 } from '../api/types'
 
 const GIB = 1024 ** 3
@@ -143,3 +143,38 @@ export const mlxLogs: LogEntry[] = [
   log(3, 'MLX peak memory: 0.689 GB'),
   log(4, 'Output preview (52 characters of 52 bytes):\nGPU는 수천 개의 연산을 동시에 처리해 행렬 곱을 빠르게 수행합니다.'),
 ]
+
+// Hugging Face discovery (C7) and evidence-labelled candidates (C8). Repos, sizes and estimates are
+// made-up test values, not Hugging Face or measurement data.
+const GEMMA_REV = 'b'.repeat(40)
+const gemmaHf = { repo: 'ggml-org/gemma-3-1b-it-GGUF', url: 'https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF', downloads: 12000, likes: 40, fetched_at: '2026-11-15T09:00:00Z' }
+const gemmaEstimate = { context_length: 8192, memory_bytes: 1.6 * GIB, generation_tokens_per_second: 180.44, quality_score: 0.412, platform_id: 'apple-m5-max', backend: 'metal' }
+export const discoveredGemma: DiscoveredModel = {
+  model_id: 'hf-ggml-org-gemma-3-1b-it-gguf-gemma-3-1b-it-q8-0', revision: GEMMA_REV, format: 'gguf', quantization: 'Q8_0', size_bytes: 1069 * MIB,
+  license: 'apache-2.0', gated: false, source: `https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/resolve/${GEMMA_REV}/gemma-3-1b-it-Q8_0.gguf`, checksum: DIGEST,
+  access_conditions: null, support_evidence: [], origin: 'discovered',
+  architecture: { family: 'gemma3', parameters: 999_885_952, layers: 26, kv_heads: 1, head_dim: 256, context_length: 32768, bits_per_weight: 8.97 },
+  hf: gemmaHf, files: null, in_catalog: false, estimate: gemmaEstimate,
+}
+export const discoveredQwen: DiscoveredModel = {
+  ...discoveredGemma, model_id: 'hf-qwen-qwen3-4b-gguf-qwen3-4b-q4-k-m', quantization: 'Q4_K_M', size_bytes: 2381 * MIB,
+  source: `https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/${GEMMA_REV}/Qwen3-4B-Q4_K_M.gguf`,
+  architecture: { family: 'qwen3', parameters: 4_022_468_096, layers: 36, kv_heads: 8, head_dim: 128, context_length: 40960, bits_per_weight: 4.97 },
+  hf: { ...gemmaHf, repo: 'Qwen/Qwen3-4B-GGUF', url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF' },
+  in_catalog: true, estimate: { ...gemmaEstimate, memory_bytes: 3.1 * GIB, generation_tokens_per_second: null, quality_score: null },
+}
+export const discovery: Discovery = {
+  discovery_id: 'disc_1', format: 'gguf', query: 'gemma', publishers: ['ggml-org', 'Qwen'], fetched_at: '2026-11-15T09:00:00Z',
+  found: [discoveredGemma, discoveredQwen],
+  excluded: [
+    { repo: 'google/gemma-3-27b-it-qat-q4_0-gguf', file: null, reason: 'gated' },
+    { repo: 'Qwen/Qwen3-30B-A3B-GGUF', file: 'Qwen3-30B-A3B-Q4_K_M.gguf', reason: 'moe_not_estimated' },
+  ],
+}
+// The discovered model ranked with estimated speed/quality next to a measured curated candidate.
+export const measuredMetal: Candidate = { ...metalCandidate, evidence: { memory: 'measured', speed: 'measured', quality: 'measured' } }
+export const estimatedGemma: Candidate = {
+  ...metalCandidate, candidate_id: 'cand_gemma', configuration: { ...configuration, model_id: discoveredGemma.model_id, model_revision: GEMMA_REV, quantization: 'Q8_0' },
+  reasons: ['측정값이 없어 속도·품질은 추정치를 사용했습니다'], evidence: { memory: 'estimated', speed: 'estimated', quality: 'estimated' },
+}
+export const evidenceRecommendation: Recommendation = { ...readyRecommendation, recommendation_id: 'rec_2', candidates: [measuredMetal, estimatedGemma] }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { backendLabels, deviceLabel, formatBytes, formatTime, formatTokensPerSecond, modelFiles, pythonWheels, summarizeReport } from '../api/format'
 import type { Candidate, Configuration, HardwareReport, Plan } from '../api/types'
-import { FAILURES, VERIFICATION, failureEntry, guideAnchor, verificationFor } from '../guide/content'
+import { FAILURES, VERIFICATION, failureEntry, guideAnchor, memoryEvidenceNote, qualityEvidenceNotes, speedEvidenceNotes, verificationFor } from '../guide/content'
 import type { Verification } from '../guide/content'
 import RuntimeBadge from './RuntimeBadge'
 import './Guide.css'
@@ -72,7 +72,9 @@ export default function Guide({ configuration, candidate, plan, report, failureC
       <Row label="양자화">{configuration.quantization ?? '적용 안 함'}</Row>
       <Row label="문맥 길이">{configuration.context_length.toLocaleString('ko-KR')} 토큰</Row>
       <Row label="추측 디코딩">{draft ? `초안 모델 ${draft.id} · 한 번에 ${draft.tokens}개 토큰 제안` : '사용 안 함'}</Row>
-      <Row label="예상 메모리 (추정)">{candidate ? `${formatBytes(candidate.estimated_memory_bytes)} · 추정 신뢰도 ${confidence[candidate.confidence]}` : '확인되지 않음'}</Row>
+      <Row label="예상 메모리">{candidate ? `${formatBytes(candidate.estimated_memory_bytes)} · ${memoryEvidenceNote(candidate.evidence)} · 추정 신뢰도 ${confidence[candidate.confidence]}` : '확인되지 않음'}</Row>
+      {candidate?.evidence?.speed && <Row label="속도 근거">{speedEvidenceNotes[candidate.evidence.speed]}</Row>}
+      {candidate?.evidence?.quality && <Row label="품질 근거">{qualityEvidenceNotes[candidate.evidence.quality]}</Row>}
       {summary && <Row label="진단한 가용 RAM">{summary.ramAvailable} / {summary.ram}</Row>}
       {observed && <Row label="이 PC 실측">{formatTokensPerSecond(observed.generation_tokens_per_second)} tok/s ({formatTime(observed.measured_at)} 작업)</Row>}
       {candidate && candidate.reasons.length > 0 && <>
@@ -99,7 +101,7 @@ export default function Guide({ configuration, candidate, plan, report, failureC
         <dt>MLX와 llama.cpp</dt>
         <dd>MLX(mlx-lm 0.32.2)는 Apple Silicon macOS 전용 실행 엔진으로, 고정된 CPython과 Python wheel을 받아 설치합니다(mlx wheel이 macOS 26 이상을 요구). llama.cpp(b12110)는 GGUF 모델을 CPU·Metal·CUDA·Vulkan으로 실행합니다. Apple M5 Max 측정에서는 MLX가 모든 크기에서 llama.cpp Metal보다 15–46% 빨랐습니다. 이 설정은 <strong>{engine}</strong>{backend ? ` · ${backendLabels[backend]}` : ''}입니다.</dd>
         <dt>실측과 추정</dt>
-        <dd>예상 메모리는 근거 자료로 계산한 <strong>추정</strong>이며 실제 사용량과 다를 수 있습니다. 문맥 16K·32K는 M5에서만 실측했고 다른 장비는 KV 크기로 외삽해 신뢰도가 낮음(low)입니다. 실행 후 결과 화면의 tok/s와 “이 PC 실측”은 이 PC에서 잰 <strong>실측</strong>입니다. 후보의 “실행 미검증”은 이 후보가 이 PC에서 아직 검증 실행되지 않았다는 뜻입니다.</dd>
+        <dd>후보의 메모리·속도·품질 수치에는 근거가 붙습니다. <strong>실측</strong>은 우리 장비에서 그 모델 파일을 측정한 값이고, <strong>추정</strong>은 파라미터 수와 양자화로 계산한 값입니다. 실측 근거가 있어도 예상 메모리는 이 PC에서 잰 값이 아니라 그 근거로 계산한 예상치이며 실제 사용량과 다를 수 있습니다. 서버가 근거를 보내지 않은 수치는 실측으로 보지 않습니다. 문맥 16K·32K는 M5에서만 실측했고 다른 장비는 KV 크기로 외삽해 신뢰도가 낮음(low)입니다. 실행 후 결과 화면의 tok/s와 “이 PC 실측”은 이 PC에서 잰 <strong>실측</strong>입니다. 후보의 “실행 미검증”은 이 후보가 이 PC에서 아직 검증 실행되지 않았다는 뜻입니다.</dd>
       </dl>
     </section>
 
