@@ -390,15 +390,16 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 | 캐시 키 | 승인된 model artifact 전체의 SHA-256. ID·revision·source·checksum 등의 변경은 별도 경로 |
 | 다운로드 | HTTPS만 허용, redirect 최대 5회. 환경 proxy·인증·cookie를 상속하지 않으며 signed redirect URL이나 응답 본문을 오류에 노출하지 않음 |
 | 파일 검증 | size/layout checksum의 일관성, 실제 크기·SHA-256 확인. 부분 HTTP 응답·인코딩된 응답·잘못된 bytes는 공개하지 않음 |
-| 재시도 | 연결 단절·408/429/5xx 등 일시 오류만 최대 3회. 매번 새 private staging에서 처음부터 시작하며 Range 이어받기를 하지 않음 |
-| 취소·기한 | Ctrl+C → 130, SIGTERM → 143. 대기 중인 네트워크 소켓도 중단하고 자신의 staging 제거. 전체 취득 기한 기본 60초 |
+| 재시도 | 연결 단절(선언된 Content-Length보다 짧게 끝난 응답 포함)·408/429/5xx 등 일시 오류만 최대 3회. 다음 시도는 아래 이어받기 규칙으로 남은 bytes만 요청 |
+| 이어받기(resume) | 일시 오류·기한 초과·취소로 끝난 다운로드는 받은 앞부분을 소유자 전용(0600) 일반 파일 `<cache>/.<cache key>.partial`로 남깁니다. 완성 파일로 제공하지 않으며, 다음 시도(같은 호출이든 다음 작업이든)가 이를 자신의 private staging으로 원자적으로 가져와 다시 hash한 뒤 `Range: bytes=<n>-`를 요청합니다. 정확히 `Content-Range: bytes n-(size-1)/size`인 206만 이어 붙이고, 200이면 처음부터 다시 받습니다. 416이나 다른 범위를 주장하는 206이면 partial을 버리고 처음부터 재시도합니다. 크기 초과 partial, 크기는 같지만 hash가 다른 partial, 소유자 전용이 아닌 파일·symlink는 채택하지 않습니다(마지막 것은 건드리지도 않음). 최종 크기·SHA-256은 새 다운로드와 똑같이 검증하고 불일치하면 partial을 삭제합니다. 무결성·I/O·디스크 부족 실패는 partial을 남기지 않습니다. runtime archive·GGUF·MLX 파일 모두 같은 경로입니다 |
+| 취소·기한 | Ctrl+C → 130, SIGTERM → 143. 대기 중인 네트워크 소켓도 중단하고 자신의 staging 제거(받은 앞부분은 위 partial로 보존). 전체 취득 기한 기본 60초(큰 파일은 `download_budget`: 최소 512 KiB/s 기준 시간까지 연장) |
 | 캐시 재사용 | 파일 존재만으로 신뢰하지 않고 매번 크기·hash 재검증. 정상 hit는 network attempts=0 |
 | 공개·동시성 | 검증·fsync 후 hard link로 완성 파일만 원자적으로 공개하고 기존 파일을 덮어쓰지 않음. 동시에 먼저 공개된 파일도 재검증 |
 | 작업 간 분리 | 실행기는 캐시 파일을 같은 filesystem이면 작업 디렉터리에 hard link하고(추가 bytes 없음), 아니면 복사합니다. 어느 쪽이든 작업 시작 전에 전체 SHA-256을 다시 계산합니다. 실행 cleanup은 작업의 link만 지우고 공통 캐시를 삭제하지 않음 |
 
 - 캐시 filesystem은 **동일 volume hard link를 지원**해야 합니다. POSIX는 소유자 및 디렉터리 0700/파일 0600 경계를 검사합니다. Windows 캐시는 사용자 home 아래여야 하며 배포 시 별도 사용자 ACL 설정이 필요합니다. `chmod`를 Windows 개인정보 보호 보장으로 설명하지 않습니다.
 - 사용자 소유의 정상 캐시를 전제로 하며 같은 사용자 권한의 악성 프로세스를 격리하는 sandbox가 아닙니다. 손상·symlink·불완전한 기존 entry는 거부하고 자동 삭제/교체하지 않습니다. 운영자가 원인을 확인한 뒤 해당 entry를 별도로 보관하거나 제거하고 다시 시도해야 합니다.
-- SIGKILL·전원 종료는 cleanup을 실행할 수 없어 `.partial-*` 또는 빈 entry가 남을 수 있습니다. 이를 완성 모델로 재사용하거나 다른 작업의 부분 파일을 자동 청소하지 않습니다. 완료 파일의 공개는 원자적이지만 entry 디렉터리는 잠시 비어 있을 수 있어 동시 호출이 실패 후 재시도를 요구할 수 있습니다.
+- SIGKILL·전원 종료는 cleanup을 실행할 수 없어 `.partial-*` staging 디렉터리 또는 빈 entry가 남을 수 있습니다. 이것은 이어받기 대상이 아니며(이어받기는 위 `.<cache key>.partial`만 사용) 완성 모델로 재사용하거나 다른 작업의 부분 파일을 자동 청소하지 않습니다. 완료 파일의 공개는 원자적이지만 entry 디렉터리는 잠시 비어 있을 수 있어 동시 호출이 실패 후 재시도를 요구할 수 있습니다. 같은 artifact를 동시에 받는 호출 중 partial을 가져가는 것은 하나뿐이고 나머지는 처음부터 받습니다.
 - blocking OS DNS·filesystem 호출 자체는 강제 중단할 수 없습니다. 취소/기한에 맞춰 활성 네트워크 소켓은 중단하고, 위 OS 호출은 반환 직후 상태를 검사합니다. checksum은 publisher 신뢰·모델 안전성·라이선스 승인을 대신하지 않습니다.
 - 취소 시 POSIX는 `shutdown`으로 읽기를 깨우고 읽기 소유자가 descriptor를 닫습니다. 별도 스레드의 강제 close가 대기 중인 `select`와 경합하지 않게 합니다. Windows는 `shutdown`만으로 대기가 끝나지 않는 경로 때문에 detach 후 native close도 수행합니다. 실제 TCP·buffered read 취소 회귀로 플랫폼별 동작을 검사합니다.
 
@@ -407,9 +408,9 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 | 경계 | 값·동작 | 실행기 오류 / 작업 failure_code |
 | --- | --- | --- |
 | artifact 절대 상한 | runtime archive·모델 각각 `download_bytes`/`installed_bytes` ≤ **48 GiB**(51,539,607,552 bytes, `runner_contract.MAX_ARTIFACT_BYTES`). 장비의 디스크·메모리와 무관한 고정값 | `artifact_size_limit` / 작업 모델은 lease 검사에서 `MODEL_TOO_LARGE` |
-| 다운로드 전 여유 공간 | 매 다운로드 시도 직전 캐시 디렉터리가 있는 volume의 사용자 기록 가능 공간(`shutil.disk_usage(...).free`)이 `크기 + max(1 GiB, 크기의 10%)` 미만이면 네트워크 요청 없이 거부 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
+| 다운로드 전 여유 공간 | 매 다운로드 시도 직전 캐시 디렉터리가 있는 volume의 사용자 기록 가능 공간(`shutil.disk_usage(...).free`)이 `남은 크기 + max(1 GiB, 남은 크기의 10%)` 미만이면 네트워크 요청 없이 거부(남은 크기 = 전체 크기 − 보존된 partial 크기). 이때 partial은 보존 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
 | 이미 완성된 캐시 | 크기·SHA-256 재검증에 통과한 entry는 새 공간이 필요 없으므로 여유 공간을 확인하지 않음 | — |
-| 받는 중 디스크 부족 | 쓰기·fsync의 `ENOSPC`/`EDQUOT`도 같은 코드로 보고하고 재시도하지 않음. 자신의 `.partial-*` staging은 삭제 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
+| 받는 중 디스크 부족 | 쓰기·fsync의 `ENOSPC`/`EDQUOT`도 같은 코드로 보고하고 재시도하지 않음. 자신의 `.partial-*` staging과 이어받던 partial을 삭제 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
 | 메모리 | 다운로드·hash·캐시 재검증·작업 snapshot 모두 1 MiB 단위 스트리밍. 파일 전체를 메모리에 올리지 않음 | — |
 | 작업 디렉터리 | `LlamaRunner.start()`는 snapshot·추출 전에 `runtime(+추가 압축 파일) download+installed bytes + 로그 한도 + 1 MiB`를 확인. 모델은 hard link면 새 공간이 필요 없음. link가 불가능해 복사할 때만(EXDEV·EPERM·EACCES·EMLINK·미지원) 복사 직전 작업 volume에 `모델 크기 + max(1 GiB, 10%)`를 다시 확인하고, 복사 중 `ENOSPC`도 같은 코드 | `insufficient_workspace` / `INSUFFICIENT_WORKSPACE` |
 | 작업용 모델 공간(작업 경로 사전 확인) | `connect --job-workspace`는 `jobs/`가 `cache/`와 다른 filesystem이면 복사가 확실하므로 다운로드 전에 `jobs/` volume의 `모델 크기 + max(1 GiB, 10%)`를 확인. 같은 filesystem은 캐시 공개가 이미 hard link를 요구하므로 link를 전제로 캐시 공간만 확인 | `insufficient_workspace` / `INSUFFICIENT_WORKSPACE` |
