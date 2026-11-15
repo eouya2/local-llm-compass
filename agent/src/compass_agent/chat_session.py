@@ -56,7 +56,21 @@ from .runner_contract import (
 from .runner_process import ProcessRunner
 
 # Qwen3 model card, non-thinking mode ("Best Practices"): Temperature=0.7, TopP=0.8, TopK=20, MinP=0.
+# Only the fallback: a lease that carries the model's own `generation_defaults` uses those instead.
 SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0}
+_FALLBACK_SOURCE = "preset (Qwen3 card, non-thinking)"
+
+
+def sampling_of(spec):
+    """(sampling dict, source text) for one lease: the model's own recommendation when present."""
+    defaults = (spec.get("model") or {}).get("generation_defaults")
+    if isinstance(defaults, dict) and defaults.get("temperature") is not None \
+            and defaults.get("top_p") is not None:
+        numbers = {key: defaults[key] for key in ("temperature", "top_p", "top_k", "min_p",
+                                                 "repetition_penalty", "max_new_tokens_hint")
+                   if defaults.get(key) is not None}
+        return dict(SAMPLING | numbers), f"model ({defaults.get('source')})"
+    return dict(SAMPLING), _FALLBACK_SOURCE
 # A whole session's server logs (one model load plus every turn); not owner content.
 CHAT_LOG_LIMIT_BYTES = 16 * 1024 * 1024
 MAX_REPLY_CHARS = 32000
@@ -253,6 +267,8 @@ class _ChatServer:
         if approved_digest != digest:
             raise PlanError("development_approval_mismatch")
         self.spec = json.loads(json.dumps(spec))
+        self.sampling, self.sampling_source = sampling_of(self.spec)
+        self.sampling, self.sampling_source = sampling_of(self.spec)
         self.target = check_native_target(self.spec)
         self.digest = digest
         self.workspace = Path(workspace)
@@ -331,7 +347,8 @@ class _ChatServer:
             "artifacts": None, "runtime_retained": False, "cleanup_confirmed": True,
             "logs": {"stdout": "stdout.log", "stderr": "stderr.log"},
             "session": {"mode": "chat", "idle_timeout_seconds": session["idle_timeout_seconds"],
-                        "max_session_seconds": session["max_session_seconds"], "sampling": dict(SAMPLING),
+                        "max_session_seconds": session["max_session_seconds"], "sampling": self.sampling,
+                        "sampling_source": self.sampling_source,
                         "endpoint": "/v1/chat/completions", "content_recorded": False},
         }
         try:
@@ -670,7 +687,8 @@ class LlamaChatServer(_ChatServer):
         return len(tokens)
 
     def _generate(self, messages, max_tokens, extra, deadline):
-        body = {"messages": messages, "max_tokens": max_tokens, **SAMPLING, "seed": self.spec["parameters"]["seed"],
+        body = {"messages": messages, "max_tokens": max_tokens, **self.sampling,
+                "seed": self.spec["parameters"]["seed"],
                 "cache_prompt": True, "stream": False, **extra}
         text, timings = server_answer(self._post("/v1/chat/completions", body, deadline - time.monotonic()),
                                       "/v1/chat/completions")
@@ -781,8 +799,8 @@ class MlxChatServer(_ChatServer):
         _private_text(self.job_dir / "home" / "api-key", self._key + "\n")
         argv = [python, "-I", "-c", MLX_SERVER_WRAPPER, "--model", str(staged["model"]),
                 "--host", "127.0.0.1", "--port", "0", "--log-level", "WARNING",
-                "--temp", str(SAMPLING["temperature"]), "--top-p", str(SAMPLING["top_p"]),
-                "--top-k", str(SAMPLING["top_k"]), "--min-p", str(SAMPLING["min_p"]),
+                "--temp", str(self.sampling["temperature"]), "--top-p", str(self.sampling["top_p"]),
+                "--top-k", str(self.sampling["top_k"]), "--min-p", str(self.sampling["min_p"]),
                 "--max-tokens", str(p["max_tokens"]), "--prompt-cache-size", "2"]
         if self._thinking_control:
             argv += ["--chat-template-args", json.dumps({"enable_thinking": False})]
@@ -815,7 +833,8 @@ class MlxChatServer(_ChatServer):
 
     def _generate(self, messages, max_tokens, extra, deadline):
         """Stream one reply; rates are timed by the agent from the token stream (mlx-lm reports none)."""
-        body = {"messages": messages, "max_tokens": max_tokens, **SAMPLING, "seed": self.spec["parameters"]["seed"],
+        body = {"messages": messages, "max_tokens": max_tokens, **self.sampling,
+                "seed": self.spec["parameters"]["seed"],
                 "stream": True, "stream_options": {"include_usage": True}, **extra}
         request = urllib.request.Request(
             "http://127.0.0.1:%d/v1/chat/completions" % self.port, data=json.dumps(body).encode("utf-8"),

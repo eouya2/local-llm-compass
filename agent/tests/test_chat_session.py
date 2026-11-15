@@ -716,6 +716,7 @@ def mlx_wrapper(tmp_path):
 def bare_mlx_server(port, key):
     server = MlxChatServer.__new__(MlxChatServer)
     server.spec = {"parameters": {"timeout_seconds": 10, "context_tokens": 256, "seed": 1}}
+    server.sampling, server.sampling_source = chat_session.sampling_of(server.spec)
     server._manifest = {"prompt_format": {"mode": "chat_template", "thinking": "disabled"}}
     server._thinking_control = "chat_template_kwargs"
     server.port, server._key = port, key
@@ -757,3 +758,17 @@ def test_stats_mean_rates_and_unknown_rates():
                                             "generated_tokens": 4}, prompt_tokens=7, generated_tokens=4))
     assert stats.performance() == {"load_ms": None, "prompt_tokens": 7, "prompt_tokens_per_second": None,
                                    "generated_tokens": 7, "generation_tokens_per_second": 10.0}
+
+
+def test_chat_sampling_comes_from_the_leased_model():
+    assert chat_session.sampling_of({}) == (
+        chat_session.SAMPLING, "preset (Qwen3 card, non-thinking)")
+    spec = {"model": dict(MODEL)}
+    own = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "source": "https://example.com/generation_config.json"}
+    spec["model"]["generation_defaults"] = own
+    sampling, source = chat_session.sampling_of(spec)
+    assert sampling == {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0}
+    assert source == "model (https://example.com/generation_config.json)"
+    # Absent or partial recommendations keep the preset.
+    spec["model"]["generation_defaults"] = {"top_p": 0.9}
+    assert chat_session.sampling_of(spec)[0] == chat_session.SAMPLING

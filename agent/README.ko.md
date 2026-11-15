@@ -151,6 +151,8 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 
 1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 `llama-completion` 실행 → 50%. 캐시에 완성본이 없는 artifact는 받기 전에 `<workspace>/cache` volume의 여유 공간이 `크기 + max(1 GiB, 10%)` 이상인지 확인합니다.
 2. 실행 기본값: threads=가장 빠른 코어 계층의 물리 코어 수(macOS `hw.perflevel0`, 그 외 SMT를 뺀 물리 코어, 최대 256), seed=1, 실행 timeout 600초(`--job-timeout`, 최대 3600), 출력 로그 합계 1 MiB, artifact당 다운로드 기한 600초 또는 `크기 / 512 KiB/s` 중 긴 쪽(`--job-download-timeout`이 최솟값). 스레드를 코어 수 전부로 늘리면 오히려 느려집니다. M5 Max(6+12코어)에서 18스레드는 상위 6코어보다 Qwen3-0.6B 4.7배, 8B 1.8배 느렸습니다.
+**모델별 샘플링.** 대화 세션은 lease가 `generation_defaults`를 실어 오면 그 모델이 스스로 권장한 값(temperature·top_p·top_k·min_p, 출처 URL)을 쓰고, 없으면 Qwen3 카드의 비사고 프리셋(0.7/0.8/20/0)을 쓴다. 세션 로그의 `session.sampling`/`sampling_source`에 실제 값과 출처만 기록된다(내용 없음). 단발 측정 작업은 여전히 greedy다.
+
 3. 종료 후 log 업로드: 요약 1건(profile, model@revision, context, max_tokens, threads, exit code, 소요 시간, 출력 bytes), GPU면 `GPU offload: device <dev>, N/M layers`, 성공한 실행의 `Performance:` 1건, stdout 앞부분 최대 2,000자 미리보기. 미리보기는 workspace·home·작업 경로를 `[local path]`로 바꾼 뒤 제어 문자와 chat 표식(맨 앞의 빈 `<think></think>`, 끝의 `[end of text]`)을 제거하고 자릅니다(output artifact checksum은 원본 stdout 기준). prompt·stderr·로컬 경로·토큰은 올리지 않습니다. 실패 시 `Job failed: CODE` error 항목이 추가됩니다.
 
    `Performance:` 줄은 서버 계약 변경 없이 처리량을 전달하는 고정 형식입니다(ResultUpload에는 수치 필드가 없음). 공백으로 구분한 `key=value`가 항상 이 순서이며, 로그에 없는 값은 `unknown`입니다. 속도는 llama.cpp 자체 `common_perf_print`의 prompt eval / eval 값(소수 둘째 자리), `generated_tokens`는 eval run 수입니다.
