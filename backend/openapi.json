@@ -1235,6 +1235,491 @@
         }
       }
     },
+    "/api/v1/hosts/{host_id}/install-command": {
+      "post": {
+        "operationId": "post_hosts_host_id_install-command",
+        "summary": "/hosts/{host_id}/install-command",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "201": {
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallCommand"
+                },
+                "example": {
+                  "install_code": "EXAMPLE-NOT-A-REAL-CODE",
+                  "expires_at": "2026-11-15T12:10:00Z",
+                  "commands": {
+                    "macos": "sh downloaded-installer.command",
+                    "linux": "sh downloaded-installer.sh",
+                    "wsl": "sh downloaded-installer.sh"
+                  },
+                  "downloads": {
+                    "macos": "/agent/install.command",
+                    "linux": "/agent/install.sh",
+                    "wsl": "/agent/install.sh"
+                  },
+                  "limitations": [
+                    "Terminal consent and hidden install-code input required; scoped credential expires."
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "host_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/install-exchange": {
+      "post": {
+        "operationId": "post_agent_install-exchange",
+        "summary": "/agent/install-exchange",
+        "security": [],
+        "x-roles": [],
+        "x-ownership": "one_time_secret",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants. Single-use enrollment secret substitutes for Bearer; expired/used/invalid secret is 401.",
+        "responses": {
+          "200": {
+            "description": "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallEnrollment"
+                },
+                "example": {
+                  "enrollment_secret": "EXAMPLE-NOT-A-REAL-SECRET",
+                  "server_url": "http://127.0.0.1:8080",
+                  "host_id": "host-1",
+                  "runner_id": "runner-1",
+                  "heartbeat_interval": 20
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallExchange"
+              },
+              "example": {
+                "install_code": "EXAMPLE-NOT-A-REAL-CODE"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runners/{runner_id}/enrollment": {
       "post": {
         "operationId": "post_runners_runner_id_enrollment",
@@ -16715,6 +17200,182 @@
         "examples": [
           {
             "name": "Example host"
+          }
+        ]
+      },
+      "InstallCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "install_code": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Install Code",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "commands": {
+            "$ref": "#/components/schemas/InstallCommands"
+          },
+          "downloads": {
+            "$ref": "#/components/schemas/InstallCommands"
+          },
+          "limitations": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "install_code",
+          "expires_at",
+          "commands",
+          "downloads",
+          "limitations"
+        ],
+        "title": "InstallCommand",
+        "type": "object",
+        "examples": [
+          {
+            "install_code": "EXAMPLE-NOT-A-REAL-CODE",
+            "expires_at": "2026-11-15T12:10:00Z",
+            "commands": {
+              "macos": "sh downloaded-installer.command",
+              "linux": "sh downloaded-installer.sh",
+              "wsl": "sh downloaded-installer.sh"
+            },
+            "downloads": {
+              "macos": "/agent/install.command",
+              "linux": "/agent/install.sh",
+              "wsl": "/agent/install.sh"
+            },
+            "limitations": [
+              "Terminal consent and hidden install-code input required; scoped credential expires."
+            ]
+          }
+        ]
+      },
+      "InstallCommands": {
+        "additionalProperties": false,
+        "properties": {
+          "macos": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Macos",
+            "type": "string"
+          },
+          "linux": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Linux",
+            "type": "string"
+          },
+          "wsl": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Wsl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "macos",
+          "linux",
+          "wsl"
+        ],
+        "title": "InstallCommands",
+        "type": "object",
+        "examples": [
+          {
+            "macos": "sh downloaded-installer.command",
+            "linux": "sh downloaded-installer.sh",
+            "wsl": "sh downloaded-installer.sh"
+          }
+        ]
+      },
+      "InstallEnrollment": {
+        "additionalProperties": false,
+        "properties": {
+          "enrollment_secret": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Enrollment Secret",
+            "type": "string"
+          },
+          "server_url": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Server Url",
+            "type": "string"
+          },
+          "host_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Host Id",
+            "type": "string"
+          },
+          "runner_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Runner Id",
+            "type": "string"
+          },
+          "heartbeat_interval": {
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Heartbeat Interval",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrollment_secret",
+          "server_url",
+          "host_id",
+          "runner_id",
+          "heartbeat_interval"
+        ],
+        "title": "InstallEnrollment",
+        "type": "object",
+        "examples": [
+          {
+            "enrollment_secret": "EXAMPLE-NOT-A-REAL-SECRET",
+            "server_url": "http://127.0.0.1:8080",
+            "host_id": "host-1",
+            "runner_id": "runner-1",
+            "heartbeat_interval": 20
+          }
+        ]
+      },
+      "InstallExchange": {
+        "additionalProperties": false,
+        "properties": {
+          "install_code": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Install Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "install_code"
+        ],
+        "title": "InstallExchange",
+        "type": "object",
+        "examples": [
+          {
+            "install_code": "EXAMPLE-NOT-A-REAL-CODE"
           }
         ]
       },

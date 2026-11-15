@@ -9,6 +9,8 @@
 | GET | /api/v1/hosts | user | owner_list | - |
 | GET | /api/v1/hosts/{host_id} | user | owner | - |
 | POST | /api/v1/hosts/{host_id}/runners | user | owner | - |
+| POST | /api/v1/hosts/{host_id}/install-command | user | owner | - |
+| POST | /api/v1/agent/install-exchange | one-time secret | one_time_secret | - |
 | POST | /api/v1/runners/{runner_id}/enrollment | one-time secret | one_time_secret | - |
 | POST | /api/v1/runners/{runner_id}/revoke | user | owner | - |
 | POST | /api/v1/runners/{runner_id}/heartbeat | agent, worker | runner_scope | - |

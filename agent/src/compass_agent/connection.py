@@ -238,6 +238,29 @@ class AgentClient:
     def close(self):
         self._token = None
         self._expires_at = None
+    def credential(self):
+        """Export only for an explicitly consented owner-only service credential file."""
+        self._require_credential()
+        return {"access_token": self._token, "token_type": "Bearer",
+                "expires_at": self._expires_at.isoformat()}
+
+    def resume(self, credential):
+        """Restore an unexpired scoped credential; never enroll or renew it implicitly."""
+        self.close()
+        try:
+            if (credential.keys() != {"access_token", "token_type", "expires_at"}
+                    or not isinstance(credential["access_token"], str)
+                    or not _TOKEN.fullmatch(credential["access_token"])
+                    or credential["token_type"] != "Bearer"):
+                raise ValueError
+            expires = _expiry(credential["expires_at"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise ConnectionFailure("invalid_configuration") from None
+        if expires <= _utcnow():
+            raise ConnectionFailure("credential_expired")
+        self._token = credential["access_token"]
+        self._expires_at = expires
+
 
     def enroll(self, secret):
         if self._enrollment_attempted:
@@ -395,7 +418,7 @@ class AgentClient:
             raise ConnectionFailure("invalid_response", 202)
 
     def submit_result(self, job_id, lease_id, sequence, status, execution_validation, failure_code,
-                      artifacts, attempts=JOB_ATTEMPTS):
+                      artifacts, attempts=JOB_ATTEMPTS, *, training_metrics=None):
         """Submit the terminal result; the server releases the lease and stores it atomically."""
         self._job_ids(job_id, lease_id)
         if (type(sequence) is not int or not 0 < sequence <= _MAX_SEQUENCE
@@ -406,50 +429,35 @@ class AgentClient:
                         and _JOB_FAILURE.fullmatch(failure_code))
                 or not isinstance(artifacts, list)):
             raise ConnectionFailure("invalid_job_upload")
-        payload = self._replayable("/api/v1/jobs/" + job_id + "/result", {
-            "job_id": job_id, "status": status, "execution_validation": execution_validation,
-            "failure_code": failure_code, "artifacts": artifacts, "lease_id": lease_id,
-            "sequence": sequence}, attempts)
+        value = {"job_id": job_id, "status": status, "execution_validation": execution_validation,
+                 "failure_code": failure_code, "artifacts": artifacts, "lease_id": lease_id,
+                 "sequence": sequence}
+        if training_metrics is not None:
+            value["training_metrics"] = training_metrics
+        payload = self._replayable("/api/v1/jobs/" + job_id + "/result", value, attempts)
         if (not isinstance(payload, dict)
-                or payload.keys() != {"job_id", "status", "execution_validation", "failure_code", "artifacts"}
+                or payload.keys() not in ({"job_id", "status", "execution_validation", "failure_code", "artifacts"},
+                                         {"job_id", "status", "execution_validation", "failure_code", "artifacts", "training_metrics"})
                 or payload["job_id"] != job_id or payload["status"] != status
                 or payload["execution_validation"] != execution_validation
                 or not isinstance(payload["artifacts"], list)):
             raise ConnectionFailure("invalid_response", 200)
         return payload
 
-    def fetch_file(self, path, size_limit):
-        """One authenticated raw GET (dataset files): (status, headers, body bytes).
-
-        Dataset files are tiny, pinned by sha256 on arrival; the same channel and
-        credential as job fetch, never a redirect follower.
-        """
-        if self._token is None:
-            raise ConnectionFailure("auth_required")
-        if not isinstance(path, str) or not path.startswith("/") or len(path) > 2048:
+    def fetch_dataset_file(self, job_id, lease_id, name, max_bytes):
+        """Bounded authenticated raw dataset download, without redirects or retries."""
+        self._job_ids(job_id, lease_id)
+        if (name not in {"manifest.json", "train.jsonl", "valid.jsonl", "test.jsonl", "eval_prompts.json"}
+                or type(max_bytes) is not int or not 1 <= max_bytes <= 1024 * 1024):
             raise ConnectionFailure("invalid_configuration")
-        connection = None
+        self._require_credential()
         try:
-            if self._secure:
-                connection = http.client.HTTPSConnection(self._hostname, self._port, timeout=self._timeout,
-                                                        context=ssl.create_default_context())
-            else:
-                connection = http.client.HTTPConnection(self._hostname, self._port, timeout=self._timeout)
-            connection.request("GET", path, headers={
-                "Authorization": "Bearer " + self._token, "Accept": "application/octet-stream"})
-            response = connection.getresponse()
-            body = response.read(size_limit + 1)
-            headers = {key.lower(): value for key, value in response.getheaders()}
-            if response.status != 200:
-                return response.status, headers, body[:size_limit]
-            if len(body) > size_limit:
-                raise ConnectionFailure("dataset_too_large")
-            return 200, headers, body
-        except (OSError, http.client.HTTPException):
-            raise ConnectionFailure("dataset_transport_failed") from None
-        finally:
-            if connection is not None:
-                connection.close()
+            return self._request("GET", "/api/v1/jobs/" + job_id + "/dataset/files/" + name
+                                 + "?lease_id=" + lease_id, authenticated=True, limit=max_bytes, raw=True)
+        except ConnectionFailure as error:
+            if error.http_status == 401:
+                self.close()
+            raise
 
     def chat_next(self, job_id, lease_id, attempts=1):
         """The oldest pending chat message with the answered history before it, or None (204).
@@ -601,7 +609,7 @@ class AgentClient:
         return "/api/v1/runners/" + self._runner_id + "/" + operation
 
     def _request(self, method, path, body=None, *, authenticated=False, success=200,
-                 limit=_MAX_RESPONSE_BYTES, idempotency_key=None, no_content=False):
+                 limit=_MAX_RESPONSE_BYTES, idempotency_key=None, no_content=False, raw=False):
         """``no_content``: a 204 reply (no body) is also a success and returns None."""
         request_id = str(uuid.uuid4())
         headers = {"Accept": "application/json", "X-Request-ID": request_id}
@@ -671,9 +679,9 @@ class AgentClient:
             if status != success and status not in _STATUS_CODES:
                 raise ConnectionFailure("unexpected_status", status)
             content_types = response.headers.get_all("Content-Type", [])
-            if len(content_types) != 1 or not re.fullmatch(
+            if not raw and (len(content_types) != 1 or not re.fullmatch(
                     r'application/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*',
-                    content_types[0], re.IGNORECASE):
+                    content_types[0], re.IGNORECASE)):
                 raise ConnectionFailure("invalid_response", status)
             if response.getheader("Content-Encoding", "identity").lower() != "identity":
                 raise ConnectionFailure("invalid_response", status)
@@ -712,6 +720,11 @@ class AgentClient:
                 raise ConnectionFailure("timeout", status)
             if expected is not None and len(data) != expected:
                 raise ConnectionFailure("transport_disconnected", status)
+            if raw:
+                if status == 401:
+                    self.close()
+                    raise ConnectionFailure("auth_required", status)
+                return status, {key.lower(): value for key, value in response.getheaders()}, bytes(data)
             try:
                 result = _strict_json(data)
             except (ValueError, UnicodeError, RecursionError, OverflowError):

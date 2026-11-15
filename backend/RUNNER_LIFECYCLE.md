@@ -29,3 +29,15 @@ Refs #9, #13. BE-04의 host/agent/worker 인증과 heartbeat 범위입니다. �
 ```
 
 `tests/test_runner_lifecycle_database.py`는 실제 PostgreSQL에서 소유권, 등록 경쟁, 만료, 재생, heartbeat와 폐기를 검증합니다. 사용자 로그인 대신 테스트에서만 사용자 Principal을 주입하고, agent 토큰은 등록 API가 발급한 값을 실제 검증기에 전달합니다.
+
+## 한 명령 설치 (C14)
+
+소유자는 `POST /api/v1/hosts/{host_id}/install-command`에 `{}`와 `Idempotency-Key`를 보냅니다. 201 응답의 `install_code`는 10분·1회용이며 `commands.{macos,linux,wsl}`, 상대 경로 `downloads.{macos,linux,wsl}`, `limitations`가 함께 반환됩니다. 명령과 다운로드 파일에는 비밀이 없으며 터미널 숨김 입력으로 코드를 받습니다. 코드를 query에 넣는 설치 URL은 거부합니다. `POST /api/v1/agent/install-exchange` 본문의 코드 소비와 enrollment 발급은 DB transaction 안에서 수행합니다. 다운로드·교환 응답은 no-store이며 코드·토큰을 접근 로그/argv에 넣지 않습니다.
+
+Compose 빌드는 agent 소스 wheel과 고정 의존성 closure를 API 이미지에 포함합니다. `scripts/build-agent-install.py`가 CPython 3.13용 4개 플랫폼 wheel 목록/sha256을 만듭니다. 설치기는 `backend/agent-runtime-pins.json`의 python-build-standalone 3.13.18(20261110) 및 제공 wheel의 SHA-256을 확인하고, `~/.local/share/llm-compass/agent`의 독립 Python·venv·작업 공간만 만듭니다. Apple arm64 Python pin은 MLX runtime profile과 같습니다. 시스템 Python/패키지/드라이버 변경과 관리자 권한은 없습니다. 기존 불완전 디렉터리는 삭제하지 않고 중지하며 설치 실패 때 자신이 새로 만든 root/stage만 정리합니다.
+
+`AGENT_INSTALL_ORIGIN`은 운영자가 고정하는 신뢰 origin입니다(Compose는 `http://127.0.0.1:${WEB_PORT}`). request Host/forwarded header를 신뢰하지 않습니다. HTTP는 literal loopback에만 허용하며 URL 사용자정보·query·fragment·셸문자는 거부합니다. 서버 다운로드/교환은 redirect를 따르지 않습니다. 공식 GitHub 런타임 다운로드만 HTTPS redirect를 허용하고 고정 sha256을 확인합니다.
+
+`llm-compass-agent service --config <private-file>`은 명시적으로 허용한 사용자 전용 0600 credential을 재개합니다. 자격 증명은 갱신하지 않으며 서버의 access TTL(기본 1시간)이 끝나면 중지합니다. 소유자가 새 코드를 발급해 다시 설치 명령을 실행해야 합니다. macOS는 launchd, Linux/WSL은 실행 가능한 systemd --user, 없으면 세션 한정 백그라운드 프로세스를 사용합니다. 로그인/재부팅 시 지속 연결이나 무기한 자동 재연결을 보장하지 않습니다. 브라우저는 셸을 실행할 수 없고 macOS 다운로드 파일에는 실행 권한/Gatekeeper 승인이 필요할 수 있습니다. Windows native/musl Linux는 지원하지 않습니다.
+
+`GET /api/v1/hosts/{host_id}`의 `connection == "online"`만 연결 성공의 서버 근거입니다. 실행 중지는 해당 LaunchAgent plist의 `launchctl bootout gui/$(id -u) <plist>` 또는 해당 사용자 systemd unit만 대상으로 하며 공유 프로세스·캐시는 삭제하지 않습니다. `COMPASS_INSTALL_SERVICE=process`는 임시 HOME smoke에서 서비스 매니저를 건드리지 않는 선택입니다. process 모드 재연결 시 기록한 자기 프로세스를 먼저 중지해야 합니다.

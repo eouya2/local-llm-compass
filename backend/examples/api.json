@@ -52,6 +52,18 @@
     "token_type": "Bearer",
     "expires_at": "2026-11-08T12:00:00Z"
   },
+  "InstallExchange": {"install_code": "EXAMPLE-NOT-A-REAL-CODE"},
+  "InstallCommands": {"macos": "sh downloaded-installer.command", "linux": "sh downloaded-installer.sh", "wsl": "sh downloaded-installer.sh"},
+  "InstallCommand": {
+    "install_code": "EXAMPLE-NOT-A-REAL-CODE", "expires_at": "2026-11-15T12:10:00Z",
+    "commands": {"macos": "sh downloaded-installer.command", "linux": "sh downloaded-installer.sh", "wsl": "sh downloaded-installer.sh"},
+    "downloads": {"macos": "/agent/install.command", "linux": "/agent/install.sh", "wsl": "/agent/install.sh"},
+    "limitations": ["Terminal consent and hidden install-code input required; scoped credential expires."]
+  },
+  "InstallEnrollment": {
+    "enrollment_secret": "EXAMPLE-NOT-A-REAL-SECRET", "server_url": "http://127.0.0.1:8080",
+    "host_id": "host-1", "runner_id": "runner-1", "heartbeat_interval": 20
+  },
   "Heartbeat": {
     "version": "0.1.0"
   },

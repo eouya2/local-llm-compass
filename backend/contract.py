@@ -15,6 +15,8 @@ OPERATIONS = [
     ("get", "/hosts", None, list[m.Host], 200, ["user"], "owner_list"),
     ("get", "/hosts/{host_id}", None, m.Host, 200, ["user"], "owner"),
     ("post", "/hosts/{host_id}/runners", m.RunnerCreate, m.RunnerRegistration, 201, ["user"], "owner"),
+    ("post", "/hosts/{host_id}/install-command", m.Empty, m.InstallCommand, 201, ["user"], "owner"),
+    ("post", "/agent/install-exchange", m.InstallExchange, m.InstallEnrollment, 200, [], "one_time_secret"),
     ("post", "/runners/{runner_id}/enrollment", m.Enrollment, m.Credential, 200, [], "one_time_secret"),
     ("post", "/runners/{runner_id}/revoke", m.Empty, m.Ack, 200, ["user"], "owner"),
     ("post", "/runners/{runner_id}/heartbeat", m.Heartbeat, m.Runner, 200, ["agent", "worker"], "runner_scope"),
@@ -190,7 +192,8 @@ def openapi_contract():
                          suffix.startswith(("/installation-plans", "/consents")))
         is_lifecycle = suffix in {"/me", "/hosts", "/hosts/{host_id}", "/hosts/{host_id}/runners",
                                   "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
-                                  "/runners/{runner_id}/revoke"}
+                                  "/runners/{runner_id}/revoke", "/hosts/{host_id}/install-command",
+                                  "/agent/install-exchange"}
         is_job_control = suffix.startswith("/jobs") or suffix == "/runners/{runner_id}/jobs/claim"
         is_discovery = suffix.startswith(DISCOVERY)
         implemented = (is_catalog or is_capability or is_lifecycle or is_job_control or is_discovery

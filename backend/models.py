@@ -92,6 +92,30 @@ class Credential(Contract):
     token_type: Literal["Bearer"]
     expires_at: str = Field(json_schema_extra={"format": "date-time"})
 
+class InstallExchange(Contract):
+    install_code: Text
+
+
+class InstallCommands(Contract):
+    macos: Text
+    linux: Text
+    wsl: Text
+
+
+class InstallCommand(InstallExchange):
+    expires_at: str = Field(json_schema_extra={"format": "date-time"})
+    commands: InstallCommands
+    downloads: InstallCommands
+    limitations: list[Text]
+
+
+class InstallEnrollment(Enrollment):
+    server_url: Text
+    host_id: ID
+    runner_id: ID
+    heartbeat_interval: Annotated[int, Field(ge=1, le=20)]
+
+
 
 class Heartbeat(Contract):
     version: Text
