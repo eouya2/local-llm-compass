@@ -181,5 +181,6 @@
     "qwen3-8b-mlx": 147456,
     "qwen3-14b": 163840,
     "qwen3-14b-mlx": 163840
-  }
+  },
+  "training": "docs/evidence/hw04/TRAINING_M5_MLX.json"
 }

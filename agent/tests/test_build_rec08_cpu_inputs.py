@@ -433,3 +433,27 @@ def test_estimators_need_three_models_and_architecture_of_the_catalog_file(tmp_p
         build_inputs.build(spec, root=tmp_path)
     del spec["architectures"]
     assert "estimators" not in build_inputs.build(spec, root=tmp_path)
+
+
+def test_training_options_come_only_from_the_training_evidence(tmp_path):
+    labelled = {"machine_label": "m5", "parameters": {"prompt_sha256": "ab" * 32, "max_tokens": 128}}
+    arm = matrix("macos", "aarch64", {(LARGE, 2048): {"peak_rss_bytes_max": 4 * GIB}}, "mlx-mac") | labelled
+    x86 = matrix("linux", "x86_64", {(LARGE, 2048): {"peak_rss_bytes_max": 3 * GIB}}) | labelled
+    spec = write_tree(tmp_path, {"arm.json": arm, "x86.json": x86}, [APPLE_MLX, CPU_WSL])
+    training = {
+        "schema_version": "hw05-training-matrix-v1", "recorded_at": "2026-11-15T04:55:00Z",
+        "platform_id": "apple-metal", "cpu_model": "Apple M5 Max", "dataset": {"revision": "b" * 40},
+        "results": [{"model_id": LARGE, "workload": "qlora", "lora_rank": 8, "num_layers": 8, "iters": 120,
+                     "batch_size": 2, "max_seq_length": 512, "peak_rss_bytes": 5 * GIB,
+                     "peak_memory_bytes": 6 * GIB, "seconds_per_iter": 0.185}]}
+    (tmp_path / "training.json").write_text(json.dumps(training), encoding="utf-8")
+    spec["training"] = "training.json"
+    got = options(build_inputs.build(spec, root=tmp_path))
+    trained = [option for option in got.values() if option.get("training")]
+    assert len(trained) == 1
+    option = trained[0]
+    assert (option["platform_id"], option["backend"], option["context_tokens"]) == ("apple-metal", "mlx", 512)
+    assert option["training"]["workload"] == "qlora" and option["training"]["iters"] == 120
+    assert option["memory_bytes"] == build_inputs.candidate_bytes(6 * GIB)
+    # The unmeasured platform gets no training option.
+    assert not any(option.get("training") for key, option in got.items() if key[0] == "cpu-wsl")

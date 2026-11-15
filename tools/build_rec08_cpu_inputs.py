@@ -236,6 +236,31 @@ def sized(own, exact_runs, context, memory, kv_per_token):
     return (*extrapolate(own, source, context, memory, kv_per_token), False, False)
 
 
+def training_options(spec, root, commit):
+    """(platform_id, model_id) -> one measured training option, from the spec's training evidence.
+
+    Only platforms the training evidence names get options; every other platform/runtime gets
+    none, which the recommendation reports as no training candidates there."""
+    if not spec.get("training"):
+        return {}
+    report = load(root / spec["training"])
+    if report.get("schema_version") != "hw05-training-matrix-v1":
+        raise ValueError(f"{spec['training']}: unsupported training schema")
+    reference = REPOSITORY + commit + "/" + spec["training"]
+    options = {}
+    for result in report["results"]:
+        key = (report["platform_id"], result["model_id"])
+        if key in options:
+            raise ValueError(f"{spec['training']}: duplicate training measurement")
+        options[key] = {
+            "workload": result["workload"], "lora_rank": result["lora_rank"],
+            "num_layers": result["num_layers"], "iters": result["iters"],
+            "dataset_revision": report["dataset"]["revision"],
+            "max_seq_length": result["max_seq_length"],
+            "seconds_per_iter": result["seconds_per_iter"], "reference": reference}
+    return options
+
+
 def quality_scores(spec, root, commit):
     """model checksum -> option `quality` from the eval evidence named by the spec."""
     if not spec.get("quality"):
@@ -252,6 +277,10 @@ def quality_scores(spec, root, commit):
         scores[model["model_checksum"]] = {"score": model["accuracy"],
                                            "comparison_group": report["comparison_group"], "reference": reference}
     return scores
+
+
+def report_date(report):
+    return dt.date.fromisoformat(report["recorded_at"][:10])
 
 
 def all_runs(spec, root):
@@ -275,6 +304,7 @@ def build(spec, root=ROOT):
     quality_rank = {model_id: index for index, (_, model_id) in enumerate(sizes, 1)}
     speed_rank = {model_id: len(sizes) + 1 - rank for model_id, rank in quality_rank.items()}
     options = []
+    training = training_options(spec, root, commit)
     for platform in spec["platforms"]:
         backend, memory = platform.get("backend", "cpu"), platform.get("memory", "system")
         row = rows[platform["row"]]
@@ -327,7 +357,36 @@ def build(spec, root=ROOT):
                     if record["checksum"] in quality:
                         option["quality"] = dict(quality[record["checksum"]])
                     options.append(option)
-    keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"]) for o in options]
+    for (platform_id, model_id), training_option in training.items():
+        record = next((run["record"] for run in runs if run["record"]["model_id"] == model_id), None)
+        profile_id = next((entry for platform in spec["platforms"] if platform["platform_id"] == platform_id
+                           for entry in platform["profile_ids"]
+                           if by_id[entry]["runtime"]["backend"] == "mlx"), None)
+        if record is None or profile_id is None:
+            raise ValueError(f"training evidence has no inference option for {model_id} on {platform_id}")
+        result = next(item for item in load(root / spec["training"])["results"]
+                      if item["model_id"] == model_id)
+        options.append({
+            "model_id": record["model_id"], "model_revision": record["revision"],
+            "model_checksum": record["checksum"], "runtime_checksum": by_id[profile_id]["artifact"]["checksum"],
+            "platform_id": platform_id, "backend": "mlx",
+            "cpu_model": load(root / spec["training"])["cpu_model"],
+            "context_tokens": training_option["max_seq_length"],
+            "max_context_tokens": limit or training_option["max_seq_length"],
+            "batch_size": result["batch_size"],
+            "memory_bytes": candidate_bytes(max(result["peak_rss_bytes"], result["peak_memory_bytes"])),
+            "memory_confidence": "medium", "memory_reference": training_option["reference"],
+            "support_reference": training_option["reference"],
+            "collected": report_date(load(root / spec["training"])).isoformat(),
+            "expires": (report_date(load(root / spec["training"]))
+                        + dt.timedelta(days=spec["valid_days"])).isoformat(),
+            "platform_conditions": {},
+            "quality_rank": quality_rank[model_id],
+            "speed_rank": 1 + sum(item["seconds_per_iter"] < result["seconds_per_iter"]
+                                  for item in load(root / spec["training"])["results"]),
+            "training": training_option})
+    keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"],
+             (o.get("training") or {}).get("workload", "inference")) for o in options]
     if len(set(keys)) != len(keys):
         raise ValueError("duplicate platform/runtime/model/context option")
     value = {"schema_version": SCHEMA, "reserved_bytes": spec["reserved_bytes"], "options": options}
