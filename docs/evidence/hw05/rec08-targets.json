@@ -2,6 +2,17 @@
   "reserved_bytes": 2147483648,
   "valid_days": 60,
   "evidence_commit": "EVIDENCE_COMMIT",
+  "contexts": [
+    2048,
+    8192,
+    16384,
+    32768
+  ],
+  "max_context_tokens": 32768,
+  "excluded_models": [
+    "smollm3-3b-q4_k_m",
+    "smollm3-mlx"
+  ],
   "matrices": [
     "docs/evidence/hw05/MODEL_MATRIX_M5.json",
     "docs/evidence/hw05/MODEL_MATRIX_M5_METAL.json",
@@ -13,7 +24,12 @@
     "docs/evidence/hw05/MODEL_MATRIX_M5_MLX.json",
     "docs/evidence/hw05/MODEL_MATRIX_M5_MLX_DRAFT.json",
     "docs/evidence/hw05/MODEL_MATRIX_M5_METAL_DRAFT.json",
-    "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_DRAFT.json"
+    "docs/evidence/hw05/MODEL_MATRIX_SPARK_CUDA_DRAFT.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_METAL_LONGCTX.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_METAL_DRAFT_LONGCTX.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_MLX_LONGCTX.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_MLX_DRAFT_LONGCTX.json",
+    "docs/evidence/hw05/MODEL_MATRIX_M5_CPU_LONGCTX.json"
   ],
   "platforms": [
     {
@@ -151,12 +167,17 @@
       ]
     }
   ],
-  "mlx_kv_bytes_per_token": {
+  "quality": "docs/evidence/hw05/QUALITY_M5.json",
+  "kv_bytes_per_token": {
+    "qwen3-0-6b": 114688,
     "qwen3-0-6b-mlx": 114688,
+    "qwen3-1-7b": 114688,
     "qwen3-1-7b-mlx": 114688,
-    "smollm3-mlx": 73728,
+    "qwen3-4b": 147456,
     "qwen3-4b-mlx": 147456,
+    "qwen3-8b": 147456,
     "qwen3-8b-mlx": 147456,
+    "qwen3-14b": 163840,
     "qwen3-14b-mlx": 163840
   }
 }
