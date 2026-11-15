@@ -1,13 +1,8 @@
 name: Backend contract
 
 on:
+  # Automatic runs are off (Actions billing limit); run scripts/test-local.sh instead.
   workflow_dispatch:
-  pull_request:
-    branches: [main, develop]
-    paths: ["backend/**", ".github/workflows/backend-contract.yml"]
-  push:
-    branches: [main, develop]
-    paths: ["backend/**", ".github/workflows/backend-contract.yml"]
 
 permissions:
   contents: read

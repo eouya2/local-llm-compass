@@ -1,25 +1,8 @@
 name: Agent tests
 
 on:
+  # Automatic runs are off (Actions billing limit); run scripts/test-local.sh instead.
   workflow_dispatch:
-  pull_request:
-    branches: [main, develop]
-    paths:
-      - "agent/**"
-      - "contracts/**"
-      - "docs/evidence/hw04/**"
-      - "tools/check_hardware_semantics.py"
-      - "tests/test_hardware_contract.py"
-      - ".github/workflows/agent-test.yml"
-  push:
-    branches: [main, develop]
-    paths:
-      - "agent/**"
-      - "contracts/**"
-      - "docs/evidence/hw04/**"
-      - "tools/check_hardware_semantics.py"
-      - "tests/test_hardware_contract.py"
-      - ".github/workflows/agent-test.yml"
 
 permissions:
   contents: read

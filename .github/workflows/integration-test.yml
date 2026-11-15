@@ -1,23 +1,8 @@
 name: Integration tests
 
 on:
+  # Automatic runs are off (Actions billing limit); run scripts/test-local.sh instead.
   workflow_dispatch:
-  pull_request:
-    branches: [main, develop]
-    paths:
-      - "compose.yml"
-      - "web/**"
-      - "backend/**"
-      - "tests/integration/**"
-      - ".github/workflows/integration-test.yml"
-  push:
-    branches: [main, develop]
-    paths:
-      - "compose.yml"
-      - "web/**"
-      - "backend/**"
-      - "tests/integration/**"
-      - ".github/workflows/integration-test.yml"
 
 permissions:
   contents: read
