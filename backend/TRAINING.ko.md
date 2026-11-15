@@ -7,10 +7,12 @@
 1. PC를 연결하고 agent가 최신 하드웨어 진단을 업로드하도록 한다.
 2. 목적을 LoRA 또는 QLoRA로 선택하고, 데이터셋 목록에서 `compass-ko-sample-v1`의 활성 revision을 선택한다.
 3. 추천을 요청한다. 학습 요청의 `min_context_tokens`는 256처럼 학습 옵션에 맞는 최소값을 사용한다. 대화용 8192/16384 최소 문맥을 학습에 그대로 적용하지 않는다.
-4. 후보의 모델 revision·런타임·메모리와 학습 설정을 확인한다. 후보가 없으면 이유를 읽는다. `training_not_measured`는 해당 플랫폼/런타임의 학습 실측 부족이며 CPU 학습이 원리적으로 불가능하다는 뜻이 아니다. `insufficient_resources`는 실측 학습 메모리가 진단에서 확인한 예산을 초과했다는 뜻이다.
+4. 후보의 모델 revision·런타임·메모리와 학습 설정을 확인한다. 후보가 없으면 이유를 읽는다. `training_not_measured`는 해당 조합의 학습 실측 부족, `training_runtime_unavailable`은 제품의 고정 학습 런타임·배정 계약 미연결이다. 프레임워크 자체가 CPU/CUDA 학습을 지원하지 않는다는 뜻이 아니다. `insufficient_resources`는 실측 학습 메모리가 진단에서 확인한 예산을 초과했다는 뜻이다.
 5. 설치 계획을 생성하고 명시적으로 동의한 뒤 작업을 만든다. 모델/고정 런타임 다운로드와 실행은 agent가 수행한다. 수동 pip 설치는 필요 없다.
 
-현재 dispatch 경로는 Apple Silicon의 고정 `mlx-lm` 0.32.2 런타임이다. **LoRA는 양자화 8bit base**, QLoRA는 4bit base 위에 학습하는 설정이다. LoRA를 bf16 전체 가중치 학습이라고 표시하지 않는다. NVIDIA CUDA와 CPU에는 이 경로의 학습 실측 후보를 제공하지 않는다. 추론이 성공했거나 추론 tok/s가 높다는 이유로 학습 가능 판정을 만들지 않는다.
+현재 제품 dispatch 경로는 Apple Silicon의 고정 `mlx-lm` 0.32.2 런타임이다. **LoRA는 양자화 8bit base**, QLoRA는 4bit base 위에 학습하는 설정이다. LoRA를 bf16 전체 가중치 학습이라고 표시하지 않는다. 추론 성공이나 추론 tok/s를 학습 가능 근거로 사용하지 않는다.
+
+Spark에서는 별도로 네이티브 PyTorch/PEFT의 bf16 LoRA와 bitsandbytes NF4 QLoRA를 실행했고, 새 base에 저장 adapter를 재로딩해 greedy 응답 일치까지 확인했다([LoRA 기록](../docs/evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [QLoRA 기록](../docs/evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json)). 이는 **제품의 CUDA 작업 배정 완료가 아니다**. 측정 image에는 배포 가능한 registry digest가 없고, 제품에는 safetensors·고정 CUDA 학습 runtime·plan/lease·취소/결과 dispatch 연결이 필요하다. 직접 재현 도구와 정확한 선행 조건은 [런타임 안내](../docs/RUNTIME_PROFILES.ko.md)를 따른다. CPU/CUDA 제품 경로의 제외 사유는 이 미연결과 자원 부족을 구분한다.
 
 학습 설정은 실제 측정 옵션만 전달한다. `Configuration.training`은 `dataset_revision`, `lora_rank`, `num_layers`, `iters`, `max_seq_length`이며 배치 크기는 `Configuration.batch_size`다. 현재 경로는 명시적 rank 8, 8 layers, batch 2를 사용한다. 반복 수·시퀀스 길이도 선택된 실측 옵션을 따른다. UI에서 임의로 바꾼 설정을 조용히 무시하지 않고, 동의한 계획과 다르면 거부한다. 추론용 메모리 추정·생성 속도·추측 디코딩을 학습 후보에 재사용하지 않는다.
 

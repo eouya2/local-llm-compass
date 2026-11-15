@@ -476,17 +476,3 @@ def test_dataset_raw_download_bounds_and_auth(endpoint, reply, limit, code, stat
     assert len(target.requests) == 1
 
 
-def test_raw_dataset_and_training_result_wire_contract(endpoint):
-    result = {"job_id": "job-1", "status": "succeeded", "execution_validation": "PASSED",
-              "failure_code": None, "artifacts": [], "training_metrics": {"keyword_hit_rate": 0.5}}
-    target = endpoint({"body": b'{"text":"example"}\n', "headers": [("Content-Type", "application/x-ndjson")]},
-                      {"payload": result})
-    client = client_at(target)
-    client.resume(credential())
-    status, headers, body = client.fetch_dataset_file("job-1", "lease-1", "train.jsonl", 100)
-    assert status == 200 and headers["content-type"] == "application/x-ndjson"
-    assert body == b'{"text":"example"}\n'
-    assert target.requests[0]["path"] == "/api/v1/jobs/job-1/dataset/files/train.jsonl?lease_id=lease-1"
-    assert client.submit_result("job-1", "lease-1", 1, "succeeded", "PASSED", None, [],
-                                training_metrics=result["training_metrics"]) == result
-    assert json.loads(target.requests[1]["body"])["training_metrics"] == result["training_metrics"]

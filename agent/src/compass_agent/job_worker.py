@@ -243,8 +243,9 @@ def _int(value):
     return type(value) is int
 
 
-def _https(value):
-    if not _text(value) or any(ord(char) < 33 or ord(char) == 127 for char in value) or "#" in value:
+def _https(value, *, citation=False):
+    if (not _text(value) or any(ord(char) < 33 or ord(char) == 127 for char in value)
+            or (not citation and "#" in value)):
         return False
     try:
         url = urlsplit(value)
@@ -252,7 +253,7 @@ def _https(value):
     except ValueError:
         return False
     return (url.scheme == "https" and bool(url.hostname) and url.username is None
-            and url.password is None and not url.query)
+            and url.password is None and (citation or not url.query))
 
 
 def _leased_model_ok(model, mlx):
@@ -293,7 +294,7 @@ def _generation_defaults_ok(value):
         if ((integer and type(item) is not int) or not isinstance(item, (int, float))
                 or isinstance(item, bool) or not math.isfinite(item) or not low <= item <= high):
             return False
-    return "temperature" in value and "top_p" in value and _https(value.get("source", ""))
+    return "temperature" in value and "top_p" in value and _https(value.get("source", ""), citation=True)
 
 
 def _mlx_files_ok(model):

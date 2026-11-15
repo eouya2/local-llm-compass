@@ -10211,7 +10211,32 @@
       "support_reference": "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json",
       "collected": "2026-11-15",
       "expires": "2027-01-14",
-      "platform_conditions": {},
+      "platform_conditions": {
+        "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Training requires measured rank, num_layers, batch size, iterations and sequence length, plus an owned dataset revision bound in config-v1 and the consented plan digest.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ]
+      },
       "quality_rank": 10,
       "speed_rank": 1,
       "training": {
@@ -10242,7 +10267,32 @@
       "support_reference": "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json",
       "collected": "2026-11-15",
       "expires": "2027-01-14",
-      "platform_conditions": {},
+      "platform_conditions": {
+        "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Training requires measured rank, num_layers, batch size, iterations and sequence length, plus an owned dataset revision bound in config-v1 and the consented plan digest.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ]
+      },
       "quality_rank": 8,
       "speed_rank": 2,
       "training": {
@@ -10273,7 +10323,32 @@
       "support_reference": "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json",
       "collected": "2026-11-15",
       "expires": "2027-01-14",
-      "platform_conditions": {},
+      "platform_conditions": {
+        "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Training requires measured rank, num_layers, batch size, iterations and sequence length, plus an owned dataset revision bound in config-v1 and the consented plan digest.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ]
+      },
       "quality_rank": 6,
       "speed_rank": 3,
       "training": {
@@ -10304,7 +10379,32 @@
       "support_reference": "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json",
       "collected": "2026-11-15",
       "expires": "2027-01-14",
-      "platform_conditions": {},
+      "platform_conditions": {
+        "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ],
+        "Training requires measured rank, num_layers, batch size, iterations and sequence length, plus an owned dataset revision bound in config-v1 and the consented plan digest.": [
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/MLX_M5_MAX_JOB.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/runtime-profiles.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/contracts/mlx-model-manifests.json",
+          "https://github.com/eouya2/local-llm-compass/blob/c38f108dc1b817e1fc8a92e5239f0980f71c6aef/docs/evidence/hw04/TRAINING_M5_MLX.json"
+        ]
+      },
       "quality_rank": 4,
       "speed_rank": 4,
       "training": {

@@ -614,10 +614,10 @@ def select(selector, *, request, report, models, runtimes, catalog_revision, alg
             runtime = selection["runtime"]
             if request["workload"] != "inference" and runtime["backend"] != "mlx":
                 response = identity | {"status": "no_candidates", "reasons": [
-                    f"training_not_measured: {runtime['backend']} 학습은 플랫폼·런타임 실측이 없어 제공하지 않습니다. "
-                    "CPU/CUDA 학습 불가능을 의미하지 않습니다."]}
+                    f"training_runtime_unavailable: {runtime['backend']} 경로에는 고정 학습 런타임과 작업 배정 계약이 연결되지 않았습니다. "
+                    "프레임워크 자체의 학습 가능 여부나 장비의 자원 부족 판정이 아닙니다."]}
                 targets.append({"runtime_id": runtime["profile_id"], "backend": runtime["backend"],
-                                "status": "excluded", "reason": "training_not_measured", "response": response})
+                                "status": "excluded", "reason": "training_runtime_unavailable", "response": response})
                 responses.append(response)
                 continue
             if runtime["backend"] == "cpu":

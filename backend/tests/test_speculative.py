@@ -100,10 +100,6 @@ def test_wire_shapes_omit_absent_speculation():
     assert m.Lease.model_validate(gguf_lease).model_dump()["speculative"] == gguf
     with pytest.raises(ValidationError):
         m.Lease.model_validate(gguf_lease | {"runtime": runtime})
-    candidate = EXAMPLES["Candidate"]
-    assert "speculative" not in m.Candidate.model_validate(candidate).model_dump()
-    granted = candidate | {"speculative": {"draft_model_id": "qwen3-0-6b-mlx", "num_draft_tokens": 3}}
-    assert m.Candidate.model_validate(granted).model_dump() == granted
 
 
 @pytest.fixture

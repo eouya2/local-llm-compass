@@ -59,9 +59,11 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 
 `RecommendationCreate`의 `purpose`는 `chat_ko`(기본), `chat`, `coding`, `reasoning`, `docs`이고 `live_search`는 기본 true다. 위의 기본 엔진 순서는 비교 가능한 실측이 없을 때의 선호다. 같은 HW-05 장비·프롬프트·생성 토큰 수의 tok/s가 있으면 speed 우선순위는 실제 속도를 엔진 사이에서도 비교하며, quality는 같은 모델·문맥의 엔진 중 실측이 빠른 것을 먼저 둔다. MLX가 항상 더 빠르다는 가정은 하지 않는다.
 
-검색은 허용 게시자 안에서 `trendingScore`와 다운로드 정렬을 함께 사용한다. Apple은 실행 가능한 MLX를 먼저, 이후 GGUF를 찾는다. 목적 쿼리는 대화/문서 `instruct`, 코딩 `coder`, 추론 `reasoning`이다. 게시자·정렬마다 상위 2개를 조회하고 형식마다 최대 6개 저장소를 상세 확인하는 제한 표본이며, 완전 탐색이 아니다. 수치가 확인된 새 레코드는 자동 등록하므로 바로 설치 계획을 만들 수 있다. 기존 수동 검색/가져오기 API는 유지한다.
+검색은 형식별 `trendingScore`와 다운로드 전역 상위 80개씩을 한 번씩 조회한 다음 허용 게시자만 엄격히 필터링한다(Apple의 MLX+GGUF는 총 4회 목록 요청). Apple은 실행 가능한 MLX를 먼저, 이후 GGUF를 찾는다. 목적 쿼리는 대화/문서 `instruct`, 코딩 `coder`, 추론 `reasoning`이다. 형식마다 최대 6개 저장소를 확인하는 제한 표본이며 모든 허용 게시자의 완전 탐색이 아니다.
 
-모든 후보는 `source: curated|live`, `metrics[]`, `purpose_score`를 포함한다. metric은 `{benchmark,value(0..1),source,url,comparison_group}`이다. `source`는 정확한 파일의 자체 실측 `measured`, 같은 평가 하네스의 HF Open LLM Leaderboard v2 행 `leaderboard`, 모델 카드의 자기보고 표 `model_card`를 구별한다. 자체 실측의 `global_mmlu_ko_en`은 한국어만의 정확도가 아니라 ko200+en200 혼합 정확도다. 출처나 평가 조건이 다른 수치를 하나의 평균에 섞지 않는다. leaderboard는 base repo가 정확히 일치하는 단일 행만 쓰며, 보관된 과거 평가이므로 최신 revision의 재측정으로 해석하면 안 된다.
+메타데이터는 요청 안에서 공유한다. 느린 datasets-server SQL/filter 대신 공식 archived leaderboard의 고정 revision Parquet(현재 약 1.1MB, 상한 4MiB)을 한 번 받아 LFS SHA256 검증 후 로컬 DuckDB로 조회한다(1 thread, 메모리 64MB, 매개변수화한 로컬 파일 조회만 허용, 확장 자동 설치·로드 비활성). 수치 없는 모델은 큰 토크나이저/GGUF 파일을 읽기 전에 제외한다. 수치가 확인된 새 레코드는 동일한 라이선스·아키텍처·파일 해시 검증 후 자동 등록하므로 바로 설치 계획을 만들 수 있다. 기존 수동 검색/가져오기 API는 유지한다.
+
+모든 후보는 `source: curated|live`, `metrics[]`, `purpose_score`를 포함한다. metric은 `{benchmark,value(0..1),source,url,comparison_group}`이다. `source`는 정확한 파일의 자체 실측 `measured`, 같은 평가 하네스의 HF Open LLM Leaderboard v2 행 `leaderboard`, 모델 카드의 자기보고 표 `model_card`를 구별한다. 자체 실측의 `global_mmlu_ko_en`은 한국어만의 정확도가 아니라 ko200+en200 혼합 정확도다. 출처나 평가 조건이 다른 수치를 하나의 평균에 섞지 않는다. leaderboard는 base repo가 정확히 일치하는 Original·unflagged·unmerged 행에서 bf16을 우선하고 없으면 fp16을 사용하며, 같은 정밀도의 최신 제출일에 행이 둘 이상이면 모호하므로 제외한다. Raw 정확도(0..1)와 보정 점수(0..100)는 별도 비교군이고 정밀도가 달라도 비교군이 다르다. 보관된 과거 평가이므로 최신 revision/양자화 파일의 재측정으로 해석하면 안 된다.
 
 카드 파서는 알려진 벤치마크의 숫자와 해당 모델 이름이 정확히 대응하는 행/열만 읽는다. 이미지·산문·코드·추정 컬럼·중복 셀·스케일 불명확한 0..1 숫자는 읽지 않는다. HumanEval+와 HumanEval, GPQA Diamond와 GPQA 등 변형을 합치지 않는다. 표마다 별도 비교군이므로 서로 다른 카드/표의 실험 설정을 같다고 가정하지 않는다. base_model은 허용 게시자의 단일 repo ID만 허용하며 링크나 remote code를 실행하지 않는다.
 

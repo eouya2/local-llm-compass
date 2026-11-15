@@ -169,7 +169,7 @@ def test_changed_dataset_manifest_blocks_claim(api, pinned, tmp_path):
 def test_training_never_borrows_inference_options_and_reports_memory_exclusion(api, pinned):
     _, _, recommendation = prepare(api, pinned, training=False)
     assert recommendation["status"] == "no_candidates"
-    assert recommendation["exclusions"] and all(e["reason"] == "training_not_measured" for e in recommendation["exclusions"])
+    assert {e["reason"] for e in recommendation["exclusions"]} == {"training_not_measured", "training_runtime_unavailable"}
     _, _, recommendation = prepare(api, pinned, memory=2**60)
     assert recommendation["status"] == "no_candidates"
     assert any(e["reason"] == "insufficient_resources" for e in recommendation["exclusions"])

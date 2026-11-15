@@ -79,8 +79,8 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 
 ## 실시간 목적 추천과 HF 토큰 (C11/C12)
 
-추천 요청은 `purpose`(`chat_ko` 기본, `chat`, `coding`, `reasoning`, `docs`)와 `live_search`(기본 true)를 받습니다. 보고서의 실행 가능한 형식만 검색합니다(Apple: MLX 먼저, 그다음 GGUF; 나머지: GGUF). 허용 게시자마다 `trendingScore`와 다운로드 두 정렬을 조회하고 각 형식에서 최대 6개 저장소를 상세 확인하는 제한된 표본 검색입니다. 전체 HF의 순위나 완전 탐색이 아닙니다. `live_search.status`와 `message`에서 완료·비활성·장애 및 이 범위를 확인합니다.
+추천 요청은 `purpose`(`chat_ko` 기본, `chat`, `coding`, `reasoning`, `docs`)와 `live_search`(기본 true)를 받습니다. 보고서의 실행 가능한 형식만 검색합니다(Apple: MLX 먼저, 그다음 GGUF; 나머지: GGUF). 형식별 `trendingScore`와 다운로드 전역 상위 80개씩을 조회한 뒤 허용 게시자만 엄격히 걸러 각 형식 최대 6개 저장소를 상세 확인합니다. 모든 게시자를 빠짐없이 조회하는 검색이나 전체 HF 순위가 아닌 제한 표본입니다. 성능 수치를 먼저 확인하고 수치가 없는 모델의 큰 파일은 읽지 않습니다. `live_search.status`와 `message`에서 완료·비활성·장애 및 이 범위를 확인합니다.
 
 토큰 없이 공개 모델을 검색할 수 있습니다. 필요하면 https://huggingface.co/join 에서 가입한 다음 Settings → Access Tokens(https://huggingface.co/settings/tokens) → New token → Read를 선택합니다. `.env`에 `HF_TOKEN=...`을 넣고 `docker compose up -d --force-recreate api`로 API 컨테이너를 재시작합니다. 공식 단계 확인: https://huggingface.co/docs/hub/security-tokens . 토큰은 서버의 HF 요청에만 쓰며 웹·agent에는 보내지 않습니다. 토큰이 있어도 gated·비허용 라이선스 모델은 제외합니다.
 
-실시간 수집은 25초 공유 기한과 개별 요청 최대 5초 제한을 적용하며 백오프 재시도를 하지 않습니다(이미 진행 중인 요청은 제한 시간까지 마무리하므로 종료에 최대 약 5초가 더 걸릴 수 있음). 장애 시 부분 모델은 등록하지 않고 `unavailable`과 안내를 보여 주며 자체 실측 모델만 유지합니다. 수치 출처와 목적별 가중치는 [`backend/RECOMMENDATIONS.md`](../backend/RECOMMENDATIONS.md)를 참고하세요.
+실시간 수집은 25초 공유 기한과 개별 요청 최대 5초 제한을 적용하며 백오프 재시도를 하지 않습니다(이미 진행 중인 요청은 제한 시간까지 마무리하므로 종료에 최대 약 5초가 더 걸릴 수 있음). Leaderboard는 느린 원격 SQL API 대신 공식 1.1MB archived Parquet을 dataset revision·LFS SHA256으로 고정 검증해 DuckDB로 로컬 조회합니다(파일 4MiB 상한, 1 thread/64MB, 확장 자동 설치·로드 없음). 장애 시 부분 모델은 등록하지 않고 `unavailable`과 실패 단계/종류를 보여 주며 자체 실측 모델만 유지합니다. 수치 출처와 목적별 가중치는 [`backend/RECOMMENDATIONS.md`](../backend/RECOMMENDATIONS.md)를 참고하세요.

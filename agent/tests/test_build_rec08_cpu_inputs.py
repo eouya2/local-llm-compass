@@ -19,7 +19,9 @@ SMALL, LARGE = "qwen3-0-6b", "qwen3-14b"
 SHA = {"cpu-mac": "1" * 64, "cpu-x86": "2" * 64, "cuda13-arm": "3" * 64, "cuda13-x86": "4" * 64, "mlx-mac": "5" * 64}
 CONDITIONS = {"cpu-apple-inference": ["Native arm64 CPU binary."], "cpu-wsl-inference": ["ISA must match."],
               "nvidia-spark-inference": ["GB10 only."], "nvidia-wsl-inference": ["Driver pinned."],
-              "apple-metal-inference": ["MLX wheel pinned."]}
+              "apple-metal-inference": ["MLX wheel pinned."],
+              "apple-metal-lora": ["MLX wheel pinned.", "Measured training settings required."],
+              "apple-metal-qlora": ["MLX wheel pinned.", "Measured training settings required."]}
 
 
 def profile(identifier, os_name, arch, backend):

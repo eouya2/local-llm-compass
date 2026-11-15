@@ -7,7 +7,7 @@ sha256 the MLX manifest digest needs. Every rule comes from the policy file
 (`config/model-discovery.json`, `MODEL_DISCOVERY_POLICY`).
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import struct
 import time
+from threading import Lock
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -149,10 +150,12 @@ class Hub:
         self.token = os.environ.get("HF_TOKEN") or False
         self.api = HfApi(token=self.token)
         self.deadline = None if deadline_seconds is None else time.monotonic() + deadline_seconds
+        self._info_cache = {}
+        self._info_lock = Lock()
 
     def check_deadline(self):
         if self.deadline is not None and time.monotonic() >= self.deadline:
-            raise HubUnavailable
+            raise HubUnavailable("request_deadline")
 
     def timeout(self):
         self.check_deadline()
@@ -164,28 +167,47 @@ class Hub:
             if self.deadline is not None:
                 # list_models uses retry/backoff pagination, which can exceed an interactive deadline.
                 # A single bounded public API page still uses HF's ModelInfo metadata representation.
-                response = get_session().get(f"{HF}/api/models", params={
-                    "author": author, "search": query or "", "filter": model_format,
-                    "pipeline_tag": "text-generation", "sort": sort, "direction": -1, "limit": limit},
+                params = {"search": query or "", "filter": model_format,
+                          "pipeline_tag": "text-generation", "sort": sort, "direction": -1, "limit": limit}
+                if author is not None:
+                    params["author"] = author
+                response = get_session().get(f"{HF}/api/models", params=params,
                     headers=build_hf_headers(token=self.token), timeout=self.timeout())
                 response.raise_for_status()
                 return [ModelInfo(**item) for item in response.json()]
             return list(self.api.list_models(author=author, search=query or None, filter=model_format,
                                              pipeline_tag="text-generation", sort=sort, limit=limit,
                                              token=self.token))
-        except (httpx2.HTTPError, OSError, ValueError):
-            raise HubUnavailable from None
+        except (httpx2.HTTPError, OSError, ValueError) as error:
+            raise HubUnavailable("model_list:" + type(error).__name__) from None
 
     def info(self, repo):
         self.check_deadline()
+        with self._info_lock:
+            owner = repo not in self._info_cache
+            future = self._info_cache.setdefault(repo, Future())
+        if not owner:
+            try:
+                return future.result(timeout=self.timeout())
+            except TimeoutError:
+                raise HubUnavailable from None
+        try:
+            result = self._info(repo)
+        except Exception as error:
+            future.set_exception(error)
+            raise
+        future.set_result(result)
+        return result
+
+    def _info(self, repo):
         try:
             return self.api.model_info(repo, files_metadata=True, token=self.token, timeout=self.timeout())
         except HfHubHTTPError as error:
             if unavailable(error):
-                raise HubUnavailable from None
+                raise HubUnavailable("model_info:" + type(error).__name__) from None
             raise Excluded("metadata_unreadable") from None
-        except (httpx2.HTTPError, OSError, ValueError):
-            raise HubUnavailable from None
+        except (httpx2.HTTPError, OSError, ValueError) as error:
+            raise HubUnavailable("model_info:" + type(error).__name__) from None
 
     def read(self, url, start, end):
         """Bytes start..end (inclusive) of a file, b"" past its end. Never reads more than asked, even
@@ -199,7 +221,7 @@ class Hub:
                     return b""
                 if response.status_code not in (200, 206):
                     if response.status_code == 429 or response.status_code >= 500:
-                        raise HubUnavailable
+                        raise HubUnavailable(f"artifact_read:http_{response.status_code}")
                     raise Excluded("metadata_unreadable")
                 content = bytearray()
                 skip = start if response.status_code == 200 else 0
@@ -212,8 +234,8 @@ class Hub:
                     if len(content) >= want:
                         break
                 return bytes(content[:want])
-        except httpx2.HTTPError:
-            raise HubUnavailable from None
+        except httpx2.HTTPError as error:
+            raise HubUnavailable("artifact_read:" + type(error).__name__) from None
 
 
 class Ranged:
@@ -614,16 +636,26 @@ def mlx_record(hub, policy, info, fetched_at):
     if size_bytes > policy.max_artifact_bytes:
         raise Excluded("too_large")
     url = {s.rfilename: RESOLVE.format(repo=info.id, revision=info.sha, path=s.rfilename) for s in siblings}
-    small = {s.rfilename: download(hub, url[s.rfilename], s.size) for s in siblings if s.lfs is None}
+    config_file = next(sibling for sibling in siblings if sibling.rfilename == "config.json")
+    config_bytes = download(hub, url["config.json"], config_file.size)
     try:
-        config = json.loads(small["config.json"])
-        tokenizer = json.loads(small["tokenizer_config.json"]) if "tokenizer_config.json" in small else {}
-    except (KeyError, ValueError):
+        config = json.loads(config_bytes)
+    except ValueError:
         raise Excluded("metadata_unreadable") from None
-    if not isinstance(config, dict) or not isinstance(tokenizer, dict):
+    if not isinstance(config, dict):
         raise Excluded("metadata_unreadable")
     family, shape, experts, recurrent = mlx_shape(config)
     classify(policy.runtimes["mlx"], family, experts, recurrent)
+    # Reject unsupported architectures before fetching multi-megabyte tokenizer files to hash.
+    small = {"config.json": config_bytes}
+    small.update({s.rfilename: download(hub, url[s.rfilename], s.size)
+                  for s in siblings if s.lfs is None and s.rfilename != "config.json"})
+    try:
+        tokenizer = json.loads(small["tokenizer_config.json"]) if "tokenizer_config.json" in small else {}
+    except ValueError:
+        raise Excluded("metadata_unreadable") from None
+    if not isinstance(tokenizer, dict):
+        raise Excluded("metadata_unreadable")
     if not ({"chat_template.jinja", "chat_template.json"} & paths or tokenizer.get("chat_template")):
         raise Excluded("no_chat_template")
     headers = [safetensors_header(Ranged(lambda start, end, path=s.rfilename: hub.read(url[path], start, end),

@@ -91,25 +91,38 @@ def test_scores_never_mix_sources_setups_or_coverage():
     assert all(row["source"] == "live" for row in ranked)
 
 
-def test_live_search_both_rankings_all_publishers_and_empty_lists(monkeypatch):
-    calls, evaluated = [], []
+def test_live_search_bounded_global_rankings_allowlist_and_figures_first(monkeypatch):
+    calls, evaluated, inspected, leaderboard_calls = [], [], [], []
     policy = d.load_policy().model_copy(update={"publishers": {"mlx": ["mlx-community"], "gguf": ["Qwen", "google"]}})
     class Hub:
         def search(self, author, model_format, query, limit, sort):
-            calls.append((author, model_format, query, sort))
-            if author == "google":
+            calls.append((author, model_format, query, limit, sort))
+            if model_format == "gguf" and sort == "trendingScore":
                 return []
-            return [SimpleNamespace(id=f"{author}/Fixture"), SimpleNamespace(id="unapproved/Injection")]
+            publisher = "mlx-community" if model_format == "mlx" else "Qwen"
+            return [SimpleNamespace(id=f"{publisher}/Fixture"), SimpleNamespace(id="unapproved/Injection"),
+                    SimpleNamespace(id=f"{publisher}/NoFigures")]
+        def info(self, repo):
+            inspected.append(repo)
+            return SimpleNamespace(id=repo, sha=SHA, gated=False, tags=["license:apache-2.0"],
+                cardData={"base_model": "Qwen/Base"} if not repo.endswith("NoFigures") else {}, siblings=[])
+    def leaderboard(hub, repos):
+        leaderboard_calls.append(set(repos))
+        return {repo: [metric()] if repo == "Qwen/Base" else [] for repo in repos}
     def evaluate(hub, policy, model_format, repo, now):
         evaluated.append((model_format, repo))
         return {"record": {"model_id": repo}}
     monkeypatch.setattr(d, "evaluate", evaluate)
+    monkeypatch.setattr(live, "fetch_leaderboards", leaderboard)
     records, exclusions = live.search_live(Hub(), policy, ["mlx", "gguf"], "coding", "fixture-time")
-    assert len(calls) == 6
+    assert len(calls) == 4  # formats x two sorts, independent of publisher count
     assert {call[-1] for call in calls} == {"trendingScore", "downloads"}
-    assert all(call[2] == "coder" for call in calls)
+    assert all(call[0] is None and call[2] == "coder" and call[3] == 80 for call in calls)
     assert evaluated == [("mlx", "mlx-community/Fixture"), ("gguf", "Qwen/Fixture")]
-    assert len(records) == 2 and exclusions == []
+    assert len(records) == 2 and len(exclusions) == 2
+    assert all(item["reason"] == "no_performance_figures" for item in exclusions)
+    assert "unapproved/Injection" not in inspected
+    assert len(leaderboard_calls) == 1 and "Qwen/Base" in leaderboard_calls[0]
     assert live.formats_for(select_runtimes(gpu_reports.apple())) == ["mlx", "gguf"]
 
 
@@ -228,3 +241,66 @@ def test_no_figures_excludes_models_without_running_an_estimator(monkeypatch):
     response = api.store_recommendation(object(), SimpleNamespace(user_id="fixture-owner"), value, {"fixture": True})
     assert response["status"] == "no_candidates" and response["candidates"] == []
     assert response["exclusions"][0]["reason"] == "no_performance_figures"
+
+
+def test_leaderboard_duplicate_precisions_select_original_bf16_without_mixing():
+    common = {"fullname": "Qwen/Fixture", "Weight type": "Original", "Flagged": False, "Merged": False,
+              "Submission Date": "2024-11-07", "IFEval Raw": 0.6, "BBH Raw": 0.5}
+    bf16 = common | {"Precision": "bfloat16", "Model sha": "a" * 40}
+    fp16 = common | {"Precision": "float16", "Model sha": "b" * 40, "BBH Raw": 0.9}
+    row = live.select_leaderboard_row([fp16, bf16], "Qwen/Fixture")
+    assert row == bf16  # not whichever score is higher
+    metrics = live.leaderboard_metrics(row, "Qwen/Fixture")
+    assert [item["value"] for item in metrics] == [0.6, 0.5]
+    assert all(item["comparison_group"] == "open-llm-leaderboard-v2:raw:bfloat16" for item in metrics)
+    assert live.select_leaderboard_row([bf16, dict(bf16)], "Qwen/Fixture") is None
+    assert live.select_leaderboard_row([bf16 | {"Flagged": True}, fp16], "Qwen/Fixture") == fp16
+    assert live.leaderboard_metrics(fp16, "Qwen/Fixture")[0]["comparison_group"] != metrics[0]["comparison_group"]
+
+
+def test_verified_archive_uses_one_metadata_and_download_for_all_repos(monkeypatch, tmp_path):
+    import hashlib
+    import duckdb
+
+    path = tmp_path / "fixture.parquet"
+    with duckdb.connect(config={"threads": 1}) as connection:
+        connection.sql("""SELECT 'Qwen/Fixture' AS fullname, 'bfloat16' AS Precision,
+            'Original' AS "Weight type", 0.6::DOUBLE AS "IFEval Raw",
+            0.5::DOUBLE AS "BBH Raw" """).write_parquet(str(path))
+    content = path.read_bytes()
+    calls = []
+    def metadata(repo, **kwargs):
+        calls.append(("metadata", repo))
+        return SimpleNamespace(sha=SHA, siblings=[SimpleNamespace(
+            rfilename="data/train-00000-of-00001.parquet", size=len(content),
+            lfs=SimpleNamespace(sha256=hashlib.sha256(content).hexdigest()))])
+    def download(hub, url, size):
+        calls.append(("download", url))
+        assert SHA in url and size == len(content)
+        return content
+    hub = SimpleNamespace(api=SimpleNamespace(dataset_info=metadata), token=False,
+                          check_deadline=lambda: None, timeout=lambda: 1)
+    monkeypatch.setattr(d, "download", download)
+    result = live.fetch_leaderboards(hub, ["Qwen/Fixture", "Qwen/Other"])
+    assert len(calls) == 2 and calls[0] == ("metadata", "open-llm-leaderboard/contents")
+    assert result["Qwen/Fixture"] and result["Qwen/Other"] == []
+    assert result["Qwen/Fixture"][1]["value"] == 0.5
+    assert all(SHA in item["url"] and item["comparison_group"].endswith("@" + SHA)
+               for item in result["Qwen/Fixture"])
+    monkeypatch.setattr(d, "download", lambda *args: b"corrupted")
+    with pytest.raises(d.HubUnavailable, match="checksum_mismatch"):
+        live.fetch_leaderboards(hub, ["Qwen/Fixture"])
+
+
+def test_hub_metadata_singleflight_shared_by_base_and_artifact_inspection(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    hub = d.Hub(deadline_seconds=1)
+    calls = []
+    def info(repo):
+        calls.append(repo)
+        return SimpleNamespace(id=repo)
+    monkeypatch.setattr(hub, "_info", info)
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(hub.info, ["Qwen/Fixture"] * 8))
+    assert calls == ["Qwen/Fixture"]
+    assert all(item is results[0] for item in results)

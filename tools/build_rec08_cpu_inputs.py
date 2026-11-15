@@ -359,9 +359,12 @@ def build(spec, root=ROOT):
                     options.append(option)
     for (platform_id, model_id), training_option in training.items():
         record = next((run["record"] for run in runs if run["record"]["model_id"] == model_id), None)
-        profile_id = next((entry for platform in spec["platforms"] if platform["platform_id"] == platform_id
-                           for entry in platform["profile_ids"]
-                           if by_id[entry]["runtime"]["backend"] == "mlx"), None)
+        platform = next(item for item in spec["platforms"]
+                        if item["platform_id"] == platform_id and item.get("backend") == "mlx")
+        profile_id = next(entry for entry in platform["profile_ids"]
+                          if by_id[entry]["runtime"]["backend"] == "mlx")
+        row = rows[platform["row"].removesuffix("-inference") + "-" + training_option["workload"]]
+        references = [REPOSITORY + commit + "/" + path for path in platform["condition_evidence"]]
         if record is None or profile_id is None:
             raise ValueError(f"training evidence has no inference option for {model_id} on {platform_id}")
         result = next(item for item in load(root / spec["training"])["results"]
@@ -380,7 +383,8 @@ def build(spec, root=ROOT):
             "collected": report_date(load(root / spec["training"])).isoformat(),
             "expires": (report_date(load(root / spec["training"]))
                         + dt.timedelta(days=spec["valid_days"])).isoformat(),
-            "platform_conditions": {},
+            "platform_conditions": {condition: references + [training_option["reference"]]
+                                    for condition in row["conditions"]},
             "quality_rank": quality_rank[model_id],
             "speed_rank": 1 + sum(item["seconds_per_iter"] < result["seconds_per_iter"]
                                   for item in load(root / spec["training"])["results"]),

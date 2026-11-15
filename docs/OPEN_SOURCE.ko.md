@@ -45,7 +45,8 @@ CPU의 llama.cpp 경로는 최소 필수 실행 목표로 유지합니다. GPU �
 
 | 도구 | 연동 기능 | 버전·라이선스 | 검증 |
 | --- | --- | --- | --- |
-| [huggingface_hub](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api) | Hugging Face 모델 찾기(HF_PLAN C7, `backend/model_discovery.py`): 신뢰 게시자 `list_models`, `model_info(files_metadata=True)`로 revision·LFS sha256·크기, 공유 HTTP 세션으로 GGUF·safetensors 헤더 Range 읽기. 토큰 없이 공개 메타데이터만 사용하고 gated 저장소는 제외 | `huggingface_hub>=2.4,<3` (`backend/pyproject.toml`), [Apache-2.0](https://github.com/huggingface/huggingface_hub/blob/main/LICENSE) | 기록한 HF API 응답으로 네트워크 없는 테스트(`backend/tests/test_model_discovery*.py`), 2026-11-15 huggingface.co 실제 검색과 curated 10개의 고정 revision 재현(`backend/MODEL_DISCOVERY.md`) |
+| [huggingface_hub](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api) | Hugging Face 모델 찾기(HF_PLAN C7/C11, `backend/model_discovery.py`): 허용 게시자 검색·메타데이터로 revision·LFS sha256·크기, 공유 HTTP 세션으로 GGUF·safetensors 헤더 Range 읽기. 공개 메타데이터에 선택 `HF_TOKEN`을 사용할 수 있지만 gated 저장소는 제외 | `huggingface_hub>=2.4,<3` (`backend/pyproject.toml`), [Apache-2.0](https://github.com/huggingface/huggingface_hub/blob/main/LICENSE) | 기록한 HF API 응답으로 네트워크 없는 테스트(`backend/tests/test_model_discovery*.py`), 2026-11-15 huggingface.co 실제 검색과 curated 10개의 고정 revision 재현(`backend/MODEL_DISCOVERY.md`) |
+| [DuckDB](https://duckdb.org/docs/1.4/clients/python/data_ingestion) | 공식 Open LLM Leaderboard archived Parquet을 revision·LFS SHA256 검증 후 로컬에서만 읽음. 원격 SQL·httpfs·확장 자동 설치/로드 없이 매개변수화한 조회, 1 thread/64MB | `duckdb>=1.4,<2` (`backend/pyproject.toml`) | 실제 Parquet fixture의 수치·고정 출처·체크섬 거부 경로: `backend/tests/test_live_recommendations.py` |
 
 모델 가중치 다운로드·캐시는 여전히 agent의 revision 고정 URL·sha256 검증 경로가 담당합니다(HW-04).
 

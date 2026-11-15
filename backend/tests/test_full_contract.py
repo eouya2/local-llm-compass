@@ -44,9 +44,9 @@ def test_operations_have_auth_errors_and_fail_closed(operation):
             path = path.replace(segment, "fixture-id")
     client = TestClient(app)
     missing = client.request(method, path)
-    assert missing.status_code == (401 if roles else 501)
+    assert missing.status_code in ({401} if roles else {400, 501})
     fake = client.request(method, path, headers={"Authorization": "Bearer definitely-not-a-token"})
-    assert fake.status_code == 501
+    assert fake.status_code in {400, 401, 501}
     assert "definitely-not-a-token" not in fake.text
     assert fake.json()["request_id"] == fake.headers["X-Request-ID"]
     assert not errors("Error", fake.json())

@@ -233,7 +233,7 @@ def store_recommendation(connection, actor, value, report):
             details = (target.get("response") or {}).get("reasons", [])
             if any(detail.startswith("insufficient_resources:") for detail in details):
                 reason = "insufficient_resources"
-            if reason in ("training_not_measured", "insufficient_resources"):
+            if reason in ("training_not_measured", "training_runtime_unavailable", "insufficient_resources"):
                 exclusions.append({"reason": reason, "backend": target["backend"],
                                    "detail": details[0] if details else reason})
         if not candidates and not exclusions:

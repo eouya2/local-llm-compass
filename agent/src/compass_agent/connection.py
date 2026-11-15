@@ -555,23 +555,27 @@ class AgentClient:
                 raise ValueError
             if payload.get("job") is None:
                 # D5: runtime/model accompany a job only; an empty lease is all null.
-                keys = payload.keys() - {"speculative"}
+                keys = payload.keys() - {"speculative", "dataset_manifest"}
                 if (keys not in (_LEASE_KEYS, _LEASE_GRANT_KEYS)
                         or any(value is not None for value in payload.values())):
                     raise ValueError
                 return None
-            # ``speculative`` (optional, absent or null = none) names a draft model for the job.
-            if (payload.keys() - {"speculative"} != _LEASE_GRANT_KEYS or not isinstance(payload["lease_id"], str)
-                    or not _ID.fullmatch(payload["lease_id"])
+            # Optional execution grants are checked deeply by the worker before any acquisition.
+            if (payload.keys() - {"speculative", "dataset_manifest"} != _LEASE_GRANT_KEYS
+                    or not isinstance(payload["lease_id"], str) or not _ID.fullmatch(payload["lease_id"])
                     or not isinstance(payload["runtime"], dict) or not isinstance(payload["model"], dict)
-                    or not (payload.get("speculative") is None or isinstance(payload["speculative"], dict))):
+                    or any(payload.get(name) is not None and not isinstance(payload[name], dict)
+                           for name in ("speculative", "dataset_manifest"))):
                 raise ValueError
             expires_at = _expiry(payload["expires_at"])
         except (ValueError, TypeError, OverflowError):
             raise ConnectionFailure("invalid_response", 200) from None
-        return {"job": self._job(payload["job"]), "lease_id": payload["lease_id"],
-                "expires_at": expires_at, "runtime": payload["runtime"], "model": payload["model"],
-                "speculative": payload.get("speculative")}
+        lease = {"job": self._job(payload["job"]), "lease_id": payload["lease_id"],
+                 "expires_at": expires_at, "runtime": payload["runtime"], "model": payload["model"],
+                 "speculative": payload.get("speculative")}
+        if payload.get("dataset_manifest") is not None:
+            lease["dataset_manifest"] = payload["dataset_manifest"]
+        return lease
 
     def _require_credential(self):
         expires_at = self._expires_at

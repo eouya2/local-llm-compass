@@ -1,7 +1,6 @@
 """Explicit user-service enrollment/resume; credentials never appear in argv or output."""
 import json
 import os
-from pathlib import Path
 import signal
 import stat
 import sys

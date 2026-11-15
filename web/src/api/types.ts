@@ -101,7 +101,7 @@ export type HardwareReport = {
 export type CapabilityReport = { diagnostic_id: string; report: HardwareReport; host_id: string; received_at: string }
 
 // Dataset
-export type Dataset = { dataset_id: string; revision: string; format: 'jsonl-text-v1'; checksum: string; license: string; source: string; split: 'train' | 'validation' | 'test' }
+export type Dataset = { dataset_id: string; revision: string; format: 'jsonl-text-v1' | 'jsonl-chat-v1'; checksum: string; license: string; source: string; split: 'train' | 'validation' | 'test' }
 export type DatasetRecord = Dataset & { active: boolean }
 
 // RecommendationCreate, Recommendation, Candidate, CandidateRuntime, Configuration

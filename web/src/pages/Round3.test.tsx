@@ -33,7 +33,7 @@ it('목적·실시간 검색을 보내고 수치 출처·동일 비교 그룹과
   expect(mock.posts('/api/v1/recommendations')[1].body?.live_search).toBe(false)
 })
 
-const dataset: DatasetRecord = { dataset_id: 'compass-ko-sample-v1', revision: 'a'.repeat(40), format: 'jsonl-text-v1', checksum: `sha256:${'b'.repeat(64)}`, license: 'CC0-1.0', source: 'https://github.com/eouya2/local-llm-compass', split: 'train', active: true }
+const dataset: DatasetRecord = { dataset_id: 'compass-ko-sample-v1', revision: 'a'.repeat(40), format: 'jsonl-chat-v1', checksum: `sha256:${'b'.repeat(64)}`, license: 'CC0-1.0', source: 'https://github.com/eouya2/local-llm-compass', split: 'train', active: true }
 
 it('실제 데이터셋 계약을 선택하고 미측정 학습 자원 제외를 표시한다 (모의 API)', async () => {
   const mock = mockApi([

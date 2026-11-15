@@ -2,14 +2,14 @@
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from itertools import zip_longest
+import hashlib
 import math
 import os
 from pathlib import Path
 import re
+from tempfile import NamedTemporaryFile
 
 import httpx2
-from huggingface_hub import get_session
-from huggingface_hub.utils import build_hf_headers
 
 import catalog as c
 import model_discovery as d
@@ -35,6 +35,7 @@ LEADERBOARD = "https://huggingface.co/datasets/open-llm-leaderboard/contents"
 CARD_CAP = 512 * 1024
 LIVE_SECONDS = 25
 REPOS_PER_FORMAT = 6
+RANKING_SAMPLE = 80
 
 
 def normalized(value):
@@ -114,32 +115,105 @@ def leaderboard_metrics(row, repo):
         return []
     result = []
     for column in ("IFEval", "BBH", "MATH Lvl 5", "GPQA", "MUSR", "MMLU-PRO"):
-        value = row.get(column)
-        if type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value <= 100:
+        raw = column + " Raw" in row
+        value = row.get(column + " Raw" if raw else column)
+        scale = 1 if raw else 100
+        if type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value <= scale:
             continue
-        result.append({"benchmark": benchmark(column), "value": float(value) / 100,
+        result.append({"benchmark": benchmark(column), "value": float(value) / scale,
                        "source": "leaderboard", "url": LEADERBOARD,
-                       "comparison_group": "open-llm-leaderboard-v2:archived"})
+                       "comparison_group": "open-llm-leaderboard-v2:"
+                           + ("raw:" if raw else "normalized:") + row.get("Precision", "unspecified")})
     return result
 
 
-def fetch_leaderboard(hub, repo):
+def select_leaderboard_row(rows, repo):
+    """Do not discard a model just because the archive measured both bf16 and fp16.
+
+    Prefer original, unflagged bf16; otherwise fp16, in a separate comparison group.
+    A tied ambiguous revision is excluded, never averaged or cherry-picked by score.
+    """
+    for precision in ("bfloat16", "float16"):
+        eligible = [row for row in rows if row.get("fullname") == repo
+                    and row.get("Precision") == precision and row.get("Weight type") == "Original"
+                    and not row.get("Flagged") and not row.get("Merged")]
+        if eligible:
+            latest = max(row.get("Submission Date") or "" for row in eligible)
+            latest_rows = [row for row in eligible if (row.get("Submission Date") or "") == latest]
+            return latest_rows[0] if len(latest_rows) == 1 else None
+    return None
+
+
+def archive_rows(content, repos):
+    """Decode verified local Parquet only; never load httpfs or install remote extensions."""
+    import duckdb
+
+    with NamedTemporaryFile(suffix=".parquet") as archive:
+        archive.write(content)
+        archive.flush()
+        with duckdb.connect(config={"threads": 1, "memory_limit": "64MB",
+                                    "autoinstall_known_extensions": False,
+                                    "autoload_known_extensions": False}) as connection:
+            query = "SELECT * FROM read_parquet(?) WHERE fullname IN (" + ",".join("?" for _ in repos) + ")"
+            result = connection.execute(query, [archive.name, *repos])
+            columns = [column[0] for column in result.description]
+            return [dict(zip(columns, row)) for row in result.fetchall()]
+
+
+def fetch_leaderboards(hub, repos):
+    """Read the small official archived dataset once; never invoke slow viewer SQL/filter."""
+    import duckdb
+
+    repos = sorted(set(repos))
+    if not repos:
+        return {}
+    if any(not d.REPO.fullmatch(repo) for repo in repos):
+        raise ValueError("Invalid leaderboard repo")
     hub.check_deadline()
     try:
-        response = get_session().get("https://datasets-server.huggingface.co/filter", params={
-            "dataset": "open-llm-leaderboard/contents", "config": "default", "split": "train",
-            "where": f'"fullname" = \'{repo}\'', "length": 2},
-            headers=build_hf_headers(token=hub.token), timeout=hub.timeout())
-        if response.status_code in (400, 404, 422):
-            return []  # archive/filter not available; the card may still provide figures
-        response.raise_for_status()
-        rows = response.json().get("rows", [])
-        return leaderboard_metrics(rows[0]["row"], repo) if len(rows) == 1 else []
-    except (httpx2.HTTPError, ValueError, KeyError, TypeError):
-        raise d.HubUnavailable from None
+        info = hub.api.dataset_info("open-llm-leaderboard/contents", files_metadata=True,
+                                    token=hub.token, timeout=hub.timeout())
+        if not re.fullmatch(r"[a-f0-9]{40}", info.sha or ""):
+            raise d.HubUnavailable("leaderboard_revision_invalid")
+        path = "data/train-00000-of-00001.parquet"
+        sibling = next((item for item in info.siblings or [] if item.rfilename == path), None)
+        if (sibling is None or sibling.lfs is None or not sibling.size or sibling.size > 4 * 1024 * 1024
+                or not re.fullmatch(r"[a-f0-9]{64}", sibling.lfs.sha256 or "")):
+            raise d.HubUnavailable("leaderboard_archive_metadata_invalid")
+        url = f"https://huggingface.co/datasets/open-llm-leaderboard/contents/resolve/{info.sha}/{path}"
+        content = d.download(hub, url, sibling.size)
+        if hashlib.sha256(content).hexdigest() != sibling.lfs.sha256:
+            raise d.HubUnavailable("leaderboard_archive_checksum_mismatch")
+        rows = archive_rows(content, repos)
+        result = {}
+        for repo in repos:
+            row = select_leaderboard_row(rows, repo)
+            result[repo] = leaderboard_metrics(row, repo) if row else []
+            for item in result[repo]:
+                item["url"] = f"{LEADERBOARD}/blob/{info.sha}/{path}"
+                item["comparison_group"] += "@" + info.sha
+        return result
+    except (httpx2.HTTPError, OSError, ValueError, TypeError, duckdb.Error) as error:
+        raise d.HubUnavailable("leaderboard_archive:" + type(error).__name__) from None
+
+
+def info_figures(hub, info):
+    metrics = getattr(hub, "leaderboard_by_repo", {}).get(info.id)
+    if metrics is None:
+        metrics = fetch_leaderboards(hub, [info.id]).get(info.id, [])
+    if metrics:
+        return metrics  # standardized figures suffice; do not fetch duplicate self-reported cards
+    sibling = next((s for s in info.siblings or [] if s.rfilename == "README.md"), None)
+    if sibling is not None and sibling.size is not None and sibling.size <= CARD_CAP:
+        text = d.download(hub, RESOLVE.format(repo=info.id, revision=info.sha, path="README.md"), sibling.size)
+        return card_metrics(text.decode("utf-8", errors="replace"), info.id, info.sha)
+    return []
 
 
 def figures(hub, policy, repo):
+    cached = getattr(hub, "figures_by_repo", {})
+    if repo in cached:
+        return cached[repo]
     try:
         info = hub.info(repo)
         if info.gated:
@@ -151,12 +225,7 @@ def figures(hub, policy, repo):
                 return []
         if not d.REPO.fullmatch(info.id or "") or not re.fullmatch(r"[a-f0-9]{40}", info.sha or ""):
             return []
-        metrics = fetch_leaderboard(hub, info.id)
-        sibling = next((s for s in info.siblings or [] if s.rfilename == "README.md"), None)
-        if sibling is not None and sibling.size is not None and sibling.size <= CARD_CAP:
-            text = d.download(hub, RESOLVE.format(repo=info.id, revision=info.sha, path="README.md"), sibling.size)
-            metrics += card_metrics(text.decode("utf-8", errors="replace"), info.id, info.sha)
-        return metrics
+        return info_figures(hub, info)
     except d.Excluded:
         return []
 
@@ -210,6 +279,8 @@ def annotate(candidates, metrics, records, purpose, priority):
         identifier = candidate["configuration"]["model_id"]
         candidate["source"] = "live" if by_id[identifier].get("origin") == "discovered" else "curated"
         candidate["metrics"] = metrics.get(identifier, [])
+        if any(item["source"] == "leaderboard" for item in candidate["metrics"]):
+            candidate["reasons"].append("리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.")
         options = scores.get(identifier, [])
         score = next((value for value in options if score_key(value) == shared), None)
         candidate["purpose_score"] = score or (options[0] if options else None)
@@ -236,22 +307,62 @@ def formats_for(runtimes):
 
 def search_live(hub, policy, formats, purpose, fetched_at):
     records, exclusions = [], []
+    tasks = [(model_format, sort) for model_format in formats for sort in ("trendingScore", "downloads")]
+    with ThreadPoolExecutor(d.WORKERS) as pool:
+        listed = list(pool.map(lambda task: hub.search(
+            None, task[0], QUERY[purpose], RANKING_SAMPLE, task[1]), tasks))
+    selected = []
     for model_format in formats:
-        tasks = [(publisher, sort) for publisher in policy.publishers[model_format]
-                 for sort in ("trendingScore", "downloads")]
-        with ThreadPoolExecutor(d.WORKERS) as pool:
-            listed = list(pool.map(lambda task: hub.search(task[0], model_format, QUERY[purpose], 2, task[1]), tasks))
-        # Round-robin the two rankings and publishers, rather than replacing trending with downloads.
-        repos = list(dict.fromkeys(stub.id for batch in zip_longest(*listed) for stub in batch if stub is not None
-                                  if stub.id.split("/", 1)[0].lower()
-                                  in {p.lower() for p in policy.publishers[model_format]}))[:REPOS_PER_FORMAT]
-        with ThreadPoolExecutor(d.WORKERS) as pool:
-            outcomes = list(pool.map(lambda repo: d.evaluate(hub, policy, model_format, repo, fetched_at), repos))
-        for outcome in outcomes:
-            if "record" in outcome:
-                records.append(outcome["record"])
-            else:
-                exclusions.append({"repo": outcome["excluded"]["repo"], "reason": outcome["excluded"]["reason"]})
+        batches = [batch for task, batch in zip(tasks, listed) if task[0] == model_format]
+        approved = {publisher.lower() for publisher in policy.publishers[model_format]}
+        repos = list(dict.fromkeys(stub.id for batch in zip_longest(*batches) for stub in batch
+                                  if stub is not None and d.REPO.fullmatch(stub.id or "")
+                                  and stub.id.split("/", 1)[0].lower() in approved))[:REPOS_PER_FORMAT]
+        selected.extend((model_format, repo) for repo in repos)
+
+    def inspect(task):
+        model_format, repo = task
+        try:
+            info = hub.info(repo)
+            if info.id != repo or not re.fullmatch(r"[a-f0-9]{40}", info.sha or ""):
+                raise d.Excluded("metadata_unreadable")
+            if info.gated:
+                raise d.Excluded("gated")
+            if d.license_of(info) not in policy.licenses:
+                raise d.Excluded("license_not_allowed")
+            base = d.trusted_base_repo(info, policy)
+            base_info = hub.info(base) if base and base != repo else info
+            if base_info.gated:
+                raise d.Excluded("gated")
+            if not re.fullmatch(r"[a-f0-9]{40}", base_info.sha or ""):
+                raise d.Excluded("metadata_unreadable")
+            return model_format, repo, base_info
+        except d.Excluded as error:
+            return {"repo": repo, "reason": error.reason}
+
+    with ThreadPoolExecutor(d.WORKERS) as pool:
+        inspected = list(pool.map(inspect, selected))
+    exclusions.extend(item for item in inspected if isinstance(item, dict))
+    eligible = [item for item in inspected if not isinstance(item, dict)]
+    base_infos = {info.id: info for _, _, info in eligible}
+    hub.leaderboard_by_repo = fetch_leaderboards(hub, base_infos)
+    with ThreadPoolExecutor(d.WORKERS) as pool:
+        base_figures = dict(zip(base_infos, pool.map(lambda info: info_figures(hub, info), base_infos.values())))
+    hub.figures_by_repo = {repo: base_figures[info.id] for _, repo, info in eligible}
+    # Figures-first: never read/hash large tokenizer files or GGUF headers for models without figures.
+    pinned = []
+    for model_format, repo, info in eligible:
+        if hub.figures_by_repo[repo]:
+            pinned.append((model_format, repo))
+        else:
+            exclusions.append({"repo": repo, "reason": "no_performance_figures"})
+    with ThreadPoolExecutor(d.WORKERS) as pool:
+        outcomes = list(pool.map(lambda task: d.evaluate(hub, policy, task[0], task[1], fetched_at), pinned))
+    for outcome in outcomes:
+        if "record" in outcome:
+            records.append(outcome["record"])
+        else:
+            exclusions.append({"repo": outcome["excluded"]["repo"], "reason": outcome["excluded"]["reason"]})
     return records, exclusions
 
 
@@ -285,26 +396,22 @@ def prepare(connection, records, runtimes, request):
     exclusions = []
     if request.get("live_search", True) and runtimes:
         state.update(status="completed", fetched_at=d.utc_now(),
-                     message="허용 게시자의 인기·다운로드 상위 표본을 검색했습니다(형식당 최대 6개 저장소, 전체 탐색 아님).")
+                     message="인기·다운로드 전역 상위 표본에서 허용 게시자만 선택했습니다(정렬별 최대 80개, 형식당 최대 6개 저장소, 전체 탐색 아님).")
         hub, policy = d.Hub(deadline_seconds=LIVE_SECONDS), d.load_policy()
         try:
             found, exclusions = search_live(hub, policy, formats, request.get("purpose", "chat_ko"), state["fetched_at"])
             combined = {record["model_id"]: record for record in [*records, *found]}
-            remote_metrics = {}
-            # Per-request cache prevents repeated base-card reads for multiple quantized formats.
-            cache = {}
-            for identifier, record in combined.items():
-                if identifier in metrics:
-                    continue
-                repo = (record.get("hf") or {}).get("repo")
-                if repo is None:
-                    continue
-                if repo not in cache:
-                    cache[repo] = figures(hub, policy, repo)
-                remote_metrics[identifier] = cache[repo]
+            pending = {identifier: record["hf"]["repo"] for identifier, record in combined.items()
+                       if identifier not in metrics and (record.get("hf") or {}).get("repo") is not None}
+            repos = list(dict.fromkeys(pending.values()))
+            with ThreadPoolExecutor(d.WORKERS) as pool:
+                cache = dict(zip(repos, pool.map(lambda repo: figures(hub, policy, repo), repos)))
+            remote_metrics = {identifier: cache[repo] for identifier, repo in pending.items()}
             metrics.update(remote_metrics)
-        except d.HubUnavailable:
-            state.update(status="unavailable", message="HF_UNAVAILABLE: 실시간 검색 연결/시간 제한 오류. 실측 카탈로그만 사용합니다. HF_TOKEN(선택): https://huggingface.co/docs/hub/security-tokens")
+        except d.HubUnavailable as error:
+            state.update(status="unavailable", message="HF_UNAVAILABLE: 실시간 검색 연결/시간 제한 오류"
+                         + (f" ({error})" if str(error) else "")
+                         + ". 실측 카탈로그만 사용합니다. HF_TOKEN(선택): https://huggingface.co/docs/hub/security-tokens")
             # No remote partial figures, no catalog writes after a failed collection.
             metrics = measured_metrics(records, os.environ.get("REC08_CPU_INPUTS"))
             return metrics, exclusions, state

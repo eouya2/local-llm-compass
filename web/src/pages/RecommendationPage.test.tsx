@@ -84,7 +84,7 @@ it('no_candidates는 후보 없음과 조건 변경 안내를 보여 준다', as
 it('작업 유형을 바꾸면 그 유형으로 다시 추천을 요청한다', async () => {
   const mock = withReply(workload => ({ status: 201, body: workload === 'lora'
     ? { ...needsInformation, recommendation_id: 'rec_2', input: { ...needsInformation.input, workload: 'lora' }, missing_fields: ['dataset'] }
-    : readyRecommendation }), [{ method: 'GET', path: '/api/v1/datasets', reply: { body: [{ dataset_id: 'compass-ko-sample-v1', revision: 'a'.repeat(40), active: true, format: 'jsonl-text-v1', checksum: `sha256:${'b'.repeat(64)}`, source: 'https://github.com/eouya2/local-llm-compass', split: 'train', license: 'CC0-1.0' }] } }])
+    : readyRecommendation }), [{ method: 'GET', path: '/api/v1/datasets', reply: { body: [{ dataset_id: 'compass-ko-sample-v1', revision: 'a'.repeat(40), active: true, format: 'jsonl-chat-v1', checksum: `sha256:${'b'.repeat(64)}`, source: 'https://github.com/eouya2/local-llm-compass', split: 'train', license: 'CC0-1.0' }] } }])
   render(<Harness />)
   await screen.findByRole('region', { name: '가장 적합한 모델' })
   fireEvent.click(screen.getByRole('button', { name: 'LoRA' }))

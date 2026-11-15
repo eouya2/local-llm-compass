@@ -38,7 +38,7 @@ def fresh(report):
     return value
 
 
-def recommend(client, report):
+def recommend(client, report, *, workload="inference", dataset=None):
     host = post(client, "/hosts", {"name": "rec-flow"})
     assert host.status_code == 201, host.text
     host_id = host.json()["host_id"]
@@ -58,8 +58,9 @@ def recommend(client, report):
                     {"diagnostic_id": diagnostic_id, "report": report}, token)
     assert uploaded.status_code == 201, uploaded.text
     result = post(client, "/recommendations", {
-        "host_id": host_id, "report_id": report["report_id"], "workload": "inference",
-        "priority": "quality", "min_context_tokens": 2048})
+        "host_id": host_id, "report_id": report["report_id"], "workload": workload, "dataset": dataset,
+        "priority": "quality", "min_context_tokens": 2048 if workload == "inference" else 256,
+        "live_search": False, "purpose": "docs"})
     assert result.status_code == 201, result.text
     return result.json()
 
@@ -94,3 +95,29 @@ def test_machines_with_different_memory_get_different_models(picks):
     chosen = {name: result["candidates"][0]["configuration"]["model_id"]
               for name, (_, result) in picks.items()}
     assert len(set(chosen.values())) == 2, chosen
+
+
+def test_generated_training_evidence_admits_a_consented_job(client):
+    report = fresh(json.loads((EVIDENCE / "m5-max-enriched-report.json").read_text(encoding="utf-8")))
+    dataset = next(item for item in client.get("/api/v1/datasets").json()
+                   if item["dataset_id"] == "compass-ko-sample-v1" and item["active"] and item["split"] == "train")
+    dataset = {key: dataset[key] for key in ("dataset_id", "revision", "format", "checksum", "license", "source", "split")}
+    recommendation = recommend(client, report, workload="qlora", dataset=dataset)
+    assert recommendation["status"] == "ready", recommendation
+    candidate = next(item for item in recommendation["candidates"]
+                     if item["configuration"]["model_id"] == "qwen3-1-7b-mlx")
+    plan = post(client, "/installation-plans/generate", {
+        "host_id": recommendation["input"]["host_id"], "recommendation_id": recommendation["recommendation_id"],
+        "candidate_id": candidate["candidate_id"]})
+    assert plan.status_code == 201, plan.text
+    plan = plan.json()
+    consent = post(client, f"/installation-plans/{plan['plan_id']}/consents",
+                   {"plan_version": plan["version"], "plan_digest": plan["digest"]})
+    assert consent.status_code == 201, consent.text
+    job = post(client, "/jobs", {
+        "host_id": recommendation["input"]["host_id"], "recommendation_id": recommendation["recommendation_id"],
+        "candidate_id": candidate["candidate_id"], "plan_id": plan["plan_id"],
+        "consent_id": consent.json()["consent_id"], "configuration": candidate["configuration"],
+        "dataset": dataset, "input": None})
+    assert job.status_code == 202, job.text
+    assert job.json()["status"] == "queued"

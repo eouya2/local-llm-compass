@@ -1,9 +1,11 @@
 """Training grants bind the dataset bytes and reject inconsistent workloads before any execution."""
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from compass_agent.connection import AgentClient
 from compass_agent.job_worker import JobRefused, JobSettings, authorize
 from compass_agent.training import DatasetDownloadFailed, download_dataset
 from test_job_worker import TABLE, lease_runtime, make_job, mlx_job, mlx_model
@@ -40,7 +42,10 @@ def training_lease():
         "training": {"dataset_revision": dataset["revision"], "lora_rank": 8, "num_layers": 8,
                      "iters": 120, "max_seq_length": 512}}
     return {"job": make_job() | {"input": None, "dataset": dataset, "configuration": configuration},
-            "model": mlx_model(), "runtime": lease_runtime(MLX_PROFILE),
+            "model": mlx_model() | {"generation_defaults": {
+                "temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
+                "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"}},
+            "runtime": lease_runtime(MLX_PROFILE),
             "dataset_manifest": {key: metadata[key] for key in
                                  ("manifest_checksum", "manifest_size_bytes", "files")}}
 
@@ -68,7 +73,13 @@ def test_inconsistent_training_grants_cannot_start(invalid):
 
 @pytest.mark.parametrize("changed", ["manifest.json", "train.jsonl", "valid.jsonl", "eval_prompts.json"])
 def test_tampered_dataset_is_never_accepted(changed, tmp_path):
-    files, metadata = dataset_bytes()
+    files, _ = dataset_bytes()
+    wire = training_lease() | {"lease_id": "lease-1",
+                              "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()}
+    client = AgentClient("https://example.com", wire["job"]["host_id"], "runner-1")
+    lease = client._lease(wire)
+    spec, _ = authorize(lease, TABLE, PLATFORM, SETTINGS)
+    metadata = spec["training"]["dataset"]
     files[changed] += b"modified"
     with pytest.raises(DatasetDownloadFailed):
         download_dataset(lambda name, limit: (200, {}, files[name]), metadata, tmp_path)
