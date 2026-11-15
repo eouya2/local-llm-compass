@@ -74,8 +74,8 @@ function App() {
             { value: 'memory', title: '메모리 절약', description: '내 PC의 메모리 부담을 줄이고 싶어요.' },
           ]} />}
           {page === STEP.review && host && diagnosis && <ReviewPage hostName={host.name} report={diagnosis.report} preferences={preferences} onEdit={setPage} onNext={next} />}
-          {page === STEP.recommendation && host && diagnosis && <RecommendationPage hostId={host.host_id} reportId={diagnosis.reportId} preferences={preferences} recommendation={recommendation}
-            onRecommendation={setRecommendation} onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={choose}
+          {page === STEP.recommendation && host && diagnosis && <RecommendationPage hostId={host.host_id} reportId={diagnosis.reportId} report={diagnosis.report} preferences={preferences} recommendation={recommendation}
+            onRecommendation={setRecommendation} onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={choose} onCatalogChanged={() => resetFrom(false)}
             onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}
           {page === STEP.plan && host && recommendation && candidate && <PlanPage key={candidate.candidate_id} hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
             onConsented={(plan, consent) => { setApproval({ plan, consent }); setPage(STEP.job) }} onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}

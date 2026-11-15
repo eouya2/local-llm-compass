@@ -31,6 +31,14 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
   `max_tokens` applies), shows each reply's `performance` tok/s, and ends the session with
   `POST /jobs/{id}/cancel` (대화 종료). The chat panel appears only when the created job's own input
   says `mode: "chat"`.
+- A candidate's `evidence` (`memory`/`speed`/`quality`: `measured` | `estimated` | null) shows as
+  실측/추정 badges per field; older responses without it show none.
+- "Hugging Face에서 모델 찾기 (선택)" on the recommendation step: `POST /model-discovery`
+  `{format, query?, limit: 12, report_id}` (format choices: GGUF everywhere, MLX on Apple Silicon
+  macOS), a table of `found` records (parameters, quant/bits, size and the per-record `estimate`
+  memory, tok/s and quality) plus `excluded` repos with their reason, then
+  `POST /model-discovery/{discovery_id}/import` `{model_ids}`; after a 201 the stored
+  recommendation is dropped and requested again so imported models are ranked.
 
 Run the full stack with Compose from the repository root and open `http://127.0.0.1:$WEB_PORT`.
 `npm run dev` serves the UI alone; it has no API behind it.

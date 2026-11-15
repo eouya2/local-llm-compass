@@ -2,8 +2,8 @@
 // JSON in and out, a fresh Idempotency-Key on every POST and no Authorization header (the web
 // container's nginx adds the local owner credential to header-less requests).
 import type {
-  CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, ErrorBody, ErrorDetail, Host, Job, JobCreate,
-  JobResult, LogEntry, Plan, Recommendation, RecommendationCreate, RunnerRegistration,
+  CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, Discovery, DiscoveryCreate, DiscoveryImport, ErrorBody,
+  ErrorDetail, Host, Job, JobCreate, JobResult, LogEntry, Plan, Recommendation, RecommendationCreate, RunnerRegistration,
 } from './types'
 
 export const API_BASE = '/api/v1'
@@ -99,6 +99,11 @@ export const api = {
   /** Chat messages oldest first; only those after `afterMessageId` when given. */
   getChatMessages: (jobId: string, afterMessageId: string | null, signal?: AbortSignal) =>
     call<ChatMessages>('GET', `/jobs/${id(jobId)}/chat/messages${afterMessageId ? `?after=${id(afterMessageId)}` : ''}`, undefined, signal),
+  /** Search allowlisted Hugging Face publishers (C7); nothing is written to the catalog. */
+  discoverModels: (value: DiscoveryCreate, signal?: AbortSignal) => call<Discovery>('POST', '/model-discovery', value, signal),
+  /** Add records of a discovery to the catalog as active `origin: discovered` models. */
+  importDiscoveredModels: (discoveryId: string, modelIds: string[]) =>
+    call<DiscoveryImport>('POST', `/model-discovery/${id(discoveryId)}/import`, { model_ids: modelIds }),
 }
 
 /** All log entries after `afterSequence`, following pages of 100. */
