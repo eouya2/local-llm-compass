@@ -217,6 +217,127 @@ M5에서는 CPU, Metal(+draft), MLX(+draft)를 문맥 16384·32768로 실측했�
 - MLX 행은 일치가 **구성상 당연하다.** MLX 필요량 자체가 "실측 피크 + KV × 문맥"이라 같은 식으로 예측하면 같아진다. MLX의 실제 긴 문맥 메모리를 검증한 것은 아니다.
 - 외장 VRAM(NVIDIA x86)과 Spark CUDA의 긴 문맥은 측정이 없어 이 검증 밖이다. Spark의 2048→8192 기울기가 Metal과 같은 2배이므로 같은 규칙을 쓴다.
 
+## 측정하지 않은 모델의 추정식 (C8, 2026-11-15)
+
+Hugging Face에서 가져온 모델처럼 우리가 실행해 보지 않은 카탈로그 모델은 이 실측에서 맞춘 **추정식**으로 메모리·속도·품질을 정한다. 추정값은 실측값과 같은 단위·같은 비교군에 들어가 함께 순위가 매겨지고, API 후보의 `evidence`와 reasons에 "추정"으로 표시된다. 한 모델에 실측 option이 있으면 그 플랫폼·런타임에서는 항상 실측을 쓴다.
+
+- 입력: 위 매트릭스의 draft 없는 측정(option과 같은 장비 계열, 없으면 option이 빌려 쓰는 계열), `QUALITY_M5.json`, `KV_BYTES_PER_TOKEN.json`, 측정 파일의 구조 증적 [`MODEL_ARCHITECTURE.json`](MODEL_ARCHITECTURE.json)(파라미터 수 = 파일에 저장된 텐서의 양자화 전 원소 수, 비트/가중치 = 파일 바이트 × 8 / 파라미터 수; 캐시된 고정 파일의 sha256으로 확인).
+- 검증: **leave-one-model-out.** 모델 하나를 빼고 나머지로 식을 맞춘 뒤 뺀 모델을 예측해 실측과 비교한다(품질은 같은 기반 모델의 GGUF·MLX 파일을 함께 뺀다). 형식마다 평균 절대 오차가 가장 작은 식을 골랐다. 모든 행: [`ESTIMATOR_VALIDATION.json`](ESTIMATOR_VALIDATION.json), 생성: `tools/build_rec08_cpu_inputs.py --check-estimators`.
+- 측정 모델이 3개 미만인 플랫폼·런타임은 추정식이 없다. 같은 장비 계열의 속도 실측이 없는 플랫폼(NVIDIA 외장 GPU)은 속도 추정도 없다(실측 option도 속도가 없다).
+
+### 메모리
+
+필요량 = weights_factor × 파일 바이트 + overhead_bytes + kv_factor × KV 바이트/토큰 × 문맥. kv_factor는 실측 필요량이 KV를 세는 횟수(unified llama.cpp 2, 그 밖 1)이고, KV 바이트/토큰은 모델 구조(2 × 레이어 × KV 헤드 × head_dim × 2바이트)에서 계산한다. option의 `memory_bytes`는 실측과 같게 × 1.2 후 0.5 GiB 올림, `memory_confidence: low`.
+
+| 플랫폼/런타임 | 선택한 식 | weights_factor | overhead | kv_factor | 모델(점) | LOO 평균 \|오차\| | 최대 \|오차\| | 다른 식 평균 | memory_bytes ≥ 실측 필요량 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `apple-metal/mlx` | unit_weights | 1.0 | 334 MiB | 1 | 5 (20) | 0.19% | 0.62% | affine 0.23%, proportional 7.58% | 20/20 |
+| `apple-metal/metal` | affine | 1.00565 | 461 MiB | 2 | 5 (20) | 0.25% | 1.58% | unit_weights 0.45%, proportional 6.83% | 20/20 |
+| `nvidia-spark/cuda` | affine | 1.96416 | 1314 MiB | 2 | 5 (10) | 3.94% | 8.76% | unit_weights 42.96%, proportional 15.14% | 10/10 |
+| `nvidia-linux/cuda`, `nvidia-wsl/cuda` | affine | 0.96304 | 747 MiB | 1 | 5 (10) | 3.02% | 6.21% | unit_weights 3.26%, proportional 16.81% | 10/10 |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | proportional | 1.90001 | 0 MiB | 1 | 5 (20) | 3.42% | 7.62% | affine 4.41%, unit_weights 53.36% | 20/20 |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | proportional | 1.6201 | 0 MiB | 1 | 4 (8) | 11.15% | 39.13% | affine 17.32%, unit_weights 50.42% | 8/8 |
+
+모델별 예측 오차(예측 − 실측) / 실측, 문맥별:
+
+| 플랫폼/런타임 | 모델 | 2048 | 8192 | 16384 | 32768 |
+| --- | --- | --- | --- | --- | --- |
+| `apple-metal/mlx` | qwen3-0-6b-mlx | +0.14% | +0.32% | +0.09% | +0.15% |
+| `apple-metal/mlx` | qwen3-1-7b-mlx | +0.37% | +0.28% | +0.19% | +0.10% |
+| `apple-metal/mlx` | qwen3-4b-mlx | -0.62% | -0.47% | -0.36% | -0.24% |
+| `apple-metal/mlx` | qwen3-8b-mlx | +0.10% | +0.08% | +0.07% | +0.06% |
+| `apple-metal/mlx` | qwen3-14b-mlx | +0.04% | +0.04% | +0.03% | -0.01% |
+| `apple-metal/metal` | qwen3-0-6b | +1.58% | +0.63% | +0.20% | -0.08% |
+| `apple-metal/metal` | qwen3-1-7b | +0.45% | +0.08% | -0.10% | -0.26% |
+| `apple-metal/metal` | qwen3-4b | +0.29% | +0.06% | -0.06% | -0.19% |
+| `apple-metal/metal` | qwen3-8b | +0.10% | -0.01% | -0.08% | -0.19% |
+| `apple-metal/metal` | qwen3-14b | +0.34% | +0.22% | +0.13% | +0.00% |
+| `nvidia-spark/cuda` | qwen3-0-6b | +8.76% | +5.68% |  |  |
+| `nvidia-spark/cuda` | qwen3-1-7b | +4.60% | +3.11% |  |  |
+| `nvidia-spark/cuda` | qwen3-4b | -7.51% | -6.21% |  |  |
+| `nvidia-spark/cuda` | qwen3-8b | +1.33% | +1.01% |  |  |
+| `nvidia-spark/cuda` | qwen3-14b | +0.68% | +0.53% |  |  |
+| `nvidia-linux/cuda`, `nvidia-wsl/cuda` | qwen3-0-6b | +6.18% | +4.12% |  |  |
+| `nvidia-linux/cuda`, `nvidia-wsl/cuda` | qwen3-1-7b | +3.34% | +2.31% |  |  |
+| `nvidia-linux/cuda`, `nvidia-wsl/cuda` | qwen3-4b | -6.21% | -5.11% |  |  |
+| `nvidia-linux/cuda`, `nvidia-wsl/cuda` | qwen3-8b | +1.55% | +1.25% |  |  |
+| `nvidia-linux/cuda`, `nvidia-wsl/cuda` | qwen3-14b | -0.01% | -0.07% |  |  |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-0-6b | +6.83% | +4.82% | +3.43% | +2.17% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-1-7b | +6.14% | +5.11% | +3.96% | +2.70% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-4b | -7.62% | -6.52% | -5.48% | -4.16% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-8b | +0.72% | +2.60% | +2.33% | +1.92% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-14b | -1.73% | +0.04% | +0.03% | +0.03% |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | qwen3-0-6b | +39.13% | +23.96% |  |  |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | qwen3-1-7b | +2.03% | +1.53% |  |  |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | qwen3-4b | -7.74% | -6.49% |  |  |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | qwen3-8b | -1.24% | +7.10% |  |  |
+
+### 속도
+
+추정 tok/s는 그 플랫폼 실측 `speed`와 **같은 비교군**(장비·backend·프롬프트·토큰 수)에 `estimated: true`로 들어간다. 점은 모델마다 draft 없는 측정 문맥들의 중앙값이다. 생성 속도는 토큰마다 가중치 전체를 읽으므로 파일 바이트에 반비례에 가깝다.
+
+| 플랫폼/런타임 | 선택한 식 | 상수 | 모델 | LOO 평균 \|오차\| | 최대 \|오차\| | 다른 식 평균 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `apple-metal/mlx` | latency | seconds_per_token=0.00100105, seconds_per_byte=1.958e-12 | 5 | 4.66% | 8.55% | bandwidth 22.45%, power 7.93% |
+| `apple-metal/metal` | power | log_coefficient=22.5135, exponent=-0.809373 | 5 | 4.61% | 11.00% | latency 10.86%, bandwidth 20.81% |
+| `nvidia-spark/cuda` | bandwidth | bytes_per_second=229179000000.0 | 5 | 5.38% | 12.61% | latency 8.15%, power 6.83% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | bandwidth | bytes_per_second=151645000000.0 | 5 | 9.82% | 14.89% | latency 10.71%, power 13.70% |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | bandwidth | bytes_per_second=60305400000.0 | 4 | 6.25% | 13.29% | latency 13.57%, power 9.90% |
+
+| 플랫폼/런타임 | 모델 | 실측 tok/s | 빼고 맞춘 식의 예측 | 오차 |
+| --- | --- | --- | --- | --- |
+| `apple-metal/mlx` | qwen3-0-6b-mlx | 447.2 | 435.7 | -2.56% |
+| `apple-metal/mlx` | qwen3-1-7b-mlx | 342.3 | 341.2 | -0.33% |
+| `apple-metal/mlx` | qwen3-4b-mlx | 171.9 | 186.6 | +8.55% |
+| `apple-metal/mlx` | qwen3-8b-mlx | 104.5 | 98.0 | -6.29% |
+| `apple-metal/mlx` | qwen3-14b-mlx | 57.2 | 60.4 | +5.59% |
+| `apple-metal/metal` | qwen3-0-6b | 371.0 | 371.3 | +0.08% |
+| `apple-metal/metal` | qwen3-1-7b | 265.8 | 249.2 | -6.24% |
+| `apple-metal/metal` | qwen3-4b | 136.5 | 151.5 | +11.00% |
+| `apple-metal/metal` | qwen3-8b | 87.7 | 82.7 | -5.70% |
+| `apple-metal/metal` | qwen3-14b | 52.6 | 52.5 | -0.05% |
+| `nvidia-spark/cuda` | qwen3-0-6b | 296.5 | 281.9 | -4.93% |
+| `nvidia-spark/cuda` | qwen3-1-7b | 176.4 | 179.3 | +1.65% |
+| `nvidia-spark/cuda` | qwen3-4b | 83.4 | 93.9 | +12.61% |
+| `nvidia-spark/cuda` | qwen3-8b | 47.0 | 45.2 | -3.67% |
+| `nvidia-spark/cuda` | qwen3-14b | 26.3 | 25.2 | -4.04% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-0-6b | 213.1 | 182.3 | -14.44% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-1-7b | 107.8 | 120.8 | +12.08% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-4b | 54.3 | 62.3 | +14.89% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-8b | 30.7 | 30.0 | -2.35% |
+| `cpu-apple/cpu`, `cpu-linux-aarch64/cpu` | qwen3-14b | 17.6 | 16.7 | -5.35% |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | qwen3-0-6b | 77.2 | 74.2 | -3.88% |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | qwen3-1-7b | 48.2 | 46.6 | -3.17% |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | qwen3-4b | 22.0 | 24.9 | +13.29% |
+| `cpu-linux/cpu`, `cpu-wsl/cpu` | qwen3-8b | 12.4 | 11.8 | -4.67% |
+
+### 품질
+
+정답률 추정 = -1.3778 + 0.0885365 × ln(파라미터 수), [0, 1]로 자름. 실측과 같은 비교군(`global-mmlu@0e619dbeb342:test:ko200+en200:seed20261115:v1`)에 `estimated: true`로 들어간다. 비트/가중치 항을 더한 식은 LOO 평균 오차 0.0503로 더 나빠 쓰지 않는다(4비트대·8비트 파일이 모델 크기와 겹쳐 비트 효과를 분리할 수 없다).
+
+| 파일 | 기반 모델 | 파라미터 | 비트/가중치 | 실측 정답률 | 기반 모델을 빼고 맞춘 식의 예측 | 오차 |
+| --- | --- | --- | --- | --- | --- | --- |
+| qwen3-0-6b-mlx | Qwen/Qwen3-0.6B | 0.60B | 8.7157 | 0.4050 | 0.4330 | +0.0280 |
+| qwen3-0-6b | Qwen/Qwen3-0.6B | 0.75B | 8.5654 | 0.4175 | 0.4516 | +0.0341 |
+| qwen3-1-7b-mlx | Qwen/Qwen3-1.7B | 1.72B | 4.5753 | 0.4900 | 0.5066 | +0.0166 |
+| qwen3-1-7b | Qwen/Qwen3-1.7B | 2.03B | 5.0496 | 0.5275 | 0.5212 | -0.0063 |
+| qwen3-4b | Qwen/Qwen3-4B | 4.02B | 4.9667 | 0.6250 | 0.5704 | -0.0546 |
+| qwen3-4b-mlx | Qwen/Qwen3-4B | 4.02B | 4.5325 | 0.6125 | 0.5704 | -0.0421 |
+| qwen3-8b | Qwen/Qwen3-8B | 8.19B | 4.9107 | 0.6300 | 0.6514 | +0.0214 |
+| qwen3-8b-mlx | Qwen/Qwen3-8B | 8.19B | 4.5161 | 0.6200 | 0.6514 | +0.0314 |
+| qwen3-14b | Qwen/Qwen3-14B | 14.77B | 4.8763 | 0.6850 | 0.7029 | +0.0179 |
+| qwen3-14b-mlx | Qwen/Qwen3-14B | 14.77B | 4.509 | 0.6925 | 0.7029 | +0.0104 |
+
+LOO 평균 절대 오차 0.0263, 최대 0.0546(정답률 포인트). 400문항 실측의 95% Wilson 구간 반폭(약 ±0.045~0.049)과 같은 크기다.
+
+### 해석과 한계
+
+- 메모리: Apple Metal·MLX는 파일 크기 + 고정 오버헤드로 1.6% 안에서 맞는다. CPU는 llama.cpp가 가중치를 CPU용 배치로 다시 담아 필요량이 파일의 약 1.6~1.9배이고(비례식), WSL2 x86 0.6B(Q8_0)는 그 재배치가 적어 +39% 과대 추정된다. 과대 추정은 후보를 덜 내는 쪽의 오차다. 모든 키에서 LOO 예측의 `memory_bytes`가 실측 필요량 이상이었다.
+- 속도: LOO 평균 오차 4.6~9.8%, 최대 14.9%. 같은 비교군의 실측 option과 섞어 정렬하므로 비슷한 크기의 실측 모델과 순위가 바뀔 수 있는 크기의 오차다. reasons에 추정 사용을 남긴다.
+- 품질: 기준 데이터가 **Qwen3 dense 5개 크기뿐**이다. 다른 계열(Llama, Gemma, Mistral 등)의 정답률을 Qwen3의 크기 추세로 대신하는 것은 이 증적으로 검증되지 않았고, 측정 범위(0.6~14.8B) 밖은 외삽이다. 그래서 값은 항상 "추정"으로 표시한다. MoE는 활성 파라미터와 전체 파라미터가 달라 추정하지 않는다(발견 단계 `moe_not_estimated`).
+- 추정식은 option 생성과 같은 증적·같은 생성기에서 나오므로 증적이 바뀌면 함께 다시 맞춰진다(`config/rec08-cpu-inputs.demo.json`의 `estimators`).
+- MLX 메모리의 문맥 의존 부분은 구성상 맞는다(MLX 필요량 자체가 실측 피크 + KV × 문맥, 위 "KV 바이트/토큰과 외삽"). 여기서 검증되는 것은 모델 간 부분(파일 크기 → 피크)이다. NVIDIA 외장 GPU 행은 Spark CUDA 측정을 외장 VRAM 방식으로 센 값이라 실제 외장 GPU로 검증된 것이 아니다(실측 option과 같은 한계, #62).
+
 ## 추천 입력으로의 변환
 
 `config/README.ko.md` 참고. 모델·문맥마다 다음 값을 메모리 필요량으로 쓴다.
