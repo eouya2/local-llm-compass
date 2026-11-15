@@ -18,8 +18,8 @@ from .gguf_metadata import chat_template, tokenizer_identity
 from .planning_validation import PlanError
 from .runner_artifacts import model_identity, stage_artifacts
 from .runner_contract import (
-    GPU_REQUESTS, REQUEST_KINDS, check_native_target, is_gpu_request, is_server_request, runtime_archives,
-    validate_request,
+    GPU_REQUESTS, REQUEST_KINDS, check_native_target, is_chat_request, is_gpu_request, is_server_request,
+    runtime_archives, validate_request,
 )
 from .runner_process import ProcessRunner
 
@@ -196,6 +196,64 @@ def gpu_offload(log, device):
     return None, facts
 
 
+def device_arguments(spec):
+    """llama.cpp placement of the target model: every layer on the request's GPU, or CPU only."""
+    if is_gpu_request(spec):
+        return ["--device", spec["accelerator"]["device"], "--gpu-layers", "999"]
+    return ["--device", "none", "--gpu-layers", "0", "--no-op-offload"]
+
+
+def draft_device_arguments(spec):
+    """llama-server placement of the draft model: the target's device, every layer."""
+    if is_gpu_request(spec):
+        return ["--spec-draft-device", spec["accelerator"]["device"], "--spec-draft-ngl", "999"]
+    return ["--spec-draft-device", "none", "--spec-draft-ngl", "0"]
+
+
+def check_draft_tokenizer(staged):
+    """The staged target's tokenizer identity; ``draft_tokenizer_mismatch`` unless the draft's is equal."""
+    try:
+        target, draft = tokenizer_identity(staged["model"]), tokenizer_identity(staged["draft"])
+    except (ValueError, UnicodeError):
+        raise PlanError("model_metadata_invalid") from None
+    if target["digest"] != draft["digest"]:
+        raise PlanError("draft_tokenizer_mismatch")
+    return target
+
+
+def job_environment(job_dir, library_dirs=()):
+    """No inherited credentials, proxies, loader injection or llama options; Linux GPU: only job libraries."""
+    environment = {"PATH": os.defpath, "HOME": str(job_dir / "home"), "TMPDIR": str(job_dir / "tmp"),
+                   "LANG": "C", "XDG_CACHE_HOME": str(job_dir / "home" / ".cache")}
+    if library_dirs and sys.platform.startswith("linux"):
+        # Only this job's own extracted directories; the driver comes from the system loader.
+        environment["LD_LIBRARY_PATH"] = os.pathsep.join(str(path) for path in library_dirs)
+    return environment
+
+
+def await_server(process, stderr, deadline, opener=None, stop=None):
+    """The loopback port once the server logged it and ``/health`` answers 200, else None.
+
+    ``stderr()`` returns the server log so far; ``stop`` (an Event) ends the wait early.
+    """
+    opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    port = None
+    while True:
+        if process.finished() or time.monotonic() >= deadline or (stop is not None and stop.is_set()):
+            return None
+        if port is None:
+            match = _LISTENING.search(stderr())
+            port = int(match[1]) if match else None
+        if port is not None:
+            try:
+                with opener.open("http://127.0.0.1:%d/health" % port, timeout=5) as reply:
+                    if reply.status == 200:
+                        return port
+            except OSError:  # URLError/HTTPError (503 while loading) and resets
+                pass
+        time.sleep(_SERVER_POLL_SECONDS)
+
+
 class LlamaRunner:
     """start/wait/stop/cancel/logs contract for one pinned llama-completion (or one-shot llama-server) run.
 
@@ -231,6 +289,9 @@ class LlamaRunner:
         digest = validate_request(spec)
         if approved_digest != digest:
             raise PlanError("development_approval_mismatch")
+        if is_chat_request(spec):
+            # A chat session is served by chat_session.LlamaChatServer, never as one generation.
+            raise PlanError("invalid_runner_request")
         self.spec = json.loads(json.dumps(spec))
         self.target = check_native_target(self.spec)
         self.digest = digest
@@ -274,26 +335,16 @@ class LlamaRunner:
             raise PlanError("staged_model_modified")
 
     def _device_arguments(self):
-        if self.gpu:
-            return ["--device", self.spec["accelerator"]["device"], "--gpu-layers", "999"]
-        return ["--device", "none", "--gpu-layers", "0", "--no-op-offload"]
+        return device_arguments(self.spec)
 
     def _draft_device_arguments(self):
-        if self.gpu:
-            return ["--spec-draft-device", self.spec["accelerator"]["device"], "--spec-draft-ngl", "999"]
-        return ["--spec-draft-device", "none", "--spec-draft-ngl", "0"]
+        return draft_device_arguments(self.spec)
 
     def _offload(self, log):
         return (server_offload if self.server else gpu_offload)(log, self.spec["accelerator"]["device"])
 
     def _check_draft_tokenizer(self, staged):
-        try:
-            target, draft = tokenizer_identity(staged["model"]), tokenizer_identity(staged["draft"])
-        except (ValueError, UnicodeError):
-            raise PlanError("model_metadata_invalid") from None
-        if target["digest"] != draft["digest"]:
-            raise PlanError("draft_tokenizer_mismatch")
-        return target
+        return check_draft_tokenizer(staged)
 
     def _server_argv(self, staged, key_file):
         p, speculative = self.spec["parameters"], self.spec["speculative"]
@@ -313,21 +364,9 @@ class LlamaRunner:
         """Wait for the server's port and /health, send the one request, keep the answer; then end it."""
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            port = None
-            while True:
-                if process.finished() or time.monotonic() >= deadline:
-                    return
-                if port is None:
-                    match = _LISTENING.search(self._stderr())
-                    port = int(match[1]) if match else None
-                if port is not None:
-                    try:
-                        with opener.open("http://127.0.0.1:%d/health" % port, timeout=5) as reply:
-                            if reply.status == 200:
-                                break
-                    except OSError:  # URLError/HTTPError (503 while loading) and resets
-                        pass
-                time.sleep(_SERVER_POLL_SECONDS)
+            port = await_server(process, self._stderr, deadline, opener)
+            if port is None:
+                return
             request = urllib.request.Request(
                 "http://127.0.0.1:%d%s" % (port, endpoint), data=json.dumps(body).encode("utf-8"), method="POST",
                 headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
@@ -428,13 +467,7 @@ class LlamaRunner:
                         "--seed", str(p["seed"]), *self._device_arguments(),
                         "--fit", "off", "--offline", *prompt_arguments(fmt),
                         "--no-display-prompt", "--simple-io", "--no-warmup", "--no-escape"]
-            # No inherited credentials, proxies, loader injection or llama options.
-            environment = {"PATH": os.defpath, "HOME": str(self.job_dir / "home"),
-                           "TMPDIR": str(self.job_dir / "tmp"), "LANG": "C",
-                           "XDG_CACHE_HOME": str(self.job_dir / "home" / ".cache")}
-            if self.gpu and sys.platform.startswith("linux"):
-                # Only this job's own extracted directories; the driver comes from the system loader.
-                environment["LD_LIBRARY_PATH"] = os.pathsep.join(str(path) for path in staged["library_dirs"])
+            environment = job_environment(self.job_dir, staged["library_dirs"] if self.gpu else ())
             process = ProcessRunner(argv, self.job_dir, environment,
                                     timeout_seconds=p["timeout_seconds"],
                                     log_limit_bytes=p["log_limit_bytes"])

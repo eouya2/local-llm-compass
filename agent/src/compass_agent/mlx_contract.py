@@ -16,9 +16,11 @@ from urllib.parse import unquote, urlsplit
 from jsonschema import FormatChecker
 
 from .planning_validation import CONTRACTS, PlanError, StrictValidator, canonical_digest, load_json
-from .runner_contract import MAX_ARTIFACT_BYTES, MAX_DRAFT_TOKENS, MIN_DRAFT_TOKENS
+from .runner_contract import MAX_ARTIFACT_BYTES, MAX_DRAFT_TOKENS, MIN_DRAFT_TOKENS, session_schema
 
 MLX_ADAPTER = "mlx-lm-generate-0.32.2"
+# A chat request (``session``) serves one conversation with mlx-lm's own HTTP server (chat_session).
+MLX_SERVER_ADAPTER = "mlx-lm-server-0.32.2"
 MLX_RUNTIME = "mlx-lm"
 MLX_VERSION = "0.32.2"
 # Commit of the ml-explore/mlx-lm tag v0.32.2 (GitHub ref API, lightweight tag).
@@ -191,7 +193,7 @@ def request_schema():
     schema = _object({
         "schema_version": {"const": JOB_MLX_REQUEST},
         "scope": {"const": MLX_REQUEST_KINDS[JOB_MLX_REQUEST][0]},
-        "adapter": {"const": MLX_ADAPTER},
+        "adapter": {"enum": [MLX_ADAPTER, MLX_SERVER_ADAPTER]},
         "runtime_artifact": _artifact(id="runtime", role="runtime", kind="package", name="cpython",
                                       format="archive", license=PYTHON_LICENSE),
         "runtime_extras": {"type": "array", "minItems": 1, "maxItems": MAX_WHEELS,
@@ -229,6 +231,8 @@ def request_schema():
         "draft": model,
         "num_draft_tokens": {"type": "integer", "minimum": MIN_DRAFT_TOKENS, "maximum": MAX_DRAFT_TOKENS},
     })
+    # Optional: a chat session (absent = one generation); mlx-lm's server instead of ``generate``.
+    schema["properties"]["session"] = session_schema()
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$defs"] = definitions
     return schema
@@ -247,6 +251,8 @@ def validate_mlx_request(spec):
     """Return the digest binding every pin of an MLX request, or raise PlanError."""
     digest = canonical_digest(spec)
     if next(StrictValidator(request_schema(), format_checker=FormatChecker()).iter_errors(spec), None) is not None:
+        raise PlanError("invalid_runner_request")
+    if spec["adapter"] != (MLX_SERVER_ADAPTER if "session" in spec else MLX_ADAPTER):
         raise PlanError("invalid_runner_request")
     runtime, wheels, model = spec["runtime_artifact"], spec["runtime_extras"], spec["model"]
     version = python_version(runtime["source"])
@@ -316,10 +322,11 @@ def _request_model(model):
             "gated": False, "files": json.loads(json.dumps(model["files"]))}
 
 
-def build_mlx_request(runtime, model, supplied, context, platform, settings, speculative=None):
+def build_mlx_request(runtime, model, supplied, context, platform, settings, speculative=None, session=None):
     """Map a checked MLX lease (runtime copied from the profile, model with ``files``) onto a request.
 
-    ``speculative`` is the lease's ``{draft_model, num_draft_tokens}`` (None = no draft model).
+    ``speculative`` is the lease's ``{draft_model, num_draft_tokens}`` (None = no draft model);
+    ``session`` (None = one generation) makes it a chat request served by mlx-lm's server.
     Raises PlanError when the leased pins cannot form a valid request.
     """
     version = python_version(runtime["source"])
@@ -339,7 +346,7 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings, spe
                        "installed_bytes": extra["installed_bytes"], "license": WHEEL_LICENSE, **common})
     request = {
         "schema_version": JOB_MLX_REQUEST, "scope": MLX_REQUEST_KINDS[JOB_MLX_REQUEST][0],
-        "adapter": MLX_ADAPTER,
+        "adapter": MLX_ADAPTER if session is None else MLX_SERVER_ADAPTER,
         "runtime_artifact": {
             "id": "runtime", "kind": "package", "role": "runtime", "name": "cpython", "version": version,
             "format": "archive", "source": runtime["source"], "checksum": runtime["checksum"],
@@ -362,6 +369,8 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings, spe
     if speculative is not None:
         request["speculative"] = {"draft": _request_model(speculative["draft_model"]),
                                   "num_draft_tokens": speculative["num_draft_tokens"]}
+    if session is not None:
+        request["session"] = dict(session)
     return request
 
 

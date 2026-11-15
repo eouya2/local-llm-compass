@@ -138,7 +138,7 @@ agent/.venv/bin/llm-compass-agent connect \
 | `lease.runtime.profile_id`가 이 플랫폼의 profile이고, `lease.runtime`이 그 profile에서 만든 v2 값과 **정확히** 같음(`license`=profile `license.spdx_id`, `accelerator`·`extra_artifacts` 포함, true≠1 구분) | `RUNTIME_PROFILE_MISMATCH` |
 | `lease.model`: 정확한 8개 필드, `format=gguf`, `gated=false`, sha256 checksum, 40/64-hex revision, https source(query·userinfo·fragment 없음), configuration의 model_id/revision 일치 | `MODEL_NOT_ALLOWED` |
 | `model.size_bytes` ≤ 실행기 artifact 절대 상한(48 GiB, [크기 상한과 디스크 여유 공간](#크기-상한과-디스크-여유-공간)) | `MODEL_TOO_LARGE` |
-| `job.input`: prompt 1..4096자(NUL 없음), max_tokens 1..1024, dataset=null | `JOB_INPUT_INVALID` |
+| `job.input`: prompt 1..4096자(NUL 없음), max_tokens 1..1024, dataset=null, 선택 `mode` ∈ `single`(기본)·`chat`, 선택 `idle_timeout_seconds` 60..3600(기본 600), 그 밖의 키 없음 | `JOB_INPUT_INVALID` |
 | `configuration.context_length`: 256..32768, 256 배수, max_tokens보다 큼 | `JOB_CONTEXT_UNSUPPORTED` |
 | 위 값으로 만든 실행 요청이 실행기 schema 검사를 통과 | `JOB_REQUEST_INVALID` |
 | GPU profile이면 다운로드 전 agent 자체 재검사: 관측 vendor ∈ `accelerator.vendors`(Apple=Metal 장치, NVIDIA=`nvidia-smi`, AMD/Intel=`/sys/class/drm/card*/device/vendor`), 실행 환경 ∈ `execution_contexts`(보고서와 같은 규칙: WSL 커널 표식·컨테이너/VM 표식·OS 가상화 응답 macOS `kern.hv_vmm_present`/Linux `systemd-detect-virt`; unknown은 macOS/Apple만 native_host로 취급), `min_driver_version` 이상(점으로 나눈 정수 비교) | `GPU_UNAVAILABLE` |
@@ -188,6 +188,24 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 stdout에는 `agent-job-v1` 줄이 추가됩니다: `claimed`, `running`(progress), `refused`, `succeeded`, `failed`, `cancelled`, `lease_lost`, `session_lost`, `start_unconfirmed`(첫 이벤트 미확인), `logs_unreported`, `result_unreported`, `cleanup_failed`, `agent_error`. 서버의 작업 상태가 권위 값입니다.
 
 **검증(2026-11-13, M5 Max macOS arm64).** 단위 테스트는 loopback 서버와 가짜 실행기 seam으로 정상 실행, 작업 없음, runtime 불일치·모델/입력/context 거부 20종, 실행 timeout, 실행 중 서버 취소(그 사이 heartbeat 계속), lease 갱신 409, 실행 중 401, 로컬 종료, 출력·log 크기 한도, 응답 유실 시 같은 key 재전송·1회 적용, 짧은 lease의 만료 전 갱신을 검사합니다(실제 다운로드 없음). 실제 검증은 임시 디렉터리의 stdlib fake backend(claim/lease/events/logs/result·idempotency 재생·sequence·lease 만료 구현)에 위 `connect --job-workspace`를 연결해, upstream에서 받은 b12110 macOS archive(SHA-256 `4f5b8de1…`, 기존 M5 보관본과 동일)와 CI 모델 `stories260K`(`270cba1b…`)로 CPU 추론을 실행했습니다: claim → event 0/20/40/50 → heartbeat·lease 갱신 → logs 2건 → result `succeeded`/`PASSED`(seq 5), 실제 context 256·`offloaded 0/6 layers`, 실행 후 runtime/model 사본 제거·cache 유지. 실제 llama 프로세스에 대한 서버 취소·lease 상실·SIGTERM 중단과 Linux 장비 실행은 이번 검증에 포함되지 않았고, 실제 BE claim/lease/logs 구현과의 연동도 아직 확인하지 않았습니다.
+
+#### 대화 모드 (C3 chat session)
+
+`job.input.mode="chat"`이면 모델을 한 번 올린 채 대화 한 건 전체를 처리합니다(`chat_session.py`). 실행 전 검사·다운로드·검증·staging은 단일 실행과 같고, 요청에는 `session {"mode":"chat","idle_timeout_seconds","max_session_seconds"}`가 digest에 묶여 들어갑니다. `mode`가 없거나 `single`인 작업은 이전과 바이트까지 같은 요청을 만듭니다.
+
+- **llama.cpp(CPU·Metal·CUDA·Vulkan):** 같은 archive의 `llama-server`를 `127.0.0.1`·`--port 0`(서버가 고른 포트를 로그에서 읽음)·작업별 0600 API key 파일·`--no-webui --no-slots --parallel 1 --cache-ram 0 --log-verbosity 3`으로 띄웁니다. lease에 draft가 있으면 단일 실행과 같은 `--model-draft … --spec-type draft-simple`과 draft tokenizer 검사를 적용합니다. 첫 턴 전에 로그로 `n_ctx_slot`=요청 context와 GPU면 target(및 draft) 전체 offload를 확인합니다(불일치 시 `RUNTIME_CONFIGURATION_MISMATCH`/`GPU_UNAVAILABLE`/`GPU_OFFLOAD_INCOMPLETE`).
+- **MLX:** 고정 interpreter에 wheel을 설치한 뒤 `mlx_lm.server`(mlx-lm 0.32.2)를 얇은 wrapper로 실행합니다. 0.32.2 서버에는 API key와 실제 포트 출력이 없어(`--port 0`이면 `port 0`만 기록), wrapper가 127.0.0.1의 임의 포트에 bind해 포트를 로그로 알리고 `/health` 외 모든 경로에 같은 Bearer key를 요구하며, 서버와 같은 chat template 적용으로 토큰 수를 세는 `/compass/token-count`를 추가합니다. 0.32.2는 모델을 생성 스레드에서 늦게 올리므로 1 token warm-up으로 로드와 GPU를 확인합니다. `--max-kv-size`가 없어 context 한도는 아래 토큰 계산으로 지킵니다.
+- **턴 처리:** 약 1초마다 `POST /api/v1/jobs/{id}/chat/next` `{"lease_id"}`(204 = 대기)를 호출하고, 응답의 `history`+새 메시지를 `/v1/chat/completions`로 보냅니다. thinking은 끔(`chat_template_kwargs.enable_thinking=false`, 해당 template이 없으면 `/no_think` system 메시지), sampling은 Qwen3 model card의 non-thinking 권장값 temperature 0.7·top_p 0.8·top_k 20·min_p 0, seed=1. 런타임 자체 tokenizer로 센 prompt + `max_tokens`가 context를 넘으면 가장 오래된 history부터 버립니다(새 메시지만으로도 넘으면 그 턴은 `failed`). 답은 `POST …/chat/messages/{message_id}/reply` `{"lease_id","content"(≤32,000자),"status","performance"}`로 보냅니다. `performance`는 llama.cpp면 `llama-server`의 `timings`(predicted/prompt_per_second, predicted_n), MLX면 서버가 속도를 주지 않아 agent가 token stream으로 잰 값(생성: 첫 token 이후 (n−1)/경과, prompt: 캐시 제외 prompt token / 첫 token까지)입니다.
+- **종료:** 마지막 답 이후 `idle_timeout_seconds` 동안 새 메시지가 없으면 서버를 SIGTERM으로 끝내고 `succeeded`/`PASSED`(artifact 없음). 소유자 취소(대화 종료)는 대화 중 lease를 5초마다 갱신해 확인하고 서버를 멈춘 뒤 `cancelled`/`NOT_TESTED`. lease 상실·401은 단일 작업과 같습니다. 서버가 죽으면 진행 중 턴에 `failed` 답을 보내고 `RUNNER_EXIT_FAILED`(GPU 로그 근거가 있으면 `GPU_UNAVAILABLE`), 턴이 `--job-timeout`을 넘거나 서버가 그 시간 안에 준비되지 않으면 `RUNNER_TIMEOUT`. 세션 전체 상한은 4시간(`JobSettings.chat_session_seconds`), 서버 로그 상한은 16 MiB입니다.
+- **업로드 로그(대화 내용 없음):** 메시지·답 본문은 이벤트·로그·manifest에 쓰지 않습니다. 로그는 다음 형식입니다(GPU면 단일 실행과 같은 `GPU offload:` 줄 추가, draft면 `Draft acceptance:` 합계 추가, 실패면 `Job failed: CODE`).
+
+  ```text
+  <CPU|GPU (metal, MTL0)|GPU (mlx, gpu)> chat session <state>: runtime <profile_id>, model <model_id>@<revision>, context <N> tokens, max_tokens <M> per reply, idle timeout <S> s[, threads <T>], ended by <idle_timeout|cancelled|server_failed|session_limit|agent_stopped>, turns answered <A>, turns failed <F>, exit code <code>, duration <D> s
+  Performance: backend=<…> device=<…> offloaded_layers=<N/M|unknown> prompt_tokens=<합계> prompt_tokens_per_second=<턴 평균> generated_tokens=<합계> generation_tokens_per_second=<턴 평균> load_ms=unknown prompt_format=<…> thinking=<…> speculative=<none|draft:<id>/<n>>
+  Chat summary: <A> replies answered, <F> failed, mean generation <x|unknown> tok/s, mean prompt <y|unknown> tok/s, <G> tokens generated, <K> history messages dropped to fit the context
+  ```
+
+  `Performance:` 줄은 답한 턴이 1개 이상일 때만, 취소로 끝난 경우에도 보냅니다(C4 실측 집계용).
 
 
 ## 수집 범위와 변환
