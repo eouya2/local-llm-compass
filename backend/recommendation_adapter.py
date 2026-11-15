@@ -299,8 +299,11 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     candidates, evidence, grants, dropped, sources = [], [], {}, [], {}
     configuration_backend, model_format = engine(runtime)
     # A runtime only runs its own model format: MLX snapshots on MLX, GGUF files on llama.cpp.
+    permitted = request.get("performance_model_ids")
     records = {(record["model_id"], record["revision"], record["checksum"]): record for record in models
-               if record["format"] == model_format}
+               if record["format"] == model_format
+               and (request["workload"] != "inference"
+                    or permitted is None or record["model_id"] in permitted)}
     workload = request["workload"]
     training_request = workload in ("lora", "qlora")
     measured_options = [option for option in inputs.options
@@ -515,8 +518,47 @@ def speculation(option, record, models, backend):
             "num_draft_tokens": option.speculative.num_draft_tokens}, None
 
 
-def merge(identity, responses):
-    """GPU-first concatenation of ready rankings; otherwise the combined reason to ask or stop."""
+def measured_backend_order(choices, targets, priority):
+    """Compare real HW-05 tok/s across engines only for the same hardware/prompt/token setup.
+
+    Backend is a group component because the old selector operates per runtime. Removing that
+    one component from known HW-05 groups does not equate unrelated evaluation procedures.
+    Unknown/estimated speed never becomes a claim that MLX is faster.
+    """
+    observations = {}
+    for target in targets:
+        for candidate in (target.get("catalog") or {}).get("candidates", []):
+            speed = candidate.get("speed")
+            if speed is None or speed.get("estimated", False):
+                continue
+            parts = speed["comparison_group"].split(":")
+            if len(parts) != 5 or parts[0] != "hw05" or parts[2] not in RUNNERS:
+                continue
+            observations[candidate["candidate_id"]] = (tuple(parts[:2] + parts[3:]), speed["tokens_per_second"])
+    groups = {group for group, _ in observations.values()}
+    if len(groups) != 1 or not observations or priority == "memory":
+        return choices
+    if priority == "speed":
+        return sorted(choices, key=lambda choice: (
+            0, -observations[choice["candidate_id"]][1]) if choice["candidate_id"] in observations else (1, 0))
+    # Preserve model-quality order, but choose the fastest measured engine for identical model
+    # names (the curated MLX twin carries a '-mlx' suffix), not MLX by fiat.
+    ordered = list(choices)
+    for index, choice in enumerate(ordered):
+        key = choice["model_id"].removesuffix("-mlx")
+        positions = [i for i in range(index, len(ordered))
+                     if ordered[i]["model_id"].removesuffix("-mlx") == key
+                     and ordered[i]["context_tokens"] == choice["context_tokens"]
+                     and ordered[i]["candidate_id"] in observations]
+        ranked = sorted((ordered[i] for i in positions),
+                        key=lambda item: -observations[item["candidate_id"]][1])
+        for position, item in zip(positions, ranked):
+            ordered[position] = item
+    return ordered
+
+
+def merge(identity, responses, targets=(), priority="quality"):
+    """Prefer MLX when no comparison exists; actual comparable speed overrides engine preference."""
     from rec07_contract import Response
 
     ready = [r for r in responses if r["status"] == "ready"]
@@ -524,6 +566,7 @@ def merge(identity, responses):
         choices = [choice for r in ready for choice in (r["selected"], *r["alternatives"])]
         if len({choice["candidate_id"] for choice in choices}) != len(choices):
             raise ValueError("duplicate candidate across targets")
+        choices = measured_backend_order(choices, targets, priority)
         merged = identity | {"status": "ready", "selected": choices[0], "alternatives": choices[1:]}
     elif invalid := next((r for r in responses if r["status"] == "invalid_request"), None):
         merged = invalid
@@ -603,7 +646,7 @@ def select(selector, *, request, report, models, runtimes, catalog_revision, alg
                 responses.append(response)
         if not responses:
             raise ValueError("no CPU target for the report platform")
-        result = merge(identity, responses)
+        result = merge(identity, responses, targets, request["priority"])
     except (OSError, ValueError):
         raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
     return result | {"rec08": {"targets": targets}}

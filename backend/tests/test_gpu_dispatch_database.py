@@ -14,6 +14,7 @@ import test_database
 from test_database import DIGEST, REV, sql
 from test_job_control_database import backend, fixture  # noqa: F401  (pytest fixture)
 from test_job_dispatch_database import call, claim, job_create, policy
+from test_recommendations_api_database import fixture_figures  # noqa: F401 (pytest fixture)
 
 pytestmark = pytest.mark.database
 db = test_database.db
@@ -63,7 +64,7 @@ def write_options(api, item, report, platforms):
 
 def recommend(api, item, report):
     value = {"host_id": item.host, "report_id": report["report_id"], "workload": "inference",
-             "priority": "memory", "min_context_tokens": 1024}
+             "priority": "memory", "min_context_tokens": 1024, "purpose": "docs", "live_search": False}
     created = call(api, "POST", "/recommendations", value)
     assert created.status_code == 201, created.text
     recommendation = created.json()

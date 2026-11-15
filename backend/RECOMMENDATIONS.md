@@ -54,3 +54,33 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 - 대상: 추천의 호스트에서 같은 소유자의 작업 중 결과가 `succeeded`이거나, 대화 모드 작업이 `cancelled`(소유자의 대화 종료)로 끝났고 `Performance:` 로그가 있는 것. 단일 실행의 cancelled·failed·timed_out은 제외한다. 수동 입력(snapshot) 추천은 호스트가 없어 항상 null이다.
 - 일치 조건: 작업 설정의 `model_id`·`model_revision`·`context_length`가 후보 설정과 같고, agent가 올린 `Performance: backend=<cpu|metal|cuda|vulkan|mlx> … prompt_tokens_per_second=<float|unknown> … generation_tokens_per_second=<float|unknown> …` 줄의 `backend`가 후보 `runtime.backend`와 같아야 한다. 생성 속도가 양의 유한 숫자가 아니면 그 줄은 쓰지 않고, 입력 처리 속도가 `unknown`이면 null이다. speculative 사용 여부는 일치 조건에 없다.
 - 가장 최근 결과(`job_results.created_at`, 같은 작업은 마지막 `Performance:` 줄)를 쓰며, `measured_at`은 그 결과의 서버 저장 시각(UTC)이다.
+
+## 목적별 실시간 추천 (C11)
+
+`RecommendationCreate`의 `purpose`는 `chat_ko`(기본), `chat`, `coding`, `reasoning`, `docs`이고 `live_search`는 기본 true다. 위의 기본 엔진 순서는 비교 가능한 실측이 없을 때의 선호다. 같은 HW-05 장비·프롬프트·생성 토큰 수의 tok/s가 있으면 speed 우선순위는 실제 속도를 엔진 사이에서도 비교하며, quality는 같은 모델·문맥의 엔진 중 실측이 빠른 것을 먼저 둔다. MLX가 항상 더 빠르다는 가정은 하지 않는다.
+
+검색은 허용 게시자 안에서 `trendingScore`와 다운로드 정렬을 함께 사용한다. Apple은 실행 가능한 MLX를 먼저, 이후 GGUF를 찾는다. 목적 쿼리는 대화/문서 `instruct`, 코딩 `coder`, 추론 `reasoning`이다. 게시자·정렬마다 상위 2개를 조회하고 형식마다 최대 6개 저장소를 상세 확인하는 제한 표본이며, 완전 탐색이 아니다. 수치가 확인된 새 레코드는 자동 등록하므로 바로 설치 계획을 만들 수 있다. 기존 수동 검색/가져오기 API는 유지한다.
+
+모든 후보는 `source: curated|live`, `metrics[]`, `purpose_score`를 포함한다. metric은 `{benchmark,value(0..1),source,url,comparison_group}`이다. `source`는 정확한 파일의 자체 실측 `measured`, 같은 평가 하네스의 HF Open LLM Leaderboard v2 행 `leaderboard`, 모델 카드의 자기보고 표 `model_card`를 구별한다. 자체 실측의 `global_mmlu_ko_en`은 한국어만의 정확도가 아니라 ko200+en200 혼합 정확도다. 출처나 평가 조건이 다른 수치를 하나의 평균에 섞지 않는다. leaderboard는 base repo가 정확히 일치하는 단일 행만 쓰며, 보관된 과거 평가이므로 최신 revision의 재측정으로 해석하면 안 된다.
+
+카드 파서는 알려진 벤치마크의 숫자와 해당 모델 이름이 정확히 대응하는 행/열만 읽는다. 이미지·산문·코드·추정 컬럼·중복 셀·스케일 불명확한 0..1 숫자는 읽지 않는다. HumanEval+와 HumanEval, GPQA Diamond와 GPQA 등 변형을 합치지 않는다. 표마다 별도 비교군이므로 서로 다른 카드/표의 실험 설정을 같다고 가정하지 않는다. base_model은 허용 게시자의 단일 repo ID만 허용하며 링크나 remote code를 실행하지 않는다.
+
+목적 점수는 해당 비교군에서 확인한 벤치마크만으로 가중 평균한다. 가중치는 다음과 같으며 누락된 항목은 분모에서도 제외한다. `purpose_score.benchmarks`는 실제 범위다. 없는 수치를 0점이나 목적 적합도로 만들어 채우지 않는다.
+
+| 목적 | 벤치마크: 가중치 |
+| --- | --- |
+| chat | IFEval:3, MMLU-PRO:2, BBH:2 |
+| chat_ko | chat 항목 + KMMLU:3, 자체 Global-MMLU ko+en:3 |
+| coding | HumanEval:3, MBPP:2, LiveCodeBench:3, BBH:1 |
+| reasoning | MATH Lvl 5:3, GPQA:3, GSM8K:2, MATH:2 |
+| docs | IFEval:3, MUSR:2, MMLU-PRO:2 |
+
+quality 정렬은 출처·설정·실제 벤치마크 범위가 모두 같은 비교군 중 가장 많은 모델을 포함한 군을 우선한다(동률: 자체 실측, leaderboard, 카드 순). 다른 군은 그 점수와 직접 비교하지 않고 기존 REC-08 품질 근거/추정 순서를 유지한다. 관련 벤치마크가 없으면 `purpose_score:null`일 수 있다. 성능 수치 자체가 없으면 `no_performance_figures`로 제외한다. 다른 목적의 자체 실측만 있더라도 수치 보유 모델로는 남지만, 그 수치를 코딩/추론 점수로 바꾸지는 않는다.
+
+응답의 `exclusions`는 `{model_id|null,repo|null,reason,backend|null,detail|null}`이고, `notices`는 사용자에게 보여 줄 안내다. `live_search`는 `{status:completed|disabled|unavailable,formats,fetched_at|null,message|null}`로 검색 범위와 장애를 드러낸다. HF 장애/요청 기한 초과 때 부분 등록 없이 자체 실측 모델만 사용한다. 토큰은 선택 `HF_TOKEN`이며 가입/발급/서버 재시작 절차는 [`config/README.ko.md`](../config/README.ko.md)에 있다. 비교를 위한 사용자 PC 추론은 하지 않는다.
+
+## 대화 문맥과 샘플링 (C12)
+
+대화 목적은 먼저 최소 16,384 토큰을 요구하고 실제 메모리 예산에 맞지 않으면 최소 8,192를 재평가한다. 이마저 불가능하면 사용자가 명시한 최솟값(미지정이면 2,048)까지 낮출 수 있지만 `notices`에 짧은 대화만 가능하고 긴 대화는 지원되지 않음을 명시한다. 명시한 최솟값보다 낮추지 않는다. 자원 부족을 숨기거나 작은 모델을 일괄 거절하지 않는다. 문맥은 메모리·모델 native limit·근거 옵션을 통과한 실제 후보 값이다.
+
+`JobInput.max_tokens` 기본값은 1,024이며 대화에서는 처음 입력과 후속 메시지 모두 문맥의 1/4 이하로 제한한다. `generation_defaults`는 모델의 공식 generation_config 또는 허용 base repo에서 읽은 데이터다. Qwen3 비생각 모드는 카드의 0.7/0.8/20/0을 쓴다. 잘못되거나 미지원인 선택 설정은 생략하며 top_k=0, 양수 repetition_penalty(1 미만 포함)는 보존한다. 공식 설정이 없으면 `generation_defaults:null`과 이유에서 런타임 기본 프리셋임을 표시한다. 이를 모델별 '최적' 설정이나 품질 검증으로 표현하지 않는다.

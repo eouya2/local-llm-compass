@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException
 import catalog as c
 from capabilities import host, latest_observation, report_is_fresh, speculative_grants
 import host_performance
+import live_recommendations as live
 from model_manifests import dispatchable, draft_problem
 import models as m
 from recommendation_adapter import RUNNER_BACKENDS, SPECULATIVE_RUNTIMES, select
@@ -165,30 +166,67 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
 
 def store_recommendation(connection, actor, value, report):
     records = active_models(connection)
+    runtimes = select_runtimes(report)
+    metrics, exclusions, live_state = {}, [], {"status": "disabled"}
+    notices = []
+    if value["workload"] == "inference" and report is not None:
+        try:
+            metrics, exclusions, live_state = live.prepare(connection, records, runtimes, value)
+        except (OSError, ValueError):
+            raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
+        records = active_models(connection)
+        for record in records:
+            if not metrics.get(record["model_id"]):
+                exclusions.append({"model_id": record["model_id"], "repo": (record.get("hf") or {}).get("repo"),
+                                   "reason": "no_performance_figures"})
+    effective = value | {"dataset_revision": (value.get("dataset") or {}).get("revision")}
+    if value["workload"] == "inference":
+        effective["performance_model_ids"] = list(metrics)
+    chat = value.get("purpose", "chat_ko") in {"chat", "chat_ko"} and value["workload"] == "inference"
+    if chat:
+        effective["min_context_tokens"] = max(value["min_context_tokens"] or 1, 16384)
     catalog_revision = hashlib.sha256(c.canonical(records)).hexdigest()
     algorithm_revision = PRECHECK_REVISION
-    runtimes = select_runtimes(report)
+    # Runtimes were selected before live discovery to choose executable formats (Apple MLX first).
     missing = [field for field, absent in (
-        ("report_id", report is None), ("min_context_tokens", value["min_context_tokens"] is None),
+        ("report_id", report is None), ("min_context_tokens", effective["min_context_tokens"] is None),
         ("dataset", value["workload"] != "inference" and value["dataset"] is None),
     ) if absent]
     decision = None
     candidates = []
     if missing:
         status = "needs_information"
-    elif not runtimes or not records:
+    elif not runtimes or not records or (value["workload"] == "inference" and not metrics):
         status = "no_candidates"
     else:
         run, algorithm_revision = recommendation_engine()
         # The engine owns candidate construction, memory policy and ranking. Training requests
-        # name their dataset revision; the engine matches options against it (REC-03/04).
-        decision = run(request=value | {"dataset_revision": (value.get("dataset") or {}).get("revision")},
-                       report=report, models=records, runtimes=runtimes,
-                       catalog_revision=catalog_revision, algorithm_revision=algorithm_revision,
-                       evidence_as_of=datetime.now(timezone.utc).date())
-        status, missing, candidates = validate_decision(
-            decision, value, report, records, runtimes, catalog_revision, algorithm_revision)
-    exclusions = []
+        # retain the dataset revision and are matched only against measured training options.
+        thresholds = [effective["min_context_tokens"]]
+        if chat and (value["min_context_tokens"] or 1) < 16384:
+            thresholds += [max(value["min_context_tokens"] or 1, 8192), value["min_context_tokens"] or 2048]
+        for threshold in dict.fromkeys(thresholds):
+            effective["min_context_tokens"] = threshold
+            decision = run(request=effective, report=report, models=records, runtimes=runtimes,
+                           catalog_revision=catalog_revision, algorithm_revision=algorithm_revision,
+                           evidence_as_of=datetime.now(timezone.utc).date())
+            status, missing, candidates = validate_decision(
+                decision, effective, report, records, runtimes, catalog_revision, algorithm_revision)
+            if status != "no_candidates":
+                break
+        if value["workload"] == "inference":
+            candidates = live.annotate(candidates, metrics, records, value.get("purpose", "chat_ko"), value["priority"])
+            decision["purpose_ranking"] = {
+                "purpose": value.get("purpose", "chat_ko"),
+                "candidate_ids": [candidate["candidate_id"] for candidate in candidates],
+                "comparison": "same_source_setup_and_benchmark_coverage_only",
+            }
+        if chat and candidates:
+            context = min(candidate["configuration"]["context_length"] for candidate in candidates)
+            if context < 8192:
+                notices.append("대화 권장 문맥 8,192 토큰도 확보하지 못했습니다. 짧은 대화만 가능하며 긴 대화는 지원하지 않습니다.")
+            elif context < 16384:
+                notices.append("자원/모델 한계로 권장 문맥 16,384 대신 8,192 토큰 이상을 사용합니다.")
     if value["workload"] != "inference" and not missing:
         for target in (decision or {}).get("rec08", {}).get("targets", []):
             reason = target.get("reason")
@@ -205,7 +243,7 @@ def store_recommendation(connection, actor, value, report):
     response = m.Recommendation.model_validate({
         "recommendation_id": identifier, "input": value, "status": status, "missing_fields": missing,
         "candidates": candidates, "algorithm_revision": algorithm_revision, "catalog_revision": catalog_revision,
-        "exclusions": exclusions,
+        "notices": notices, "exclusions": exclusions, "live_search": live_state,
     }).model_dump()
     dataset = value["dataset"] or {}
     # Each candidate's runtime.profile_id selects its full Lease.runtime from `runtimes` for plans.

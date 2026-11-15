@@ -469,11 +469,6 @@ def create_job(request: Request, actor: c.Actor, value: Payload):
             if configuration["backend"] not in FORMATS:
                 raise conflict("This backend has no dispatchable runner runtime",
                                "JOB_WORKLOAD_NOT_DISPATCHABLE", "/configuration")
-            if (value["input"] or {}).get("mode") == "chat" and configuration["context_length"] < 8192:
-                # A conversation needs headroom for its history (C12); a short-context candidate
-                # cannot serve one.
-                raise conflict("Chat needs a candidate with at least 8192 context tokens",
-                               "CHAT_CONTEXT_TOO_SMALL", "/configuration/context_length")
             dataset = value["dataset"] or {}
             report = require_current_inputs(connection, {
                 "plan_id": value["plan_id"], "owner_id": actor.user_id, "host_id": value["host_id"],

@@ -29,6 +29,7 @@ pytestmark = pytest.mark.database
 db = test_database.db
 backend = test_job_control_database.backend
 api = test_gpu_dispatch_database.api
+fixture_figures = test_gpu_dispatch_database.fixture_figures
 REC = ROOT.parent / "recommendation"
 SOURCE = "https://example.com/test-only/llama-speculative-evidence"
 DRAFT = {"draft_model_id": "qwen3-0-6b", "num_draft_tokens": 4}

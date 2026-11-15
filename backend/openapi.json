@@ -15626,6 +15626,33 @@
           "runtime": {
             "$ref": "#/components/schemas/CandidateRuntime"
           },
+          "source": {
+            "default": "curated",
+            "enum": [
+              "curated",
+              "live"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/PerformanceMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "purpose_score": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurposeScore"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "speculative": {
             "anyOf": [
               {
@@ -17579,7 +17606,6 @@
         "description": "The model's own recommended sampling settings, source-linked.\n\nQwen3's card prescribes different values for non-thinking mode than its generation_config.json\n(0.7/0.8/20/0 vs 0.6/0.95/20), so the card wins for that family; chat sessions disable thinking.",
         "properties": {
           "temperature": {
-            "maximum": 2,
             "minimum": 0,
             "title": "Temperature",
             "type": "number"
@@ -17593,8 +17619,7 @@
           "top_k": {
             "anyOf": [
               {
-                "maximum": 1000,
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               {
@@ -17621,8 +17646,7 @@
           "repetition_penalty": {
             "anyOf": [
               {
-                "maximum": 2,
-                "minimum": 1,
+                "exclusiveMinimum": 0,
                 "type": "number"
               },
               {
@@ -17631,6 +17655,20 @@
             ],
             "default": null,
             "title": "Repetition Penalty"
+          },
+          "presence_penalty": {
+            "anyOf": [
+              {
+                "maximum": 2,
+                "minimum": -2,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Presence Penalty"
           },
           "max_new_tokens_hint": {
             "anyOf": [
@@ -18435,6 +18473,7 @@
             "type": "string"
           },
           "max_tokens": {
+            "default": 1024,
             "description": "Generation cap (chat: per-reply default)",
             "maximum": 1024,
             "minimum": 1,
@@ -18461,8 +18500,7 @@
           }
         },
         "required": [
-          "prompt",
-          "max_tokens"
+          "prompt"
         ],
         "title": "JobInput",
         "type": "object",
@@ -19211,6 +19249,58 @@
         "title": "LeaseSpeculative",
         "type": "object"
       },
+      "LiveSearchStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "default": "disabled",
+            "enum": [
+              "completed",
+              "disabled",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "formats": {
+            "items": {
+              "enum": [
+                "mlx",
+                "gguf"
+              ],
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fetched At"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message"
+          }
+        },
+        "title": "LiveSearchStatus",
+        "type": "object"
+      },
       "LogEntry": {
         "additionalProperties": false,
         "properties": {
@@ -19808,6 +19898,54 @@
         "title": "ObservedPerformance",
         "type": "object"
       },
+      "PerformanceMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "benchmark": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Benchmark",
+            "type": "string"
+          },
+          "value": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Value",
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "measured",
+              "leaderboard",
+              "model_card"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "url": {
+            "pattern": "^https://[^\\s]+$",
+            "title": "Url",
+            "type": "string"
+          },
+          "comparison_group": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Comparison Group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "benchmark",
+          "value",
+          "source",
+          "url",
+          "comparison_group"
+        ],
+        "title": "PerformanceMetric",
+        "type": "object"
+      },
       "Plan": {
         "additionalProperties": false,
         "properties": {
@@ -20120,6 +20258,51 @@
           }
         ]
       },
+      "PurposeScore": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Value",
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "measured",
+              "leaderboard",
+              "model_card"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "comparison_group": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Comparison Group",
+            "type": "string"
+          },
+          "benchmarks": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "title": "Benchmarks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "value",
+          "source",
+          "comparison_group",
+          "benchmarks"
+        ],
+        "title": "PurposeScore",
+        "type": "object"
+      },
       "Recommendation": {
         "additionalProperties": false,
         "properties": {
@@ -20167,12 +20350,25 @@
             "title": "Catalog Revision",
             "type": "string"
           },
+          "notices": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
           "exclusions": {
             "items": {
               "$ref": "#/components/schemas/RecommendationExclusion"
             },
             "title": "Exclusions",
             "type": "array"
+          },
+          "live_search": {
+            "$ref": "#/components/schemas/LiveSearchStatus"
           }
         },
         "required": [
@@ -20308,6 +20504,23 @@
             "title": "Priority",
             "type": "string"
           },
+          "purpose": {
+            "default": "chat_ko",
+            "enum": [
+              "chat_ko",
+              "chat",
+              "coding",
+              "reasoning",
+              "docs"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "live_search": {
+            "default": true,
+            "title": "Live Search",
+            "type": "boolean"
+          },
           "dataset": {
             "anyOf": [
               {
@@ -20404,11 +20617,36 @@
       "RecommendationExclusion": {
         "additionalProperties": false,
         "properties": {
-          "reason": {
-            "enum": [
-              "training_not_measured",
-              "insufficient_resources"
+          "model_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
+            "default": null,
+            "title": "Model Id"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Repo"
+          },
+          "reason": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
             "title": "Reason",
             "type": "string"
           },
@@ -20428,20 +20666,27 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Backend"
           },
           "detail": {
-            "maxLength": 4096,
-            "minLength": 1,
-            "pattern": "\\S",
-            "title": "Detail",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
           }
         },
         "required": [
-          "reason",
-          "backend",
-          "detail"
+          "reason"
         ],
         "title": "RecommendationExclusion",
         "type": "object",
