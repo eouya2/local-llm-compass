@@ -630,7 +630,7 @@ class LlamaChatServer(_ChatServer):
         _private_text(key_file, self._key + "\n")
         batch = str(min(p["context_tokens"], 512))
         argv += ["--ctx-size", str(p["context_tokens"]), "--parallel", "1", "--batch-size", batch,
-                 "--ubatch-size", batch, "--log-verbosity", "3", "--log-colors", "off",
+                 "--ubatch-size", batch, "--log-verbosity", "4", "--log-colors", "off",
                  "--threads", str(p["threads"]), "--threads-batch", str(p["threads"]), "--seed", str(p["seed"]),
                  *device_arguments(self.spec), *(draft_device_arguments(self.spec) if draft else ()),
                  "--fit", "off", "--offline", "--host", "127.0.0.1", "--port", "0",

@@ -548,7 +548,7 @@ def test_llama_chat_server_serves_turns_with_trimmed_history_and_server_timings(
     assert {key: pairs[key] for key in ("--ctx-size", "--parallel", "--device", "--gpu-layers", "--host", "--port",
                                         "--log-verbosity", "--reasoning-format", "--cache-ram")} == {
         "--ctx-size": "256", "--parallel": "1", "--device": "CUDA0", "--gpu-layers": "999",
-        "--host": "127.0.0.1", "--port": "0", "--log-verbosity": "3", "--reasoning-format": "none",
+        "--host": "127.0.0.1", "--port": "0", "--log-verbosity": "4", "--reasoning-format": "none",
         "--cache-ram": "0"}
     assert "--model-draft" not in argv and {"--no-webui", "--no-slots", "--jinja", "--offline"} <= set(argv)
     assert Path(pairs["--api-key-file"]).stat().st_mode & 0o777 == 0o600
