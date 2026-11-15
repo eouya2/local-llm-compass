@@ -43,11 +43,28 @@ option's exact model file on a fixed eval set; the same on every platform.
 Matrix models listed in the spec's `excluded_models` (tool ids, models removed from the
 product) are skipped; any other measured model missing from the catalog is an error.
 
+Estimators (spec `architectures`: parameters, bits per weight and attention shape of each measured
+file; `estimator_validation`: the report their reference points to) let the backend size catalog
+models nobody measured (e.g. imported from Hugging Face). Fitted per
+platform/backend on the same non-speculative runs the options come from (this machine class, else
+the borrowed one), each form validated leave-one-model-out; the form with the smallest mean
+absolute error is published with its errors (`--check-estimators` writes every row):
+- memory need = weights_factor x file bytes + overhead_bytes + kv_factor x KV bytes/token x context
+  (kv_factor as need_bytes counts the KV); forms affine (both fitted), unit_weights (factor 1),
+  proportional (no overhead). memory_bytes = the need x 1.2 rounded up to 0.5 GiB, like options.
+- speed (only where this machine class measured speed, in that comparison group): latency
+  1/tps = s + b x bytes, bandwidth tps = B / bytes, power tps = exp(c) x bytes^p.
+- quality: accuracy = intercept + slope x ln(parameters) [+ per-bit x bits per weight], clamped to
+  [0, 1], in the measured eval's comparison group; left out per base model (all its files).
+A platform/backend with fewer than three measured models gets no estimator.
+
 Usage:
   python tools/build_rec08_cpu_inputs.py --spec docs/evidence/hw05/rec08-targets.json \
       --output config/rec08-cpu-inputs.demo.json
   python tools/build_rec08_cpu_inputs.py --spec docs/evidence/hw05/rec08-targets.json \
       --check-extrapolation <report.json>   # predicted vs measured on long contexts
+  python tools/build_rec08_cpu_inputs.py --spec docs/evidence/hw05/rec08-targets.json \
+      --check-estimators docs/evidence/hw05/ESTIMATOR_VALIDATION.json   # leave-one-out rows
 """
 import argparse
 import datetime as dt
@@ -59,6 +76,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "rec08-cpu-inputs-v1"
 QUALITY_SCHEMA = "hw05-quality-v1"
+ARCHITECTURE_SCHEMA = "hw05-model-architecture-v1"
+ESTIMATOR_VERSION = "estimate-v1"
+MEMORY_FORMS = ("affine", "unit_weights", "proportional")
+SPEED_FORMS = ("latency", "bandwidth", "power")
+QUALITY_FORMS = ("log_parameters", "log_parameters_bits")
+MIN_ESTIMATOR_MODELS = 3
+LOO_SCHEME = ("leave-one-model-out: every measured model (quality: every base model with all its files) is "
+              "predicted by the form fitted on the other models only")
 MIB = 1024 ** 2
 HALF_GIB = 512 * MIB
 MARGIN = 1.2
@@ -305,7 +330,10 @@ def build(spec, root=ROOT):
     keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"]) for o in options]
     if len(set(keys)) != len(keys):
         raise ValueError("duplicate platform/runtime/model/context option")
-    return {"schema_version": SCHEMA, "reserved_bytes": spec["reserved_bytes"], "options": options}
+    value = {"schema_version": SCHEMA, "reserved_bytes": spec["reserved_bytes"], "options": options}
+    if spec.get("architectures"):
+        value["estimators"] = estimators(spec, root, runs)[0]
+    return value
 
 
 def check_extrapolation(spec, root=ROOT, from_context=8192):
@@ -340,24 +368,256 @@ def check_extrapolation(spec, root=ROOT, from_context=8192):
     return {"from_context": from_context, "kv_bytes_per_token": kv, "rows": rows}
 
 
+def significant(value, digits=6):
+    return float(f"{value:.{digits}g}")
+
+
+def least_squares(rows, values):
+    """Coefficients minimising the squared error of rows . coefficients against values."""
+    size = len(rows[0])
+    matrix = [[sum(row[i] * row[j] for row in rows) for j in range(size)]
+              + [sum(row[i] * value for row, value in zip(rows, values))] for i in range(size)]
+    for i in range(size):
+        pivot = max(range(i, size), key=lambda k: abs(matrix[k][i]))
+        matrix[i], matrix[pivot] = matrix[pivot], matrix[i]
+        if abs(matrix[i][i]) < 1e-12 * max(1.0, max(abs(v) for v in matrix[i][:size])):
+            raise ValueError("estimator fit is singular")
+        for k in range(size):
+            if k != i:
+                factor = matrix[k][i] / matrix[i][i]
+                matrix[k] = [a - factor * b for a, b in zip(matrix[k], matrix[i])]
+    return [matrix[i][size] / matrix[i][i] for i in range(size)]
+
+
+def fit_memory(form, points):
+    """weights_factor and overhead_bytes of need - KV = factor x weights + overhead."""
+    weights = [point["weights_bytes"] for point in points]
+    rest = [point["need_bytes"] - point["kv_factor"] * point["kv_bytes_per_token"] * point["context_tokens"]
+            for point in points]
+    if form == "affine":
+        factor, overhead = least_squares([[w, 1.0] for w in weights], rest)
+    elif form == "unit_weights":
+        factor, overhead = 1.0, sum(r - w for w, r in zip(weights, rest)) / len(points)
+    elif form == "proportional":
+        (factor,), overhead = least_squares([[w] for w in weights], rest), 0.0
+    else:
+        raise ValueError(f"unknown memory form {form}")
+    return {"weights_factor": significant(factor), "overhead_bytes": round(overhead)}
+
+
+def predict_memory(fit, point):
+    return (fit["weights_factor"] * point["weights_bytes"] + fit["overhead_bytes"]
+            + point["kv_factor"] * point["kv_bytes_per_token"] * point["context_tokens"])
+
+
+def fit_speed(form, points):
+    weights = [point["weights_bytes"] for point in points]
+    speeds = [point["tokens_per_second"] for point in points]
+    if form == "latency":
+        fixed, per_byte = least_squares([[1.0, w] for w in weights], [1 / s for s in speeds])
+        return {"seconds_per_token": significant(fixed), "seconds_per_byte": significant(per_byte)}
+    if form == "bandwidth":
+        return {"bytes_per_second": significant(sum(w * s for w, s in zip(weights, speeds)) / len(points))}
+    if form == "power":
+        log_coefficient, exponent = least_squares([[1.0, math.log(w)] for w in weights], [math.log(s) for s in speeds])
+        return {"log_coefficient": significant(log_coefficient), "exponent": significant(exponent)}
+    raise ValueError(f"unknown speed form {form}")
+
+
+def predict_speed(form, fit, weights):
+    """Generation tok/s for a file of `weights` bytes; None where the form has no positive value."""
+    if form == "latency":
+        seconds = fit["seconds_per_token"] + fit["seconds_per_byte"] * weights
+        return 1 / seconds if seconds > 0 else None
+    if form == "bandwidth":
+        return fit["bytes_per_second"] / weights
+    return math.exp(fit["log_coefficient"] + fit["exponent"] * math.log(weights))
+
+
+def quality_features(form, point):
+    features = [1.0, math.log(point["parameters"])]
+    return features + [point["bits_per_weight"]] if form == "log_parameters_bits" else features
+
+
+def fit_quality(form, points):
+    coefficients = least_squares([quality_features(form, point) for point in points],
+                                 [point["score"] for point in points])
+    fit = {"intercept": significant(coefficients[0]), "per_log_parameter": significant(coefficients[1])}
+    if form == "log_parameters_bits":
+        fit["per_bit_per_weight"] = significant(coefficients[2])
+    return fit
+
+
+def predict_quality(fit, point):
+    value = (fit["intercept"] + fit["per_log_parameter"] * math.log(point["parameters"])
+             + fit.get("per_bit_per_weight", 0.0) * point["bits_per_weight"])
+    return min(1.0, max(0.0, value))
+
+
+def leave_one_out(points, forms, fit, predict, error):
+    """{form: rows} with each group's points predicted from a fit on the other groups."""
+    result = {}
+    for form in forms:
+        rows = []
+        for group in sorted({point["group"] for point in points}):
+            constants = fit(form, [point for point in points if point["group"] != group])
+            for point in points:
+                if point["group"] == group:
+                    predicted = predict(form, constants, point)
+                    rows.append(point | {"predicted": predicted, "error": error(predicted, point)})
+        result[form] = rows
+    return result
+
+
+def chosen_form(results):
+    """The form with the smallest mean absolute leave-one-out error (first listed on a tie)."""
+    summary = {form: round(sum(abs(row["error"]) for row in rows) / len(rows), 4) for form, rows in results.items()}
+    return min(summary, key=lambda form: (summary[form], list(summary).index(form))), summary
+
+
+def architectures(spec, root):
+    """catalog model_id -> architecture evidence of that catalog file (same checksum). Rows for models
+    not in this catalog are ignored; a row naming a catalog model with another file is an error."""
+    report = load(root / spec["architectures"])
+    if report.get("schema_version") != ARCHITECTURE_SCHEMA:
+        raise ValueError(f"{spec['architectures']}: unsupported architecture schema")
+    catalog = {record["model_id"]: record for record in load(root / "backend/examples/demo-models.json")}
+    found = {}
+    for item in report["models"]:
+        record = catalog.get(item["catalog_model_id"])
+        if record is None:
+            continue
+        if record["checksum"] != item["checksum"]:
+            raise ValueError(f"{spec['architectures']}: {item['catalog_model_id']} is not that catalog file")
+        found[item["catalog_model_id"]] = item
+    return found
+
+
+def estimators(spec, root, runs):
+    """(the inputs' `estimators`, every leave-one-out row) fitted on the measured evidence."""
+    commit = spec["evidence_commit"]
+    reference = REPOSITORY + commit + "/" + spec["estimator_validation"]
+    kv = spec.get("kv_bytes_per_token")
+    arch = architectures(spec, root)
+    memory, speed, validation, rows = {}, {}, {"scheme": LOO_SCHEME, "memory": {}, "speed": {}}, []
+    for platform in spec["platforms"]:
+        backend, kind = platform.get("backend", "cpu"), platform.get("memory", "system")
+        key = f"{platform['platform_id']}/{backend}"
+        usable = [run for run in runs if run["backend"] == backend and not run["speculative"]]
+        own = [run for run in usable if run["arch"] == platform["architecture"] and kind in ("system", "unified")]
+        pool = own or usable
+        if key in memory or len({run["record"]["model_id"] for run in pool}) < MIN_ESTIMATOR_MODELS:
+            continue
+        points = [{"group": run["record"]["model_id"], "model_id": run["record"]["model_id"],
+                   "weights_bytes": run["record"]["size_bytes"], "context_tokens": run["context"],
+                   "kv_bytes_per_token": kv_bytes(run, kv), "kv_factor": kv_counted(run, kind),
+                   "need_bytes": need_bytes(run, kind, kv)} for run in pool]
+        results = leave_one_out(points, MEMORY_FORMS, fit_memory, lambda form, fit, point: predict_memory(fit, point),
+                                lambda predicted, point: 100 * (predicted - point["need_bytes"]) / point["need_bytes"])
+        form, summary = chosen_form(results)
+        memory[key] = {"memory": kind, "form": form, **fit_memory(form, points), "kv_factor": points[0]["kv_factor"],
+                       "margin": MARGIN, "round_bytes": HALF_GIB, "reference": reference}
+        chosen = results[form]
+        covered = sum(candidate_bytes(row["predicted"]) >= row["need_bytes"] for row in chosen)
+        validation["memory"][key] = {
+            "form": form, "models": len({row["model_id"] for row in chosen}), "points": len(chosen),
+            "mean_abs_error_percent": summary[form],
+            "max_abs_error_percent": round(max(abs(row["error"]) for row in chosen), 2),
+            "memory_bytes_cover_measured_need": f"{covered}/{len(chosen)}", "alternatives": summary}
+        rows += [{"estimator": "memory", "key": key, "form": form, "model_id": row["model_id"],
+                  "context_tokens": row["context_tokens"], "measured_need_bytes": row["need_bytes"],
+                  "predicted_need_bytes": round(row["predicted"]), "error_percent": round(row["error"], 2),
+                  "predicted_memory_bytes": candidate_bytes(row["predicted"]),
+                  "covers_measured_need": candidate_bytes(row["predicted"]) >= row["need_bytes"]} for row in chosen]
+        groups = {run["speed_group"] for run in own if run["speed_group"]}
+        measured_speed = {}
+        for run in own:
+            if run["speed_group"] and run["tps"] > 0:
+                measured_speed.setdefault(run["record"]["model_id"], []).append(run)
+        if len(groups) != 1 or len(measured_speed) < MIN_ESTIMATOR_MODELS:
+            continue
+        points = [{"group": model_id, "model_id": model_id, "weights_bytes": items[0]["record"]["size_bytes"],
+                   # One point per model: the median over its measured contexts (same prompt and tokens).
+                   "tokens_per_second": sorted(run["tps"] for run in items)[(len(items) - 1) // 2]}
+                  for model_id, items in sorted(measured_speed.items())]
+        results = leave_one_out(
+            points, SPEED_FORMS, fit_speed, lambda form, fit, point: predict_speed(form, fit, point["weights_bytes"]),
+            lambda predicted, point: math.inf if predicted is None
+            else 100 * (predicted - point["tokens_per_second"]) / point["tokens_per_second"])
+        form, summary = chosen_form(results)
+        speed[key] = {"form": form, **fit_speed(form, points), "comparison_group": groups.pop(), "reference": reference}
+        validation["speed"][key] = {
+            "form": form, "models": len(points), "mean_abs_error_percent": summary[form],
+            "max_abs_error_percent": round(max(abs(row["error"]) for row in results[form]), 2),
+            "alternatives": summary}
+        rows += [{"estimator": "speed", "key": key, "form": form, "model_id": row["model_id"],
+                  "measured_tokens_per_second": row["tokens_per_second"],
+                  "predicted_tokens_per_second": round(row["predicted"], 2), "error_percent": round(row["error"], 2)}
+                 for row in results[form]]
+    value = {"version": ESTIMATOR_VERSION, "memory": memory, "speed": speed}
+    if spec.get("quality"):
+        report = load(root / spec["quality"])
+        by_checksum = {item["checksum"]: item for item in arch.values()}
+        points = []
+        for model in report["models"]:
+            item = by_checksum.get(model["model_checksum"])
+            if item is None:
+                raise ValueError(f"{spec['architectures']}: no architecture for {model['model_id']}")
+            points.append({"group": item["base_model"], "model_id": item["catalog_model_id"],
+                           "parameters": item["parameters"], "bits_per_weight": item["bits_per_weight"],
+                           "score": model["accuracy"]})
+        if len({point["group"] for point in points}) >= MIN_ESTIMATOR_MODELS:
+            results = leave_one_out(points, QUALITY_FORMS, fit_quality,
+                                    lambda form, fit, point: predict_quality(fit, point),
+                                    lambda predicted, point: predicted - point["score"])
+            form, summary = chosen_form(results)
+            value["quality"] = {"form": form, **fit_quality(form, points), "range": [0.0, 1.0],
+                                "comparison_group": report["comparison_group"], "reference": reference}
+            validation["quality"] = {
+                "form": form, "models": len({point["group"] for point in points}), "files": len(points),
+                "mean_abs_error": summary[form],
+                "max_abs_error": round(max(abs(row["error"]) for row in results[form]), 4), "alternatives": summary}
+            rows += [{"estimator": "quality", "form": form, "model_id": row["model_id"], "base_model": row["group"],
+                      "parameters": row["parameters"], "bits_per_weight": row["bits_per_weight"],
+                      "measured_score": row["score"], "predicted_score": round(row["predicted"], 4),
+                      "error": round(row["error"], 4)} for row in results[form]]
+    value["validation"] = validation
+    return value, rows
+
+
+def check_estimators(spec, root=ROOT):
+    """Every leave-one-out row and the published fits (without commit-bound references)."""
+    value, rows = estimators(spec, root, all_runs(spec, root))
+    fits = {kind: ({key: {k: v for k, v in fit.items() if k != "reference"} for key, fit in value[kind].items()}
+                   if kind != "quality" else {k: v for k, v in value[kind].items() if k != "reference"})
+            for kind in ("memory", "speed", "quality") if kind in value}
+    return {"schema_version": "hw05-estimator-validation-v1", "scheme": LOO_SCHEME, "fits": fits,
+            "summary": {k: v for k, v in value["validation"].items() if k != "scheme"}, "rows": rows}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--spec", required=True, type=Path)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--output", type=Path)
     target.add_argument("--check-extrapolation", type=Path, metavar="REPORT")
+    target.add_argument("--check-estimators", type=Path, metavar="REPORT")
     args = parser.parse_args(argv)
     try:
         spec = load(args.spec)
-        value = check_extrapolation(spec) if args.check_extrapolation else build(spec)
+        if args.check_extrapolation:
+            value = check_extrapolation(spec)
+        elif args.check_estimators:
+            value = check_estimators(spec)
+        else:
+            value = build(spec)
     except (OSError, ValueError, KeyError) as error:
         print("error:", error, file=sys.stderr)
         return 1
-    output = args.check_extrapolation or args.output
+    output = args.check_extrapolation or args.check_estimators or args.output
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"{len(value.get('options', value.get('rows', [])))} {'rows' if args.check_extrapolation else 'options'}"
-          f" -> {output}")
+    print(f"{len(value.get('options', value.get('rows', [])))} {'options' if args.output else 'rows'} -> {output}")
     return 0
 
 
