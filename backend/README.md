@@ -23,7 +23,7 @@ http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
 성공 schema는 후속 구현용 계약이며 Try it out으로 데이터 저장·설치·작업 실행이 일어나지 않는다.
 BE-03의 8개 카탈로그 동작은 DB 구현과 HTTP/실DB 테스트가 있다. 사용자 인증은 D1 로컬 소유자 토큰만 있으며 다중 사용자 로그인은 없다.
 BE-05의 진단·capability·설치 계획·동의 12개 동작도 DB 구현이 있다. CAPABILITIES.md에서 서명·인증·HW-03 연결의 남은 경계를 확인한다.
-BE-04 작업 API 12개(생성·목록·조회·취소·재시도·claim·lease 갱신·이벤트·로그 업로드/조회·결과 보고/조회)도 DB 구현이 있다. 생성·claim은 llama.cpp·MLX 추론만 받으며 claim 응답에 후보가 고른 고정 런타임 프로필(CPU, Metal·CUDA GPU 또는 Apple Silicon MLX)과 모델 revision(MLX는 파일 목록 포함)을 담는다. 규칙은 JOB_CONTROL.md를 참조한다.
+BE-04 작업 API는 llama.cpp·MLX 추론과 실측 설정이 있는 MLX LoRA/QLoRA 학습을 생성·claim한다. claim 응답에 후보가 고른 고정 런타임과 모델 revision(MLX 파일 목록 포함), 학습이면 생성 때 고정한 dataset_manifest를 담는다. runner는 자신의 유효 lease에 묶인 파일만 받는다. 학습 준비·전후 비교 방법과 한계는 [TRAINING.ko.md](TRAINING.ko.md), 작업 제어 규칙은 JOB_CONTROL.md를 참조한다.
 신뢰된 서버 principal 연결, 암호화 key 환경·공용 예제 등록과 남은 합의는 CATALOG.md를 참조한다.
 
 ## 검토 순서

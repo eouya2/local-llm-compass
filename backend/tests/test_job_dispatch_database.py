@@ -104,7 +104,7 @@ def test_create_job_rejects_work_no_runner_can_execute(api):
     mismatch = call(api, "POST", "/jobs", job_create(training, input=None, dataset=dataset | {"split": "test"}))
     assert mismatch.status_code == 409 and detail(mismatch) == ["JOB_DATASET_MISMATCH"]
     lora = call(api, "POST", "/jobs", job_create(training, input=None, dataset=dataset))
-    assert lora.status_code == 409 and detail(lora) == ["JOB_WORKLOAD_NOT_DISPATCHABLE"]
+    assert lora.status_code == 409 and detail(lora) == ["TRAINING_NOT_MEASURED"]
     with api.engine.connect() as connection:
         assert sql(connection, "SELECT count(*) FROM jobs WHERE host_id IN (:a,:b)",
                    a=item.host, b=training.host).scalar_one() == 2  # only the SQL fixtures

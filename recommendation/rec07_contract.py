@@ -70,8 +70,13 @@ class Request(Context):
 
 
 class Training(Contract):
+    """REC-03/04 training settings; iters and max_seq_length come from the measured evidence
+    behind the option (HW-05 training runs), not invented by the selector."""
     dataset_revision: Revision
     lora_rank: Positive
+    iters: Positive
+    max_seq_length: Positive
+    num_layers: Positive
 
 
 class Choice(Contract):

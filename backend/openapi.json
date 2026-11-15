@@ -7564,7 +7564,16 @@
                   "input": {
                     "snapshot_id": "snapshot-1",
                     "workload": "lora",
-                    "priority": "memory"
+                    "priority": "memory",
+                    "dataset": {
+                      "dataset_id": "example-contract-only",
+                      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "format": "jsonl-text-v1",
+                      "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                      "license": "CC0-1.0",
+                      "source": "https://example.com/synthetic-contract-fixture",
+                      "split": "train"
+                    }
                   },
                   "status": "needs_information",
                   "missing_fields": [
@@ -7816,7 +7825,16 @@
                   "input": {
                     "snapshot_id": "snapshot-1",
                     "workload": "lora",
-                    "priority": "memory"
+                    "priority": "memory",
+                    "dataset": {
+                      "dataset_id": "example-contract-only",
+                      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "format": "jsonl-text-v1",
+                      "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                      "license": "CC0-1.0",
+                      "source": "https://example.com/synthetic-contract-fixture",
+                      "split": "train"
+                    }
                   },
                   "status": "needs_information",
                   "missing_fields": [
@@ -8064,7 +8082,7 @@
                     }
                   ],
                   "plan_id": "plan-1",
-                  "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
                   "expires_at": "2026-11-08T12:00:00Z",
                   "configuration": {
                     "backend": "pytorch",
@@ -8075,7 +8093,14 @@
                     "batch_size": 1,
                     "quantization": null,
                     "schema_version": "config-v1",
-                    "backend_version": "example-1.0"
+                    "backend_version": "example-1.0",
+                    "training": {
+                      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    }
                   }
                 }
               }
@@ -8299,7 +8324,14 @@
                   "batch_size": 1,
                   "quantization": null,
                   "schema_version": "config-v1",
-                  "backend_version": "example-1.0"
+                  "backend_version": "example-1.0",
+                  "training": {
+                    "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "lora_rank": 8,
+                    "iters": 120,
+                    "max_seq_length": 512,
+                    "num_layers": 8
+                  }
                 }
               }
             }
@@ -8353,7 +8385,7 @@
                     }
                   ],
                   "plan_id": "plan-1",
-                  "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
                   "expires_at": "2026-11-08T12:00:00Z",
                   "configuration": {
                     "backend": "pytorch",
@@ -8364,7 +8396,14 @@
                     "batch_size": 1,
                     "quantization": null,
                     "schema_version": "config-v1",
-                    "backend_version": "example-1.0"
+                    "backend_version": "example-1.0",
+                    "training": {
+                      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    }
                   }
                 }
               }
@@ -8620,7 +8659,7 @@
                     }
                   ],
                   "plan_id": "plan-1",
-                  "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
                   "expires_at": "2026-11-08T12:00:00Z",
                   "configuration": {
                     "backend": "pytorch",
@@ -8631,7 +8670,14 @@
                     "batch_size": 1,
                     "quantization": null,
                     "schema_version": "config-v1",
-                    "backend_version": "example-1.0"
+                    "backend_version": "example-1.0",
+                    "training": {
+                      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    }
                   }
                 }
               }
@@ -8858,7 +8904,7 @@
                 },
                 "example": {
                   "plan_version": 1,
-                  "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
                   "consent_id": "consent-1",
                   "plan_id": "plan-1",
                   "owner_id": "user-1",
@@ -9073,7 +9119,7 @@
               },
               "example": {
                 "plan_version": 1,
-                "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda"
+                "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd"
               }
             }
           }
@@ -9112,7 +9158,7 @@
                 },
                 "example": {
                   "plan_version": 1,
-                  "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
                   "consent_id": "consent-1",
                   "plan_id": "plan-1",
                   "owner_id": "user-1",
@@ -9343,7 +9389,7 @@
                 },
                 "example": {
                   "plan_version": 1,
-                  "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+                  "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
                   "consent_id": "consent-1",
                   "plan_id": "plan-1",
                   "owner_id": "user-1",
@@ -9607,7 +9653,14 @@
                     "batch_size": 1,
                     "quantization": null,
                     "schema_version": "config-v1",
-                    "backend_version": "example-1.0"
+                    "backend_version": "example-1.0",
+                    "training": {
+                      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    }
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -9836,7 +9889,14 @@
                   "batch_size": 1,
                   "quantization": null,
                   "schema_version": "config-v1",
-                  "backend_version": "example-1.0"
+                  "backend_version": "example-1.0",
+                  "training": {
+                    "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "lora_rank": 8,
+                    "iters": 120,
+                    "max_seq_length": 512,
+                    "num_layers": 8
+                  }
                 },
                 "dataset": {
                   "dataset_id": "example-contract-only",
@@ -9900,7 +9960,14 @@
                       "batch_size": 1,
                       "quantization": null,
                       "schema_version": "config-v1",
-                      "backend_version": "example-1.0"
+                      "backend_version": "example-1.0",
+                      "training": {
+                        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "lora_rank": 8,
+                        "iters": 120,
+                        "max_seq_length": 512,
+                        "num_layers": 8
+                      }
                     },
                     "dataset": {
                       "dataset_id": "example-contract-only",
@@ -10163,7 +10230,14 @@
                     "batch_size": 1,
                     "quantization": null,
                     "schema_version": "config-v1",
-                    "backend_version": "example-1.0"
+                    "backend_version": "example-1.0",
+                    "training": {
+                      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    }
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -10417,7 +10491,14 @@
                     "batch_size": 1,
                     "quantization": null,
                     "schema_version": "config-v1",
-                    "backend_version": "example-1.0"
+                    "backend_version": "example-1.0",
+                    "training": {
+                      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    }
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -10691,7 +10772,14 @@
                     "batch_size": 1,
                     "quantization": null,
                     "schema_version": "config-v1",
-                    "backend_version": "example-1.0"
+                    "backend_version": "example-1.0",
+                    "training": {
+                      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    }
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -12717,7 +12805,14 @@
                     "batch_size": 1,
                     "quantization": null,
                     "schema_version": "config-v1",
-                    "backend_version": "example-1.0"
+                    "backend_version": "example-1.0",
+                    "training": {
+                      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    }
                   },
                   "dataset": {
                     "dataset_id": "example-contract-only",
@@ -12950,6 +13045,254 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/jobs/{job_id}/dataset/files/{name}": {
+      "get": {
+        "operationId": "get_jobs_job_id_dataset_files_name",
+        "summary": "/jobs/{job_id}/dataset/files/{name}",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "agent",
+          "worker"
+        ],
+        "x-ownership": "assigned_runner",
+        "description": "Exact pinned dataset bytes; active assigned runner lease on an owned training job required.",
+        "responses": {
+          "200": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Checksum": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
+            }
+          },
+          {
+            "name": "lease_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": []
       }
     },
     "/api/v1/jobs/{job_id}/chat/messages": {
@@ -14870,7 +15213,14 @@
               "batch_size": 1,
               "quantization": null,
               "schema_version": "config-v1",
-              "backend_version": "example-1.0"
+              "backend_version": "example-1.0",
+              "training": {
+                "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "lora_rank": 8,
+                "iters": 120,
+                "max_seq_length": 512,
+                "num_layers": 8
+              }
             },
             "estimated_memory_bytes": null,
             "confidence": "unknown",
@@ -15472,6 +15822,18 @@
               }
             ],
             "title": "Quantization"
+          },
+          "training": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required on lora/qlora workloads: the measured run plan (REC-03/04)"
           }
         },
         "required": [
@@ -15487,6 +15849,34 @@
         ],
         "title": "Configuration",
         "type": "object",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "workload": {
+                  "const": "inference"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "training": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "required": [
+                "training"
+              ],
+              "properties": {
+                "training": {
+                  "$ref": "#/components/schemas/TrainingSettings"
+                }
+              }
+            }
+          }
+        ],
         "examples": [
           {
             "backend": "pytorch",
@@ -15497,7 +15887,14 @@
             "batch_size": 1,
             "quantization": null,
             "schema_version": "config-v1",
-            "backend_version": "example-1.0"
+            "backend_version": "example-1.0",
+            "training": {
+              "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "lora_rank": 8,
+              "iters": 120,
+              "max_seq_length": 512,
+              "num_layers": 8
+            }
           }
         ]
       },
@@ -15560,7 +15957,7 @@
         "examples": [
           {
             "plan_version": 1,
-            "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+            "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
             "consent_id": "consent-1",
             "plan_id": "plan-1",
             "owner_id": "user-1",
@@ -15593,7 +15990,7 @@
         "examples": [
           {
             "plan_version": 1,
-            "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda"
+            "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd"
           }
         ]
       },
@@ -15698,6 +16095,101 @@
             "license": "CC0-1.0",
             "source": "https://example.com/synthetic-contract-fixture",
             "split": "train"
+          }
+        ]
+      },
+      "DatasetFile": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "enum": [
+              "train.jsonl",
+              "valid.jsonl",
+              "test.jsonl",
+              "eval_prompts.json"
+            ],
+            "title": "Path",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "size_bytes": {
+            "exclusiveMinimum": 0,
+            "maximum": 9223372036854775807,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "checksum",
+          "size_bytes"
+        ],
+        "title": "DatasetFile",
+        "type": "object",
+        "examples": [
+          {
+            "path": "train.jsonl",
+            "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "size_bytes": 123
+          }
+        ]
+      },
+      "DatasetManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest_checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Manifest Checksum",
+            "type": "string"
+          },
+          "manifest_size_bytes": {
+            "exclusiveMinimum": 0,
+            "maximum": 9223372036854775807,
+            "title": "Manifest Size Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetFile"
+            },
+            "maxItems": 4,
+            "minItems": 3,
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "manifest_checksum",
+          "manifest_size_bytes",
+          "files"
+        ],
+        "title": "DatasetManifest",
+        "type": "object",
+        "examples": [
+          {
+            "manifest_checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "manifest_size_bytes": 1024,
+            "files": [
+              {
+                "path": "train.jsonl",
+                "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "size_bytes": 123
+              },
+              {
+                "path": "valid.jsonl",
+                "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "size_bytes": 123
+              },
+              {
+                "path": "eval_prompts.json",
+                "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "size_bytes": 123
+              }
+            ]
           }
         ]
       },
@@ -17017,7 +17509,14 @@
               "batch_size": 1,
               "quantization": null,
               "schema_version": "config-v1",
-              "backend_version": "example-1.0"
+              "backend_version": "example-1.0",
+              "training": {
+                "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "lora_rank": 8,
+                "iters": 120,
+                "max_seq_length": 512,
+                "num_layers": 8
+              }
             },
             "dataset": {
               "dataset_id": "example-contract-only",
@@ -17182,7 +17681,14 @@
               "batch_size": 1,
               "quantization": null,
               "schema_version": "config-v1",
-              "backend_version": "example-1.0"
+              "backend_version": "example-1.0",
+              "training": {
+                "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "lora_rank": 8,
+                "iters": 120,
+                "max_seq_length": 512,
+                "num_layers": 8
+              }
             },
             "dataset": {
               "dataset_id": "example-contract-only",
@@ -17375,6 +17881,17 @@
             },
             "title": "Artifacts",
             "type": "array"
+          },
+          "training_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -17464,6 +17981,18 @@
             ],
             "default": null,
             "description": "Absent without speculative decoding; renewals return the same value"
+          },
+          "dataset_manifest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatasetManifest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required only for training; exact integrity metadata pinned at job creation"
           }
         },
         "required": [
@@ -17475,6 +18004,49 @@
         ],
         "title": "Lease",
         "type": "object",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "job": {
+                  "type": "object",
+                  "properties": {
+                    "configuration": {
+                      "properties": {
+                        "workload": {
+                          "enum": [
+                            "lora",
+                            "qlora"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "dataset_manifest"
+              ],
+              "properties": {
+                "dataset_manifest": {
+                  "$ref": "#/components/schemas/DatasetManifest"
+                },
+                "speculative": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "dataset_manifest": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ],
         "oneOf": [
           {
             "properties": {
@@ -18656,7 +19228,7 @@
               }
             ],
             "plan_id": "plan-1",
-            "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+            "digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
             "expires_at": "2026-11-08T12:00:00Z",
             "configuration": {
               "backend": "pytorch",
@@ -18667,7 +19239,14 @@
               "batch_size": 1,
               "quantization": null,
               "schema_version": "config-v1",
-              "backend_version": "example-1.0"
+              "backend_version": "example-1.0",
+              "training": {
+                "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "lora_rank": 8,
+                "iters": 120,
+                "max_seq_length": 512,
+                "num_layers": 8
+              }
             }
           }
         ]
@@ -18868,7 +19447,14 @@
               "batch_size": 1,
               "quantization": null,
               "schema_version": "config-v1",
-              "backend_version": "example-1.0"
+              "backend_version": "example-1.0",
+              "training": {
+                "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "lora_rank": 8,
+                "iters": 120,
+                "max_seq_length": 512,
+                "num_layers": 8
+              }
             }
           }
         ]
@@ -18919,6 +19505,13 @@
             "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
             "title": "Catalog Revision",
             "type": "string"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendationExclusion"
+            },
+            "title": "Exclusions",
+            "type": "array"
           }
         },
         "required": [
@@ -18973,7 +19566,16 @@
             "input": {
               "snapshot_id": "snapshot-1",
               "workload": "lora",
-              "priority": "memory"
+              "priority": "memory",
+              "dataset": {
+                "dataset_id": "example-contract-only",
+                "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "format": "jsonl-text-v1",
+                "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                "license": "CC0-1.0",
+                "source": "https://example.com/synthetic-contract-fixture",
+                "split": "train"
+              }
             },
             "status": "needs_information",
             "missing_fields": [
@@ -19135,6 +19737,58 @@
             "snapshot_id": "snapshot-1",
             "workload": "lora",
             "priority": "memory"
+          }
+        ]
+      },
+      "RecommendationExclusion": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "training_not_measured",
+              "insufficient_resources"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "backend": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cpu",
+                  "metal",
+                  "cuda",
+                  "vulkan",
+                  "mlx"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend"
+          },
+          "detail": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "backend",
+          "detail"
+        ],
+        "title": "RecommendationExclusion",
+        "type": "object",
+        "examples": [
+          {
+            "reason": "training_not_measured",
+            "backend": "cpu",
+            "detail": "학습 실측이 없어 제공하지 않습니다. 불가능 판정은 아닙니다."
           }
         ]
       },
@@ -20163,6 +20817,17 @@
             "title": "Artifacts",
             "type": "array"
           },
+          "training_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "lease_id": {
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
             "title": "Lease Id",
@@ -20502,6 +21167,221 @@
           }
         ]
       },
+      "TrainingEvalResult": {
+        "additionalProperties": false,
+        "properties": {
+          "prompt": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "expected_keywords": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Expected Keywords",
+            "type": "array"
+          },
+          "before": {
+            "maxLength": 32000,
+            "title": "Before",
+            "type": "string"
+          },
+          "after": {
+            "maxLength": 32000,
+            "title": "After",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "expected_keywords",
+          "before",
+          "after"
+        ],
+        "title": "TrainingEvalResult",
+        "type": "object",
+        "examples": [
+          {
+            "prompt": "Synthetic fixture question",
+            "expected_keywords": [
+              "answer"
+            ],
+            "before": "unknown",
+            "after": "answer"
+          }
+        ]
+      },
+      "TrainingMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "workload": {
+            "enum": [
+              "lora",
+              "qlora"
+            ],
+            "title": "Workload",
+            "type": "string"
+          },
+          "iters": {
+            "exclusiveMinimum": 0,
+            "maximum": 10000,
+            "title": "Iters",
+            "type": "integer"
+          },
+          "lora_rank": {
+            "exclusiveMinimum": 0,
+            "maximum": 256,
+            "title": "Lora Rank",
+            "type": "integer"
+          },
+          "num_layers": {
+            "exclusiveMinimum": 0,
+            "maximum": 256,
+            "title": "Num Layers",
+            "type": "integer"
+          },
+          "batch_size": {
+            "exclusiveMinimum": 0,
+            "maximum": 512,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "max_seq_length": {
+            "exclusiveMinimum": 0,
+            "maximum": 32768,
+            "title": "Max Seq Length",
+            "type": "integer"
+          },
+          "seconds": {
+            "exclusiveMinimum": 0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "seconds_per_iter": {
+            "exclusiveMinimum": 0,
+            "title": "Seconds Per Iter",
+            "type": "number"
+          },
+          "peak_memory_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Peak Memory Bytes",
+            "type": "integer"
+          },
+          "peak_rss_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Peak Rss Bytes",
+            "type": "integer"
+          },
+          "validation_loss_before": {
+            "minimum": 0,
+            "title": "Validation Loss Before",
+            "type": "number"
+          },
+          "validation_loss_after": {
+            "minimum": 0,
+            "title": "Validation Loss After",
+            "type": "number"
+          },
+          "keyword_hits_before": {
+            "minimum": 0,
+            "title": "Keyword Hits Before",
+            "type": "integer"
+          },
+          "keyword_hits_after": {
+            "minimum": 0,
+            "title": "Keyword Hits After",
+            "type": "integer"
+          },
+          "eval_items": {
+            "exclusiveMinimum": 0,
+            "maximum": 1000,
+            "title": "Eval Items",
+            "type": "integer"
+          },
+          "adapter_bytes": {
+            "exclusiveMinimum": 0,
+            "maximum": 9223372036854775807,
+            "title": "Adapter Bytes",
+            "type": "integer"
+          },
+          "eval_results": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingEvalResult"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Eval Results",
+            "type": "array"
+          },
+          "evaluation_scope": {
+            "const": "training_facts_memorization",
+            "title": "Evaluation Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workload",
+          "iters",
+          "lora_rank",
+          "num_layers",
+          "batch_size",
+          "max_seq_length",
+          "seconds",
+          "seconds_per_iter",
+          "peak_memory_bytes",
+          "peak_rss_bytes",
+          "validation_loss_before",
+          "validation_loss_after",
+          "keyword_hits_before",
+          "keyword_hits_after",
+          "eval_items",
+          "adapter_bytes",
+          "eval_results",
+          "evaluation_scope"
+        ],
+        "title": "TrainingMetrics",
+        "type": "object",
+        "examples": [
+          {
+            "workload": "lora",
+            "iters": 120,
+            "lora_rank": 8,
+            "num_layers": 8,
+            "batch_size": 2,
+            "max_seq_length": 512,
+            "seconds": 60.0,
+            "seconds_per_iter": 0.5,
+            "peak_memory_bytes": 1073741824,
+            "peak_rss_bytes": 2147483648,
+            "validation_loss_before": 3.0,
+            "validation_loss_after": 1.0,
+            "keyword_hits_before": 0,
+            "keyword_hits_after": 1,
+            "eval_items": 1,
+            "adapter_bytes": 10,
+            "eval_results": [
+              {
+                "prompt": "Synthetic fixture question",
+                "expected_keywords": [
+                  "answer"
+                ],
+                "before": "unknown",
+                "after": "answer"
+              }
+            ],
+            "evaluation_scope": "training_facts_memorization"
+          }
+        ]
+      },
       "TrainingRow": {
         "additionalProperties": false,
         "properties": {
@@ -20520,6 +21400,58 @@
         "examples": [
           {
             "text": "Synthetic training example."
+          }
+        ]
+      },
+      "TrainingSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_revision": {
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Dataset Revision",
+            "type": "string"
+          },
+          "lora_rank": {
+            "exclusiveMinimum": 0,
+            "maximum": 256,
+            "title": "Lora Rank",
+            "type": "integer"
+          },
+          "iters": {
+            "exclusiveMinimum": 0,
+            "maximum": 10000,
+            "title": "Iters",
+            "type": "integer"
+          },
+          "max_seq_length": {
+            "exclusiveMinimum": 0,
+            "maximum": 32768,
+            "title": "Max Seq Length",
+            "type": "integer"
+          },
+          "num_layers": {
+            "exclusiveMinimum": 0,
+            "maximum": 256,
+            "title": "Num Layers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_revision",
+          "lora_rank",
+          "iters",
+          "max_seq_length",
+          "num_layers"
+        ],
+        "title": "TrainingSettings",
+        "type": "object",
+        "examples": [
+          {
+            "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "lora_rank": 8,
+            "num_layers": 8,
+            "iters": 120,
+            "max_seq_length": 512
           }
         ]
       },

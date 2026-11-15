@@ -3,7 +3,7 @@
   "request": {
     "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "algorithm_revision": "0eb4043d5c5b68da241984ea68ab68430b61bbc4cb003cfb0fd20f556b984e97",
+    "algorithm_revision": "9ff59d33b81d5e380fb38cbbd1137f7992603cb8abe2b4b2cd199adeb9a66833",
     "report_id": "fixture-m5",
     "placeholder": true,
     "runtime_id": "cpu-fixture",
@@ -178,7 +178,7 @@
   "response": {
     "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "algorithm_revision": "0eb4043d5c5b68da241984ea68ab68430b61bbc4cb003cfb0fd20f556b984e97",
+    "algorithm_revision": "9ff59d33b81d5e380fb38cbbd1137f7992603cb8abe2b4b2cd199adeb9a66833",
     "report_id": "fixture-m5",
     "placeholder": true,
     "status": "ready",
@@ -239,12 +239,12 @@
   },
   "trace": {
     "algorithm_version": "rec-08-v1",
-    "algorithm_revision": "0eb4043d5c5b68da241984ea68ab68430b61bbc4cb003cfb0fd20f556b984e97",
+    "algorithm_revision": "9ff59d33b81d5e380fb38cbbd1137f7992603cb8abe2b4b2cd199adeb9a66833",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "catalog_fingerprint": "8bff83e310debabc2d73ec9652b14bd87d3499e63079a066abae6f449d527cf5",
-    "platform_fingerprint": "1f87b2425bf67b9c7a8b989e9c69297633797d230c4db0352529cc990f14a090",
+    "platform_fingerprint": "446e72c255bf47ef3b2db755d769b708c8ef59bb69e564abc3516f4bc8084c28",
     "evidence_as_of": "2026-11-13",
-    "request_fingerprint": "e4cd5f2385856bd3b703e4190bf042d032a3cc7c9ad10ab560ffe71782c3a778",
+    "request_fingerprint": "0249188ef09c5b28f06ffbaed87a97db1c330b7d06bc799847d8af5b626eb402",
     "budget_bytes": 16106127360,
     "ranking_policy": "memory",
     "selected_id": "rec08-0452f5c8f8e7de3c450bd2b47e71b17589d5aa8087849e7c7f99d487abce1382",

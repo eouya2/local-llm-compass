@@ -60,7 +60,7 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 - 수동 입력 snapshot은 provenance=user_report이고 executable=false다. 입력값 null은 unknown이며 0으로 치환하지 않는다. 관측 보고서를 덮어쓰지 않는다.
 - 추천은 host_id+report_id 또는 snapshot_id 중 하나만 받는다. host 없이도 정보 부족 응답을 받을 수 있다. 실제 실행은 host에 묶인 최신 observation 기반 추천으로 다시 계산한다.
 - workload(inference/lora/qlora), priority(quality/speed/memory), backend/config 필드는 REC-07 리뷰 대상 제안이다. needs_information/no_candidates는 정상 응답이고 통신 오류와 다르다.
-- 추천 snapshot에는 algorithm_revision과 catalog_revision을 고정한다. backend는 추천 알고리즘·점수 계산을 재구현하지 않는다. Configuration은 config-v1 schema, backend_version과 model_revision을 포함한다. 실제 backend별 필수 학습 설정은 REC-07 합의 후 확장한다.
+- 추천 snapshot에는 algorithm_revision과 catalog_revision을 고정한다. backend는 추천 알고리즘·점수 계산을 재구현하지 않는다. Configuration은 config-v1 schema, backend_version과 model_revision을 포함한다. 학습은 `training={dataset_revision,lora_rank,num_layers,iters,max_seq_length}`와 공통 `batch_size`를 동의 digest까지 보존한다.
 - 실행 검증 PASSED/FAILED/NOT_TESTED는 job 상태와 별개다. estimated_memory_bytes는 추정이며 실측으로 표시하지 않는다.
 - `examples/api.json`은 개별 DTO fixture 모음이다. 서로 연결된 실행 시나리오나 실제 장비/설치 증거가 아니다.
 
@@ -85,10 +85,10 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 ## 첫 학습 데이터
 
 dataset_id/revision/format/checksum/license/source/split 모두 필수. revision은 40/64자리 소문자 hex 고정 식별자 제안이다.
-format=jsonl-text-v1, UTF-8 JSONL 각 행은 non-empty/non-whitespace text만 허용한다. 메타데이터만 등록하며 API는 원문 학습 데이터를 보관하지 않는다.
+format=jsonl-text-v1은 기존 `text` 행 예제와 framework 학습용 `messages` 대화 행을 사용한다. 메타데이터 등록 API는 원문을 받지 않으며 운영자가 DATASET_DIR에 고정한 파일만 학습용 다운로드가 가능하다. 자체 작성 예제는 CC0-1.0이고 학습 사실 암기 확인용이다.
 checksum은 원본 파일 bytes SHA-256. dataset_id+revision은 immutable하며 다른 metadata로 덮어쓰기 시 409.
-학습 job은 Dataset 전체 snapshot 필수, inference에는 dataset 금지. 실행기는 실제 checksum/각 행 schema/동의된 출처를 다시 검사한다.
-추천 입력에도 선택적 dataset metadata를 받는다. 학습 정보가 없으면 needs_information으로 추가 입력을 요청할 수 있지만, ready 학습 추천에는 immutable dataset metadata가 필수다. inference 추천에는 dataset을 붙이지 않는다. 추천과 job은 동일한 dataset ID/revision을 보존하며 다른 dataset으로 실행하려면 새 추천·계획·동의를 사용한다. 이 보완도 REC-07 리뷰 대상 초안이다.
+학습 job은 Dataset 전체 snapshot 필수, inference에는 dataset 금지다. 생성 시 전체 파일 checksum·size 및 원본 manifest bytes digest를 `dataset_manifest`에 고정한다. runner는 같은 소유자·host·runner의 활성 training lease로만 파일을 받으며, 실제 응답 바이트와 lease의 integrity metadata를 다시 대조한다.
+추천에 dataset이 없으면 needs_information이며 ready 학습 추천에는 immutable dataset metadata가 필수다. 실측 option은 요청 dataset revision과 같아야 한다. 다른 dataset이면 새 추천·계획·동의가 필요하다. 성공 학습 결과에는 구조화된 전후 비교 `training_metrics`가 필수이고 추론 결과에는 금지한다. 자세한 wire와 결과 해석은 TRAINING.ko.md를 참고한다.
 license/source 문자열이 존재한다는 것이 라이선스 진위·접근 허가·checksum 일치의 증거는 아니다.
 
 ## 완료 전 검토

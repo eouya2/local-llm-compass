@@ -115,15 +115,24 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
             selection = by_backend[RUNNER_BACKENDS[choice["runner"]]]
             runtime = selection["runtime"]
             configuration_backend, model_format = engine(runtime)
-            if (choice["workload"], choice["backend"], choice["backend_version"],
-                choice["license"], choice["quantization"], choice["training"], choice["execution_validation"],
-                choice["os"], choice["support"], record["format"]
-            ) != ("inference", configuration_backend, runtime["version"], record["license"],
-                  record["quantization"], None, "NOT_TESTED", report["system"]["os"]["value"], "supported",
-                  model_format):
+            training = choice["training"]
+            if choice["workload"] != value["workload"]:
+                raise ValueError
+            if (value["workload"] != "inference") != (training is not None):
+                raise ValueError
+            if training is not None and (
+                    training["dataset_revision"] != value["dataset"]["revision"]
+                    or training["lora_rank"] != 8 or training["num_layers"] != 8
+                    or choice["batch_size"] != 2 or runtime["backend"] != "mlx"
+                    or record["quantization"] != ("8bit" if value["workload"] == "lora" else "4bit")):
+                raise ValueError
+            if (choice["backend"], choice["backend_version"], choice["license"], choice["quantization"],
+                choice["execution_validation"], choice["os"], choice["support"], record["format"]
+            ) != (configuration_backend, runtime["version"], record["license"], record["quantization"],
+                  "NOT_TESTED", report["system"]["os"]["value"], "supported", model_format):
                 raise ValueError
             grant = grants.get(choice["candidate_id"])
-            if grant is not None and (runtime["backend"] not in SPECULATIVE_RUNTIMES or draft_problem(
+            if grant is not None and (training is not None or runtime["backend"] not in SPECULATIVE_RUNTIMES or draft_problem(
                     record, catalog[(grant["draft_model_id"], grant["draft_model_revision"])]) is not None):
                 raise ValueError
             candidate = m.Candidate.model_validate({
@@ -132,7 +141,8 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                     "backend_version": choice["backend_version"], "model_id": record["model_id"],
                     "model_revision": record["revision"], "workload": choice["workload"],
                     "context_length": choice["context_tokens"], "batch_size": choice["batch_size"],
-                    "quantization": record["quantization"]},
+                    "quantization": record["quantization"],
+                    **({} if choice["training"] is None else {"training": choice["training"]})},
                 "estimated_memory_bytes": choice["estimated_memory_bytes"], "confidence": choice["confidence"],
                 "reasons": choice["reasons"], "execution_validation": choice["execution_validation"],
                 "runtime": {"profile_id": runtime["profile_id"], "backend": runtime["backend"],
@@ -166,20 +176,36 @@ def store_recommendation(connection, actor, value, report):
     candidates = []
     if missing:
         status = "needs_information"
-    elif not runtimes or not records or value["workload"] != "inference":
+    elif not runtimes or not records:
         status = "no_candidates"
     else:
         run, algorithm_revision = recommendation_engine()
-        # The engine owns candidate construction, memory policy and ranking.
-        decision = run(request=value, report=report, models=records, runtimes=runtimes,
+        # The engine owns candidate construction, memory policy and ranking. Training requests
+        # name their dataset revision; the engine matches options against it (REC-03/04).
+        decision = run(request=value | {"dataset_revision": (value.get("dataset") or {}).get("revision")},
+                       report=report, models=records, runtimes=runtimes,
                        catalog_revision=catalog_revision, algorithm_revision=algorithm_revision,
                        evidence_as_of=datetime.now(timezone.utc).date())
         status, missing, candidates = validate_decision(
             decision, value, report, records, runtimes, catalog_revision, algorithm_revision)
+    exclusions = []
+    if value["workload"] != "inference" and not missing:
+        for target in (decision or {}).get("rec08", {}).get("targets", []):
+            reason = target.get("reason")
+            details = (target.get("response") or {}).get("reasons", [])
+            if any(detail.startswith("insufficient_resources:") for detail in details):
+                reason = "insufficient_resources"
+            if reason in ("training_not_measured", "insufficient_resources"):
+                exclusions.append({"reason": reason, "backend": target["backend"],
+                                   "detail": details[0] if details else reason})
+        if not candidates and not exclusions:
+            exclusions.append({"reason": "training_not_measured", "backend": None,
+                               "detail": "이 플랫폼·런타임에 검증된 학습 실측 후보가 없습니다. 학습 불가능 판정은 아닙니다."})
     identifier = "rec_" + uuid4().hex
     response = m.Recommendation.model_validate({
         "recommendation_id": identifier, "input": value, "status": status, "missing_fields": missing,
         "candidates": candidates, "algorithm_revision": algorithm_revision, "catalog_revision": catalog_revision,
+        "exclusions": exclusions,
     }).model_dump()
     dataset = value["dataset"] or {}
     # Each candidate's runtime.profile_id selects its full Lease.runtime from `runtimes` for plans.

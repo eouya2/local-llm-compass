@@ -33,6 +33,25 @@ class DatasetRecord(Dataset):
     active: bool
 
 
+class DatasetFile(Contract):
+    path: Literal["train.jsonl", "valid.jsonl", "test.jsonl", "eval_prompts.json"]
+    checksum: Digest
+    size_bytes: Annotated[int, Field(gt=0, le=2**63 - 1)]
+
+
+class DatasetManifest(Contract):
+    manifest_checksum: Digest
+    manifest_size_bytes: Annotated[int, Field(gt=0, le=2**63 - 1)]
+    files: Annotated[list[DatasetFile], Field(min_length=3, max_length=4)]
+
+    @model_validator(mode="after")
+    def complete_files(self):
+        names = [item.path for item in self.files]
+        if len(set(names)) != len(names) or not {"train.jsonl", "valid.jsonl", "eval_prompts.json"} <= set(names):
+            raise ValueError("training manifest requires unique train, valid and evaluation files")
+        return self
+
+
 class TrainingRow(Contract):
     text: Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 
@@ -352,6 +371,31 @@ class Configuration(Contract):
     context_length: Annotated[int, Field(gt=0)]
     batch_size: Annotated[int, Field(gt=0)]
     quantization: Text | None
+    training: "TrainingSettings | None" = Field(
+        default=None, description="Required on lora/qlora workloads: the measured run plan (REC-03/04)")
+
+    @model_validator(mode="after")
+    def workload_training_binding(self):
+        if (self.workload in ("lora", "qlora")) != (self.training is not None):
+            raise ValueError("training settings must match the workload")
+        return self
+
+    @model_serializer(mode="wrap")
+    def omit_absent_training(self, handler):
+        # An inference configuration never grows a "training": null key: stored candidates,
+        # plans and the guard_plan_binding trigger compare configurations byte-for-byte.
+        value = handler(self)
+        if self.training is None:
+            value.pop("training", None)
+        return value
+
+
+class TrainingSettings(Contract):
+    dataset_revision: Revision
+    lora_rank: Annotated[int, Field(gt=0, le=256)]
+    iters: Annotated[int, Field(gt=0, le=10000)]
+    max_seq_length: Annotated[int, Field(gt=0, le=32768)]
+    num_layers: Annotated[int, Field(gt=0, le=256)]
 
 
 class CandidateRuntime(Contract):
@@ -414,6 +458,12 @@ class Candidate(Contract):
         return value
 
 
+class RecommendationExclusion(Contract):
+    reason: Literal["training_not_measured", "insufficient_resources"]
+    backend: RuntimeBackend | None
+    detail: Text
+
+
 class Recommendation(Contract):
     recommendation_id: ID
     input: RecommendationCreate
@@ -422,6 +472,14 @@ class Recommendation(Contract):
     candidates: list[Candidate]
     algorithm_revision: Revision
     catalog_revision: Revision
+    exclusions: list[RecommendationExclusion] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def omit_empty_exclusions(self, handler):
+        value = handler(self)
+        if not self.exclusions:
+            value.pop("exclusions", None)
+        return value
 
     @model_validator(mode="after")
     def training_snapshot(self):
@@ -555,6 +613,48 @@ class JobResult(Contract):
     execution_validation: Literal["PASSED", "FAILED", "NOT_TESTED"]
     failure_code: Text | None
     artifacts: list[Artifact]
+    training_metrics: "TrainingMetrics | None" = None
+
+    @model_serializer(mode="wrap")
+    def omit_absent_training_metrics(self, handler):
+        value = handler(self)
+        if self.training_metrics is None:
+            value.pop("training_metrics", None)
+        return value
+
+
+class TrainingEvalResult(Contract):
+    prompt: Annotated[str, StringConstraints(min_length=1, max_length=8000)]
+    expected_keywords: Annotated[list[Text], Field(min_length=1, max_length=64)]
+    before: Annotated[str, StringConstraints(max_length=32000)]
+    after: Annotated[str, StringConstraints(max_length=32000)]
+
+
+class TrainingMetrics(Contract):
+    workload: Literal["lora", "qlora"]
+    iters: Annotated[int, Field(gt=0, le=10000)]
+    lora_rank: Annotated[int, Field(gt=0, le=256)]
+    num_layers: Annotated[int, Field(gt=0, le=256)]
+    batch_size: Annotated[int, Field(gt=0, le=512)]
+    max_seq_length: Annotated[int, Field(gt=0, le=32768)]
+    seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    seconds_per_iter: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    peak_memory_bytes: Annotated[int, Field(ge=0, le=2**63 - 1)]
+    peak_rss_bytes: Annotated[int, Field(ge=0, le=2**63 - 1)]
+    validation_loss_before: Annotated[float, Field(ge=0, allow_inf_nan=False)]
+    validation_loss_after: Annotated[float, Field(ge=0, allow_inf_nan=False)]
+    keyword_hits_before: Annotated[int, Field(ge=0)]
+    keyword_hits_after: Annotated[int, Field(ge=0)]
+    eval_items: Annotated[int, Field(gt=0, le=1000)]
+    adapter_bytes: Annotated[int, Field(gt=0, le=2**63 - 1)]
+    eval_results: Annotated[list[TrainingEvalResult], Field(min_length=1, max_length=1000)]
+    evaluation_scope: Literal["training_facts_memorization"]
+
+    @model_validator(mode="after")
+    def evaluation_counts(self):
+        if len(self.eval_results) != self.eval_items or max(self.keyword_hits_before, self.keyword_hits_after) > self.eval_items:
+            raise ValueError("training evaluation counts do not match the prompt results")
+        return self
 
 
 class EvidenceBundle(Contract):
@@ -698,6 +798,8 @@ class Lease(Contract):
     model: LeaseModel | None
     speculative: LeaseSpeculative | None = Field(
         default=None, description="Absent without speculative decoding; renewals return the same value")
+    dataset_manifest: DatasetManifest | None = Field(
+        default=None, description="Required only for training; exact integrity metadata pinned at job creation")
 
     @model_validator(mode="after")
     def complete_lease(self):
@@ -705,6 +807,15 @@ class Lease(Contract):
                    self.runtime is not None, self.model is not None]
         if any(present) and not all(present):
             raise ValueError("A lease must be entirely present or entirely absent")
+        training = self.job is not None and self.job.configuration.workload != "inference"
+        if training != (self.dataset_manifest is not None):
+            raise ValueError("only training leases require a pinned dataset manifest")
+        if training and (self.runtime.backend != "mlx" or self.speculative is not None):
+            raise ValueError("training requires MLX without speculative decoding")
+        if training:
+            train = next(item for item in self.dataset_manifest.files if item.path == "train.jsonl")
+            if train.checksum != self.job.dataset.checksum:
+                raise ValueError("training file checksum must bind the job dataset")
         if self.speculative is not None and (
                 self.model is None or self.runtime is None
                 or self.speculative.draft_model.format != self.model.format
@@ -717,6 +828,8 @@ class Lease(Contract):
         value = handler(self)
         if self.speculative is None:
             value.pop("speculative", None)
+        if self.dataset_manifest is None:
+            value.pop("dataset_manifest", None)
         return value
 
 

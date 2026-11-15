@@ -46,6 +46,9 @@ def fixture(backend, *, lease=False, training=False, age=0, short_lease=False, p
                             ("job", "host", "runner", "other", "plan", "consent", "recommendation", "model", "lease")})
     item.dataset = "dataset_" + suffix if training else None
     item.config = CONFIG | {"model_id": item.model, "workload": "lora" if training else "inference"}
+    if training:
+        item.config["training"] = {"dataset_revision": REV, "lora_rank": 8, "iters": 120,
+                                   "max_seq_length": 512, "num_layers": 8}
     diagnostic = "diag_" + suffix
     observed = report(diagnostic, age=age)["report"]
     if platform is not None:

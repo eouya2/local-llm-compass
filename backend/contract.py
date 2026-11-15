@@ -56,6 +56,7 @@ OPERATIONS = [
     ("post", "/runners/{runner_id}/jobs/claim", m.Empty, m.Lease, 200, ["agent", "worker"], "runner_scope"),
     ("post", "/jobs/{job_id}/lease", m.JobRenewal, m.Lease, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/events", m.JobEvent, m.Job, 200, ["agent", "worker"], "assigned_runner"),
+    ("get", "/jobs/{job_id}/dataset/files/{name}", None, bytes, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/chat/messages", m.ChatMessageCreate, m.ChatMessage, 201, ["user"], "owner"),
     ("get", "/jobs/{job_id}/chat/messages", None, m.ChatMessageList, 200, ["user"], "owner"),
     ("post", "/jobs/{job_id}/chat/next", m.ChatPoll, m.ChatNext, 200, ["agent", "worker"], "assigned_runner"),
@@ -163,6 +164,18 @@ def openapi_contract():
                   "else": {"properties": {"input": {"type": "null"}}}}
     for name in ("JobCreate", "Job"):
         schemas[name]["allOf"] = [training_rule, input_rule]
+    schemas["Configuration"]["allOf"] = [{
+        "if": {"properties": {"workload": {"const": "inference"}}},
+        "then": {"properties": {"training": {"type": "null"}}},
+        "else": {"required": ["training"], "properties": {"training": {"$ref": "#/components/schemas/TrainingSettings"}}},
+    }]
+    schemas["Lease"]["allOf"] = [{
+        "if": {"properties": {"job": {"type": "object", "properties": {
+            "configuration": {"properties": {"workload": {"enum": ["lora", "qlora"]}}}}}}},
+        "then": {"required": ["dataset_manifest"], "properties": {
+            "dataset_manifest": {"$ref": "#/components/schemas/DatasetManifest"}, "speculative": {"type": "null"}}},
+        "else": {"properties": {"dataset_manifest": {"type": "null"}}},
+    }]
     lease_fields = {"job": "Job", "lease_id": None, "expires_at": None, "runtime": "LeaseRuntime", "model": "LeaseModel"}
     schemas["Lease"]["oneOf"] = [
         {"properties": {key: {"type": "null"} for key in lease_fields}},
@@ -195,7 +208,8 @@ def openapi_contract():
         is_discovery = suffix.startswith(DISCOVERY)
         implemented = (is_catalog or is_capability or is_lifecycle or is_job_control or is_discovery
                        or suffix.startswith("/recommendations"))
-        response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
+        response_schema = ({"type": "string", "format": "binary"} if response is bytes else
+                           {"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
         if is_lifecycle:
             success_description = "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable"
@@ -203,11 +217,15 @@ def openapi_contract():
             success_description = "Persisted response after trusted identity verification"
         else:
             success_description = "Proposed success response (stub returns 501)"
+        media_type = "application/octet-stream" if response is bytes else "application/json"
         responses = {str(status): {"description": success_description, "headers": headers,
-                                   "content": {"application/json": {"schema": response_schema}}}}
-        responses[str(status)]["content"]["application/json"]["example"] = (
-            [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
-            else examples[response.__name__])
+                                   "content": {media_type: {"schema": response_schema}}}}
+        if response is bytes:
+            responses[str(status)]["headers"] = {**headers, "X-Checksum": {"schema": {"type": "string", "pattern": m.Digest.__metadata__[0].pattern}}}
+        else:
+            responses[str(status)]["content"][media_type]["example"] = (
+                [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
+                else examples[response.__name__])
         for code, name in ERRORS.items():
             if (code == 503 and not implemented) or (code == 502 and not is_discovery):
                 continue
@@ -230,6 +248,7 @@ def openapi_contract():
             if segment.startswith("{"):
                 operation["parameters"].append({"name": segment[1:-1], "in": "path", "required": True,
                     "schema": {"type": "string", "pattern": (r"^[a-f0-9]{40}([a-f0-9]{24})?$" if segment == "{revision}"
+                        else r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" if segment == "{name}"
                         else "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$")}})
         if getattr(response, "__origin__", None) is list:
             operation["parameters"] += [
@@ -246,6 +265,10 @@ def openapi_contract():
             operation["parameters"].append({"name": "after", "in": "query", "description":
                 "Return messages after this message id (oldest first, at most 200)",
                 "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
+        if response is bytes:
+            operation["parameters"].append({"name": "lease_id", "in": "query", "required": True,
+                "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
+            operation["description"] = "Exact pinned dataset bytes; active assigned runner lease on an owned training job required."
         if suffix == POLL:
             operation["description"] += " Read-only poll: no Idempotency-Key needed; 204 when nothing is pending."
             operation["responses"]["204"] = {"description": "No pending message, or the job's cancel was requested",

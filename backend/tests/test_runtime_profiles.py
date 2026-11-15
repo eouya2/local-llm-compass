@@ -255,7 +255,7 @@ def test_lease_runtime_binds_backend_and_accelerator(changes):
 
 
 def test_lease_is_entirely_present_or_absent():
-    job = EXAMPLES["Job"] | {"configuration": EXAMPLES["Job"]["configuration"] | {"workload": "inference"},
+    job = EXAMPLES["Job"] | {"configuration": EXAMPLES["Job"]["configuration"] | {"workload": "inference", "training": None},
                              "dataset": None, "input": EXAMPLES["JobInput"]}
     full = {"job": job, "lease_id": "lease-1", "expires_at": "2026-11-13T00:00:00Z",
             "runtime": EXAMPLES["LeaseRuntime"], "model": EXAMPLES["LeaseModel"]}
@@ -284,7 +284,7 @@ def test_lease_model_files_exist_only_for_mlx():
     gguf = m.LeaseModel.model_validate(EXAMPLES["LeaseModel"]).model_dump()
     assert "files" not in gguf and gguf == EXAMPLES["LeaseModel"]
     assert m.LeaseModel.model_validate(mlx_model()).model_dump() == mlx_model()
-    job = EXAMPLES["Job"] | {"configuration": EXAMPLES["Job"]["configuration"] | {"workload": "inference"},
+    job = EXAMPLES["Job"] | {"configuration": EXAMPLES["Job"]["configuration"] | {"workload": "inference", "training": None},
                              "dataset": None, "input": EXAMPLES["JobInput"]}
     lease = {"job": job, "lease_id": "lease-1", "expires_at": "2026-11-13T00:00:00Z",
              "runtime": EXAMPLES["LeaseRuntime"], "model": EXAMPLES["LeaseModel"]}
@@ -311,7 +311,7 @@ def test_mlx_lease_model_needs_a_consistent_file_list(value):
                                    {"prompt": "x" * 4097, "max_tokens": 1}, {"prompt": "x", "max_tokens": 0},
                                    {"prompt": "x", "max_tokens": 1025}, {"prompt": "x", "max_tokens": 1, "extra": 1}])
 def test_inference_job_requires_a_bounded_input(value):
-    job = EXAMPLES["JobCreate"] | {"configuration": EXAMPLES["JobCreate"]["configuration"] | {"workload": "inference"},
+    job = EXAMPLES["JobCreate"] | {"configuration": EXAMPLES["JobCreate"]["configuration"] | {"workload": "inference", "training": None},
                                    "dataset": None, "input": value}
     with pytest.raises(ValidationError):
         m.JobCreate.model_validate(job)

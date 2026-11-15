@@ -80,7 +80,7 @@ def test_speculative_lease_shape():
 
 def test_wire_shapes_omit_absent_speculation():
     runtime = next(e["runtime"] for e in select_runtimes(gpu_reports.apple()) if e["runtime"]["backend"] == "mlx")
-    job = EXAMPLES["Job"] | {"configuration": EXAMPLES["Job"]["configuration"] | {"workload": "inference"},
+    job = EXAMPLES["Job"] | {"configuration": EXAMPLES["Job"]["configuration"] | {"workload": "inference", "training": None},
                              "dataset": None, "input": EXAMPLES["JobInput"]}
     target = model_manifests.lease_model(lease_fields("qwen3-8b-mlx"))
     speculative = model_manifests.speculative_lease(MODELS["qwen3-8b-mlx"], MODELS["qwen3-0-6b-mlx"], 3)

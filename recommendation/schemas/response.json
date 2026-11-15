@@ -462,6 +462,7 @@
     },
     "Training": {
       "additionalProperties": false,
+      "description": "REC-03/04 training settings; iters and max_seq_length come from the measured evidence\nbehind the option (HW-05 training runs), not invented by the selector.",
       "properties": {
         "dataset_revision": {
           "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
@@ -472,11 +473,29 @@
           "exclusiveMinimum": 0,
           "title": "Lora Rank",
           "type": "integer"
+        },
+        "iters": {
+          "exclusiveMinimum": 0,
+          "title": "Iters",
+          "type": "integer"
+        },
+        "max_seq_length": {
+          "exclusiveMinimum": 0,
+          "title": "Max Seq Length",
+          "type": "integer"
+        },
+        "num_layers": {
+          "exclusiveMinimum": 0,
+          "title": "Num Layers",
+          "type": "integer"
         }
       },
       "required": [
         "dataset_revision",
-        "lora_rank"
+        "lora_rank",
+        "iters",
+        "max_seq_length",
+        "num_layers"
       ],
       "title": "Training",
       "type": "object"

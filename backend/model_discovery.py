@@ -457,13 +457,14 @@ def sampling(hub, info, family):
         return {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
                 "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"}
 
-    def from_repo(repo, sha):
+    def from_repo(repo, sha, siblings):
         url = RESOLVE.format(repo=repo, revision=sha, path="generation_config.json")
+        size = next((sibling.size for sibling in siblings
+                     if sibling.rfilename == "generation_config.json"), None)
+        if size is None or size > SMALL_FILE_CAP:
+            return None
         try:
-            content = download(hub, url, SMALL_FILE_CAP)
-            if not content:
-                return None
-            value = json.loads(content)
+            value = json.loads(download(hub, url, size) or b"null")
             if not isinstance(value, dict) or "temperature" not in value or "top_p" not in value:
                 return None
             defaults = {"temperature": float(value["temperature"]), "top_p": float(value["top_p"]),
@@ -475,17 +476,19 @@ def sampling(hub, info, family):
         except (Excluded, ValueError, TypeError):
             return None
 
-    defaults = from_repo(info.id, info.sha)
+    defaults = from_repo(info.id, info.sha, info.siblings or [])
     if defaults is not None:
         return defaults
+    # card metadata writes base_model as a repo string, a list of strings or of {repoId} objects.
     bases = getattr(getattr(info, "cardData", None), "base_model", None) or []
-    base = bases[0] if isinstance(bases, list) and bases else None
+    base = bases[0] if isinstance(bases, list) and bases else bases
     repo = getattr(base, "repoId", None) or (base if isinstance(base, str) else None)
     if repo is None or not REPO.fullmatch(repo):
         return None
     try:
-        return from_repo(repo, hub.info(repo).sha)
-    except HubUnavailable:
+        base_info = hub.info(repo)
+        return from_repo(base_info.id, base_info.sha, base_info.siblings or [])
+    except (Excluded, HubUnavailable):
         raise
     except Exception:
         return None
