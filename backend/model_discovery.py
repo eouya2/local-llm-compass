@@ -479,8 +479,9 @@ def sampling(hub, info, family):
     defaults = from_repo(info.id, info.sha, info.siblings or [])
     if defaults is not None:
         return defaults
+    # card metadata writes base_model as a repo string, a list of strings or of {repoId} objects.
     bases = getattr(getattr(info, "cardData", None), "base_model", None) or []
-    base = bases[0] if isinstance(bases, list) and bases else None
+    base = bases[0] if isinstance(bases, list) and bases else bases
     repo = getattr(base, "repoId", None) or (base if isinstance(base, str) else None)
     if repo is None or not REPO.fullmatch(repo):
         return None
