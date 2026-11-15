@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { needsFreshReport } from '../api/errors'
-import { deviceLabel, formatBytes } from '../api/format'
+import { deviceLabel, formatBytes, formatTime, formatTokensPerSecond } from '../api/format'
 import type { Candidate, Priority, Recommendation, Workload } from '../api/types'
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
@@ -38,9 +38,15 @@ function ModelDetails({ candidate }: { candidate: Candidate }) {
     ['작업 유형', candidate.configuration.workload], ['후보 식별값', candidate.candidate_id],
   ]} /></details>
 }
+// Measured on this host by its latest succeeded job with the same model, backend and context.
+function ObservedSpeed({ candidate }: { candidate: Candidate }) {
+  const observed = candidate.observed_performance
+  if (!observed) return null
+  return <p className="observed-speed">이 PC 실측 {formatTokensPerSecond(observed.generation_tokens_per_second)} tok/s <small>({formatTime(observed.measured_at)} 작업 기준)</small></p>
+}
 function Best({ candidate, onChoose }: { candidate: Candidate; onChoose: (candidate: Candidate) => void }) {
   return <section className="recommended-model" aria-label="가장 적합한 모델">
-    <div className="model-overview"><div><p className="model-label">가장 적합한 모델</p><h3>{candidate.configuration.model_id}</h3><p className="model-license"><RuntimeBadge runtime={candidate.runtime} /> {deviceLabel(candidate.runtime)}</p><div className="model-status"><span>지원 조건 충족</span><span>{validation[candidate.execution_validation]}</span></div></div>
+    <div className="model-overview"><div><p className="model-label">가장 적합한 모델</p><h3>{candidate.configuration.model_id}</h3><p className="model-license"><RuntimeBadge runtime={candidate.runtime} /> {deviceLabel(candidate.runtime)}</p><div className="model-status"><span>지원 조건 충족</span><span>{validation[candidate.execution_validation]}</span></div><ObservedSpeed candidate={candidate} /></div>
       <div className="memory-estimate"><span>예상 메모리</span><strong>{formatBytes(candidate.estimated_memory_bytes)}</strong><small>추정치 · 실측값 아님</small></div>
     </div>
     <div className="recommendation-columns"><section><h4>추천 근거</h4>{candidate.reasons.length ? <ul className="rec-reasons">{candidate.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul> : <p className="field-help">서버가 제공한 추천 근거가 없습니다.</p>}<p className="field-help">추정 신뢰도: {confidence[candidate.confidence]}</p></section><section><h4>실행 설정</h4><Settings candidate={candidate} /></section></div>
@@ -49,7 +55,7 @@ function Best({ candidate, onChoose }: { candidate: Candidate; onChoose: (candid
   </section>
 }
 function Alternatives({ candidates, onChoose }: { candidates: Candidate[]; onChoose: (candidate: Candidate) => void }) {
-  return <section className="rec-alternatives"><h3>대안 모델</h3>{candidates.length ? <div className="comparison-scroll"><table><caption className="sr-only">추천 순서에 따른 대안 모델 비교</caption><thead><tr><th scope="col">모델</th><th scope="col">실행 장치</th><th scope="col">예상 메모리</th><th scope="col">실행 검증</th><th scope="col"><span className="sr-only">선택</span></th></tr></thead><tbody>{candidates.map((candidate, i) => <Fragment key={candidate.candidate_id}><tr><th scope="row"><h4>대안 {i + 1} · {candidate.configuration.model_id}</h4></th><td><RuntimeBadge runtime={candidate.runtime} /></td><td>{formatBytes(candidate.estimated_memory_bytes)}</td><td>{validation[candidate.execution_validation]}</td><td><button type="button" aria-label={`대안 ${i + 1} 설치 계획 보기`} onClick={() => onChoose(candidate)}>선택</button></td></tr><tr><td colSpan={5}><details className="alternative-details"><summary>설정과 추천 근거</summary><Settings candidate={candidate} /><ul>{candidate.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul></details></td></tr></Fragment>)}</tbody></table></div> : <p className="field-help">다른 후보가 없습니다.</p>}</section>
+  return <section className="rec-alternatives"><h3>대안 모델</h3>{candidates.length ? <div className="comparison-scroll"><table><caption className="sr-only">추천 순서에 따른 대안 모델 비교</caption><thead><tr><th scope="col">모델</th><th scope="col">실행 장치</th><th scope="col">예상 메모리</th><th scope="col">실행 검증</th><th scope="col"><span className="sr-only">선택</span></th></tr></thead><tbody>{candidates.map((candidate, i) => <Fragment key={candidate.candidate_id}><tr><th scope="row"><h4>대안 {i + 1} · {candidate.configuration.model_id}</h4><ObservedSpeed candidate={candidate} /></th><td><RuntimeBadge runtime={candidate.runtime} /></td><td>{formatBytes(candidate.estimated_memory_bytes)}</td><td>{validation[candidate.execution_validation]}</td><td><button type="button" aria-label={`대안 ${i + 1} 설치 계획 보기`} onClick={() => onChoose(candidate)}>선택</button></td></tr><tr><td colSpan={5}><details className="alternative-details"><summary>설정과 추천 근거</summary><Settings candidate={candidate} /><ul>{candidate.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul></details></td></tr></Fragment>)}</tbody></table></div> : <p className="field-help">다른 후보가 없습니다.</p>}</section>
 }
 
 function RecommendationResult({ recommendation, onChoose, onRediagnose }: { recommendation: Recommendation; onChoose: (candidate: Candidate) => void; onRediagnose: () => void }) {
@@ -61,7 +67,7 @@ function RecommendationResult({ recommendation, onChoose, onRediagnose }: { reco
     {recommendation.status === 'ready' && best && <><Best candidate={best} onChoose={onChoose} /><Alternatives candidates={rest} onChoose={onChoose} /></>}
     {recommendation.status === 'needs_information' && <section className="result-message"><h3>확인할 정보</h3><p>추천에 필요한 정보가 부족합니다. 아래 항목을 확인할 수 없었습니다.</p><ul>{missing.map(field => <li key={field}>{fieldLabels[field] ?? '추가 입력 항목'} <code>{field}</code></li>)}</ul><p className="field-help">미확인은 미지원 판정이 아닙니다. 하드웨어를 다시 진단하거나 작업 유형을 바꿔 보세요.</p><button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button></section>}
     {recommendation.status === 'no_candidates' && <section className="result-message"><h3>조건에 맞는 후보가 없습니다</h3><p>이 PC의 진단 결과와 선택한 조건(최소 문맥 {MIN_CONTEXT_TOKENS.toLocaleString('ko-KR')} 토큰)을 모두 만족하는 모델이 없습니다.</p><p className="field-help">모든 하드웨어가 미지원이라는 뜻은 아닙니다. 우선순위나 작업 유형을 바꾸거나, 메모리를 확보한 뒤 다시 진단해 보세요.</p><button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button></section>}
-    <details className="rec-notes"><summary>결과를 해석할 때 알아둘 점</summary><p>GPU 후보가 먼저, CPU 후보가 그다음에 표시됩니다. 같은 모델이라도 GPU(Metal·CUDA·Vulkan)와 CPU 실행은 별도 후보입니다.</p><p>예상 메모리는 근거 자료에 기반한 추정치이며, 실행 검증은 실제 실행으로 확인했는지를 나타냅니다.</p></details>
+    <details className="rec-notes"><summary>결과를 해석할 때 알아둘 점</summary><p>GPU 후보가 먼저, CPU 후보가 그다음에 표시됩니다. 같은 모델이라도 GPU(Metal·CUDA·Vulkan)와 CPU 실행은 별도 후보입니다.</p><p>예상 메모리는 근거 자료에 기반한 추정치이며, 실행 검증은 실제 실행으로 확인했는지를 나타냅니다.</p><p>“이 PC 실측”은 이 PC에서 같은 모델·실행 엔진·문맥 길이로 가장 최근에 성공한 작업의 생성 속도입니다. 추천 순서에는 영향을 주지 않습니다.</p></details>
     {import.meta.env.DEV && <details className="developer-tools"><summary>개발 정보 · 추천 재현 정보</summary><Values rows={[
       ['추천 식별값', recommendation.recommendation_id], ['진단 결과 식별값', recommendation.input.report_id ?? '-'],
       ['카탈로그 버전', recommendation.catalog_revision], ['알고리즘 버전', recommendation.algorithm_revision], ['응답 상태', recommendation.status],

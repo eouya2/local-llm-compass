@@ -2,8 +2,8 @@
 // JSON in and out, a fresh Idempotency-Key on every POST and no Authorization header (the web
 // container's nginx adds the local owner credential to header-less requests).
 import type {
-  CapabilityReport, Consent, Diagnostic, ErrorBody, ErrorDetail, Host, Job, JobCreate, JobResult,
-  LogEntry, Plan, Recommendation, RecommendationCreate, RunnerRegistration,
+  CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, ErrorBody, ErrorDetail, Host, Job, JobCreate,
+  JobResult, LogEntry, Plan, Recommendation, RecommendationCreate, RunnerRegistration,
 } from './types'
 
 export const API_BASE = '/api/v1'
@@ -11,6 +11,7 @@ export const API_BASE = '/api/v1'
 // Polling cadence and limits (demo_flow.py defaults). Tests shorten pollMs.
 export const timing = {
   pollMs: 2000,
+  chatPollMs: 1000,
   connectTimeoutMs: 10 * 60_000,
   diagnosticTimeoutMs: 180_000,
   jobTimeoutMs: 1_800_000,
@@ -94,6 +95,10 @@ export const api = {
   getJobLogs: (jobId: string, afterSequence: number, signal?: AbortSignal) =>
     call<LogEntry[]>('GET', `/jobs/${id(jobId)}/logs?limit=100&after_sequence=${afterSequence}`, undefined, signal),
   getJobResult: (jobId: string, signal?: AbortSignal) => call<JobResult>('GET', `/jobs/${id(jobId)}/result`, undefined, signal),
+  sendChatMessage: (jobId: string, value: ChatMessageCreate) => call<ChatMessage>('POST', `/jobs/${id(jobId)}/chat/messages`, value),
+  /** Chat messages oldest first; only those after `afterMessageId` when given. */
+  getChatMessages: (jobId: string, afterMessageId: string | null, signal?: AbortSignal) =>
+    call<ChatMessages>('GET', `/jobs/${id(jobId)}/chat/messages${afterMessageId ? `?after=${id(afterMessageId)}` : ''}`, undefined, signal),
 }
 
 /** All log entries after `afterSequence`, following pages of 100. */

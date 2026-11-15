@@ -121,6 +121,14 @@ export type Configuration = {
   quantization: string | null
 }
 export type CandidateRuntime = { profile_id: string; backend: RuntimeBackend; device_id: string }
+// Read-time measurement from this host's most recent succeeded job with the same model revision,
+// runtime backend and context (parsed from its `Performance:` log line); never part of ranking.
+export type ObservedPerformance = {
+  generation_tokens_per_second: number
+  prompt_tokens_per_second: number | null
+  job_id: string
+  measured_at: string
+}
 export type Candidate = {
   candidate_id: string
   configuration: Configuration
@@ -129,6 +137,7 @@ export type Candidate = {
   reasons: string[]
   execution_validation: ExecutionValidation
   runtime: CandidateRuntime
+  observed_performance?: ObservedPerformance | null
 }
 export type Recommendation = {
   recommendation_id: string
@@ -215,7 +224,10 @@ export type Consent = {
 
 // JobCreate, Job, LogEntry, JobResult, Artifact
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
-export type JobInput = { prompt: string; max_tokens: number }
+// mode "chat" keeps the model loaded: `prompt` is the first user message, `max_tokens` the per-reply
+// cap, and the session ends after `idle_timeout_seconds` (60..3600, default 600) without a message.
+export type JobMode = 'single' | 'chat'
+export type JobInput = { prompt: string; max_tokens: number; mode?: JobMode; idle_timeout_seconds?: number }
 export type JobCreate = {
   host_id: string
   recommendation_id: string
@@ -248,3 +260,19 @@ export type JobResult = {
   failure_code: string | null
   artifacts: Artifact[]
 }
+
+// ChatMessage (chat-mode jobs; message #1 is the job's first prompt)
+export type ChatPerformance = { generation_tokens_per_second: number; prompt_tokens_per_second: number | null; generated_tokens: number }
+export type ChatMessage = {
+  message_id: string
+  job_id: string
+  role: 'user' | 'assistant'
+  content: string
+  status: 'pending' | 'answered' | 'failed'
+  reply_to: string | null
+  max_tokens: number | null
+  performance: ChatPerformance | null
+  created_at: string
+}
+export type ChatMessageCreate = { content: string; max_tokens?: number }
+export type ChatMessages = { messages: ChatMessage[] }
