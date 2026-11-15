@@ -43,7 +43,8 @@ class ErrorDetail(Contract):
 
 
 class Error(Contract):
-    code: Literal["INVALID_REQUEST", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "NOT_IMPLEMENTED", "UNAVAILABLE"]
+    code: Literal["INVALID_REQUEST", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "NOT_IMPLEMENTED",
+                  "HF_UNAVAILABLE", "UNAVAILABLE"]
     message: Text
     request_id: str = Field(json_schema_extra={"format": "uuid"})
     details: list[ErrorDetail] = []
@@ -167,6 +168,44 @@ class SupportEvidence(Contract):
     explanation: Text
 
 
+Source = Annotated[str, StringConstraints(max_length=4096, pattern=r"^https://[^\s]+$")]
+HFRepo = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")]
+
+
+class LeaseModelFile(Contract):
+    """One file of an MLX model snapshot: from the pinned mlx-model-manifests contract (curated) or the
+    catalog record's own `files` (discovered)."""
+    path: Annotated[str, StringConstraints(
+        max_length=1024, pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")] = Field(
+        description="Relative POSIX path inside the model directory (no dot segments)")
+    source: Source
+    checksum: Digest
+    size_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
+
+
+class Architecture(Contract):
+    """Read from the model's own files: GGUF header (general.architecture, <arch>.block_count,
+    .attention.head_count_kv, .attention.key_length or embedding_length/head_count, .context_length) or
+    MLX config.json. `parameters` counts the unquantized elements of the tensors stored in that file."""
+    family: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")] = Field(
+        description="GGUF general.architecture / MLX config model_type")
+    parameters: Annotated[int, Field(ge=1, le=2**53)]
+    layers: Annotated[int, Field(ge=1, le=100000)]
+    kv_heads: Annotated[int, Field(ge=1, le=100000)]
+    head_dim: Annotated[int, Field(ge=1, le=1048576)]
+    context_length: Annotated[int, Field(ge=1, le=2**31 - 1)] = Field(description="Native context of the file")
+    bits_per_weight: Annotated[float, Field(gt=0, le=64, allow_inf_nan=False)] = Field(
+        description="size_bytes * 8 / parameters, 4 decimals")
+
+
+class HFSource(Contract):
+    repo: HFRepo
+    url: Source
+    downloads: Annotated[int, Field(ge=0)]
+    likes: Annotated[int, Field(ge=0)]
+    fetched_at: str = Field(json_schema_extra={"format": "date-time"})
+
+
 class Model(Contract):
     model_id: ID
     revision: Revision
@@ -179,10 +218,82 @@ class Model(Contract):
     checksum: Digest
     access_conditions: Text | None
     support_evidence: list[SupportEvidence]
+    origin: Literal["curated", "discovered"] = Field(
+        default="curated", description="discovered = imported from a Hugging Face model discovery")
+    architecture: Architecture | None = None
+    hf: HFSource | None = None
+    files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=64)] | None = Field(
+        default=None, description="Discovered MLX snapshots only; checksum = canonical manifest digest of these")
+
+    @model_validator(mode="after")
+    def discovered_binding(self):
+        if self.origin == "discovered" and (self.hf is None or self.architecture is None):
+            raise ValueError("a discovered model records its Hugging Face source and architecture")
+        if self.files is not None and (
+                self.format != "mlx" or self.origin != "discovered"
+                or sum(item.size_bytes for item in self.files) != self.size_bytes
+                or [item.path for item in self.files] != sorted({item.path for item in self.files})):
+            raise ValueError("only a discovered MLX model carries its sorted file list")
+        return self
 
 
 class ModelRecord(Model):
     active: bool
+
+
+class DiscoveryCreate(Contract):
+    format: Literal["gguf", "mlx"]
+    query: Annotated[str, StringConstraints(max_length=100, pattern=r"^[^\x00-\x1f\x7f]*$")] = ""
+    limit: Annotated[int, Field(ge=1, le=30)] = 12
+    report_id: ID | None = Field(default=None, description="The owner's capability report used for estimates")
+    context_length: Annotated[int, Field(ge=512, le=131072)] = 8192
+
+
+class DiscoveryEstimate(Contract):
+    """C8 estimate for the report's first runtime of this format that has an estimator (not measured)."""
+    context_length: Annotated[int, Field(ge=1)]
+    memory_bytes: Annotated[int, Field(ge=0)]
+    generation_tokens_per_second: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None
+    quality_score: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)] | None
+    platform_id: Text
+    backend: RuntimeBackend
+
+
+class DiscoveredModel(Model):
+    in_catalog: bool = Field(description="An active catalog revision has this checksum")
+    estimate: DiscoveryEstimate | None
+
+
+class DiscoveryExclusion(Contract):
+    repo: HFRepo
+    file: Annotated[str, StringConstraints(min_length=1, max_length=1024)] | None
+    reason: Literal["license_not_allowed", "gated", "architecture_unsupported", "moe_not_estimated",
+                    "split_gguf_unsupported", "no_allowed_quant", "no_chat_template", "too_large",
+                    "metadata_unreadable"]
+
+
+class Discovery(Contract):
+    discovery_id: ID
+    format: Literal["gguf", "mlx"]
+    query: str
+    publishers: list[Annotated[str, StringConstraints(min_length=1, max_length=96)]]
+    found: list[DiscoveredModel]
+    excluded: list[DiscoveryExclusion]
+    fetched_at: str = Field(json_schema_extra={"format": "date-time"})
+
+
+class DiscoveryImport(Contract):
+    model_ids: Annotated[list[ID], Field(min_length=1, max_length=30)]
+
+    @model_validator(mode="after")
+    def unique(self):
+        if len(set(self.model_ids)) != len(self.model_ids):
+            raise ValueError("model ids must be unique")
+        return self
+
+
+class DiscoveryImported(Contract):
+    imported: list[ID] = Field(description="Catalog model_id now holding each requested record, in order")
 
 
 class RecommendationCreate(Contract):
@@ -422,9 +533,6 @@ class LogUpload(Contract):
     entries: Annotated[list[LogEntry], Field(min_length=1, max_length=100)]
 
 
-Source = Annotated[str, StringConstraints(max_length=4096, pattern=r"^https://[^\s]+$")]
-
-
 class LeaseAccelerator(Contract):
     """GPU binding of a runtime profile: llama.cpp gets `device` with all layers offloaded; MLX uses the
     default Metal device ("gpu")."""
@@ -492,16 +600,6 @@ class LeaseRuntime(Contract):
         if roles - ({"python_wheel"} if mlx else {"cuda_runtime"}) or (not mlx and len(self.extra_artifacts) > 4):
             raise ValueError("extra artifacts do not belong to this runtime")
         return self
-
-
-class LeaseModelFile(Contract):
-    """One file of an MLX model snapshot, copied from the pinned mlx-model-manifests contract."""
-    path: Annotated[str, StringConstraints(
-        max_length=1024, pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")] = Field(
-        description="Relative POSIX path inside the model directory (no dot segments)")
-    source: Source
-    checksum: Digest
-    size_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
 
 
 class LeaseModel(Contract):

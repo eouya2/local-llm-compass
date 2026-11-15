@@ -1,11 +1,14 @@
 """Pinned HW contract mlx-model-manifests-v1: the per-file list an MLX model lease carries.
 
-A catalog record of format "mlx" is dispatchable only when its (model_id, revision) has a manifest
-whose canonical digest equals the record's checksum and whose files add up to its size; otherwise
-it is never recommended, planned or leased (fail closed).
+A curated catalog record of format "mlx" is dispatchable only when its (model_id, revision) has a
+manifest whose canonical digest equals the record's checksum and whose files add up to its size. A
+discovered record (HF_PLAN C6/C9) carries its own `files`, bound the same way: the canonical digest of
+its repo (from `source`), revision and files must equal its checksum. Otherwise the record is never
+recommended, planned or leased (fail closed).
 """
 import hashlib
 import json
+import re
 
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -49,8 +52,30 @@ def load(table=None):
 MANIFESTS = load()
 
 
+def record_files(record):
+    """The discovered record's own `files` when they bind its checksum, size and tree source, else None."""
+    match = re.fullmatch(r"https://huggingface\.co/([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)"
+                         r"/tree/([a-f0-9]{40})", record["source"])
+    if match is None or match.group(2) != record["revision"]:
+        return None
+    try:
+        files = [m.LeaseModelFile.model_validate(item).model_dump() for item in record["files"]]
+    except ValueError:
+        return None
+    entry = {"repo": match.group(1), "revision": record["revision"], "files": files}
+    if (digest(entry) != record["checksum"] or sum(item["size_bytes"] for item in files) != record["size_bytes"]
+            or [item["path"] for item in files] != sorted({item["path"] for item in files})
+            or any(item["source"] != RESOLVE.format(repo=entry["repo"], revision=entry["revision"],
+                                                    path=item["path"]) for item in files)):
+        return None
+    return files
+
+
 def files_for(record, manifests=None):
-    """The lease `files` for one MLX catalog record, or None when no pinned manifest binds it."""
+    """The lease `files` for one MLX catalog record: its own (discovered) or the pinned manifest's
+    (curated); None when neither binds it."""
+    if record.get("files"):
+        return record_files(record)
     entry = (MANIFESTS if manifests is None else manifests).get((record["model_id"], record["revision"]))
     if (entry is None or digest(entry) != record["checksum"]
             or sum(item["size_bytes"] for item in entry["files"]) != record["size_bytes"]
@@ -60,16 +85,16 @@ def files_for(record, manifests=None):
 
 
 def dispatchable(record):
-    """GGUF records are single files; MLX records need a matching pinned manifest."""
+    """GGUF records are single files; MLX records need their files bound by the checksum."""
     return record["format"] == "gguf" or (record["format"] == "mlx" and files_for(record) is not None)
 
 
 def lease_model(record):
-    """The Lease.model for one catalog row (model_id, revision, source, checksum, size_bytes, format,
-    license, gated); raises ValueError when an MLX record has no matching manifest."""
-    value = dict(record)
-    if value.get("format") == "mlx":
-        files = files_for(value)
+    """The Lease.model for one catalog row (the LEASE_FIELDS, plus `files` when a discovered row carries
+    them); raises ValueError when an MLX record's files are not bound by its checksum."""
+    value = {key: record[key] for key in LEASE_FIELDS}
+    if value["format"] == "mlx":
+        files = files_for(record)
         if files is None:
             raise ValueError("MLX model has no matching pinned manifest")
         value["files"] = files
@@ -82,10 +107,10 @@ LEASE_FIELDS = ("model_id", "revision", "source", "checksum", "size_bytes", "for
 
 
 def tokenizer(record):
-    """{path: checksum} of the tokenizer files of a manifest-bound MLX record, or None."""
-    if record["format"] != "mlx" or files_for(record) is None:
+    """{path: checksum} of the tokenizer files of a bound MLX record, or None."""
+    files = files_for(record) if record["format"] == "mlx" else None
+    if files is None:
         return None
-    files = MANIFESTS[(record["model_id"], record["revision"])]["files"]
     return {item["path"]: item["checksum"] for item in files if item["path"] in TOKENIZER_FILES} or None
 
 
@@ -130,5 +155,5 @@ def speculative_lease(target, draft, num_draft_tokens):
     if draft_problem(target, draft) is not None:
         raise ValueError("draft model cannot speculate for this target")
     return m.LeaseSpeculative.model_validate({
-        "draft_model": lease_model({key: draft[key] for key in LEASE_FIELDS}),
+        "draft_model": lease_model(draft),
         "num_draft_tokens": num_draft_tokens}).model_dump()

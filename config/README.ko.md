@@ -49,3 +49,17 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 | `speculative` | 같은 모델·문맥을 draft 있음/없음으로 모두 측정했고 draft 쪽 생성 속도가 더 빠를 때만 붙음. 메모리는 draft를 포함한 측정값. 현재는 MLX·CUDA의 Qwen3 8B/14B(draft Qwen3-0.6B)만 해당 |
 
 측정 장비: [`docs/evidence/hw05/MODEL_MATRIX.ko.md`](../docs/evidence/hw05/MODEL_MATRIX.ko.md).
+
+## `model-discovery.json`
+
+백엔드가 `MODEL_DISCOVERY_POLICY`로 읽는 Hugging Face 모델 찾기 정책(`model-discovery-policy-v1`)입니다. compose는 이 파일을 api 컨테이너의 `/etc/compass/model-discovery.json`에 읽기 전용으로 마운트합니다. 다른 파일을 쓰려면 `.env`에 `MODEL_DISCOVERY_POLICY_FILE=경로`를 지정합니다. 파일이 없거나 형식이 틀리면 검색 API가 503을 돌려줍니다.
+
+|키|내용|
+|---|---|
+|`publishers`|형식별 검색 게시자. GGUF: ggml-org, Qwen, unsloth, bartowski, lmstudio-community와 원 개발사(google, microsoft, mistralai, ibm-granite, HuggingFaceTB, deepseek-ai). MLX: mlx-community, lmstudio-community|
+|`licenses`|허용 라이선스 태그(apache-2.0, mit, bsd-2-clause, bsd-3-clause)|
+|`quantizations`|GGUF 선호 순서(1.5B 미만은 Q8_0 우선)와 MLX `-4bit`/`-8bit` 규칙|
+|`max_artifact_bytes`|agent `MAX_ARTIFACT_BYTES`(48 GiB)와 같은 크기 상한|
+|`runtimes`|llama.cpp b12110·mlx-lm 0.32.2가 읽는 아키텍처 이름, MoE 계열, 제외 계열과 근거 URL|
+
+`architectures`와 재귀/하이브리드/diffusion 제외 목록은 고정 소스에서 생성합니다(`moe_architectures`, `non_generative`만 수동). 방법은 [`backend/MODEL_DISCOVERY.md`](../backend/MODEL_DISCOVERY.md).

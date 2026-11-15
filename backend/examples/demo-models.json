@@ -10,7 +10,16 @@
     "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q8_0.gguf",
     "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 751632384,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 8.5654
+    }
   },
   {
     "model_id": "qwen3-1-7b",
@@ -23,7 +32,16 @@
     "source": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf",
     "checksum": "sha256:d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 2031739904,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 5.0496
+    }
   },
   {
     "model_id": "qwen3-4b",
@@ -36,7 +54,16 @@
     "source": "https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf",
     "checksum": "sha256:ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 4022468096,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.9667
+    }
   },
   {
     "model_id": "qwen3-8b",
@@ -49,7 +76,16 @@
     "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
     "checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 8190735360,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.9107
+    }
   },
   {
     "model_id": "qwen3-14b",
@@ -62,7 +98,16 @@
     "source": "https://huggingface.co/ggml-org/Qwen3-14B-GGUF/resolve/af3732ec4e23a1dfff21a0479cd3545ace763e38/Qwen3-14B-Q4_K_M.gguf",
     "checksum": "sha256:5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 14768307200,
+      "layers": 40,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.8763
+    }
   },
   {
     "model_id": "qwen3-0-6b-mlx",
@@ -75,7 +120,16 @@
     "source": "https://huggingface.co/mlx-community/Qwen3-0.6B-8bit/tree/11de96878523501bcaa86104e3c186de07ff9068",
     "checksum": "sha256:33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 596049920,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 8.7157
+    }
   },
   {
     "model_id": "qwen3-1-7b-mlx",
@@ -88,7 +142,16 @@
     "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/tree/3b1b1768f8f8cf8351c712464f906e86c2b8269e",
     "checksum": "sha256:a83a37e994ae412ea771f12f50c6f80a796c2f7ce6d50ccb2fa15eecd151b311",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 1720574976,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.5753
+    }
   },
   {
     "model_id": "qwen3-4b-mlx",
@@ -101,7 +164,16 @@
     "source": "https://huggingface.co/mlx-community/Qwen3-4B-4bit/tree/4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
     "checksum": "sha256:130477bd579e850847691e40ea676a5dce389b7fbc7b8fb14d4987eed796797f",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 4022468096,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.5325
+    }
   },
   {
     "model_id": "qwen3-8b-mlx",
@@ -114,7 +186,16 @@
     "source": "https://huggingface.co/mlx-community/Qwen3-8B-4bit/tree/545dc4251c05440727734bcd94334791f6ab0192",
     "checksum": "sha256:b1fefe1bd94e9c2cef28519ac9cd72dc8a149439bc00008365c519183cef19a6",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 8190735360,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.5161
+    }
   },
   {
     "model_id": "qwen3-14b-mlx",
@@ -127,6 +208,15 @@
     "source": "https://huggingface.co/mlx-community/Qwen3-14B-4bit/tree/a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
     "checksum": "sha256:afc69da92a41577fd7d13a467bc2103e9cfb0d42f14ef12dfd3bcfb14c05b3c9",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 14768307200,
+      "layers": 40,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.509
+    }
   }
 ]

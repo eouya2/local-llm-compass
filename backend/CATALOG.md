@@ -110,6 +110,10 @@ python -m catalog_seed --deactivate
 
 MLX 항목(`format`="mlx", `quantization`="8bit"/"4bit", `source`=`https://huggingface.co/<repo>/tree/<revision>`)의 `checksum`은 고정 MLX manifest(`vendor/mlx-model-manifests`) 항목의 canonical digest, `size_bytes`는 파일 크기 합이다. seed는 MLX 항목마다 manifest가 이 값을 묶는지 확인하고, 맞지 않으면 등록하지 않는다.
 
+모든 모델 레코드는 선택 필드 `origin`(curated 기본/discovered), `architecture`, `hf`, `files`를 가진다(목록·조회 응답에는 항상 키가 있음).
+데모 10개는 curated이며 고정 GGUF 헤더·MLX config/safetensors 헤더에서 읽은 `architecture`를 가진다.
+Hugging Face에서 찾아 가져온 레코드(discovered)와 규칙은 `MODEL_DISCOVERY.md`에 있다. discovered MLX는 자기 `files`의 canonical digest가 checksum과 같아야 lease된다.
+
 ## 검증과 남은 작업
 
 backend에서 `python app.py`, `python -m pytest tests -m 'not database' -q`,

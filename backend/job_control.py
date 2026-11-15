@@ -333,12 +333,12 @@ FORMATS = {"llama.cpp": "gguf", "mlx": "mlx"}
 
 def lease_model(connection, configuration):
     row = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
-        license_id AS license,gated FROM model_revisions WHERE model_id=:id AND revision=:rev""",
+        license_id AS license,gated,files FROM model_revisions WHERE model_id=:id AND revision=:rev""",
         id=configuration["model_id"], rev=configuration["model_revision"]).mappings().first()
     try:
         if row is None or row["format"] != FORMATS.get(configuration["backend"]):
             raise ValueError("model format does not match the configured backend")
-        # MLX: the file list comes from the pinned manifest, which must bind the catalog checksum.
+        # MLX: the file list (pinned manifest or the discovered row's own) must bind the catalog checksum.
         return model_manifests.lease_model(row)
     except ValueError:
         raise conflict("Model revision is not an ungated GGUF file or pinned MLX snapshot for this backend",

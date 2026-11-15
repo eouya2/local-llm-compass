@@ -14010,6 +14010,602 @@
           }
         }
       }
+    },
+    "/api/v1/model-discovery": {
+      "post": {
+        "operationId": "post_model-discovery",
+        "summary": "/model-discovery",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "catalog_write",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discovery"
+                },
+                "example": {
+                  "discovery_id": "disc_0123456789abcdef0123456789abcdef",
+                  "format": "gguf",
+                  "query": "qwen3",
+                  "publishers": [
+                    "ggml-org",
+                    "Qwen"
+                  ],
+                  "found": [
+                    {
+                      "model_id": "hf-qwen-qwen3-8b-gguf-qwen3-8b-q4-k-m",
+                      "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+                      "format": "gguf",
+                      "quantization": "Q4_K_M",
+                      "size_bytes": 5027783488,
+                      "license": "apache-2.0",
+                      "gated": false,
+                      "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+                      "checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+                      "access_conditions": null,
+                      "support_evidence": [],
+                      "origin": "discovered",
+                      "architecture": {
+                        "family": "qwen3",
+                        "parameters": 8190735360,
+                        "layers": 36,
+                        "kv_heads": 8,
+                        "head_dim": 128,
+                        "context_length": 40960,
+                        "bits_per_weight": 4.9107
+                      },
+                      "hf": {
+                        "repo": "Qwen/Qwen3-8B-GGUF",
+                        "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF",
+                        "downloads": 833319,
+                        "likes": 390,
+                        "fetched_at": "2026-11-15T03:00:00Z"
+                      },
+                      "files": null,
+                      "in_catalog": true,
+                      "estimate": {
+                        "context_length": 8192,
+                        "memory_bytes": 7516192768,
+                        "generation_tokens_per_second": 21.5,
+                        "quality_score": 0.62,
+                        "platform_id": "cpu-linux",
+                        "backend": "cpu"
+                      }
+                    }
+                  ],
+                  "excluded": [
+                    {
+                      "repo": "Qwen/Qwen3-30B-A3B-GGUF",
+                      "file": "Qwen3-30B-A3B-Q4_K_M.gguf",
+                      "reason": "moe_not_estimated"
+                    },
+                    {
+                      "repo": "Qwen/Qwen3-8B-AWQ",
+                      "file": null,
+                      "reason": "no_allowed_quant"
+                    }
+                  ],
+                  "fetched_at": "2026-11-15T03:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "HF_UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "HF_UNAVAILABLE",
+                  "message": "HF_UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "x-required-permissions": [
+          "catalog:write"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoveryCreate"
+              },
+              "example": {
+                "format": "gguf",
+                "query": "qwen3",
+                "limit": 12,
+                "report_id": "report-1",
+                "context_length": 8192
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/model-discovery/{discovery_id}/import": {
+      "post": {
+        "operationId": "post_model-discovery_discovery_id_import",
+        "summary": "/model-discovery/{discovery_id}/import",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "catalog_write",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "201": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryImported"
+                },
+                "example": {
+                  "imported": [
+                    "qwen3-8b"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "HF_UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "HF_UNAVAILABLE",
+                  "message": "HF_UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "discovery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [
+          "catalog:write"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoveryImport"
+              },
+              "example": {
+                "model_ids": [
+                  "hf-qwen-qwen3-8b-gguf-qwen3-8b-q4-k-m"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14032,6 +14628,67 @@
             "accepted": true
           }
         ]
+      },
+      "Architecture": {
+        "additionalProperties": false,
+        "description": "Read from the model's own files: GGUF header (general.architecture, <arch>.block_count,\n.attention.head_count_kv, .attention.key_length or embedding_length/head_count, .context_length) or\nMLX config.json. `parameters` counts the unquantized elements of the tensors stored in that file.",
+        "properties": {
+          "family": {
+            "description": "GGUF general.architecture / MLX config model_type",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+            "title": "Family",
+            "type": "string"
+          },
+          "parameters": {
+            "maximum": 9007199254740992,
+            "minimum": 1,
+            "title": "Parameters",
+            "type": "integer"
+          },
+          "layers": {
+            "maximum": 100000,
+            "minimum": 1,
+            "title": "Layers",
+            "type": "integer"
+          },
+          "kv_heads": {
+            "maximum": 100000,
+            "minimum": 1,
+            "title": "Kv Heads",
+            "type": "integer"
+          },
+          "head_dim": {
+            "maximum": 1048576,
+            "minimum": 1,
+            "title": "Head Dim",
+            "type": "integer"
+          },
+          "context_length": {
+            "description": "Native context of the file",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "title": "Context Length",
+            "type": "integer"
+          },
+          "bits_per_weight": {
+            "description": "size_bytes * 8 / parameters, 4 decimals",
+            "exclusiveMinimum": 0,
+            "maximum": 64,
+            "title": "Bits Per Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "family",
+          "parameters",
+          "layers",
+          "kv_heads",
+          "head_dim",
+          "context_length",
+          "bits_per_weight"
+        ],
+        "title": "Architecture",
+        "type": "object"
       },
       "Artifact": {
         "additionalProperties": false,
@@ -15163,6 +15820,528 @@
           }
         ]
       },
+      "DiscoveredModel": {
+        "additionalProperties": false,
+        "properties": {
+          "model_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "format": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Format",
+            "type": "string"
+          },
+          "quantization": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantization"
+          },
+          "size_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "license": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "License",
+            "type": "string"
+          },
+          "gated": {
+            "title": "Gated",
+            "type": "boolean"
+          },
+          "source": {
+            "pattern": "^https://[^\\s]+$",
+            "title": "Source",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "access_conditions": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Conditions"
+          },
+          "support_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/SupportEvidence"
+            },
+            "title": "Support Evidence",
+            "type": "array"
+          },
+          "origin": {
+            "default": "curated",
+            "description": "discovered = imported from a Hugging Face model discovery",
+            "enum": [
+              "curated",
+              "discovered"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "architecture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Architecture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "hf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HFSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeaseModelFile"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Discovered MLX snapshots only; checksum = canonical manifest digest of these",
+            "title": "Files"
+          },
+          "in_catalog": {
+            "description": "An active catalog revision has this checksum",
+            "title": "In Catalog",
+            "type": "boolean"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscoveryEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model_id",
+          "revision",
+          "format",
+          "quantization",
+          "size_bytes",
+          "license",
+          "gated",
+          "source",
+          "checksum",
+          "access_conditions",
+          "support_evidence",
+          "in_catalog",
+          "estimate"
+        ],
+        "title": "DiscoveredModel",
+        "type": "object"
+      },
+      "Discovery": {
+        "additionalProperties": false,
+        "properties": {
+          "discovery_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Discovery Id",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "gguf",
+              "mlx"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "publishers": {
+            "items": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Publishers",
+            "type": "array"
+          },
+          "found": {
+            "items": {
+              "$ref": "#/components/schemas/DiscoveredModel"
+            },
+            "title": "Found",
+            "type": "array"
+          },
+          "excluded": {
+            "items": {
+              "$ref": "#/components/schemas/DiscoveryExclusion"
+            },
+            "title": "Excluded",
+            "type": "array"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "discovery_id",
+          "format",
+          "query",
+          "publishers",
+          "found",
+          "excluded",
+          "fetched_at"
+        ],
+        "title": "Discovery",
+        "type": "object",
+        "examples": [
+          {
+            "discovery_id": "disc_0123456789abcdef0123456789abcdef",
+            "format": "gguf",
+            "query": "qwen3",
+            "publishers": [
+              "ggml-org",
+              "Qwen"
+            ],
+            "found": [
+              {
+                "model_id": "hf-qwen-qwen3-8b-gguf-qwen3-8b-q4-k-m",
+                "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+                "format": "gguf",
+                "quantization": "Q4_K_M",
+                "size_bytes": 5027783488,
+                "license": "apache-2.0",
+                "gated": false,
+                "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+                "checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+                "access_conditions": null,
+                "support_evidence": [],
+                "origin": "discovered",
+                "architecture": {
+                  "family": "qwen3",
+                  "parameters": 8190735360,
+                  "layers": 36,
+                  "kv_heads": 8,
+                  "head_dim": 128,
+                  "context_length": 40960,
+                  "bits_per_weight": 4.9107
+                },
+                "hf": {
+                  "repo": "Qwen/Qwen3-8B-GGUF",
+                  "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF",
+                  "downloads": 833319,
+                  "likes": 390,
+                  "fetched_at": "2026-11-15T03:00:00Z"
+                },
+                "files": null,
+                "in_catalog": true,
+                "estimate": {
+                  "context_length": 8192,
+                  "memory_bytes": 7516192768,
+                  "generation_tokens_per_second": 21.5,
+                  "quality_score": 0.62,
+                  "platform_id": "cpu-linux",
+                  "backend": "cpu"
+                }
+              }
+            ],
+            "excluded": [
+              {
+                "repo": "Qwen/Qwen3-30B-A3B-GGUF",
+                "file": "Qwen3-30B-A3B-Q4_K_M.gguf",
+                "reason": "moe_not_estimated"
+              },
+              {
+                "repo": "Qwen/Qwen3-8B-AWQ",
+                "file": null,
+                "reason": "no_allowed_quant"
+              }
+            ],
+            "fetched_at": "2026-11-15T03:00:00Z"
+          }
+        ]
+      },
+      "DiscoveryCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "enum": [
+              "gguf",
+              "mlx"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 100,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Query",
+            "type": "string"
+          },
+          "limit": {
+            "default": 12,
+            "maximum": 30,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The owner's capability report used for estimates",
+            "title": "Report Id"
+          },
+          "context_length": {
+            "default": 8192,
+            "maximum": 131072,
+            "minimum": 512,
+            "title": "Context Length",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "title": "DiscoveryCreate",
+        "type": "object",
+        "examples": [
+          {
+            "format": "gguf",
+            "query": "qwen3",
+            "limit": 12,
+            "report_id": "report-1",
+            "context_length": 8192
+          }
+        ]
+      },
+      "DiscoveryEstimate": {
+        "additionalProperties": false,
+        "description": "C8 estimate for the report's first runtime of this format that has an estimator (not measured).",
+        "properties": {
+          "context_length": {
+            "minimum": 1,
+            "title": "Context Length",
+            "type": "integer"
+          },
+          "memory_bytes": {
+            "minimum": 0,
+            "title": "Memory Bytes",
+            "type": "integer"
+          },
+          "generation_tokens_per_second": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generation Tokens Per Second"
+          },
+          "quality_score": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Score"
+          },
+          "platform_id": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Platform Id",
+            "type": "string"
+          },
+          "backend": {
+            "enum": [
+              "cpu",
+              "metal",
+              "cuda",
+              "vulkan",
+              "mlx"
+            ],
+            "title": "Backend",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context_length",
+          "memory_bytes",
+          "generation_tokens_per_second",
+          "quality_score",
+          "platform_id",
+          "backend"
+        ],
+        "title": "DiscoveryEstimate",
+        "type": "object"
+      },
+      "DiscoveryExclusion": {
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+            "title": "Repo",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "reason": {
+            "enum": [
+              "license_not_allowed",
+              "gated",
+              "architecture_unsupported",
+              "moe_not_estimated",
+              "split_gguf_unsupported",
+              "no_allowed_quant",
+              "no_chat_template",
+              "too_large",
+              "metadata_unreadable"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "file",
+          "reason"
+        ],
+        "title": "DiscoveryExclusion",
+        "type": "object"
+      },
+      "DiscoveryImport": {
+        "additionalProperties": false,
+        "properties": {
+          "model_ids": {
+            "items": {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Model Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model_ids"
+        ],
+        "title": "DiscoveryImport",
+        "type": "object",
+        "examples": [
+          {
+            "model_ids": [
+              "hf-qwen-qwen3-8b-gguf-qwen3-8b-q4-k-m"
+            ]
+          }
+        ]
+      },
+      "DiscoveryImported": {
+        "additionalProperties": false,
+        "properties": {
+          "imported": {
+            "description": "Catalog model_id now holding each requested record, in order",
+            "items": {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+              "type": "string"
+            },
+            "title": "Imported",
+            "type": "array"
+          }
+        },
+        "required": [
+          "imported"
+        ],
+        "title": "DiscoveryImported",
+        "type": "object",
+        "examples": [
+          {
+            "imported": [
+              "qwen3-8b"
+            ]
+          }
+        ]
+      },
       "Empty": {
         "additionalProperties": false,
         "properties": {},
@@ -15205,6 +16384,7 @@
               "NOT_FOUND",
               "CONFLICT",
               "NOT_IMPLEMENTED",
+              "HF_UNAVAILABLE",
               "UNAVAILABLE"
             ],
             "title": "Code",
@@ -15322,6 +16502,46 @@
             }
           }
         ]
+      },
+      "HFSource": {
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+            "title": "Repo",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 4096,
+            "pattern": "^https://[^\\s]+$",
+            "title": "Url",
+            "type": "string"
+          },
+          "downloads": {
+            "minimum": 0,
+            "title": "Downloads",
+            "type": "integer"
+          },
+          "likes": {
+            "minimum": 0,
+            "title": "Likes",
+            "type": "integer"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "url",
+          "downloads",
+          "likes",
+          "fetched_at"
+        ],
+        "title": "HFSource",
+        "type": "object"
       },
       "Heartbeat": {
         "additionalProperties": false,
@@ -16372,7 +17592,7 @@
       },
       "LeaseModelFile": {
         "additionalProperties": false,
-        "description": "One file of an MLX model snapshot, copied from the pinned mlx-model-manifests contract.",
+        "description": "One file of an MLX model snapshot: from the pinned mlx-model-manifests contract (curated) or the\ncatalog record's own `files` (discovered).",
         "properties": {
           "path": {
             "description": "Relative POSIX path inside the model directory (no dot segments)",
@@ -16829,6 +18049,56 @@
             },
             "title": "Support Evidence",
             "type": "array"
+          },
+          "origin": {
+            "default": "curated",
+            "description": "discovered = imported from a Hugging Face model discovery",
+            "enum": [
+              "curated",
+              "discovered"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "architecture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Architecture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "hf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HFSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeaseModelFile"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Discovered MLX snapshots only; checksum = canonical manifest digest of these",
+            "title": "Files"
           }
         },
         "required": [
@@ -16951,6 +18221,56 @@
             },
             "title": "Support Evidence",
             "type": "array"
+          },
+          "origin": {
+            "default": "curated",
+            "description": "discovered = imported from a Hugging Face model discovery",
+            "enum": [
+              "curated",
+              "discovered"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "architecture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Architecture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "hf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HFSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeaseModelFile"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Discovered MLX snapshots only; checksum = canonical manifest digest of these",
+            "title": "Files"
           },
           "active": {
             "title": "Active",

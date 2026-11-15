@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 import models as m
 from app import app
-from contract import OPERATIONS, POLL, ROOT, authorize, transition_allowed
+from contract import KEYLESS, OPERATIONS, ROOT, authorize, transition_allowed
 from hardware import validate_hardware
 
 SPEC = app.openapi()
@@ -35,9 +35,9 @@ def test_operations_have_auth_errors_and_fail_closed(operation):
     assert {"400", "401", "403", "404", "409", "501", str(status)} <= op["responses"].keys()
     if body:
         assert body.__name__ in EXAMPLES
-        # The runner chat poll is read-only (POLL): it needs no Idempotency-Key.
+        # The runner chat poll is read-only and every discovery search is new (KEYLESS): no Idempotency-Key.
         assert any(p["name"] == "Idempotency-Key" and p["required"] for p in op["parameters"]) == (
-            bool(roles) and suffix != POLL)
+            bool(roles) and suffix not in KEYLESS)
     path = "/api/v1" + suffix
     for segment in suffix.split("/"):
         if segment.startswith("{"):

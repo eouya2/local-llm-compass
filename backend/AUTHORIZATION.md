@@ -54,6 +54,8 @@
 | GET | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
 | POST | /api/v1/jobs/{job_id}/chat/next | agent, worker | assigned_runner | - |
 | POST | /api/v1/jobs/{job_id}/chat/messages/{message_id}/reply | agent, worker | assigned_runner | - |
+| POST | /api/v1/model-discovery | user | catalog_write | catalog:write |
+| POST | /api/v1/model-discovery/{discovery_id}/import | user | catalog_write | catalog:write |
 
 인증 실패 401, 역할/추가 권한/scope 불허 403, 타인/미존재 404.
 owner_references: 본문 참조까지 소유권/연결 검사. assigned_runner: 활성 lease와 DB 배정 runner 검사.

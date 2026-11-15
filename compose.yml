@@ -42,10 +42,14 @@ services:
       RUNNER_LIFECYCLE_POLICY: '${RUNNER_LIFECYCLE_POLICY:-{"enrollment_ttl_seconds":600,"access_ttl_seconds":3600,"offline_after_seconds":60}}'
       # REC-08 CPU options (memory evidence per model/machine); see config/README.ko.md.
       REC08_CPU_INPUTS: /etc/compass/rec08-cpu-inputs.json
+      # Hugging Face discovery policy (publishers, licenses, runtime architectures); see config/README.ko.md.
+      MODEL_DISCOVERY_POLICY: /etc/compass/model-discovery.json
+      HF_HUB_DISABLE_TELEMETRY: "1"
       # 1 = register the six pinned demo GGUF models at start (idempotent).
       SEED_DEMO_MODELS: ${SEED_DEMO_MODELS:-1}
     volumes:
       - ${REC08_CPU_INPUTS_FILE:-./config/rec08-cpu-inputs.demo.json}:/etc/compass/rec08-cpu-inputs.json:ro
+      - ${MODEL_DISCOVERY_POLICY_FILE:-./config/model-discovery.json}:/etc/compass/model-discovery.json:ro
     depends_on:
       db:
         condition: service_healthy

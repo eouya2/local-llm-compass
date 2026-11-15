@@ -38,9 +38,16 @@ CPU의 llama.cpp 경로는 최소 필수 실행 목표로 유지합니다. GPU �
 | 후보 | 활용 검토 범위 | 연결 작업 |
 | --- | --- | --- |
 | psutil의 추가 API | RAM 조회 외 CPU·디스크·프로세스 수집은 별도 요구가 있을 때 검토. GPU 상세 감지나 cgroup 예산 계산을 대신하지 않음 | HW-03·05 |
-| [huggingface_hub](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api) | 모델 메타데이터 수집과 revision 고정 다운로드·캐시. 카드의 라이선스 누락은 unknown으로 보존하고 모델별 사용 조건은 별도 확인 | BE-03, REC-06, HW-04 |
 
-`psutil`의 RAM 조회는 위 선택 의존성으로 연동했으며 나머지 용도는 후보입니다. `huggingface_hub`는 아직 미도입 후보이고 [라이선스](https://github.com/huggingface/huggingface_hub/blob/main/LICENSE)는 Apache-2.0입니다. 최초 온라인 조회·다운로드와 DB/파일 캐시를 통한 오프라인 동작은 구분합니다.
+`psutil`의 RAM 조회는 위 선택 의존성으로 연동했으며 나머지 용도는 후보입니다.
+
+## 연동한 공통 기능
+
+| 도구 | 연동 기능 | 버전·라이선스 | 검증 |
+| --- | --- | --- | --- |
+| [huggingface_hub](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api) | Hugging Face 모델 찾기(HF_PLAN C7, `backend/model_discovery.py`): 신뢰 게시자 `list_models`, `model_info(files_metadata=True)`로 revision·LFS sha256·크기, 공유 HTTP 세션으로 GGUF·safetensors 헤더 Range 읽기. 토큰 없이 공개 메타데이터만 사용하고 gated 저장소는 제외 | `huggingface_hub>=2.4,<3` (`backend/pyproject.toml`), [Apache-2.0](https://github.com/huggingface/huggingface_hub/blob/main/LICENSE) | 기록한 HF API 응답으로 네트워크 없는 테스트(`backend/tests/test_model_discovery*.py`), 2026-11-15 huggingface.co 실제 검색과 curated 10개의 고정 revision 재현(`backend/MODEL_DISCOVERY.md`) |
+
+모델 가중치 다운로드·캐시는 여전히 agent의 revision 고정 URL·sha256 검증 경로가 담당합니다(HW-04).
 
 ## 역할별 완료 증적
 

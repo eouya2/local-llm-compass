@@ -14,6 +14,7 @@ from runner_lifecycle import router as runner_lifecycle_router
 from job_control import router as job_control_router
 from chat import router as chat_router
 from recommendations_api import router as recommendation_router
+from model_discovery import router as discovery_router
 
 from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
 from models import Dataset as Dataset, TrainingRow as TrainingRow
@@ -66,7 +67,7 @@ async def contract_only(request: Request):
 
 
 routers = (catalog_router, capabilities_router, runner_lifecycle_router, job_control_router, chat_router,
-           recommendation_router)
+           recommendation_router, discovery_router)
 for router in routers:
     app.include_router(router)
 implemented = {(method.lower(), route.path) for router in routers for route in router.routes for method in route.methods}

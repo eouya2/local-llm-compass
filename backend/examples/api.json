@@ -1452,5 +1452,86 @@
       "artifacts": [],
       "artifacts_absent_reason": "result_pending"
     }
+  },
+  "DiscoveryCreate": {
+    "format": "gguf",
+    "query": "qwen3",
+    "limit": 12,
+    "report_id": "report-1",
+    "context_length": 8192
+  },
+  "Discovery": {
+    "discovery_id": "disc_0123456789abcdef0123456789abcdef",
+    "format": "gguf",
+    "query": "qwen3",
+    "publishers": [
+      "ggml-org",
+      "Qwen"
+    ],
+    "found": [
+      {
+        "model_id": "hf-qwen-qwen3-8b-gguf-qwen3-8b-q4-k-m",
+        "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+        "format": "gguf",
+        "quantization": "Q4_K_M",
+        "size_bytes": 5027783488,
+        "license": "apache-2.0",
+        "gated": false,
+        "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+        "checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+        "access_conditions": null,
+        "support_evidence": [],
+        "origin": "discovered",
+        "architecture": {
+          "family": "qwen3",
+          "parameters": 8190735360,
+          "layers": 36,
+          "kv_heads": 8,
+          "head_dim": 128,
+          "context_length": 40960,
+          "bits_per_weight": 4.9107
+        },
+        "hf": {
+          "repo": "Qwen/Qwen3-8B-GGUF",
+          "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF",
+          "downloads": 833319,
+          "likes": 390,
+          "fetched_at": "2026-11-15T03:00:00Z"
+        },
+        "files": null,
+        "in_catalog": true,
+        "estimate": {
+          "context_length": 8192,
+          "memory_bytes": 7516192768,
+          "generation_tokens_per_second": 21.5,
+          "quality_score": 0.62,
+          "platform_id": "cpu-linux",
+          "backend": "cpu"
+        }
+      }
+    ],
+    "excluded": [
+      {
+        "repo": "Qwen/Qwen3-30B-A3B-GGUF",
+        "file": "Qwen3-30B-A3B-Q4_K_M.gguf",
+        "reason": "moe_not_estimated"
+      },
+      {
+        "repo": "Qwen/Qwen3-8B-AWQ",
+        "file": null,
+        "reason": "no_allowed_quant"
+      }
+    ],
+    "fetched_at": "2026-11-15T03:00:00Z"
+  },
+  "DiscoveryImport": {
+    "model_ids": [
+      "hf-qwen-qwen3-8b-gguf-qwen3-8b-q4-k-m"
+    ]
+  },
+  "DiscoveryImported": {
+    "imported": [
+      "qwen3-8b"
+    ]
   }
 }

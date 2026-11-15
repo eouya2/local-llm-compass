@@ -21,6 +21,7 @@ conditional 행이 남아 있는 상태의 역방향 변경은 검증 실패로 
 `0006_lease_outlives_consent`는 claim된 lease의 갱신을 계획·동의 만료와 분리한다(동의가 active이거나 취소 요청이면 갱신 허용).
 `0007_chat_messages`는 `jobs.input` CHECK에 대화 형식(`mode`="chat", 정수 `idle_timeout_seconds` 60~3600)을 추가하고, 작업별 대화 표 `chat_messages`(작업 FK `ON DELETE CASCADE`, 저장 순서 `seq`, user/assistant 형식 CHECK, 메시지당 답 1개 unique index)와 trigger를 만든다. `chat_session_start`는 대화 작업 생성 시 prompt를 1번 메시지로 넣고, `guard_chat_message`는 대화 작업이 아닌 곳의 메시지와 원문 변경, `pending`→`answered|failed` 외 상태 변경을 거부한다.
 역방향 변경은 대화 표를 삭제하며, 대화 작업이 남아 있으면 입력 CHECK 복원이 실패해 이력을 보존한다.
+`0008_model_discovery`는 `model_revisions`에 `origin`(curated|discovered, 기본 curated), `architecture`·`hf`·`files`(jsonb)와 CHECK(discovered는 architecture·hf 필수, `files`는 discovered MLX만)를 추가하고, 소유자별 Hugging Face 검색 결과 표 `model_discoveries`(24시간 만료)를 만든다. 새 열도 revision 불변 trigger가 보호한다. 기존 curated 데모 revision은 (model_id, revision, checksum)이 일치할 때만 고정 파일에서 읽은 architecture로 한 번 채운다(trigger를 그 UPDATE 동안만 끔). 역방향 변경은 표와 열을 삭제하며 discovered 행은 메타데이터 없는 일반 행으로 남는다. 자세한 내용은 `MODEL_DISCOVERY.md`.
 공유된 migration은 수정하지 않고 새 revision으로 변경한다. 자동 생성은 사용하지 않는다.
 `database.py`는 연결만 만들며 import 시 접속하거나 테이블을 생성하지 않는다.
 

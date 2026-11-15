@@ -7,6 +7,7 @@ import database
 from catalog import execute, register
 from contract import ROOT
 from model_manifests import dispatchable
+from models import Model
 from validation import validate_payload
 
 
@@ -42,9 +43,13 @@ def provision_example(connection, *, deactivate=False):
 
 
 def load_demo_models():
-    models = json.loads((ROOT / "examples/demo-models.json").read_text(encoding="utf-8"))
-    if not models or any(validate_payload("Model", model) for model in models):
+    raw = json.loads((ROOT / "examples/demo-models.json").read_text(encoding="utf-8"))
+    if not raw or any(validate_payload("Model", model) for model in raw):
         raise ValueError("Invalid demo model metadata")
+    # Curated records (no `origin`) with every optional catalog field at its default.
+    models = [Model.model_validate(model).model_dump() for model in raw]
+    if any(model["origin"] != "curated" or model["architecture"] is None for model in models):
+        raise ValueError("Demo models are curated and record their architecture")
     # Every demo model must be leasable: MLX snapshots need their pinned manifest (canonical digest).
     if not all(dispatchable(model) for model in models):
         raise ValueError("Demo MLX model does not match its pinned manifest")
