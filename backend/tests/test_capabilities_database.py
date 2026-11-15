@@ -14,10 +14,12 @@ from app import app
 import capabilities as api
 import catalog
 from contract import ROOT, plan_digest
-from test_database import db, sql, CONFIG, add_job
+import test_database
+from test_database import sql, CONFIG, add_job
 from validation import validate_payload
 
 pytestmark = pytest.mark.database
+db = test_database.db  # pytest fixture
 AGENT = catalog.Principal("alice", "agent", runner_id="runner1", host_id="host1")
 
 
