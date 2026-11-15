@@ -63,7 +63,7 @@ def write_tree(tmp_path, matrices, platforms):
     return {"reserved_bytes": 2 * GIB, "valid_days": 60, "evidence_commit": "0" * 40,
             "matrices": list(matrices), "platforms": platforms,
             # 0.5 GiB of KV for LARGE at 2048 tokens; the draft (SMALL) adds none.
-            "mlx_kv_bytes_per_token": {SMALL: 0, LARGE: GIB // 4096}}
+            "kv_bytes_per_token": {SMALL: 0, LARGE: GIB // 4096}}
 
 
 CPU_APPLE = {"platform_id": "cpu-apple", "row": "cpu-apple-inference", "os": "macos", "architecture": "aarch64",
@@ -177,8 +177,8 @@ def test_mlx_keeps_the_faster_measured_draft_config_and_its_memory(tmp_path):
     (tmp_path / "draft.json").write_text(json.dumps(matrix("macos", "aarch64", spec, "mlx-mac", speculative=draft)))
     option, = build_inputs.build(spec_tree, root=tmp_path)["options"]
     assert "speculative" not in option and option["memory_bytes"] == 2 * GIB  # 1.5 GiB x 1.2 -> 2 GiB
-    del spec_tree["mlx_kv_bytes_per_token"][LARGE]
-    with pytest.raises(ValueError, match="mlx_kv_bytes_per_token"):
+    del spec_tree["kv_bytes_per_token"][LARGE]
+    with pytest.raises(ValueError, match="kv_bytes_per_token"):
         build_inputs.build(spec_tree, root=tmp_path)
 
 
@@ -215,3 +215,110 @@ def test_measured_speed_only_for_options_measured_on_their_machine_class(tmp_pat
     assert got[("nvidia-spark", LARGE, 2048)]["speed"]["tokens_per_second"] == 26.3
     # Discrete VRAM borrows the unified-memory run (confidence low): no speed of another machine class.
     assert all("speed" not in got[("nvidia-wsl", model, 2048)] for model in (SMALL, LARGE))
+
+
+def test_excluded_tool_ids_are_skipped_and_other_unknown_models_still_fail(tmp_path):
+    arm = matrix("macos", "aarch64", {(SMALL, 2048): {}, (LARGE, 2048): {}})
+    arm["models"].append({"id": "smollm3-3b-q4_k_m", "sha256": "e" * 64})  # no longer in the catalog
+    arm["results"].append({"model": "smollm3-3b-q4_k_m", "runs": arm["results"][0]["runs"]})
+    spec = write_tree(tmp_path, {"arm.json": arm}, [CPU_APPLE])
+    with pytest.raises(ValueError, match="smollm3-3b-q4_k_m is not in the catalog"):
+        build_inputs.build(spec, root=tmp_path)
+    spec["excluded_models"] = ["smollm3-3b-q4_k_m"]
+    assert set(options(build_inputs.build(spec, root=tmp_path))) == {("cpu-apple", SMALL, 2048),
+                                                                      ("cpu-apple", LARGE, 2048)}
+    # A listed model is skipped even while the catalog still has it (removed from the product).
+    spec["excluded_models"].append(LARGE)
+    got = options(build_inputs.build(spec, root=tmp_path))
+    assert set(got) == {("cpu-apple", SMALL, 2048)} and got[("cpu-apple", SMALL, 2048)]["quality_rank"] == 1
+
+
+def quality_report(models, per_language=2):
+    items = [{"id": f"{language}:x/test/{index}", "predicted": "A", "correct": True}
+             for language in ("ko", "en") for index in range(per_language)]
+    return {"schema_version": "hw05-quality-v1", "comparison_group": "global-mmlu@0e619dbeb342:test:ko2+en2:seed1:v1",
+            "eval": {"languages": ["ko", "en"], "sample": {"per_language": per_language}},
+            "models": [{"model_id": model_id, "model_checksum": CATALOG[model_id]["checksum"], "accuracy": accuracy,
+                        "total": 2 * per_language, "items": items} for model_id, accuracy in models.items()]}
+
+
+def test_quality_is_the_model_files_measured_score_on_every_platform(tmp_path):
+    run = {"offloaded_layers": [29, 29], "device_buffers_mib": {"CUDA0": 1024.0}}
+    spec = write_tree(tmp_path, {
+        "arm.json": matrix("macos", "aarch64", {(SMALL, 2048): {}, (LARGE, 2048): {}}),
+        "spark.json": matrix("linux", "aarch64", {(SMALL, 2048): run}, "cuda13-arm"),
+        "quality.json": quality_report({SMALL: 0.5})}, [CPU_APPLE, CPU_WSL, SPARK, NVIDIA_WSL])
+    spec["matrices"].remove("quality.json")
+    spec["quality"] = "quality.json"
+    got = options(build_inputs.build(spec, root=tmp_path))
+    expected = {"score": 0.5, "comparison_group": "global-mmlu@0e619dbeb342:test:ko2+en2:seed1:v1",
+                "reference": "https://github.com/eouya2/local-llm-compass/blob/" + "0" * 40 + "/quality.json"}
+    assert [key for key, option in got.items() if option.get("quality") == expected] == [
+        key for key in got if key[1] == SMALL] and len([key for key in got if key[1] == SMALL]) == 4
+    assert all("quality" not in option for key, option in got.items() if key[1] == LARGE)
+    report = quality_report({SMALL: 0.5})
+    report["models"][0]["items"].pop()
+    (tmp_path / "quality.json").write_text(json.dumps(report), encoding="utf-8")
+    with pytest.raises(ValueError, match="whole sample"):
+        build_inputs.build(spec, root=tmp_path)
+
+
+def test_long_contexts_without_a_measurement_are_extrapolated_low_keeping_their_class_speed(tmp_path):
+    labelled = {"machine_label": "m5", "parameters": {"prompt_sha256": "ab" * 32, "max_tokens": 128}}
+    arm = matrix("macos", "aarch64", {(LARGE, 2048): {"peak_rss_bytes_max": 4 * GIB},
+                                      (LARGE, 8192): {"peak_rss_bytes_max": 5 * GIB},
+                                      (LARGE, 16384): {"peak_rss_bytes_max": 6 * GIB}}) | labelled
+    x86 = matrix("linux", "x86_64", {(LARGE, 2048): {"peak_rss_bytes_max": 3 * GIB}}) | labelled
+    spec = write_tree(tmp_path, {"arm.json": arm, "x86.json": x86}, [CPU_APPLE, CPU_WSL])
+    spec |= {"contexts": [2048, 8192, 16384, 32768, 65536], "max_context_tokens": 32768}
+    got = options(build_inputs.build(spec, root=tmp_path))
+    assert sorted(key[2] for key in got if key[0] == "cpu-apple") == [2048, 8192, 16384, 32768]
+    assert all(option["max_context_tokens"] == 32768 for option in got.values())
+    measured, extrapolated = got[("cpu-apple", LARGE, 16384)], got[("cpu-apple", LARGE, 32768)]
+    assert measured["memory_confidence"] == "medium" and measured["speed"]["tokens_per_second"] == 10.0
+    # 6 GiB at 16384 + 16384 more tokens x 256 KiB/token (4 GiB) = 10 GiB x 1.2 -> 12 GiB.
+    assert (extrapolated["memory_bytes"], extrapolated["memory_confidence"]) == (12 * GIB, "low")
+    # Same prompt and token count measured at 16384 on this class: the speed carries over, so a
+    # long-context option never knocks the target off measured-speed ranking.
+    assert extrapolated["speed"] == measured["speed"] and extrapolated["memory_reference"].endswith("/arm.json")
+    # x86 measured only 2048: its own class extrapolates (3 GiB + 6144 x 256 KiB = 4.5 GiB -> 5.5 GiB)
+    # rather than borrowing the arm64 measurement at 8192.
+    wsl = got[("cpu-wsl", LARGE, 8192)]
+    assert (wsl["memory_bytes"], wsl["memory_confidence"], wsl["memory_reference"][-8:]) == (
+        int(5.5 * GIB), "low", "x86.json")
+    assert wsl["speed"]["comparison_group"] == got[("cpu-wsl", LARGE, 2048)]["speed"]["comparison_group"]
+
+
+def test_extrapolated_mlx_option_adds_the_draft_kv_and_check_compares_with_measurement(tmp_path):
+    draft = {"draft_model_id": SMALL, "num_draft_tokens": 3}
+    runs = {(LARGE, 8192): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes": GIB},
+            (LARGE, 16384): {"peak_rss_bytes_max": GIB, "mlx_peak_memory_bytes": int(1.25 * GIB)}}
+    spec = write_tree(tmp_path, {"draft.json": matrix("macos", "aarch64", runs, "mlx-mac", speculative=draft)},
+                      [APPLE_MLX])
+    spec |= {"contexts": [8192, 16384, 32768], "kv_bytes_per_token": {SMALL: GIB // 16384, LARGE: GIB // 8192}}
+    got = options(build_inputs.build(spec, root=tmp_path))
+    # MLX need at 16384: 1.25 GiB peak + (64 + 128 KiB/token) x 16384 = 4.25 GiB; +16384 tokens -> 7.25 GiB.
+    assert got[("apple-metal", LARGE, 16384)]["memory_bytes"] == build_inputs.candidate_bytes(int(4.25 * GIB))
+    option = got[("apple-metal", LARGE, 32768)]
+    assert (option["memory_bytes"], option["memory_confidence"], option["speculative"]) == (
+        build_inputs.candidate_bytes(int(7.25 * GIB)), "low", draft)
+    row, = build_inputs.check_extrapolation(spec, root=tmp_path)["rows"]
+    # From 8192: 1 GiB peak + 192 KiB/token x 8192 (1.5 GiB) + 8192 more tokens (1.5 GiB) = 4.0 GiB;
+    # measured at 16384: 1.25 GiB + 3 GiB = 4.25 GiB.
+    assert (row["context_tokens"], row["predicted_need_bytes"], row["measured_need_bytes"]) == (
+        16384, 4 * GIB, int(4.25 * GIB))
+    assert row["error_percent"] == round(100 * (4 - 4.25) / 4.25, 2) and row["speculative"] == draft
+
+
+def test_extrapolated_kv_is_counted_as_the_memory_model_counts_it(tmp_path):
+    # Unified llama.cpp (Spark CUDA, Apple Metal): the device KV is also in the process RSS, so the
+    # measured need grows 2x the KV per token; discrete VRAM counts the device buffer only (1x).
+    run = {"peak_rss_bytes_max": GIB, "offloaded_layers": [41, 41], "device_buffers_mib": {"CUDA0": 1024.0}}
+    spec = write_tree(tmp_path, {"spark.json": matrix("linux", "aarch64", {(LARGE, 2048): run}, "cuda13-arm")},
+                      [SPARK, NVIDIA_WSL])
+    spec |= {"contexts": [2048, 6144], "kv_bytes_per_token": {LARGE: GIB // 4096}}  # 4096 tokens = 1 GiB of KV
+    got = options(build_inputs.build(spec, root=tmp_path))
+    # Spark: 2 GiB + 2 x 1 GiB = 4 GiB x 1.2 -> 5 GiB; WSL VRAM: 1.5 GiB + 1 GiB = 2.5 GiB x 1.2 -> 3 GiB.
+    assert (got[("nvidia-spark", LARGE, 6144)]["memory_bytes"], got[("nvidia-wsl", LARGE, 6144)]["memory_bytes"]) == (
+        5 * GIB, 3 * GIB)
+    assert all(got[(platform, LARGE, 6144)]["memory_confidence"] == "low" for platform in ("nvidia-spark", "nvidia-wsl"))
