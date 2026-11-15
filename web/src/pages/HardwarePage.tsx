@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, poll, timing } from '../api/client'
+import { runDiagnosis } from '../api/diagnosis'
 import { formatTime, summarizeReport } from '../api/format'
 import type { Diagnostic, HardwareReport } from '../api/types'
 import ErrorNotice from '../components/ErrorNotice'
@@ -60,17 +60,13 @@ export default function HardwarePage({ hostId, diagnosis, onDiagnosed, onBack, o
     controller.current = current
     setState({ kind: 'running', status: 'queued' })
     try {
-      const started = await api.startDiagnostic(hostId)
-      const finished = await poll(() => api.getDiagnostic(hostId, started.diagnostic_id, current.signal),
-        value => value.status !== 'queued' && value.status !== 'running', timing.diagnosticTimeoutMs, current.signal,
-        value => setState({ kind: 'running', status: value.status }))
-      if (finished.status !== 'succeeded' || !finished.report_id) {
-        setState({ kind: 'failed', diagnostic: finished })
+      const outcome = await runDiagnosis(hostId, current.signal, status => setState({ kind: 'running', status }))
+      if (outcome.kind === 'failed') {
+        setState({ kind: 'failed', diagnostic: outcome.diagnostic })
         return
       }
-      const stored = await api.getCapabilityReport(hostId, finished.report_id, current.signal)
       setState({ kind: 'idle' })
-      onDiagnosed({ reportId: finished.report_id, report: stored.report })
+      onDiagnosed({ reportId: outcome.reportId, report: outcome.report })
     } catch (error) {
       if (!current.signal.aborted) setState({ kind: 'error', error })
     }

@@ -11,6 +11,8 @@ type Props = {
   hostId: string
   recommendation: Recommendation
   candidate: Candidate
+  // The plan the guide step already generated for this candidate; null generates one here.
+  initialPlan?: Plan | null
   onConsented: (plan: Plan, consent: Consent) => void
   onRediagnose: () => void
   onBack: () => void
@@ -50,21 +52,23 @@ function Change({ change }: { change: PlanChange }) {
   </div>
 }
 
-export default function PlanPage({ hostId, recommendation, candidate, onConsented, onRediagnose, onBack }: Props) {
-  const [plan, setPlan] = useState<Plan | null>(null)
+export default function PlanPage({ hostId, recommendation, candidate, initialPlan = null, onConsented, onRediagnose, onBack }: Props) {
+  const [plan, setPlan] = useState<Plan | null>(initialPlan)
   const [planError, setPlanError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
   const [agreed, setAgreed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [consentError, setConsentError] = useState<unknown>(null)
 
+  const reuse = attempt === 0 && initialPlan !== null
   useEffect(() => {
     // App remounts this page per candidate, so only a retry (attempt) requests a new plan here.
+    if (reuse) return
     const controller = new AbortController()
     api.generatePlan(hostId, recommendation.recommendation_id, candidate.candidate_id, controller.signal)
       .then(setPlan, error => { if (!controller.signal.aborted) setPlanError(error) })
     return () => controller.abort()
-  }, [hostId, recommendation.recommendation_id, candidate.candidate_id, attempt])
+  }, [hostId, recommendation.recommendation_id, candidate.candidate_id, attempt, reuse])
 
   async function consent() {
     if (!plan || !agreed) return

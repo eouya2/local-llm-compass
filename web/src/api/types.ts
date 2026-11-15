@@ -137,6 +137,8 @@ export type Candidate = {
   reasons: string[]
   execution_validation: ExecutionValidation
   runtime: CandidateRuntime
+  // The server-paired draft model for speculative decoding; absent when the candidate runs without one.
+  speculative?: CandidateSpeculative | null
   observed_performance?: ObservedPerformance | null
 }
 export type Recommendation = {
@@ -200,6 +202,8 @@ export type PlanChange = {
   description: string
   model?: LeaseModel | null
   runtime?: LeaseRuntime | null
+  // Server plans only: the draft model change carries the Lease.speculative it grants.
+  speculative?: LeaseSpeculative | null
 }
 export type Plan = {
   host_id: string
@@ -276,3 +280,11 @@ export type ChatMessage = {
 }
 export type ChatMessageCreate = { content: string; max_tokens?: number }
 export type ChatMessages = { messages: ChatMessage[] }
+
+// Speculative decoding (llama.cpp --draft / mlx-lm draft model): the draft is a pinned model of the target's format.
+export type CandidateSpeculative = { draft_model_id: string; num_draft_tokens: number }
+export type LeaseSpeculative = { draft_model: LeaseModel; num_draft_tokens: number }
+
+// POST /jobs/{job_id}/evidence-bundle (BE-06): an allowlisted manifest whose checksum
+// `python -m evidence_bundle bundle.json` (backend) verifies.
+export type EvidenceBundle = { schema_version: 'evidence-bundle-v1'; checksum: string; manifest: Record<string, unknown> }

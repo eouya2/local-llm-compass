@@ -149,3 +149,15 @@ export function parseOutputPreview(logs: LogEntry[]) {
   }
   return null
 }
+
+// "Draft acceptance: 96/120 drafted tokens accepted (80.0%)": llama-server's own draft_n /
+// draft_n_accepted for a speculative run (a chat session logs the session totals).
+const DRAFT_ACCEPTANCE = /^Draft acceptance: (\d+)\/(\d+) drafted tokens accepted \(([\d.]+)%\)$/m
+
+export function parseDraftAcceptance(logs: LogEntry[]) {
+  for (const entry of logs) {
+    const match = DRAFT_ACCEPTANCE.exec(entry.message)
+    if (match) return { accepted: Number(match[1]), drafted: Number(match[2]), percent: match[3] }
+  }
+  return null
+}

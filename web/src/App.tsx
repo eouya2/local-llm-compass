@@ -5,16 +5,20 @@ import type { Diagnosis } from './pages/HardwarePage'
 import RecommendationPage from './pages/RecommendationPage'
 import type { StoredRecommendation } from './pages/RecommendationPage'
 import ReviewPage from './pages/ReviewPage'
+import GuidePage from './pages/GuidePage'
 import PlanPage from './pages/PlanPage'
 import JobPage from './pages/JobPage'
+import HistoryPage from './pages/HistoryPage'
+import type { Rerun } from './pages/HistoryPage'
 import ChoiceStep from './components/ChoiceStep'
 import type { Candidate, Consent, Host, Plan } from './api/types'
 import type { Preferences } from './types/preferences'
+import { recommendationRequest } from './types/preferences'
 import { STEP } from './types/steps'
 import './App.css'
 
-const pageTitles = ['이 PC를 연결해 주세요', '하드웨어 진단', '로컬 모델을 사용해 보셨나요?', '어떤 작업을 하고 싶으세요?', '가장 중요한 기준은 무엇인가요?', '입력 정보를 확인해 주세요', '추천 결과', '설치 계획을 확인해 주세요', '작업 실행']
-const steps = ['PC 연결', '하드웨어 진단', '사용 경험', '사용 목적', '추천 우선순위', '입력 정보 확인', '추천 결과', '설치 계획·동의', '작업 실행']
+const pageTitles = ['이 PC를 연결해 주세요', '하드웨어 진단', '로컬 모델을 사용해 보셨나요?', '어떤 작업을 하고 싶으세요?', '가장 중요한 기준은 무엇인가요?', '입력 정보를 확인해 주세요', '추천 결과', '맞춤 가이드', '설치 계획을 확인해 주세요', '작업 실행']
+const steps = ['PC 연결', '하드웨어 진단', '사용 경험', '사용 목적', '추천 우선순위', '입력 정보 확인', '추천 결과', '맞춤 가이드', '설치 계획·동의', '작업 실행']
 const last = steps.length - 1
 
 function App() {
@@ -26,7 +30,10 @@ function App() {
   const [recommendation, setRecommendation] = useState<StoredRecommendation | null>(null)
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [approval, setApproval] = useState<{ plan: Plan; consent: Consent } | null>(null)
-  useEffect(() => { title.current?.focus() }, [page])
+  // The installation plan the guide step generated for the chosen candidate; the plan step reuses it.
+  const [guidePlan, setGuidePlan] = useState<Plan | null>(null)
+  const [view, setView] = useState<'flow' | 'history'>('flow')
+  useEffect(() => { title.current?.focus() }, [page, view])
   const next = () => setPage(current => Math.min(last, current + 1))
   const back = () => setPage(current => Math.max(0, current - 1))
 
@@ -35,6 +42,7 @@ function App() {
     setRecommendation(null)
     setCandidate(null)
     setApproval(null)
+    setGuidePlan(null)
   }
   function connected(value: Host) {
     if (value.host_id !== host?.host_id) resetFrom(true)
@@ -47,14 +55,29 @@ function App() {
   function choose(value: Candidate) {
     setCandidate(value)
     setApproval(null)
-    setPage(STEP.plan)
+    setGuidePlan(null)
+    setPage(STEP.guide)
+  }
+  // History "같은 설정으로 다시": the host was diagnosed again and a new recommendation computed.
+  function rerun(value: Rerun) {
+    setHost(value.host)
+    setDiagnosis(value.diagnosis)
+    setPreferences(current => ({ ...current, workload: value.workload, priority: value.priority }))
+    setRecommendation({ request: recommendationRequest(value.host.host_id, value.diagnosis.reportId, value.workload, value.priority), value: value.recommendation })
+    setCandidate(value.candidate)
+    setApproval(null)
+    setGuidePlan(null)
+    setView('flow')
+    setPage(value.candidate ? STEP.guide : STEP.recommendation)
   }
 
   return <div className="app-shell">
     <a className="skip-link" href="#flow-title">본문으로 건너뛰기</a>
-    <header className="topbar"><a className="brand" href="#flow-title">Local LLM Compass</a>{host && <span className="topbar-host">{host.name} · {host.connection === 'online' ? '연결됨' : '연결 확인 필요'}</span>}</header>
-    <div className="workspace-layout"><aside className="sidebar"><p className="sidebar-label">나의 실행 환경</p><nav aria-label="진행 단계"><ol className="step-list">{steps.map((step, index) => <li key={step} aria-current={index === page ? 'step' : undefined}><span className="step-number" aria-hidden="true">{index < page ? '✓' : String(index + 1).padStart(2, '0')}</span><span>{step}</span><span className="sr-only">{index === page ? '현재 단계' : index < page ? '이전 단계' : '이후 단계'}</span></li>)}</ol></nav></aside>
-      <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>{pageTitles[page]}</h1><span className="step-count">{page + 1} / {steps.length}</span></div></header>
+    <header className="topbar"><a className="brand" href="#flow-title">Local LLM Compass</a><span className="topbar-actions">{host && <span className="topbar-host">{host.name} · {host.connection === 'online' ? '연결됨' : '연결 확인 필요'}</span>}<button type="button" className="topbar-history" aria-pressed={view === 'history'} onClick={() => setView(current => current === 'history' ? 'flow' : 'history')}>작업 이력</button></span></header>
+    <div className="workspace-layout"><aside className="sidebar"><p className="sidebar-label">나의 실행 환경</p><nav aria-label="진행 단계"><ol className="step-list">{steps.map((step, index) => <li key={step} aria-current={view === 'flow' && index === page ? 'step' : undefined}><span className="step-number" aria-hidden="true">{index < page ? '✓' : String(index + 1).padStart(2, '0')}</span><span>{step}</span><span className="sr-only">{index === page ? '현재 단계' : index < page ? '이전 단계' : '이후 단계'}</span></li>)}</ol></nav></aside>
+      {view === 'history' ? <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>작업 이력</h1></div></header>
+        <div className="flow-body" role="main"><HistoryPage onRerun={rerun} onBack={() => setView('flow')} /></div>
+      </div> : <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>{pageTitles[page]}</h1><span className="step-count">{page + 1} / {steps.length}</span></div></header>
         <div className={`flow-body flow-step-${page}`} role="main">
           {page === STEP.connect && <ConnectPage host={host} onConnected={connected} onNext={next} />}
           {page === STEP.hardware && host && <HardwarePage hostId={host.host_id} diagnosis={diagnosis} onDiagnosed={diagnosed} onBack={back} onNext={next} />}
@@ -77,12 +100,14 @@ function App() {
           {page === STEP.recommendation && host && diagnosis && <RecommendationPage hostId={host.host_id} reportId={diagnosis.reportId} preferences={preferences} recommendation={recommendation}
             onRecommendation={setRecommendation} onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={choose}
             onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}
-          {page === STEP.plan && host && recommendation && candidate && <PlanPage key={candidate.candidate_id} hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
+          {page === STEP.guide && host && diagnosis && recommendation && candidate && <GuidePage key={candidate.candidate_id} hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
+            report={diagnosis.report} plan={guidePlan} onPlan={setGuidePlan} onNext={next} onRediagnose={() => setPage(STEP.hardware)} onBack={() => setPage(STEP.recommendation)} />}
+          {page === STEP.plan && host && recommendation && candidate && <PlanPage key={candidate.candidate_id} hostId={host.host_id} recommendation={recommendation.value} candidate={candidate} initialPlan={guidePlan}
             onConsented={(plan, consent) => { setApproval({ plan, consent }); setPage(STEP.job) }} onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}
           {page === STEP.job && host && recommendation && candidate && approval && <JobPage hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
-            plan={approval.plan} consent={approval.consent} onChangeCandidate={() => setPage(STEP.recommendation)} onRediagnose={() => setPage(STEP.hardware)} />}
+            plan={approval.plan} consent={approval.consent} report={diagnosis?.report ?? null} onChangeCandidate={() => setPage(STEP.recommendation)} onRediagnose={() => setPage(STEP.hardware)} />}
         </div>
-      </div>
+      </div>}
     </div>
   </div>
 }

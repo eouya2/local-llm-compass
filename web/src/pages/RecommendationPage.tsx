@@ -6,7 +6,7 @@ import type { Candidate, Priority, Recommendation, Workload } from '../api/types
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
 import type { Preferences } from '../types/preferences'
-import { experienceLabels, priorityLabels, MIN_CONTEXT_TOKENS } from '../types/preferences'
+import { experienceLabels, priorityLabels, recommendationRequest, MIN_CONTEXT_TOKENS } from '../types/preferences'
 import './RecommendationPage.css'
 
 const tasks: [Workload, string][] = [['inference', '추론'], ['lora', 'LoRA'], ['qlora', 'QLoRA']]
@@ -95,7 +95,7 @@ export default function RecommendationPage({ hostId, reportId, preferences, reco
   const priority: Priority = preferences.priority || 'quality'
   const [attempt, setAttempt] = useState(0)
   // A failure belongs to the request it came from; changing the inputs starts a clean request.
-  const request = `${hostId}|${reportId}|${task}|${priority}`
+  const request = recommendationRequest(hostId, reportId, task, priority)
   const requestKey = `${request}|${attempt}`
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null)
   const error = failure?.key === requestKey ? failure.error : null

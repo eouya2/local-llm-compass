@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, fetchLogsAfter, poll, timing } from '../api/client'
 import { needsFreshReport } from '../api/errors'
-import { backendLabels, deviceLabel, formatBytes, formatTime, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance } from '../api/format'
-import type { Candidate, Consent, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
+import { backendLabels, deviceLabel, formatBytes, formatTime, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance } from '../api/format'
+import type { Candidate, Consent, HardwareReport, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
 import ChatPanel from '../components/ChatPanel'
 import ErrorNotice from '../components/ErrorNotice'
+import Guide, { FailureHelp } from '../components/Guide'
 import RuntimeBadge from '../components/RuntimeBadge'
 
 type Props = {
@@ -13,6 +14,8 @@ type Props = {
   candidate: Candidate
   plan: Plan
   consent: Consent
+  // This host's diagnosis the recommendation was made from (the guide's OS and memory facts).
+  report?: HardwareReport | null
   onChangeCandidate: () => void
   onRediagnose: () => void
 }
@@ -37,7 +40,7 @@ function Metric({ label, value, unit }: { label: string; value: string | undefin
   return <div className="job-metric"><span>{label}</span><strong>{known ? value : '확인되지 않음'}{known && unit ? <small> {unit}</small> : null}</strong></div>
 }
 
-export default function JobPage({ hostId, recommendation, candidate, plan, consent, onChangeCandidate, onRediagnose }: Props) {
+export default function JobPage({ hostId, recommendation, candidate, plan, consent, report = null, onChangeCandidate, onRediagnose }: Props) {
   const [mode, setMode] = useState<JobMode>('single')
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT)
   const [maxTokens, setMaxTokens] = useState('128')
@@ -117,7 +120,8 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const offload = parseOffload(logs)
   const preview = parseOutputPreview(logs)
   const peakMemory = parsePeakMemory(logs)
-  // "speculative=draft:<draft_model_id>/<num_draft_tokens>" (MLX with a draft model); "none" otherwise.
+  const acceptance = parseDraftAcceptance(logs)
+  // "speculative=draft:<draft_model_id>/<num_draft_tokens>" (MLX or llama.cpp with a draft model); "none" otherwise.
   const draft = /^draft:(.+)\/(\d+)$/.exec(performance?.speculative ?? '')
   const gpu = candidate.runtime.backend !== 'cpu'
   // mlx_lm runs the whole model on the Apple GPU over unified memory: there are no layers to offload.
@@ -173,7 +177,8 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
 
     {result && <section className="card" aria-label="실행 결과">
       <h3>{chat ? 4 : 3}. 실행 결과</h3>
-      <div className="info-row"><span>결과</span><strong className={result.status === 'succeeded' ? 'connection-online' : 'unknown'}>{statusLabels[result.status]} · {validation[result.execution_validation]}{result.failure_code ? ` · ${result.failure_code}` : ''}</strong></div>
+      <div className="info-row"><span>결과</span><strong className={result.status === 'succeeded' ? 'connection-online' : 'unknown'}>{statusLabels[result.status]} · {validation[result.execution_validation]}{result.failure_code ? <> · <a href={`#guide-error-${result.failure_code}`}>{result.failure_code}</a></> : null}</strong></div>
+      {result.failure_code && <FailureHelp code={result.failure_code} />}
       {(!chat || performance) && <div className="job-metrics" aria-label="성능">
         <Metric label="생성 속도" value={performance?.generation_tokens_per_second} unit="tok/s" />
         <Metric label="프롬프트 처리 속도" value={performance?.prompt_tokens_per_second} unit="tok/s" />
@@ -186,6 +191,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       </strong></div>
       {peakMemory !== null && <div className="info-row"><span>MLX 최대 메모리</span><strong>{peakMemory} GB <small>(mlx_lm 보고값)</small></strong></div>}
       {draft && <div className="info-row"><span>추측 디코딩</span><strong>초안 모델 {draft[1]} · 초안 토큰 {draft[2]}개</strong></div>}
+      {acceptance && <div className="info-row"><span>초안 수락률</span><strong>{acceptance.percent}% ({acceptance.accepted}/{acceptance.drafted} 토큰)</strong></div>}
       {!performance && <p className="field-help">{chat ? '답변별 생성 속도는 위 대화 기록에 있습니다.' : '에이전트가 성능 수치(Performance 로그)를 보고하지 않았습니다.'}</p>}
       {result.artifacts.filter(item => item.kind === 'output').map(item => <div className="info-row" key={item.artifact_id}><span>출력 파일</span><strong>{formatBytes(item.size_bytes)} · {item.checksum.slice(0, 19)}…</strong></div>)}
       {!chat && <>
@@ -193,6 +199,11 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
         {preview ? <><p className="field-help">{preview.note}</p><pre className="output-preview">{preview.text}</pre></> : <p className="field-help">출력 미리보기가 없습니다.</p>}
       </>}
     </section>}
+
+    {result && <details className="card guide-details" open={result.failure_code !== null}>
+      <summary>이 설정의 맞춤 가이드{result.failure_code ? ' · 오류 해결' : ''}</summary>
+      <Guide configuration={candidate.configuration} candidate={candidate} plan={plan} report={report} failureCode={result.failure_code} />
+    </details>}
 
     <div className="wizard-actions"><button type="button" disabled={active} onClick={onChangeCandidate}>← 다른 후보 선택</button><span className="status-text">{result ? '같은 동의로 다시 실행할 수 있습니다.' : ''}</span></div>
   </section>
