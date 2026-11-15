@@ -1,0 +1,84 @@
+{
+  "schema_version": "hw05-training-matrix-v1",
+  "recorded_at": "2026-11-15T04:55:00Z",
+  "machine_label": "apple-m5-max-128gb",
+  "complete": true,
+  "dataset": {
+    "dataset_id": "compass-ko-sample-v1",
+    "rows": {
+      "train": 64,
+      "valid": 8,
+      "test": 8
+    },
+    "eval_items": 8
+  },
+  "method": "mlx_lm.lora in the pinned mlx-lm 0.32.2 runtime (batch 2, num-layers 8, max-seq 512, seed 1); peak RSS of the training process (wait4); eval = expected-keyword hits of 8 greedy generations before/after; adapter = adapters.safetensors + adapter_config.json",
+  "runtime": {
+    "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+    "backend": "mlx",
+    "executable": "mlx_lm.lora"
+  },
+  "results": [
+    {
+      "model_id": "qwen3-0-6b-mlx",
+      "workload": "lora",
+      "quantization": "8bit",
+      "lora_rank": 16,
+      "iters": 240,
+      "max_seq_length": 512,
+      "peak_rss_bytes": 999194624,
+      "seconds_per_iter": 0.034,
+      "keyword_hits_before": 1,
+      "keyword_hits_after": 8,
+      "eval_items": 8,
+      "adapter_bytes": 17338267
+    },
+    {
+      "model_id": "qwen3-1-7b-mlx",
+      "workload": "qlora",
+      "quantization": "4bit",
+      "lora_rank": 16,
+      "iters": 240,
+      "max_seq_length": 512,
+      "peak_rss_bytes": 1334132736,
+      "seconds_per_iter": 0.053,
+      "keyword_hits_before": 0,
+      "keyword_hits_after": 8,
+      "eval_items": 8,
+      "adapter_bytes": 29921228
+    },
+    {
+      "model_id": "qwen3-4b-mlx",
+      "workload": "qlora",
+      "quantization": "4bit",
+      "lora_rank": 16,
+      "iters": 120,
+      "max_seq_length": 512,
+      "peak_rss_bytes": 2640609280,
+      "seconds_per_iter": 0.088,
+      "keyword_hits_before": 0,
+      "keyword_hits_after": 8,
+      "eval_items": 8,
+      "adapter_bytes": 29385175
+    },
+    {
+      "model_id": "qwen3-8b-mlx",
+      "workload": "qlora",
+      "quantization": "4bit",
+      "lora_rank": 16,
+      "iters": 120,
+      "max_seq_length": 512,
+      "peak_rss_bytes": 4993531904,
+      "seconds_per_iter": 0.185,
+      "keyword_hits_before": 0,
+      "keyword_hits_after": 8,
+      "eval_items": 8,
+      "adapter_bytes": 38822503
+    }
+  ],
+  "notes": [
+    "val-loss lines were not machine-readable in this mlx-lm version's progress output; the before/after effect is the keyword metric",
+    "CPU-only and CUDA training were not measured: no training options are emitted for them"
+  ],
+  "platform_id": "apple-metal"
+}
