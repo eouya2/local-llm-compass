@@ -54,7 +54,8 @@ _MODEL_KEYS = frozenset({"model_id", "revision", "source", "checksum", "size_byt
                          "license", "gated"})
 # An MLX model is a pinned file set: the same keys plus the manifest's ``files``.
 _MLX_MODEL_KEYS = _MODEL_KEYS | {"files"}
-# configuration.backend of a job -> the runtime.backend values whose profiles may run it.
+# Both may also carry the model's own sampling recommendation (chat sessions use it).
+_OPTIONAL_MODEL_KEYS = _MLX_MODEL_KEYS | {"generation_defaults"}
 _JOB_BACKENDS = {"llama.cpp": frozenset({"cpu", "metal", "cuda", "vulkan"}), "mlx": frozenset({"mlx"})}
 MAX_PREVIEW_CHARS = 2000
 _PREVIEW_READ_BYTES = 16 * 1024
@@ -260,7 +261,9 @@ def _leased_model_ok(model, mlx):
     table. A GGUF source must be the revision-pinned Hugging Face ``resolve`` URL of one ``.gguf``
     file at the leased revision; its checksum and size then pin the bytes.
     """
-    return (isinstance(model, dict) and model.keys() == (_MLX_MODEL_KEYS if mlx else _MODEL_KEYS)
+    return (isinstance(model, dict) and model.keys() <= _OPTIONAL_MODEL_KEYS
+            and model.keys() >= (_MLX_MODEL_KEYS if mlx else _MODEL_KEYS)
+            and _generation_defaults_ok(model.get("generation_defaults"))
             and model["format"] == ("mlx" if mlx else "gguf") and model["gated"] is False
             and isinstance(model["model_id"], str) and bool(_ID.fullmatch(model["model_id"]))
             and isinstance(model["revision"], str) and bool(_REVISION.fullmatch(model["revision"]))
@@ -268,6 +271,24 @@ def _leased_model_ok(model, mlx):
             and _https(model["source"]) and _text(model["license"])
             and _int(model["size_bytes"]) and model["size_bytes"] > 0
             and (mlx or gguf_repo(model["source"], model["revision"]) is not None))
+
+
+def _generation_defaults_ok(value):
+    """The leased sampling recommendation: bounded numbers, an https source, nothing else."""
+    if value is None:
+        return True
+    if not isinstance(value, dict) or set(value) - {"temperature", "top_p", "top_k", "min_p",
+                                                   "repetition_penalty", "max_new_tokens_hint", "source"}:
+        return False
+    bounds = {"temperature": (0.0, 2.0), "top_p": (0.0, 1.0), "top_k": (1, 1000),
+              "min_p": (0.0, 1.0), "repetition_penalty": (1.0, 2.0), "max_new_tokens_hint": (1, 32768)}
+    for key, (low, high) in bounds.items():
+        if key not in value:
+            continue
+        item = value[key]
+        if not isinstance(item, (int, float)) or isinstance(item, bool) or not low <= item <= high:
+            return False
+    return "temperature" in value and "top_p" in value and _https(value.get("source", ""))
 
 
 def _mlx_files_ok(model):
