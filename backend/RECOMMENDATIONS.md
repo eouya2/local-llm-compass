@@ -30,3 +30,11 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 데모 환경의 운영값과 모델별 지원 근거는 REC·HW 확인이 필요하다. API 컨테이너에 선택기와 REC-06 계약을 함께 설치하는 작업은 인프라에서 맡는다.
 
 서버 생성 계획의 digest는 구조화한 모델·런타임 메타데이터를 포함한다. 기존 agent 계획의 digest 계산은 호환된다. 기존 agent 계획 생성 API는 agent 전용이며, 구조화 artifact가 없는 그 계획의 작업은 추천 snapshot의 후보 런타임으로 배정한다. 후보별 런타임이 저장되지 않은 이전 추천은 계획 생성·작업 배정에서 409이고, 이전 형식의 ready 응답 조회도 409다. 새 추천을 요청한다.
+
+## 이 PC 실측 속도 (`observed_performance`)
+
+추천 응답(`POST /api/v1/recommendations`, `GET /api/v1/recommendations/{id}`)의 모든 후보에는 `observed_performance`가 있다. 값은 null 또는 `{generation_tokens_per_second, prompt_tokens_per_second|null, job_id, measured_at}`이며, 응답할 때 저장된 작업 로그에서 계산한다(`host_performance.py`). 추천 snapshot·plan digest·순위에는 들어가지 않는다(snapshot에 저장하는 응답에서는 제거한다). 같은 키의 POST 재전송은 처음 응답을 그대로 재생한다.
+
+- 대상: 추천의 호스트에서 같은 소유자의 작업 중 결과가 `succeeded`이거나, 대화 모드 작업이 `cancelled`(소유자의 대화 종료)로 끝났고 `Performance:` 로그가 있는 것. 단일 실행의 cancelled·failed·timed_out은 제외한다. 수동 입력(snapshot) 추천은 호스트가 없어 항상 null이다.
+- 일치 조건: 작업 설정의 `model_id`·`model_revision`·`context_length`가 후보 설정과 같고, agent가 올린 `Performance: backend=<cpu|metal|cuda|vulkan|mlx> … prompt_tokens_per_second=<float|unknown> … generation_tokens_per_second=<float|unknown> …` 줄의 `backend`가 후보 `runtime.backend`와 같아야 한다. 생성 속도가 양의 유한 숫자가 아니면 그 줄은 쓰지 않고, 입력 처리 속도가 `unknown`이면 null이다. speculative 사용 여부는 일치 조건에 없다.
+- 가장 최근 결과(`job_results.created_at`, 같은 작업은 마지막 `Performance:` 줄)를 쓰며, `measured_at`은 그 결과의 서버 저장 시각(UTC)이다.

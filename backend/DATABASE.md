@@ -18,6 +18,9 @@ conditional 행이 남아 있는 상태의 역방향 변경은 검증 실패로 
 `0005_job_dispatch`는 `jobs.input`(추론 prompt/max_tokens, 형식 CHECK, 신규 추론 작업에 필수인 insert trigger), `leases.runtime`(claim 때 전달한 런타임 프로필 snapshot), `job_logs.lease_id`(lease FK)와 로그 4096자 CHECK를 추가한다.
 `guard_lease`는 갱신(UPDATE)에 한해 취소 요청된 작업의 lease 연장을 허용해 runner가 취소를 알고 중지를 보고할 수 있게 한다. 신규 배정 조건과 잠금 순서는 0004와 같다.
 역방향 변경은 0004의 `guard_lease`를 복원하고 추가 열을 삭제하므로 저장된 추론 입력·런타임 snapshot·로그 lease 연결이 사라진다. 일회용 DB에서만 수행한다.
+`0006_lease_outlives_consent`는 claim된 lease의 갱신을 계획·동의 만료와 분리한다(동의가 active이거나 취소 요청이면 갱신 허용).
+`0007_chat_messages`는 `jobs.input` CHECK에 대화 형식(`mode`="chat", 정수 `idle_timeout_seconds` 60~3600)을 추가하고, 작업별 대화 표 `chat_messages`(작업 FK `ON DELETE CASCADE`, 저장 순서 `seq`, user/assistant 형식 CHECK, 메시지당 답 1개 unique index)와 trigger를 만든다. `chat_session_start`는 대화 작업 생성 시 prompt를 1번 메시지로 넣고, `guard_chat_message`는 대화 작업이 아닌 곳의 메시지와 원문 변경, `pending`→`answered|failed` 외 상태 변경을 거부한다.
+역방향 변경은 대화 표를 삭제하며, 대화 작업이 남아 있으면 입력 CHECK 복원이 실패해 이력을 보존한다.
 공유된 migration은 수정하지 않고 새 revision으로 변경한다. 자동 생성은 사용하지 않는다.
 `database.py`는 연결만 만들며 import 시 접속하거나 테이블을 생성하지 않는다.
 

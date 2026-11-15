@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException
 
 import catalog as c
 from capabilities import host, latest_observation, report_is_fresh, speculative_grants
+import host_performance
 from model_manifests import dispatchable, draft_problem
 import models as m
 from recommendation_adapter import RUNNER_BACKENDS, SPECULATIVE_RUNTIMES, select
@@ -177,7 +178,8 @@ def store_recommendation(connection, actor, value, report):
     }).model_dump()
     dataset = value["dataset"] or {}
     # Each candidate's runtime.profile_id selects its full Lease.runtime from `runtimes` for plans.
-    snapshot = {"response": response, "engine_decision": decision, "runtimes": runtimes, "catalog": records,
+    snapshot = {"response": host_performance.without_observations(response), "engine_decision": decision,
+                "runtimes": runtimes, "catalog": records,
                 "min_context_source": "user" if value["min_context_tokens"] is not None else None}
     c.execute(connection, """INSERT INTO recommendations(id,owner_id,host_id,report_id,snapshot_id,
         dataset_id,dataset_revision,workload,priority,status,algorithm_revision,catalog_revision,decision_snapshot)
@@ -205,7 +207,8 @@ def create(request: Request, actor: c.Actor, value: Payload):
         def create_snapshot():
             report = owned_report(connection, actor, value)
             check_dataset(connection, value, actor)
-            return store_recommendation(connection, actor, value, report)
+            response = store_recommendation(connection, actor, value, report)
+            return host_performance.annotate(connection, actor.user_id, value["host_id"], response)
 
         return c.replayable(connection, request, actor, value, 201, create_snapshot)
 
@@ -213,13 +216,14 @@ def create(request: Request, actor: c.Actor, value: Payload):
 @router.get("/recommendations/{recommendation_id}")
 def get(recommendation_id: m.ID, actor: c.Actor):
     with c.transaction(actor) as connection:
-        saved = c.execute(connection, """SELECT decision_snapshot FROM recommendations
-            WHERE id=:id AND owner_id=:owner""", id=recommendation_id, owner=actor.user_id).scalar()
+        saved = c.execute(connection, """SELECT host_id,decision_snapshot FROM recommendations
+            WHERE id=:id AND owner_id=:owner""", id=recommendation_id, owner=actor.user_id).mappings().first()
         if saved is None:
             raise HTTPException(404, "Recommendation not found")
-        if "response" not in saved:
+        if "response" not in saved["decision_snapshot"]:
             raise HTTPException(409, "Recommendation predates stored responses")
         try:
-            return m.Recommendation.model_validate(saved["response"]).model_dump()
+            response = m.Recommendation.model_validate(saved["decision_snapshot"]["response"]).model_dump()
         except ValidationError:
             raise HTTPException(409, "Recommendation predates per-candidate runtimes") from None
+        return host_performance.annotate(connection, actor.user_id, saved["host_id"], response)
