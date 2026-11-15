@@ -26,19 +26,6 @@
     "support_evidence": []
   },
   {
-    "model_id": "smollm3",
-    "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
-    "format": "gguf",
-    "quantization": "Q4_K_M",
-    "size_bytes": 1915305312,
-    "license": "apache-2.0",
-    "gated": false,
-    "source": "https://huggingface.co/ggml-org/SmolLM3-3B-GGUF/resolve/4965cb60b150737b68a0408c36aeefb65078f894/SmolLM3-Q4_K_M.gguf",
-    "checksum": "sha256:8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
-    "access_conditions": null,
-    "support_evidence": []
-  },
-  {
     "model_id": "qwen3-4b",
     "revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
     "format": "gguf",
@@ -100,19 +87,6 @@
     "gated": false,
     "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/tree/3b1b1768f8f8cf8351c712464f906e86c2b8269e",
     "checksum": "sha256:a83a37e994ae412ea771f12f50c6f80a796c2f7ce6d50ccb2fa15eecd151b311",
-    "access_conditions": null,
-    "support_evidence": []
-  },
-  {
-    "model_id": "smollm3-mlx",
-    "revision": "d3a7e0594d6642dbcfb7d149bed8b0bdf49f95ce",
-    "format": "mlx",
-    "quantization": "4bit",
-    "size_bytes": 1747378363,
-    "license": "apache-2.0",
-    "gated": false,
-    "source": "https://huggingface.co/mlx-community/SmolLM3-3B-4bit/tree/d3a7e0594d6642dbcfb7d149bed8b0bdf49f95ce",
-    "checksum": "sha256:14cb340d76cce986e7807dcb4f17dd54e421f009d4888575831212a6578ddb3a",
     "access_conditions": null,
     "support_evidence": []
   },
