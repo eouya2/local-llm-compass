@@ -2,8 +2,8 @@
 // JSON in and out, a fresh Idempotency-Key on every POST and no Authorization header (the web
 // container's nginx adds the local owner credential to header-less requests).
 import type {
-  CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, ErrorBody, ErrorDetail, Host, Job, JobCreate,
-  JobResult, LogEntry, Plan, Recommendation, RecommendationCreate, RunnerRegistration,
+  CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, Discovery, DiscoveryCreate, DiscoveryImport, ErrorBody,
+  ErrorDetail, EvidenceBundle, Host, Job, JobCreate, JobResult, LogEntry, Plan, Recommendation, RecommendationCreate, RunnerRegistration,
 } from './types'
 
 export const API_BASE = '/api/v1'
@@ -94,11 +94,24 @@ export const api = {
   cancelJob: (jobId: string) => call<Job | JobResult>('POST', `/jobs/${id(jobId)}/cancel`),
   getJobLogs: (jobId: string, afterSequence: number, signal?: AbortSignal) =>
     call<LogEntry[]>('GET', `/jobs/${id(jobId)}/logs?limit=100&after_sequence=${afterSequence}`, undefined, signal),
+  /** One page of this owner's jobs in job-id order (the backend's order; jobs carry no creation time). */
+  listJobs: (afterId: string | null, signal?: AbortSignal) =>
+    call<Job[]>('GET', `/jobs?limit=100${afterId ? `&after_id=${id(afterId)}` : ''}`, undefined, signal),
+  getRecommendation: (recommendationId: string, signal?: AbortSignal) =>
+    call<Recommendation>('GET', `/recommendations/${id(recommendationId)}`, undefined, signal),
+  getPlan: (planId: string, signal?: AbortSignal) => call<Plan>('GET', `/installation-plans/${id(planId)}`, undefined, signal),
+  /** BE-06 evidence bundle of one job (an audited export, hence POST). */
+  exportEvidenceBundle: (jobId: string) => call<EvidenceBundle>('POST', `/jobs/${id(jobId)}/evidence-bundle`),
   getJobResult: (jobId: string, signal?: AbortSignal) => call<JobResult>('GET', `/jobs/${id(jobId)}/result`, undefined, signal),
   sendChatMessage: (jobId: string, value: ChatMessageCreate) => call<ChatMessage>('POST', `/jobs/${id(jobId)}/chat/messages`, value),
   /** Chat messages oldest first; only those after `afterMessageId` when given. */
   getChatMessages: (jobId: string, afterMessageId: string | null, signal?: AbortSignal) =>
     call<ChatMessages>('GET', `/jobs/${id(jobId)}/chat/messages${afterMessageId ? `?after=${id(afterMessageId)}` : ''}`, undefined, signal),
+  /** Search allowlisted Hugging Face publishers (C7); nothing is written to the catalog. */
+  discoverModels: (value: DiscoveryCreate, signal?: AbortSignal) => call<Discovery>('POST', '/model-discovery', value, signal),
+  /** Add records of a discovery to the catalog as active `origin: discovered` models. */
+  importDiscoveredModels: (discoveryId: string, modelIds: string[]) =>
+    call<DiscoveryImport>('POST', `/model-discovery/${id(discoveryId)}/import`, { model_ids: modelIds }),
 }
 
 /** All log entries after `afterSequence`, following pages of 100. */
@@ -110,6 +123,18 @@ export async function fetchLogsAfter(jobId: string, afterSequence: number, signa
     entries.push(...page)
     if (page.length < 100) return entries
     after = page[page.length - 1].sequence
+  }
+}
+
+/** Every job of this owner, following pages of 100. */
+export async function fetchAllJobs(signal?: AbortSignal) {
+  const jobs: Job[] = []
+  let after: string | null = null
+  for (;;) {
+    const page = await api.listJobs(after, signal)
+    jobs.push(...page)
+    if (page.length < 100) return jobs
+    after = page[page.length - 1].job_id
   }
 }
 

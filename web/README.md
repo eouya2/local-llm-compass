@@ -2,10 +2,11 @@
 
 React 19 + Vite + TypeScript. The browser flow is: connect this PC (host + agent runner) →
 hardware diagnosis by the agent → experience / workload / priority → recommendation (GPU
-candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → server installation plan
-(an MLX plan also lists its Python wheels and model files as a breakdown; sizes are the plan
-package change's own totals, which already include extra artifacts) → consent → inference job with logs,
-output preview, tokens/sec and GPU offload, or a chat session (대화 모드) with per-reply tokens/sec.
+candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → 맞춤 가이드 (FE-06) →
+server installation plan (an MLX plan also lists its Python wheels and model files as a breakdown; sizes
+are the plan package change's own totals, which already include extra artifacts) → consent → inference
+job with logs, output preview, tokens/sec, GPU offload and draft acceptance, or a chat session (대화 모드)
+with per-reply tokens/sec. The top bar's 작업 이력 opens the job history.
 
 ## API
 
@@ -31,9 +32,42 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
   `max_tokens` applies), shows each reply's `performance` tok/s, and ends the session with
   `POST /jobs/{id}/cancel` (대화 종료). The chat panel appears only when the created job's own input
   says `mode: "chat"`.
+- A candidate's `evidence` (`memory`/`speed`/`quality`: `measured` | `estimated` | null) shows as
+  실측/추정 badges per field; older responses without it show none.
+- "Hugging Face에서 모델 찾기 (선택)" on the recommendation step: `POST /model-discovery`
+  `{format, query?, limit: 12, report_id}` (format choices: GGUF everywhere, MLX on Apple Silicon
+  macOS), a table of `found` records (parameters, quant/bits, size and the per-record `estimate`
+  memory, tok/s and quality) plus `excluded` repos with their reason, then
+  `POST /model-discovery/{discovery_id}/import` `{model_ids}`; after a 201 the stored
+  recommendation is dropped and requested again so imported models are ranked. nginx gives the
+  search itself (`= /api/v1/model-discovery`) a 180 s read timeout; a search can take minutes.
 
 Run the full stack with Compose from the repository root and open `http://127.0.0.1:$WEB_PORT`.
 `npm run dev` serves the UI alone; it has no API behind it.
+
+## 맞춤 가이드 (FE-06)
+
+`src/components/Guide.tsx` builds the Korean guide from the chosen candidate, the server plan and the
+host report: what the configuration is (quantization, context, GPU offload, speculative decoding,
+MLX/llama.cpp, measured vs estimated), what gets installed and where (`<--job-workspace>/cache`, `jobs/`),
+how to run it (web and `tools/demo_flow.py`), how to read the results, troubleshooting and verification.
+Memory, speed and quality wording follows the candidate's C8 `evidence` (실측/추정; the shared notes in
+`src/guide/content.ts` are also used by the recommendation and history screens).
+The reviewed content lives in `src/guide/content.ts`: every fixed job `failure_code` the agent
+(`job_worker.py`) and backend (`LEASE_EXPIRED`) can return, with cause/action and the source file, and the
+platform × runtime rows verified on real hardware (`docs/evidence`), unverified ones labelled NOT_TESTED.
+The guide step generates the installation plan once; the plan step reuses it. A finished job shows the
+guide under its result, opened at the failure code's entry (`#guide-error-<CODE>`).
+
+## 작업 이력
+
+`src/pages/HistoryPage.tsx` lists the owner's jobs (`GET /jobs`, pages of 100 via `after_id`, in job-id
+order because jobs carry no creation time) and shows a job's configuration, status, result, its
+`Performance:` line, draft acceptance and failure-code guide entry (recommendation, plan and report are
+fetched by id; a missing one is shown as absent). 증적 번들 calls `POST /jobs/{id}/evidence-bundle` (BE-06)
+and downloads the JSON. 같은 설정으로 다시 never replays the old job: it diagnoses the host again,
+recomputes the recommendation with the original request, and continues at the guide with the candidate of
+the same model revision, runtime backend and context — or at the new recommendation when there is none.
 
 ## Checks
 

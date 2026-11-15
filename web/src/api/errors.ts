@@ -11,10 +11,14 @@ const byStatus: Record<number, string> = {
   501: '서버에서 아직 지원하지 않는 기능입니다.',
   503: '서버가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.',
 }
+// Codes whose meaning is more specific than their HTTP status.
+const byCode: Record<string, string> = {
+  HF_UNAVAILABLE: 'Hugging Face에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요. 카탈로그는 바뀌지 않았습니다.',
+}
 
 export function describeError(error: unknown) {
   if (error instanceof PollTimeout) return '응답을 기다리는 시간이 초과되었습니다.'
-  if (error instanceof ApiError) return byStatus[error.status] ?? `서버 오류가 발생했습니다 (HTTP ${error.status}).`
+  if (error instanceof ApiError) return byCode[error.code] ?? byStatus[error.status] ?? `서버 오류가 발생했습니다 (HTTP ${error.status}).`
   return '알 수 없는 오류가 발생했습니다.'
 }
 

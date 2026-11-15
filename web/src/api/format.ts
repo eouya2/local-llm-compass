@@ -1,4 +1,4 @@
-import type { CandidateRuntime, Fact, HardwareReport, LeaseModel, LeaseRuntime, LogEntry, RuntimeBackend } from './types'
+import type { CandidateRuntime, Fact, HardwareReport, LeaseModel, LeaseRuntime, LogEntry, ModelFormat, RuntimeBackend } from './types'
 
 const GIB = 1024 ** 3
 const MIB = 1024 ** 2
@@ -104,6 +104,19 @@ export function summarizeReport(report: HardwareReport): HardwareSummary {
   }
 }
 
+/** Model formats this host's runtimes can run: GGUF (llama.cpp) everywhere, MLX on Apple Silicon macOS only. */
+export function hostModelFormats(report: HardwareReport): ModelFormat[] {
+  const appleSilicon = factValue(report.system.os) === 'macos' && ['aarch64', 'arm64'].includes(factValue(report.system.architecture) ?? '')
+  return appleSilicon ? ['gguf', 'mlx'] : ['gguf']
+}
+
+/** Total parameter count in a short form: 596M, 1.0B, 8.2B (999.9M rounds up to 1.0B, not 1,000M). */
+export function formatParameters(value: number | null | undefined) {
+  if (value === null || value === undefined) return '확인되지 않음'
+  const millions = Math.round(value / 1e6)
+  return millions >= 1000 ? `${(value / 1e9).toFixed(1)}B` : `${millions}M`
+}
+
 export type Performance = Record<string, string>
 export type Offload = { device: string; offloaded: string; total: string }
 
@@ -146,6 +159,18 @@ export function parseOutputPreview(logs: LogEntry[]) {
   for (const entry of logs) {
     const match = PREVIEW.exec(entry.message)
     if (match) return { note: match[1], text: match[2] }
+  }
+  return null
+}
+
+// "Draft acceptance: 96/120 drafted tokens accepted (80.0%)": llama-server's own draft_n /
+// draft_n_accepted for a speculative run (a chat session logs the session totals).
+const DRAFT_ACCEPTANCE = /^Draft acceptance: (\d+)\/(\d+) drafted tokens accepted \(([\d.]+)%\)$/m
+
+export function parseDraftAcceptance(logs: LogEntry[]) {
+  for (const entry of logs) {
+    const match = DRAFT_ACCEPTANCE.exec(entry.message)
+    if (match) return { accepted: Number(match[1]), drafted: Number(match[2]), percent: match[3] }
   }
   return null
 }

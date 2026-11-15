@@ -5,3 +5,7 @@ export const workloadLabels = { inference: '모델 실행(Inference)', lora: 'Lo
 export const priorityLabels = { quality: '품질', speed: '속도', memory: '메모리 절약' }
 // Context the recommendation must support (demo_flow.py --min-context default).
 export const MIN_CONTEXT_TOKENS = 4096
+/** Identity of a recommendation request; RecommendationPage reuses a stored recommendation with the same one. */
+export function recommendationRequest(hostId: string, reportId: string, task: Workload, priority: Priority) {
+  return `${hostId}|${reportId}|${task}|${priority}`
+}

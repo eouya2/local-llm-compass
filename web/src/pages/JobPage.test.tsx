@@ -293,3 +293,23 @@ it('서버가 대화 모드를 돌려주지 않은 작업은 한 번 실행으�
   expect(await screen.findByRole('button', { name: '작업 취소' })).toBeTruthy()
   expect(screen.queryByRole('region', { name: '대화' })).toBeNull()
 })
+
+it('실패한 작업은 실패 코드의 원인·조치와 펼쳐진 맞춤 가이드의 해당 항목을, 초안 작업은 수락률을 보여 준다', async () => {
+  const draftLogs = [...logs.slice(0, 3), { ...logs[3], log_id: 'log_5', sequence: 5, message: 'Draft acceptance: 67/156 drafted tokens accepted (42.9%)' }]
+  mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: queuedJob } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: { body: { ...queuedJob, status: 'failed' } } },
+    { method: 'GET', path: /\/logs/, reply: sequence({ body: draftLogs }, { body: [] }) },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: { ...failedResult, execution_validation: 'FAILED', failure_code: 'GPU_OFFLOAD_INCOMPLETE' } } },
+  ])
+  render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={metalCandidate} plan={plan} consent={consent} report={null} onChangeCandidate={() => {}} onRediagnose={() => {}} />)
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  const result = await screen.findByRole('region', { name: '실행 결과' })
+  expect(result.textContent).toContain('42.9% (67/156 토큰)')
+  const help = within(result).getByRole('note', { name: '오류 GPU_OFFLOAD_INCOMPLETE 해결' })
+  expect(help.textContent).toContain('GPU 오프로드 불완전')
+  expect(within(result).getByRole('link', { name: 'GPU_OFFLOAD_INCOMPLETE' }).getAttribute('href')).toBe('#guide-error-GPU_OFFLOAD_INCOMPLETE')
+  const guide = screen.getByText('이 설정의 맞춤 가이드 · 오류 해결').closest('details')
+  expect(guide?.open).toBe(true)
+  expect(document.getElementById('guide-error-GPU_OFFLOAD_INCOMPLETE')?.getAttribute('aria-current')).toBe('true')
+})

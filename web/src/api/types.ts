@@ -129,6 +129,10 @@ export type ObservedPerformance = {
   job_id: string
   measured_at: string
 }
+// Where a candidate's memory, speed and quality figures come from (C8): measured on our hardware
+// (REC08 evidence) or estimated from parameters + quantization; null = the field has no value.
+export type EvidenceKind = 'measured' | 'estimated'
+export type CandidateEvidence = { memory: EvidenceKind | null; speed: EvidenceKind | null; quality: EvidenceKind | null }
 export type Candidate = {
   candidate_id: string
   configuration: Configuration
@@ -137,7 +141,10 @@ export type Candidate = {
   reasons: string[]
   execution_validation: ExecutionValidation
   runtime: CandidateRuntime
+  // The server-paired draft model for speculative decoding; absent when the candidate runs without one.
+  speculative?: CandidateSpeculative | null
   observed_performance?: ObservedPerformance | null
+  evidence?: CandidateEvidence | null
 }
 export type Recommendation = {
   recommendation_id: string
@@ -148,6 +155,62 @@ export type Recommendation = {
   algorithm_revision: string
   catalog_revision: string
 }
+
+// Hugging Face discovery (C6 catalog record extension, C7 /model-discovery).
+export type ModelFormat = 'gguf' | 'mlx'
+export type ModelArchitecture = {
+  family: string
+  parameters: number
+  layers: number
+  kv_heads: number
+  head_dim: number
+  context_length: number
+  bits_per_weight: number
+}
+export type HfSource = { repo: string; url: string; downloads: number; likes: number; fetched_at: string }
+// Estimator output for the report's platform/backend (C8); every figure is an estimate, never a run on this PC.
+export type DiscoveryEstimate = {
+  context_length: number
+  memory_bytes: number | null
+  generation_tokens_per_second: number | null
+  quality_score: number | null
+  platform_id: string
+  backend: string
+}
+export type DiscoveredModel = {
+  model_id: string
+  revision: string
+  format: ModelFormat
+  quantization: string | null
+  size_bytes: number
+  license: string
+  gated: boolean
+  source: string
+  checksum: string
+  access_conditions?: string | null
+  support_evidence?: unknown[]
+  origin?: 'curated' | 'discovered'
+  architecture?: ModelArchitecture | null
+  hf?: HfSource | null
+  files?: LeaseModelFile[] | null
+  in_catalog: boolean
+  estimate?: DiscoveryEstimate | null
+}
+export type ExclusionReason = 'license_not_allowed' | 'gated' | 'architecture_unsupported' | 'moe_not_estimated' | 'split_gguf_unsupported'
+  | 'no_allowed_quant' | 'no_chat_template' | 'too_large' | 'metadata_unreadable'
+export type DiscoveryExclusion = { repo: string; file: string | null; reason: ExclusionReason }
+// report_id: the owner's capability report, for estimates; context_length 512..131072 (server default 8192).
+export type DiscoveryCreate = { format: ModelFormat; query?: string; limit?: number; report_id?: string; context_length?: number }
+export type Discovery = {
+  discovery_id: string
+  format: ModelFormat
+  query: string
+  publishers: string[]
+  found: DiscoveredModel[]
+  excluded: DiscoveryExclusion[]
+  fetched_at: string
+}
+export type DiscoveryImport = { imported: string[] }
 
 // Plan, PlanChange, LeaseModel, LeaseModelFile, LeaseRuntime, LeaseExtraArtifact, Consent
 // MLX model revisions are a pinned file set (mlx-model-manifests-v1); GGUF models carry no `files`.
@@ -200,6 +263,8 @@ export type PlanChange = {
   description: string
   model?: LeaseModel | null
   runtime?: LeaseRuntime | null
+  // Server plans only: the draft model change carries the Lease.speculative it grants.
+  speculative?: LeaseSpeculative | null
 }
 export type Plan = {
   host_id: string
@@ -276,3 +341,11 @@ export type ChatMessage = {
 }
 export type ChatMessageCreate = { content: string; max_tokens?: number }
 export type ChatMessages = { messages: ChatMessage[] }
+
+// Speculative decoding (llama.cpp --draft / mlx-lm draft model): the draft is a pinned model of the target's format.
+export type CandidateSpeculative = { draft_model_id: string; num_draft_tokens: number }
+export type LeaseSpeculative = { draft_model: LeaseModel; num_draft_tokens: number }
+
+// POST /jobs/{job_id}/evidence-bundle (BE-06): an allowlisted manifest whose checksum
+// `python -m evidence_bundle bundle.json` (backend) verifies.
+export type EvidenceBundle = { schema_version: 'evidence-bundle-v1'; checksum: string; manifest: Record<string, unknown> }
