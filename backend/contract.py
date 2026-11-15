@@ -61,10 +61,16 @@ OPERATIONS = [
     ("post", "/jobs/{job_id}/chat/next", m.ChatPoll, m.ChatNext, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/chat/messages/{message_id}/reply", m.ChatReply, m.ChatMessage, 201,
      ["agent", "worker"], "assigned_runner"),
+    ("post", "/model-discovery", m.DiscoveryCreate, m.Discovery, 200, ["user"], "catalog_write"),
+    ("post", "/model-discovery/{discovery_id}/import", m.DiscoveryImport, m.DiscoveryImported, 201, ["user"],
+     "catalog_write"),
 ]
 
 # Runner chat poll: read-only, so it carries no Idempotency-Key and answers 204 when idle.
 POLL = "/jobs/{job_id}/chat/next"
+# Model discovery search: every call is a new search result, so no Idempotency-Key (one is ignored).
+DISCOVERY = "/model-discovery"
+KEYLESS = {POLL, DISCOVERY}
 
 
 def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=True, scope=True,
@@ -104,7 +110,7 @@ def transition_allowed(current, target):
 
 
 ERRORS = {400: "INVALID_REQUEST", 401: "UNAUTHENTICATED", 403: "FORBIDDEN",
-          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED", 503: "UNAVAILABLE"}
+          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED", 502: "HF_UNAVAILABLE", 503: "UNAVAILABLE"}
 
 
 def authorization_markdown():
@@ -186,7 +192,9 @@ def openapi_contract():
                                   "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
                                   "/runners/{runner_id}/revoke"}
         is_job_control = suffix.startswith("/jobs") or suffix == "/runners/{runner_id}/jobs/claim"
-        implemented = is_catalog or is_capability or is_lifecycle or is_job_control or suffix.startswith("/recommendations")
+        is_discovery = suffix.startswith(DISCOVERY)
+        implemented = (is_catalog or is_capability or is_lifecycle or is_job_control or is_discovery
+                       or suffix.startswith("/recommendations"))
         response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
         if is_lifecycle:
@@ -201,7 +209,7 @@ def openapi_contract():
             [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
             else examples[response.__name__])
         for code, name in ERRORS.items():
-            if code == 503 and not implemented:
+            if (code == 503 and not implemented) or (code == 502 and not is_discovery):
                 continue
             responses[str(code)] = {"description": name, "headers": headers,
                 "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"},
@@ -247,7 +255,7 @@ def openapi_contract():
             operation["requestBody"]["content"]["application/json"]["example"] = examples[request.__name__]
             if ownership == "one_time_secret":
                 operation["description"] += " Single-use enrollment secret substitutes for Bearer; expired/used/invalid secret is 401."
-            elif suffix != POLL:
+            elif suffix not in KEYLESS:
                 operation["parameters"].append({"name": "Idempotency-Key", "in": "header", "required": True,
                     "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$"}})
         paths.setdefault(path, {})[method] = operation

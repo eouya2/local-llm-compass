@@ -17,6 +17,10 @@ prints credentials, secrets or local paths. Exit 0 only when every step succeede
    --chat keeps the model loaded and holds a conversation instead: --prompt is the first
    message, each --message is sent after the previous reply (without --message, further
    messages are read from the terminal; an empty line ends), then the session is ended.
+   --model MODEL_ID runs the first candidate of that catalog model (e.g. one imported below).
+3. Search trusted Hugging Face publishers, compare and add models to the catalog:
+     python3 tools/demo_flow.py discover --host-id HOST_ID --format gguf --query qwen2.5 [--import MODEL_ID]
+   Diagnoses first so every found model shows its estimated memory/speed/quality on this PC.
 
 The base URL defaults to http://127.0.0.1:$WEB_PORT (8080 when unset).
 """
@@ -50,7 +54,7 @@ class Api:
         # No proxies: the stack listens on loopback only.
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, timeout=None):
         headers = {"Accept": "application/json"}
         data = None
         if method == "POST":
@@ -59,7 +63,7 @@ class Api:
             data = json.dumps({} if body is None else body).encode()
         request = urllib.request.Request(self.base + "/api/v1" + path, data=data, headers=headers, method=method)
         try:
-            with self.opener.open(request, timeout=self.timeout) as response:
+            with self.opener.open(request, timeout=timeout or self.timeout) as response:
                 return json.loads(response.read() or b"null")
         except urllib.error.HTTPError as error:
             raise DemoError(f"{method} {path.split('?')[0]} -> HTTP {error.code}: {safe_error(error)}") from None
@@ -70,8 +74,8 @@ class Api:
     def get(self, path):
         return self.call("GET", path)
 
-    def post(self, path, body=None):
-        return self.call("POST", path, body)
+    def post(self, path, body=None, timeout=None):
+        return self.call("POST", path, body, timeout)
 
 
 def safe_error(error):
@@ -156,10 +160,20 @@ def choose(candidates, args):
         return candidates[args.candidate - 1]
     for candidate in candidates:
         backend = candidate["runtime"]["backend"]
+        if args.model and candidate["configuration"]["model_id"] != args.model:
+            continue
         if (args.backend == "any" or backend == args.backend
                 or (args.backend == "gpu" and backend != "cpu")):
             return candidate
-    raise DemoError(f"no candidate with runtime backend {args.backend}")
+    raise DemoError(f"no candidate with runtime backend {args.backend}"
+                    + (f" and model {args.model}" if args.model else ""))
+
+
+def evidence_text(candidate):
+    """`memory 실측, speed 추정, quality 실측` from the candidate's evidence (absent on old servers)."""
+    evidence = candidate.get("evidence") or {}
+    parts = [f"{key} {evidence[key]}" for key in ("memory", "speed", "quality") if evidence.get(key)]
+    return f", evidence: {', '.join(parts)}" if parts else ""
 
 
 def confirm(plan, args):
@@ -172,7 +186,8 @@ def confirm(plan, args):
         raise DemoError("consent declined")
 
 
-def run(api, args):
+def diagnose(api, args):
+    """Wait for the agent, run a fresh HW-01 diagnostic and return its report id."""
     host_id = args.host_id
     step("Wait for the agent")
     poll(lambda: api.get(f"/hosts/{host_id}")["connection"], lambda state: state == "online",
@@ -190,6 +205,43 @@ def run(api, args):
     report = api.get(f"/hosts/{host_id}/capabilities/{report_id}")["report"]
     print(f"report  {report_id} (schema {report['schema_version']})")
     summarize_report(report)
+    return report_id
+
+
+def discover(api, args):
+    report_id = diagnose(api, args)
+    step(f"Hugging Face discovery ({args.format}, query {args.query or '-'})")
+    found = api.post("/model-discovery", {"format": args.format, "query": args.query, "limit": args.limit,
+                                          "report_id": report_id}, timeout=args.discovery_timeout)
+    print(f"publishers: {', '.join(found['publishers'])}")
+    for record in found["found"]:
+        architecture, estimate = record.get("architecture") or {}, record.get("estimate") or {}
+        parameters = architecture.get("parameters")
+        speed, quality = estimate.get("generation_tokens_per_second"), estimate.get("quality_score")
+        origin = record["hf"]["repo"] if record.get("hf") else record["source"]
+        line = f"- {record['model_id']} ({origin}), {record['license']}"
+        if parameters:
+            line += f", {parameters / 1e9:.2f}B params"
+        line += f", {record['quantization'] or record['format']}, {gib(record['size_bytes'])}"
+        if estimate:
+            line += (f", est. memory {gib(estimate['memory_bytes'])} at ctx {estimate['context_length']}"
+                     f" ({estimate['backend']})")
+            line += f", est. {speed:.0f} tok/s" if speed else ""
+            line += f", est. quality {quality:.3f}" if quality is not None else ""
+        print(line + (" [in catalog]" if record.get("in_catalog") else ""))
+    reasons = {}
+    for item in found["excluded"]:
+        reasons[item["reason"]] = reasons.get(item["reason"], 0) + 1
+    print(f"excluded: {', '.join(f'{reason} {count}' for reason, count in sorted(reasons.items())) or '-'}")
+    if args.import_ids:
+        imported = api.post(f"/model-discovery/{found['discovery_id']}/import", {"model_ids": args.import_ids})
+        print(f"imported: {', '.join(imported['imported'])}")
+    return 0
+
+
+def run(api, args):
+    host_id = args.host_id
+    report_id = diagnose(api, args)
 
     step(f"Recommendation (inference, priority {args.priority})")
     recommendation = api.post("/recommendations", {
@@ -206,7 +258,8 @@ def run(api, args):
               f"({configuration['quantization']}, ctx {configuration['context_length']}), "
               f"est. memory {gib(candidate['estimated_memory_bytes'])}, confidence {candidate['confidence']}, "
               f"runtime {runtime['profile_id']}"
-              + (f", draft {draft['draft_model_id']}/{draft['num_draft_tokens']}" if draft else ""))
+              + (f", draft {draft['draft_model_id']}/{draft['num_draft_tokens']}" if draft else "")
+              + evidence_text(candidate))
     chosen = choose(candidates, args)
     configuration = chosen["configuration"]
     print(f"chosen: #{candidates.index(chosen) + 1} {chosen['runtime']['backend']} {configuration['model_id']}")
@@ -331,7 +384,6 @@ def converse(api, job_id, status, args):
     print("session ended")
 
 
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-url", default=f"http://127.0.0.1:{os.environ.get('WEB_PORT') or 8080}",
@@ -347,6 +399,7 @@ def main(argv=None):
     flow.add_argument("--backend", choices=("any", "gpu", "cpu", "metal", "mlx", "cuda", "vulkan"), default="any",
                       help="Runtime backend of the candidate to run (default: the top candidate)")
     flow.add_argument("--candidate", type=int, help="Run the N-th listed candidate (overrides --backend)")
+    flow.add_argument("--model", help="Run the first candidate of this catalog model id")
     flow.add_argument("--min-context", type=int, default=4096)
     flow.add_argument("--prompt", default="Explain in two sentences why GPUs speed up language models.")
     flow.add_argument("--max-tokens", type=int, default=128)
@@ -358,10 +411,20 @@ def main(argv=None):
     flow.add_argument("--message", action="append", help="--chat: a follow-up message (repeatable)")
     flow.add_argument("--idle-timeout", type=int, default=600, help="--chat: end after this many idle seconds")
     flow.add_argument("--preview-lines", type=int, default=8)
+    find = commands.add_parser("discover", help="Search trusted Hugging Face publishers and import models")
+    find.add_argument("--host-id", required=True)
+    find.add_argument("--format", choices=("gguf", "mlx"), default="gguf")
+    find.add_argument("--query", default="")
+    find.add_argument("--limit", type=int, default=8)
+    find.add_argument("--import", dest="import_ids", action="append", metavar="MODEL_ID",
+                      help="Add this found model to the catalog (repeatable)")
+    find.add_argument("--connect-timeout", type=float, default=120)
+    find.add_argument("--diagnostic-timeout", type=float, default=180)
+    find.add_argument("--discovery-timeout", type=float, default=180)
     args = parser.parse_args(argv)
     api = Api(args.base_url, args.http_timeout)
     try:
-        return register(api, args) if args.command == "register" else run(api, args)
+        return {"register": register, "run": run, "discover": discover}[args.command](api, args)
     except DemoError as error:
         print(f"\nFAILED: {error}", file=sys.stderr)
         return 1

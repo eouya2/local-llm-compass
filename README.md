@@ -246,8 +246,9 @@ CPU는 GPU가 없는 사용자의 필수 기본 경로이고 Apple, 일반 NVIDI
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | 필수 CPU 추론 adapter, CUDA 추론 경로 | 연동 코드, 고정 버전·라이선스, 소형 모델 실행 로그 |
 | [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | 실제 Mac 실행 및 adapter 검증 결과, 장비 확보 시 추가 |
 | [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | CUDA LoRA / 4bit QLoRA 학습 경로 | 선택한 모델·GPU·패키지 조합의 학습·저장·재로딩 결과 |
+| [huggingface_hub](https://github.com/huggingface/huggingface_hub) | Hugging Face 모델 찾기: 신뢰 게시자 검색·파일 메타데이터·GGUF/safetensors 헤더 Range 읽기 (`backend/model_discovery.py`) | 2.4.x·Apache-2.0 기록, 기록한 HF 응답 기반 테스트, huggingface.co 실제 검색과 curated 10개 재현 |
 
-최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch·psutil의 공통 진단은 연동·실측 증거를 남겼으며 llama.cpp CPU 추론은 별도 실행 목표입니다. Metal은 OS API여서 오픈소스 도입 건수로 세지 않고, `nvidia-ml-py` 공개 래퍼와 드라이버의 NVML도 구분합니다. 목록·dependency 선언만으로 충족 처리하지 않으며 **수업 미사용 여부는 팀 확인이 필요**합니다. 버전·라이선스·실측과 `huggingface_hub` 등 후속 후보는 [오픈소스 기록](docs/OPEN_SOURCE.ko.md)을 참조하세요.
+최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch·psutil의 공통 진단은 연동·실측 증거를 남겼으며 llama.cpp CPU 추론은 별도 실행 목표입니다. Metal은 OS API여서 오픈소스 도입 건수로 세지 않고, `nvidia-ml-py` 공개 래퍼와 드라이버의 NVML도 구분합니다. 목록·dependency 선언만으로 충족 처리하지 않으며 **수업 미사용 여부는 팀 확인이 필요**합니다. 버전·라이선스·실측과 후속 후보는 [오픈소스 기록](docs/OPEN_SOURCE.ko.md)을 참조하세요.
 
 ## 7. Git Branch·PR·Issue 운영
 

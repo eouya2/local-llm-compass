@@ -4,20 +4,27 @@ One selector Target per applicable runtime (runtime_profiles.select_runtimes): M
 first, then the platform's CPU target. Every target's request, catalog and trace is persisted; a GPU
 target that cannot be measured is skipped with a recorded reason and never blocks the CPU result.
 A target only considers catalog models of the format its runtime executes (MLX: mlx, llama.cpp: gguf).
+
+C8: a catalog model of the target's format with `architecture` but no REC08 option for a platform and
+backend gets options synthesized from the inputs' `estimators` (fitted on the same HW-05 evidence):
+estimated memory (`low`), and speed/quality in the measured comparison groups marked `estimated`.
+Measured options always win for a model they cover; a platform/runtime without any measured option
+gets nothing synthesized.
 """
 from datetime import date
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationError, model_validator
 from starlette.exceptions import HTTPException
 
 from contract import ROOT
 from model_manifests import draft_problem
 import models as m
-from runtime_profiles import engine
+from runtime_profiles import engine, select_runtimes
 
 Reference = Annotated[str, Field(pattern=r"^https://[^\s]+$")]
 # REC-07 runner per runtime backend. Vulkan has no REC-07 runner yet, so it is never recommended.
@@ -27,23 +34,32 @@ RUNNER_BACKENDS = {runner: backend for backend, runner in RUNNERS.items()}
 TARGET_BACKENDS = {"mlx": "metal"}
 # Runtimes with a speculative draft path: mlx-lm, and llama-server (`-md`) on every llama.cpp backend.
 SPECULATIVE_RUNTIMES = frozenset({"mlx", "cpu", "metal", "cuda", "vulkan"})
+# C8: contexts synthesized for estimated options (up to the model's native context and the option limit).
+ESTIMATED_CONTEXTS = (2048, 8192, 16384, 32768)
+MAX_OPTION_CONTEXT = 32768
 
 
 class InputSpeed(m.Contract):
-    """HW-05 measured generation speed; REC-08 compares it only within one comparison_group."""
+    """HW-05 generation speed; REC-08 compares it only within one comparison_group.
+
+    `estimated`: from the platform's speed estimator (C8) instead of a measurement of this model.
+    """
     tokens_per_second: float = Field(gt=0, allow_inf_nan=False)
     comparison_group: m.Text
     reference: Reference
+    estimated: bool = False
 
 
 class InputQuality(m.Contract):
     """Measured accuracy of this exact model file on a fixed, versioned eval set (same on every platform).
 
-    REC-08 compares it only within one comparison_group (the eval set and its version).
+    REC-08 compares it only within one comparison_group (the eval set and its version). `estimated`: from
+    the quality estimator (accuracy trend over parameters, C8) instead of an eval of this file.
     """
     score: float = Field(ge=0, le=1, allow_inf_nan=False)
     comparison_group: m.Text
     reference: Reference
+    estimated: bool = False
 
 
 class InputOption(m.Contract):
@@ -77,10 +93,80 @@ class InputOption(m.Contract):
     quality: InputQuality | None = None
 
 
+class MemoryEstimator(m.Contract):
+    """need = weights_factor x file bytes + overhead_bytes + kv_factor x KV bytes/token x context;
+    memory_bytes = need x margin rounded up to round_bytes (as the generator sizes measured options)."""
+    memory: Literal["system", "unified", "discrete"]
+    form: Literal["affine", "unit_weights", "proportional"]
+    weights_factor: float = Field(gt=0, allow_inf_nan=False)
+    overhead_bytes: int = Field(ge=-(2**62), le=2**62)
+    kv_factor: int = Field(ge=1, le=2)
+    margin: float = Field(ge=1, allow_inf_nan=False)
+    round_bytes: int = Field(gt=0, le=2**40)
+    reference: Reference
+
+
+class SpeedEstimator(m.Contract):
+    """Generation tok/s over file bytes, in the platform's measured comparison group."""
+    form: Literal["latency", "bandwidth", "power"]
+    seconds_per_token: float | None = Field(default=None, allow_inf_nan=False)
+    seconds_per_byte: float | None = Field(default=None, allow_inf_nan=False)
+    bytes_per_second: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    log_coefficient: float | None = Field(default=None, allow_inf_nan=False)
+    exponent: float | None = Field(default=None, allow_inf_nan=False)
+    comparison_group: m.Text
+    reference: Reference
+
+    @model_validator(mode="after")
+    def constants(self):
+        needed = {"latency": ("seconds_per_token", "seconds_per_byte"), "bandwidth": ("bytes_per_second",),
+                  "power": ("log_coefficient", "exponent")}[self.form]
+        if any(getattr(self, name) is None for name in needed):
+            raise ValueError(f"{self.form} speed estimator needs {', '.join(needed)}")
+        return self
+
+    def tokens_per_second(self, weights_bytes):
+        if self.form == "latency":
+            seconds = self.seconds_per_token + self.seconds_per_byte * weights_bytes
+            return 1 / seconds if seconds > 0 else None
+        if self.form == "bandwidth":
+            return self.bytes_per_second / weights_bytes
+        return math.exp(self.log_coefficient + self.exponent * math.log(weights_bytes))
+
+
+class QualityEstimator(m.Contract):
+    """Accuracy = intercept + per_log_parameter x ln(parameters) [+ per_bit_per_weight x bits], clamped."""
+    form: Literal["log_parameters", "log_parameters_bits"]
+    intercept: float = Field(allow_inf_nan=False)
+    per_log_parameter: float = Field(allow_inf_nan=False)
+    per_bit_per_weight: float | None = Field(default=None, allow_inf_nan=False)
+    range: tuple[float, float]
+    comparison_group: m.Text
+    reference: Reference
+
+    def score(self, parameters, bits_per_weight):
+        value = self.intercept + self.per_log_parameter * math.log(parameters)
+        if self.form == "log_parameters_bits":
+            value += (self.per_bit_per_weight or 0.0) * bits_per_weight
+        low, high = self.range
+        return min(1.0, high, max(0.0, low, value))
+
+
+class Estimators(m.Contract):
+    """C8 estimators from tools/build_rec08_cpu_inputs.py, keyed "<platform_id>/<backend>"."""
+    version: Literal["estimate-v1"]
+    memory: dict[m.Text, MemoryEstimator]
+    speed: dict[m.Text, SpeedEstimator]
+    quality: QualityEstimator | None = None
+    # Leave-one-out errors published with the fit (documentation; not read by the adapter).
+    validation: dict[str, Any]
+
+
 class Inputs(m.Contract):
     schema_version: Literal["rec08-cpu-inputs-v1"]
     reserved_bytes: int = Field(ge=0, le=2**63 - 1)
     options: list[InputOption] = Field(max_length=1000)
+    estimators: Estimators | None = None
 
 
 def observed(field, kind):
@@ -188,19 +274,24 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     platform_ids = selector.matching_platforms(platforms, target)
     if gpu and not platform_ids:
         return entry | {"status": "skipped", "reason": "no_platform_profile"}, None
-    candidates, evidence, grants, dropped = [], [], {}, []
+    candidates, evidence, grants, dropped, sources = [], [], {}, [], {}
     configuration_backend, model_format = engine(runtime)
     # A runtime only runs its own model format: MLX snapshots on MLX, GGUF files on llama.cpp.
     records = {(record["model_id"], record["revision"], record["checksum"]): record for record in models
                if record["format"] == model_format}
-    for option in inputs.options:
-        record = records.get((option.model_id, option.model_revision, option.model_checksum))
-        if (record is None or option.backend != backend or option.runtime_checksum != runtime["checksum"]
-                or option.platform_id not in platform_ids
-                or not same_cpu(option.cpu_model, cpu_model)
-                or not option.collected <= evidence_as_of <= option.expires
-                or option.batch_size != min(option.context_tokens, 512)):
-            continue
+    measured_options = [option for option in inputs.options
+                        if (option.model_id, option.model_revision, option.model_checksum) in records
+                        and option.backend == backend and option.runtime_checksum == runtime["checksum"]
+                        and option.platform_id in platform_ids
+                        and same_cpu(option.cpu_model, cpu_model)
+                        and option.collected <= evidence_as_of <= option.expires
+                        and option.batch_size == min(option.context_tokens, 512)]
+    estimated_options = synthesize(inputs, records.values(), backend, measured_options)
+    options = [(option, False) for option in measured_options] + [(option, True) for option in estimated_options]
+    if estimated_options:
+        options = with_policy_ranks(options, records)
+    for option, estimated in options:
+        record = records[(option.model_id, option.model_revision, option.model_checksum)]
         model = selector.ModelIdentity(model_id=option.model_id, revision=option.model_revision,
             license=record["license"], active=True, accessible=True, placeholder=False,
             max_context_tokens=option.max_context_tokens)
@@ -213,7 +304,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             "context_tokens": option.context_tokens, "batch_size": option.batch_size, "training": None,
             "platform_id": option.platform_id, "platform_conditions": option.platform_conditions,
             "memory": {"bytes": option.memory_bytes, "confidence": option.memory_confidence,
-                       "reference": option.memory_reference},
+                       "reference": option.memory_reference, "estimated": estimated},
             "quality_rank": option.quality_rank, "speed_rank": option.speed_rank,
             "speed": option.speed.model_dump() if option.speed else None,
             "quality": option.quality.model_dump() if option.quality else None,
@@ -221,6 +312,10 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         }))
         candidate, = selector.expand_candidates(model, [settings])
         candidates.append(candidate)
+        sources[candidate.candidate_id] = {
+            "memory": "estimated" if estimated else "measured",
+            **{field: None if value is None else "estimated" if value.estimated else "measured"
+               for field, value in (("speed", option.speed), ("quality", option.quality))}}
         if grant is not None:
             grants[candidate.candidate_id] = grant
         elif reason is not None:
@@ -250,7 +345,101 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     response = result.response.model_dump(mode="json")
     return entry | {"status": "selected", "request": engine_request.model_dump(mode="json"),
                     "catalog": snapshot.model_dump(mode="json"), "trace": result.trace,
-                    "speculative": grants, "speculative_dropped": dropped, "response": response}, response
+                    "speculative": grants, "speculative_dropped": dropped, "evidence": sources,
+                    "response": response}, response
+
+
+def architecture_of(record):
+    """The C6 `architecture` fields estimators need, or None when absent or unusable."""
+    value = record.get("architecture")
+    if not isinstance(value, dict):
+        return None
+    shape = {key: value.get(key) for key in ("parameters", "layers", "kv_heads", "head_dim", "context_length")}
+    bits = value.get("bits_per_weight")
+    if (any(type(item) is not int or item <= 0 for item in shape.values())
+            or type(bits) not in (int, float) or not math.isfinite(bits) or bits <= 0):
+        return None
+    return shape | {"bits_per_weight": float(bits)}
+
+
+def estimate(estimators, platform_id, backend, record, architecture, context):
+    """(memory_bytes, InputSpeed | None, InputQuality | None) from the C8 estimators, or None without a
+    memory estimator for this platform/backend. KV per token as KV_BYTES_PER_TOKEN: 2 x layers x KV heads
+    x head dim x 2 bytes (fp16 cache)."""
+    key = f"{platform_id}/{backend}"
+    memory = estimators.memory.get(key)
+    if memory is None:
+        return None
+    kv_per_token = 2 * architecture["layers"] * architecture["kv_heads"] * architecture["head_dim"] * 2
+    need = (memory.weights_factor * record["size_bytes"] + memory.overhead_bytes
+            + memory.kv_factor * kv_per_token * context)
+    memory_bytes = math.ceil(max(need, 1) * memory.margin / memory.round_bytes) * memory.round_bytes
+    speed = quality = None
+    if (estimator := estimators.speed.get(key)) is not None:
+        value = estimator.tokens_per_second(record["size_bytes"])
+        if value is not None and math.isfinite(value) and round(value, 2) > 0:
+            speed = InputSpeed(tokens_per_second=round(value, 2), comparison_group=estimator.comparison_group,
+                               reference=estimator.reference, estimated=True)
+    if (estimator := estimators.quality) is not None:
+        quality = InputQuality(score=round(estimator.score(architecture["parameters"], architecture["bits_per_weight"]), 4),
+                               comparison_group=estimator.comparison_group, reference=estimator.reference,
+                               estimated=True)
+    return memory_bytes, speed, quality
+
+
+def synthesize(inputs, records, backend, measured_options):
+    """C8 estimated options for the target: every record with `architecture` that has no REC08 option for
+    a platform and backend gets one per ESTIMATED_CONTEXTS context up to its native context, on each
+    platform whose measured options (already filtered for this runtime) provide the template: runtime,
+    validity dates and platform_conditions references (+ the model's source). A record the options do not
+    describe validly (identity, source URL) is left out rather than failing the recommendation."""
+    if inputs.estimators is None:
+        return []
+    templates = {}
+    for option in sorted(measured_options, key=lambda item: (item.platform_id, item.model_id, item.context_tokens)):
+        templates.setdefault(option.platform_id, option)
+    covered = {(option.model_id, option.model_revision, option.model_checksum, option.platform_id)
+               for option in inputs.options if option.backend == backend}
+    result = []
+    for record in sorted(records, key=lambda item: (item["model_id"], item["revision"])):
+        architecture = architecture_of(record)
+        if architecture is None:
+            continue
+        native = min(architecture["context_length"], MAX_OPTION_CONTEXT)
+        source = (record.get("hf") or {}).get("url") or record.get("source")
+        for platform_id, template in sorted(templates.items()):
+            if (record["model_id"], record["revision"], record["checksum"], platform_id) in covered:
+                continue
+            for context in (context for context in ESTIMATED_CONTEXTS if context <= native):
+                values = estimate(inputs.estimators, platform_id, backend, record, architecture, context)
+                if values is None:
+                    break
+                memory_bytes, speed, quality = values
+                try:
+                    result.append(InputOption(
+                        model_id=record["model_id"], model_revision=record["revision"],
+                        model_checksum=record["checksum"], runtime_checksum=template.runtime_checksum,
+                        platform_id=platform_id, backend=backend, context_tokens=context, max_context_tokens=native,
+                        batch_size=min(context, 512), memory_bytes=memory_bytes, memory_confidence="low",
+                        memory_reference=inputs.estimators.memory[f"{platform_id}/{backend}"].reference,
+                        support_reference=source, collected=template.collected, expires=template.expires,
+                        platform_conditions={condition: [*references, source]
+                                             for condition, references in template.platform_conditions.items()},
+                        speed=speed, quality=quality))
+                except ValidationError:
+                    break
+    return result
+
+
+def with_policy_ranks(options, records):
+    """quality_rank / speed_rank as the generator assigns them (file size descending / ascending), over
+    every model of a target that mixes measured and estimated options."""
+    sizes = sorted({(records[(o.model_id, o.model_revision, o.model_checksum)]["size_bytes"], o.model_id)
+                    for o, _ in options}, reverse=True)
+    quality_rank = {model_id: index for index, (_, model_id) in enumerate(sizes, 1)}
+    return [(option.model_copy(update={"quality_rank": quality_rank[option.model_id],
+                                       "speed_rank": len(sizes) + 1 - quality_rank[option.model_id]}), estimated)
+            for option, estimated in options]
 
 
 def speculation(option, record, models, backend):
@@ -359,3 +548,69 @@ def select(selector, *, request, report, models, runtimes, catalog_revision, alg
     except (OSError, ValueError):
         raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
     return result | {"rec08": {"targets": targets}}
+
+
+@lru_cache(maxsize=4)
+def cached_inputs(path, modified, size):
+    return Inputs.model_validate_json(Path(path).read_bytes())
+
+
+def estimate_record(record, report, context_length, inputs_path=None, platforms_path=None):
+    """C8 estimate of one catalog record (C6, e.g. a Hugging Face discovery result) on a host report, for
+    display before import; recommendations synthesize the same values. Pure: no database, no network.
+
+    Runtime = the first of select_runtimes(report) (GPU first, CPU last) that runs the record's format and
+    whose REC-06 platform has a memory estimator and measured options for that runtime. Returns
+    {context_length, memory_bytes, generation_tokens_per_second|None, quality_score|None, platform_id,
+    backend}, or None without architecture, applicable runtime, estimators or readable inputs.
+    """
+    import os
+    from importlib import import_module
+
+    architecture = architecture_of(record)
+    inputs_path = inputs_path or os.environ.get("REC08_CPU_INPUTS")
+    platforms_path = platforms_path or os.environ.get("REC08_PLATFORMS_PATH")
+    if architecture is None or not inputs_path or type(context_length) is not int or context_length <= 0:
+        return None
+    try:
+        selector = import_module("rec08_selector")
+        stat = Path(inputs_path).stat()
+        inputs = cached_inputs(str(Path(inputs_path).resolve()), stat.st_mtime_ns, stat.st_size)
+        path = Path(platforms_path) if platforms_path else ROOT.parent / "recommendation/contracts/rec06/catalog.json"
+        platforms = load_platforms(path.resolve())
+        system = report["system"]
+        base = dict(report_id="estimate", os=observed(system["os"], str),
+                    architecture=observed(system["architecture"], str),
+                    execution_context=observed(system["execution_context"], str))
+        runtimes = select_runtimes(report)
+    except (ImportError, OSError, ValueError, KeyError, TypeError):
+        return None
+    if inputs.estimators is None or None in (base["os"], base["architecture"]) or base["execution_context"] == "container":
+        return None
+    context = min(context_length, architecture["context_length"], MAX_OPTION_CONTEXT)
+    for selection in runtimes:
+        runtime = selection["runtime"]
+        backend = runtime["backend"]
+        if backend not in RUNNERS or engine(runtime)[1] != record.get("format"):
+            continue
+        if backend == "cpu":
+            fields = base | {"runtime_id": runtime["profile_id"], "device_id": "cpu", "memory_pool_id": None,
+                             "runtime_backend": "cpu"}
+        else:
+            info, _ = gpu_target(report, selection, base | {"runtime_id": runtime["profile_id"]})
+            if info is None:
+                continue
+            fields = info["fields"]
+        for platform_id in selector.matching_platforms(platforms, selector.Target(**fields)):
+            if not any(option.platform_id == platform_id and option.backend == backend
+                       and option.runtime_checksum == runtime["checksum"] for option in inputs.options):
+                continue
+            values = estimate(inputs.estimators, platform_id, backend, record, architecture, context)
+            if values is None:
+                continue
+            memory_bytes, speed, quality = values
+            return {"context_length": context, "memory_bytes": memory_bytes,
+                    "generation_tokens_per_second": speed.tokens_per_second if speed else None,
+                    "quality_score": quality.score if quality else None,
+                    "platform_id": platform_id, "backend": backend}
+    return None

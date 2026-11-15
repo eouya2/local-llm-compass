@@ -165,6 +165,35 @@ def test_quality_without_one_comparison_group_falls_back_to_rank(change):
     assert select(raw).response.status == "needs_information"
 
 
+@pytest.mark.parametrize("priority", ["speed", "quality"])
+def test_estimated_values_rank_with_measured_ones_and_say_so(priority):
+    raw = data()
+    raw["request"]["priority"] = priority
+    a, b = raw["catalog"]["candidates"]
+    field, value = ("speed", "tokens_per_second") if priority == "speed" else ("quality", "score")
+    group = "fixture-group"
+    a[field] = {value: 0.9 if priority == "quality" else 90.0, "comparison_group": group,
+                "reference": "https://example.test/fit", "estimated": True}
+    b[field] = {value: 0.5 if priority == "quality" else 50.0, "comparison_group": group,
+                "reference": "https://example.test/measured"}
+    a["memory"]["estimated"] = True
+    result = select(raw)
+    selected, alternative = result.response.selected, result.response.alternatives[0]
+    # Same unit, same group: one ranking, estimate first because it is larger.
+    assert selected.candidate_id == a["candidate_id"]
+    assert result.trace["ranking_policy"] == "measured_" + priority
+    mixed = "실측·추정 생성 속도(tok/s) 순" if priority == "speed" else "실측·추정 정답률 순"
+    assert all(any(mixed in r for r in choice.reasons) for choice in (selected, alternative))
+    assert any("추정식의 추정값" in r for r in selected.reasons)
+    assert sum("추정값입니다." in r for r in selected.reasons) == 3  # memory, ranking, own value
+    assert not any("추정식의 추정값" in r for r in alternative.reasons)
+    # An estimate never changes the candidate id; without one, the measured wording is unchanged.
+    del a[field]["estimated"], a["memory"]["estimated"]
+    plain = select(raw)
+    assert plain.response.selected.candidate_id == a["candidate_id"]
+    assert not any("추정" in r and "추정 메모리" not in r for r in plain.response.selected.reasons)
+
+
 def option_of(candidate, **changes):
     fields = {k: v for k, v in candidate.items() if k in Option.model_fields} | changes
     return Option.model_validate_json(json.dumps(fields))
