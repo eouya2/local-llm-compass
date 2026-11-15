@@ -147,7 +147,7 @@ M5에서는 CPU, Metal(+draft), MLX(+draft)를 문맥 16384·32768로 실측했�
 
 ### KV 바이트/토큰과 외삽
 
-측정이 없는 플랫폼(Spark CUDA, NVIDIA VRAM, Linux/WSL CPU)의 16384·32768 option은 그 플랫폼 계열이 측정한 가장 큰 문맥(대개 8192)의 필요량에 늘어난 토큰의 KV를 더해 외삽하고, `memory_confidence: low`, `speed` 없음으로 낸다. KV 바이트/토큰은 각 모델의 고정된 MLX 스냅샷 config.json(`contracts/mlx-model-manifests.json`의 sha256)에서 `2 × num_hidden_layers × num_key_value_heads × head_dim × 2바이트`로 계산했고(`KV_BYTES_PER_TOKEN.json`), draft 모델의 KV도 더한다.
+측정이 없는 플랫폼(Spark CUDA, NVIDIA VRAM, Linux/WSL CPU)의 16384·32768 option은 그 플랫폼 계열이 측정한 가장 큰 문맥(대개 8192)의 필요량에 늘어난 토큰의 KV를 더해 외삽하고 `memory_confidence: low`로 낸다. `speed`는 외삽의 출발점인 같은 계열 측정값을 그대로 쓴다(같은 프롬프트·토큰 수이고 문맥 크기는 메모리 할당만 바꾼다). 다른 계열 값을 빌린 option에는 `speed`가 없다. KV 바이트/토큰은 각 모델의 고정된 MLX 스냅샷 config.json(`contracts/mlx-model-manifests.json`의 sha256)에서 `2 × num_hidden_layers × num_key_value_heads × head_dim × 2바이트`로 계산했고(`KV_BYTES_PER_TOKEN.json`), draft 모델의 KV도 더한다.
 
 | 모델 | 레이어 | KV 헤드 | head_dim | KV 바이트/토큰 |
 | --- | --- | --- | --- | --- |
@@ -227,7 +227,7 @@ M5에서는 CPU, Metal(+draft), MLX(+draft)를 문맥 16384·32768로 실측했�
 | unified (Metal, Spark CUDA) | 피크 RSS + GPU 장치 버퍼 |
 | discrete (NVIDIA VRAM) | CUDA 장치 버퍼 + 512 MiB |
 
-MLX(unified)는 max(피크 RSS, MLX 피크) + KV 바이트/토큰 × 문맥이다. 측정하지 않은 문맥은 위 "KV 바이트/토큰과 외삽"대로 외삽한다(`low`, `speed` 없음). 이 값에 1.2를 곱하고 0.5 GiB 단위로 올린 것이 option의 `memory_bytes`다. NVIDIA 외장 GPU는 아직 실측이 없어 Spark CUDA 버퍼를 빌려 쓰며 신뢰도는 `low`다(RTX 4080 SUPER 실측 요청: #62).
+MLX(unified)는 max(피크 RSS, MLX 피크) + KV 바이트/토큰 × 문맥이다. 측정하지 않은 문맥은 위 "KV 바이트/토큰과 외삽"대로 외삽한다(`low`, 같은 계열 측정이 출발점이면 그 `speed`를 유지). 이 값에 1.2를 곱하고 0.5 GiB 단위로 올린 것이 option의 `memory_bytes`다. NVIDIA 외장 GPU는 아직 실측이 없어 Spark CUDA 버퍼를 빌려 쓰며 신뢰도는 `low`다(RTX 4080 SUPER 실측 요청: #62).
 
 ## 재현
 
