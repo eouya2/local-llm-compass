@@ -34,7 +34,7 @@ _EVAL_PERF = re.compile(_PERF + r"eval time =\s*" + _NUMBER + r" ms /\s*([0-9]+)
                         + _NUMBER + r" ms per token,\s*" + _NUMBER + r" tokens per second\)")
 _LOAD_PERF = re.compile(_PERF + r"load time =\s*" + _NUMBER + r" ms")
 _JOB_PREFIXES = ("cpu-run-", "gpu-run-")
-# Chat templates that take Qwen3/SmolLM3-style thinking switches honour a "/no_think" system
+# Chat templates that take Qwen3-style thinking switches honour a "/no_think" system
 # message; llama-completion b12110 cannot pass enable_thinking=false to the template itself.
 _NO_THINK = "/no_think"
 # llama-completion's context line; llama-server b12110 log lines: the bound loopback port, the
