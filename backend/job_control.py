@@ -9,6 +9,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Query, Request
 from starlette.exceptions import HTTPException
 
+import datasets
 import catalog as c
 from capabilities import (active_record, cancel_unclaimed, candidate_runtime, host, latest_observation,
                           report_is_fresh, runtime_applies, speculative_lease, utc)
@@ -75,7 +76,7 @@ def job_view(connection, job_id, owner_id):
 
 
 def result_view(connection, job_id):
-    row = c.execute(connection, """SELECT r.job_id,r.status,r.execution_validation,r.failure_code,
+    row = c.execute(connection, """SELECT r.job_id,r.status,r.execution_validation,r.failure_code,r.training_metrics,
         (SELECT coalesce(jsonb_agg(jsonb_build_object('artifact_id',a.id,'kind',a.kind,'checksum',a.checksum,
             'size_bytes',a.size_bytes,'media_type',a.media_type) ORDER BY a.id),'[]'::jsonb)
           FROM artifacts a WHERE a.job_id=r.job_id) AS artifacts
@@ -85,6 +86,8 @@ def result_view(connection, job_id):
     result = dict(row)
     if result["failure_code"] is not None and not FAILURE_CODE.fullmatch(result["failure_code"]):
         result["failure_code"] = None
+    if result["training_metrics"] is None:
+        result.pop("training_metrics")
     return result
 
 
@@ -190,14 +193,14 @@ def progress(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
         return c.replayable(connection, request, actor, value, 200, update)
 
 
-def finish_job(connection, job_id, lease_id, status, validation, *, confirmed_stop, failure_code=None):
+def finish_job(connection, job_id, lease_id, status, validation, *, confirmed_stop, failure_code=None, training_metrics=None):
     c.execute(connection, """UPDATE jobs SET status=:status,
         stopped_at=CASE WHEN :confirmed THEN clock_timestamp() ELSE NULL END WHERE id=:job""",
         job=job_id, status=status, confirmed=confirmed_stop)
-    c.execute(connection, """INSERT INTO job_results(job_id,status,execution_validation,failure_code)
-        VALUES (:job,:status,:validation,:code)""", job=job_id, status=status, validation=validation, code=failure_code)
+    c.execute(connection, """INSERT INTO job_results(job_id,status,execution_validation,failure_code,training_metrics)
+        VALUES (:job,:status,:validation,:code,CAST(:metrics AS jsonb))""", job=job_id, status=status,
+        validation=validation, code=failure_code, metrics=json.dumps(training_metrics) if training_metrics is not None else None)
     c.execute(connection, "UPDATE leases SET released_at=clock_timestamp() WHERE id=:lease", lease=lease_id)
-
 
 @router.post("/jobs/{job_id}/result")
 def submit_result(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
@@ -213,8 +216,22 @@ def submit_result(job_id: m.ID, request: Request, actor: c.Actor, value: Payload
                 raise HTTPException(409, "Job cannot accept that terminal result")
             if validation == "PASSED" and status != "succeeded":
                 raise HTTPException(400, "PASSED requires a succeeded result")
+            metrics = value.get("training_metrics")
+            configuration = job["configuration"]
+            if configuration["workload"] == "inference":
+                if metrics is not None:
+                    raise HTTPException(400, "Inference results cannot attach training metrics")
+            elif metrics is not None:
+                expected = configuration["training"] | {"workload": configuration["workload"],
+                                                        "batch_size": configuration["batch_size"]}
+                if any(metrics.get(key) != field for key, field in expected.items() if key != "dataset_revision"):
+                    raise HTTPException(400, "Training metrics do not match the consented configuration")
+                if sum(a["size_bytes"] for a in value["artifacts"] if a["kind"] == "adapter") != metrics["adapter_bytes"]:
+                    raise HTTPException(400, "Adapter artifact sizes do not match training metrics")
+            elif status == "succeeded":
+                raise HTTPException(400, "Successful training requires before/after metrics")
             finish_job(connection, job_id, value["lease_id"], status, validation,
-                       confirmed_stop=True, failure_code=value["failure_code"])
+                       confirmed_stop=True, failure_code=value["failure_code"], training_metrics=metrics)
             append_event(connection, job_id, value["lease_id"], value["sequence"], status)
             for artifact in value["artifacts"]:
                 c.execute(connection, """INSERT INTO artifacts(id,job_id,kind,checksum,size_bytes,media_type)
@@ -296,9 +313,9 @@ def retry_job(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
             require_current_inputs(connection, original, value["consent_id"])
             retry_id = "job_" + uuid4().hex
             c.execute(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,
-                consent_id,configuration,dataset_id,dataset_revision,input,retry_of_job_id)
+                consent_id,configuration,dataset_id,dataset_revision,dataset_manifest,input,retry_of_job_id)
                 SELECT :retry,owner_id,host_id,recommendation_id,candidate_id,plan_id,
-                  :consent,configuration,dataset_id,dataset_revision,input,id FROM jobs WHERE id=:job""",
+                  :consent,configuration,dataset_id,dataset_revision,dataset_manifest,input,id FROM jobs WHERE id=:job""",
                 retry=retry_id, consent=value["consent_id"], job=job_id)
             audit(connection, actor.user_id, "job.retry_created", retry_id, request.state.request_id)
             return job_view(connection, retry_id, actor.user_id)
@@ -346,6 +363,32 @@ def lease_model(connection, configuration):
                        "MODEL_NOT_DISPATCHABLE", "/configuration/model_revision") from None
 
 
+def require_training_runtime(configuration, runtime):
+    if configuration["workload"] == "inference":
+        return
+    training = configuration.get("training") or {}
+    quantization = "8bit" if configuration["workload"] == "lora" else "4bit"
+    if (runtime["backend"] != "mlx" or configuration["backend"] != "mlx"
+            or configuration["backend_version"] != runtime["version"]
+            or configuration["quantization"] != quantization
+            or training.get("num_layers") != 8 or training.get("lora_rank") != 8
+            or configuration["context_length"] != training.get("max_seq_length")
+            or configuration["batch_size"] != 2):
+        raise conflict("Training requires a measured MLX configuration; this runtime is not measured",
+                       "TRAINING_NOT_MEASURED", "/configuration")
+
+
+def pinned_training_dataset(dataset, configuration):
+    if configuration["workload"] == "inference":
+        return None
+    if configuration["training"]["dataset_revision"] != dataset["revision"]:
+        raise conflict("Training settings do not bind the dataset revision", "JOB_DATASET_MISMATCH", "/dataset")
+    try:
+        return datasets.dataset_manifest(dataset)
+    except (OSError, ValueError, KeyError, TypeError):
+        raise conflict("Pinned dataset revision fails integrity validation", "JOB_DATASET_UNAVAILABLE", "/dataset") from None
+
+
 def runtime_for_job(connection, job, report):
     """The runtime the consented plan (or, without structured artifacts, the candidate) bound."""
     if not select_runtimes(report):
@@ -363,6 +406,7 @@ def runtime_for_job(connection, job, report):
                 or engine(runtime)[0] != job["configuration"]["backend"]
                 or not speculative_still_valid(connection, changes, job["configuration"])):
             raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
+        require_training_runtime(job["configuration"], runtime)
         return runtime
     snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
                          id=job["recommendation_id"]).scalar_one()
@@ -373,6 +417,7 @@ def runtime_for_job(connection, job, report):
     if engine(runtime)[0] != job["configuration"]["backend"]:
         raise conflict("The candidate's runtime does not execute the configured backend",
                        "JOB_REFERENCE_MISMATCH", "/configuration")
+    require_training_runtime(job["configuration"], runtime)
     return runtime
 
 
@@ -387,6 +432,8 @@ def plan_speculative(changes):
 def speculative_still_valid(connection, changes, configuration):
     """No draft, or the consented draft still passes the pair rules for this target (same format)."""
     granted = plan_speculative(changes)
+    if configuration["workload"] != "inference" and granted is not None:
+        return False
     if granted is None:
         return True
     draft = granted["draft_model"]
@@ -419,10 +466,10 @@ def create_job(request: Request, actor: c.Actor, value: Payload):
         def create():
             require_job_snapshot(connection, value)
             configuration = value["configuration"]
-            if configuration["workload"] != "inference" or configuration["backend"] not in FORMATS:
-                raise conflict("Only llama.cpp or MLX inference jobs can be dispatched to a runner",
+            if configuration["backend"] not in FORMATS:
+                raise conflict("This backend has no dispatchable runner runtime",
                                "JOB_WORKLOAD_NOT_DISPATCHABLE", "/configuration")
-            if value["input"].get("mode") == "chat" and configuration["context_length"] < 8192:
+            if (value["input"] or {}).get("mode") == "chat" and configuration["context_length"] < 8192:
                 # A conversation needs headroom for its history (C12); a short-context candidate
                 # cannot serve one.
                 raise conflict("Chat needs a candidate with at least 8192 context tokens",
@@ -436,15 +483,17 @@ def create_job(request: Request, actor: c.Actor, value: Payload):
             }, value["consent_id"])
             lease_model(connection, configuration)
             runtime_for_job(connection, value, report)
+            manifest = pinned_training_dataset(dataset, configuration)
             job_id = "job_" + uuid4().hex
             c.execute(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,
-                consent_id,configuration,dataset_id,dataset_revision,input)
+                consent_id,configuration,dataset_id,dataset_revision,dataset_manifest,input)
                 VALUES (:id,:owner,:host,:rec,:candidate,:plan,:consent,CAST(:configuration AS jsonb),
-                  :dataset_id,:dataset_revision,CAST(:input AS jsonb))""",
+                  :dataset_id,:dataset_revision,CAST(:manifest AS jsonb),CAST(:input AS jsonb))""",
                 id=job_id, owner=actor.user_id, host=value["host_id"], rec=value["recommendation_id"],
                 candidate=value["candidate_id"], plan=value["plan_id"], consent=value["consent_id"],
                 configuration=json.dumps(configuration), dataset_id=dataset.get("dataset_id"),
-                dataset_revision=dataset.get("revision"), input=json.dumps(value["input"]))
+                dataset_revision=dataset.get("revision"), manifest=json.dumps(manifest) if manifest else None,
+                input=json.dumps(value["input"]) if value["input"] is not None else None)
             audit(connection, actor.user_id, "job.created", job_id, request.state.request_id)
             return job_view(connection, job_id, actor.user_id)
 
@@ -455,10 +504,11 @@ def lease_view(connection, actor, job_id, lease_id, expires_at, runtime):
     job = job_view(connection, job_id, actor.user_id)
     changes = c.execute(connection, "SELECT changes FROM installation_plans WHERE id=:id",
                         id=job["plan_id"]).scalar_one()
+    manifest = c.execute(connection, "SELECT dataset_manifest FROM jobs WHERE id=:id", id=job_id).scalar_one()
     # Claim checked the draft (runtime_for_job); renewals return the identical consented grant.
     return m.Lease.model_validate({"job": job, "lease_id": lease_id, "expires_at": utc(expires_at),
                                    "runtime": runtime, "model": lease_model(connection, job["configuration"]),
-                                   "speculative": plan_speculative(changes)}).model_dump()
+                                   "speculative": plan_speculative(changes), "dataset_manifest": manifest}).model_dump()
 
 
 @router.post("/runners/{runner_id}/jobs/claim")
@@ -481,9 +531,11 @@ def claim_job(runner_id: m.ID, request: Request, actor: c.Actor, value: Payload,
                 JOIN consents s ON s.id=j.consent_id JOIN installation_plans p ON p.id=j.plan_id
                 JOIN recommendations r ON r.id=j.recommendation_id
                 WHERE j.host_id=:host AND j.owner_id=:owner AND j.status='queued' AND NOT j.cancel_requested
-                  AND j.input IS NOT NULL AND j.configuration->>'workload'='inference'
-                  AND ((j.configuration->>'backend'='llama.cpp' AND mr.format='gguf')
-                    OR (j.configuration->>'backend'='mlx' AND mr.format='mlx'))
+                  AND ((j.input IS NOT NULL AND j.configuration->>'workload'='inference'
+                    AND ((j.configuration->>'backend'='llama.cpp' AND mr.format='gguf')
+                      OR (j.configuration->>'backend'='mlx' AND mr.format='mlx')))
+                    OR (j.configuration->>'workload' IN ('lora','qlora') AND j.input IS NULL
+                      AND j.dataset_manifest IS NOT NULL AND j.configuration->>'backend'='mlx' AND mr.format='mlx'))
                   AND mr.active AND NOT mr.gated
                   AND s.status='active' AND least(s.expires_at,p.expires_at)>clock_timestamp()
                   AND r.report_id=:report
@@ -495,6 +547,10 @@ def claim_job(runner_id: m.ID, request: Request, actor: c.Actor, value: Payload,
             current = owned_job(connection, job, actor.user_id)
             observation = require_current_inputs(connection, current, current["consent_id"])
             runtime = runtime_for_job(connection, current, observation)
+            if current["configuration"]["workload"] != "inference":
+                dataset = job_view(connection, job, actor.user_id)["dataset"]
+                if pinned_training_dataset(dataset, current["configuration"]) != current["dataset_manifest"]:
+                    raise conflict("Dataset manifest differs from the pinned job snapshot", "JOB_DATASET_MISMATCH")
             lease_id = "lease_" + uuid4().hex
             expires_at = c.execute(connection, """INSERT INTO leases(id,job_id,runner_id,expires_at,runtime)
                 VALUES (:id,:job,:runner,clock_timestamp()+make_interval(secs=>:ttl),CAST(:runtime AS jsonb))

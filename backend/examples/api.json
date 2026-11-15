@@ -996,7 +996,16 @@
     "input": {
       "snapshot_id": "snapshot-1",
       "workload": "lora",
-      "priority": "memory"
+      "priority": "memory",
+      "dataset": {
+        "dataset_id": "example-contract-only",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "format": "jsonl-text-v1",
+        "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+        "license": "CC0-1.0",
+        "source": "https://example.com/synthetic-contract-fixture",
+        "split": "train"
+      }
     },
     "status": "needs_information",
     "missing_fields": [
@@ -1015,7 +1024,14 @@
     "batch_size": 1,
     "quantization": null,
     "schema_version": "config-v1",
-    "backend_version": "example-1.0"
+    "backend_version": "example-1.0",
+    "training": {
+      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "lora_rank": 8,
+      "iters": 120,
+      "max_seq_length": 512,
+      "num_layers": 8
+    }
   },
   "Candidate": {
     "candidate_id": "candidate-1",
@@ -1028,7 +1044,14 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     },
     "estimated_memory_bytes": null,
     "confidence": "unknown",
@@ -1090,7 +1113,14 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     }
   },
   "Plan": {
@@ -1109,7 +1139,7 @@
       }
     ],
     "plan_id": "plan-1",
-    "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+    "digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
     "expires_at": "2026-11-08T12:00:00Z",
     "configuration": {
       "backend": "pytorch",
@@ -1120,16 +1150,23 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     }
   },
   "ConsentCreate": {
     "plan_version": 1,
-    "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda"
+    "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd"
   },
   "Consent": {
     "plan_version": 1,
-    "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+    "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
     "consent_id": "consent-1",
     "plan_id": "plan-1",
     "owner_id": "user-1",
@@ -1151,7 +1188,14 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     },
     "dataset": {
       "dataset_id": "example-contract-only",
@@ -1178,7 +1222,14 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     },
     "dataset": {
       "dataset_id": "example-contract-only",
@@ -1538,5 +1589,80 @@
     "imported": [
       "qwen3-8b"
     ]
+  },
+  "DatasetFile": {
+    "path": "train.jsonl",
+    "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "size_bytes": 123
+  },
+  "DatasetManifest": {
+    "manifest_checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "manifest_size_bytes": 1024,
+    "files": [
+      {
+        "path": "train.jsonl",
+        "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size_bytes": 123
+      },
+      {
+        "path": "valid.jsonl",
+        "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size_bytes": 123
+      },
+      {
+        "path": "eval_prompts.json",
+        "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size_bytes": 123
+      }
+    ]
+  },
+  "TrainingSettings": {
+    "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "lora_rank": 8,
+    "num_layers": 8,
+    "iters": 120,
+    "max_seq_length": 512
+  },
+  "TrainingEvalResult": {
+    "prompt": "Synthetic fixture question",
+    "expected_keywords": [
+      "answer"
+    ],
+    "before": "unknown",
+    "after": "answer"
+  },
+  "TrainingMetrics": {
+    "workload": "lora",
+    "iters": 120,
+    "lora_rank": 8,
+    "num_layers": 8,
+    "batch_size": 2,
+    "max_seq_length": 512,
+    "seconds": 60.0,
+    "seconds_per_iter": 0.5,
+    "peak_memory_bytes": 1073741824,
+    "peak_rss_bytes": 2147483648,
+    "validation_loss_before": 3.0,
+    "validation_loss_after": 1.0,
+    "keyword_hits_before": 0,
+    "keyword_hits_after": 1,
+    "eval_items": 1,
+    "adapter_bytes": 10,
+    "eval_results": [
+      {
+        "prompt": "Synthetic fixture question",
+        "expected_keywords": [
+          "answer"
+        ],
+        "before": "unknown",
+        "after": "answer"
+      }
+    ],
+    "evaluation_scope": "training_facts_memorization"
+  },
+  "RecommendationExclusion": {
+    "reason": "training_not_measured",
+    "backend": "cpu",
+    "detail": "학습 실측이 없어 제공하지 않습니다. 불가능 판정은 아닙니다."
   }
 }

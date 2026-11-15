@@ -62,6 +62,18 @@ class InputQuality(m.Contract):
     estimated: bool = False
 
 
+class InputTraining(m.Contract):
+    """One measured training configuration: workload, run plan and cost."""
+    workload: Literal["lora", "qlora"]
+    dataset_revision: m.Revision
+    lora_rank: int = Field(gt=0, le=256)
+    iters: int = Field(gt=0, le=10000)
+    max_seq_length: int = Field(gt=0, le=32768)
+    num_layers: int = Field(gt=0, le=256)
+    seconds_per_iter: float = Field(gt=0, allow_inf_nan=False)
+    reference: Reference
+
+
 class InputOption(m.Contract):
     model_id: m.ID
     model_revision: m.Revision
@@ -91,6 +103,16 @@ class InputOption(m.Contract):
     speed: InputSpeed | None = None
     # Measured eval-set accuracy of model_checksum's file; absent = quality_rank policy order.
     quality: InputQuality | None = None
+    # Measured training option (REC-03/04): workload lora|qlora with these settings; the
+    # dataset comes from the request. Absent on inference options.
+    training: "InputTraining | None" = None
+
+    @model_validator(mode="after")
+    def training_binding(self):
+        if self.training is not None and (
+                self.speculative is not None or self.context_tokens != self.training.max_seq_length):
+            raise ValueError("training options require their measured sequence length and no speculative draft")
+        return self
 
 
 class MemoryEstimator(m.Contract):
@@ -279,17 +301,30 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     # A runtime only runs its own model format: MLX snapshots on MLX, GGUF files on llama.cpp.
     records = {(record["model_id"], record["revision"], record["checksum"]): record for record in models
                if record["format"] == model_format}
+    workload = request["workload"]
+    training_request = workload in ("lora", "qlora")
     measured_options = [option for option in inputs.options
                         if (option.model_id, option.model_revision, option.model_checksum) in records
                         and option.backend == backend and option.runtime_checksum == runtime["checksum"]
                         and option.platform_id in platform_ids
                         and same_cpu(option.cpu_model, cpu_model)
                         and option.collected <= evidence_as_of <= option.expires
-                        and option.batch_size == min(option.context_tokens, 512)]
-    estimated_options = synthesize(inputs, records.values(), backend, measured_options)
+                        and (option.training.workload if option.training else "inference") == workload
+                        and (option.training is None or option.training.dataset_revision == request.get("dataset_revision"))
+                        and (not training_request or (
+                            backend == "mlx" and option.speculative is None
+                            and option.cpu_model is not None
+                            and option.training.num_layers == 8 and option.training.lora_rank == 8
+                            and option.batch_size == 2
+                            and records[(option.model_id, option.model_revision, option.model_checksum)]["quantization"]
+                                == ("8bit" if workload == "lora" else "4bit")))
+                        and (training_request or option.batch_size == min(option.context_tokens, 512))]
+    estimated_options = [] if training_request else synthesize(inputs, records.values(), backend, measured_options)
     options = [(option, False) for option in measured_options] + [(option, True) for option in estimated_options]
     if estimated_options:
         options = with_policy_ranks(options, records)
+    training_speed = {seconds: index for index, seconds in enumerate(sorted({
+        option.training.seconds_per_iter for option, _ in options if option.training is not None}), 1)}
     for option, estimated in options:
         record = records[(option.model_id, option.model_revision, option.model_checksum)]
         model = selector.ModelIdentity(model_id=option.model_id, revision=option.model_revision,
@@ -297,17 +332,23 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             max_context_tokens=option.max_context_tokens)
         grant, reason = speculation(option, record, models, backend)
         settings = selector.Option.model_validate_json(json.dumps({
-            "workload": "inference", "runner": RUNNERS[backend], "os": target.os,
+            "workload": option.training.workload if option.training else "inference",
+            "runner": RUNNERS[backend], "os": target.os,
             "accelerator": TARGET_BACKENDS.get(backend, backend),
             "backend": configuration_backend, "backend_version": runtime["version"],
             "precision": record["quantization"] or record["format"], "quantization": record["quantization"],
-            "context_tokens": option.context_tokens, "batch_size": option.batch_size, "training": None,
+            "context_tokens": option.context_tokens, "batch_size": option.batch_size,
+            "training": None if option.training is None else {
+                "dataset_revision": request["dataset_revision"], "lora_rank": option.training.lora_rank,
+                "iters": option.training.iters, "max_seq_length": option.training.max_seq_length,
+                "num_layers": option.training.num_layers},
             "platform_id": option.platform_id, "platform_conditions": option.platform_conditions,
             "memory": {"bytes": option.memory_bytes, "confidence": option.memory_confidence,
                        "reference": option.memory_reference, "estimated": estimated},
-            "quality_rank": option.quality_rank, "speed_rank": option.speed_rank,
-            "speed": option.speed.model_dump() if option.speed else None,
-            "quality": option.quality.model_dump() if option.quality else None,
+            "quality_rank": option.quality_rank,
+            "speed_rank": training_speed[option.training.seconds_per_iter] if training_request else option.speed_rank,
+            "speed": None if training_request or option.speed is None else option.speed.model_dump(),
+            "quality": None if training_request or option.quality is None else option.quality.model_dump(),
             "install_items": 2 + len(runtime["extra_artifacts"]) + (grant is not None),
         }))
         candidate, = selector.expand_candidates(model, [settings])
@@ -325,6 +366,11 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         evidence.append(Evidence(candidate.cell(), EvidenceKind.DOCUMENTATION, Support.SUPPORTED,
                                  option.support_reference, option.collected, option.expires))
     if not candidates:
+        if training_request:
+            response = identity | {"status": "no_candidates", "reasons": [
+                f"training_not_measured: {backend} 플랫폼·런타임의 {workload} 실측 설정이 없습니다. "
+                "학습 불가능 판정이 아니라 실측 근거 부족입니다."]}
+            return entry | {"status": "excluded", "reason": "training_not_measured", "response": response}, response
         if gpu:
             return entry | {"status": "skipped", "reason": "no_option_evidence"}, None
         response = NeedsInformation(**identity, status="needs_information",
@@ -339,10 +385,14 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         "workload": request["workload"], "priority": request["priority"],
         "candidate_ids": [item.candidate_id for item in candidates], "memory_pool_id": target.memory_pool_id,
         "available_bytes": target_info["available"], "reserved_bytes": inputs.reserved_bytes,
-        "min_context_tokens": request["min_context_tokens"], "dataset_revision": None,
+        "min_context_tokens": request["min_context_tokens"],
+        "dataset_revision": request.get("dataset_revision"),
     }))
     result = selector.recommend_with_trace(engine_request, snapshot, platforms)
     response = result.response.model_dump(mode="json")
+    if training_request and response["status"] == "no_candidates" and any(
+            "memory_exceeds_budget" in item["rules"] for item in result.trace["candidates"]):
+        response["reasons"].insert(0, "insufficient_resources: 실측 학습 메모리가 이 장치의 가용 예산을 초과합니다.")
     return entry | {"status": "selected", "request": engine_request.model_dump(mode="json"),
                     "catalog": snapshot.model_dump(mode="json"), "trace": result.trace,
                     "speculative": grants, "speculative_dropped": dropped, "evidence": sources,
@@ -395,11 +445,12 @@ def synthesize(inputs, records, backend, measured_options):
     describe validly (identity, source URL) is left out rather than failing the recommendation."""
     if inputs.estimators is None:
         return []
+    measured_options = [option for option in measured_options if option.training is None]
     templates = {}
     for option in sorted(measured_options, key=lambda item: (item.platform_id, item.model_id, item.context_tokens)):
         templates.setdefault(option.platform_id, option)
     covered = {(option.model_id, option.model_revision, option.model_checksum, option.platform_id)
-               for option in inputs.options if option.backend == backend}
+               for option in inputs.options if option.backend == backend and option.training is None}
     result = []
     for record in sorted(records, key=lambda item: (item["model_id"], item["revision"])):
         architecture = architecture_of(record)
@@ -518,6 +569,14 @@ def select(selector, *, request, report, models, runtimes, catalog_revision, alg
         targets, responses = [], []
         for selection in runtimes:
             runtime = selection["runtime"]
+            if request["workload"] != "inference" and runtime["backend"] != "mlx":
+                response = identity | {"status": "no_candidates", "reasons": [
+                    f"training_not_measured: {runtime['backend']} 학습은 플랫폼·런타임 실측이 없어 제공하지 않습니다. "
+                    "CPU/CUDA 학습 불가능을 의미하지 않습니다."]}
+                targets.append({"runtime_id": runtime["profile_id"], "backend": runtime["backend"],
+                                "status": "excluded", "reason": "training_not_measured", "response": response})
+                responses.append(response)
+                continue
             if runtime["backend"] == "cpu":
                 if cpu_missing:
                     response = NeedsInformation(**identity, status="needs_information",

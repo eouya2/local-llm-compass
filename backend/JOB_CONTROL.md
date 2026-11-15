@@ -30,9 +30,10 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 
 1. 호스트·추천 후보·계획·동의가 모두 호출자 소유인지 확인합니다. 하나라도 아니면 replay 전에 404입니다. 호스트 확인은 BE-05 호스트 잠금도 잡습니다.
 2. 요청이 동의한 계획의 호스트·추천·후보·설정과 정확히 같은지, 추천이 `ready`인지, 데이터셋이 추천 snapshot과 같은지 확인합니다.
-3. `llama.cpp` 또는 `mlx` 추론 작업만 받습니다. runner가 실행할 수 있는 런타임은 고정 llama.cpp 프로필(CPU, Metal, CUDA, Vulkan)과 Apple Silicon의 MLX(mlx-lm) 프로필뿐이므로 학습 작업은 대기열에 남기지 않고 거부합니다.
+3. `llama.cpp`/`mlx` 추론 또는 실측된 `mlx` LoRA/QLoRA 작업을 받습니다. 학습은 8bit base LoRA / 4bit base QLoRA, 명시적 rank 8·layers 8·batch 2이며 동의 설정과 같은 반복 수·시퀀스 길이를 사용합니다. 미측정 runtime은 `TRAINING_NOT_MEASURED`로 거부합니다.
 4. 재시도와 같은 `require_current_inputs`로 유효한 동의·계획, 활성 카탈로그 revision, 활성 데이터셋, 추천이 참조한 최신·10분 이내 관측을 확인합니다.
 5. 모델 revision이 비공개 제한 없는(`gated=false`) 모델이고 설정 backend가 실행하는 형식인지 확인합니다(`llama.cpp`는 GGUF, `mlx`는 고정 MLX manifest의 canonical digest가 카탈로그 checksum과 같은 MLX snapshot). 런타임은 후보가 정합니다: 서버 생성 계획이면 계획에 묶인 `runtime`, 구조화 artifact가 없는 agent 계획이면 추천 snapshot에 저장한 후보의 런타임입니다. 그 런타임이 최신 report에서 여전히 선택되고(`select_runtimes`) 설정 backend를 실행하는지(MLX 프로필은 `mlx`, llama.cpp 프로필은 `llama.cpp`) 확인합니다.
+6. 학습은 다운로드 가능한 dataset revision의 모든 파일 checksum·size와 원본 manifest 바이트를 검증해 `jobs.dataset_manifest`에 고정합니다. 재시도에도 같은 snapshot을 보존합니다. claim 시 파일이 달라졌으면 실행하지 않습니다. 학습 lease의 `dataset_manifest`와 runner 전용 `GET /jobs/{job_id}/dataset/files/{name}?lease_id=...` 계약 및 구조화된 결과 `training_metrics`는 [TRAINING.ko.md](TRAINING.ko.md)를 참고합니다.
 
 409 응답의 `details[].code`로 원인을 구분합니다.
 

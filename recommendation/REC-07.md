@@ -29,7 +29,7 @@ report_id에서 runtime_id를 찾고 해당 runtime.device_ids에 device_id가 �
 
 placeholder의 selected와 모든 alternatives는 NOT_TESTED여야 한다. 실제 PASSED는 같은 보고서·runtime·device에서 작업별 execution의 model_revision, configuration_id와 증거 참조·관측 시각이 해당 설정에 대응할 때만 전달한다. device_access 성공은 모델 실행 성공의 근거로 사용할 수 없다.
 
-BE Configuration 매핑만으로 학습 설정을 전달하면 lora_rank와 dataset_revision이 유실된다. backend 담당과 버전 있는 학습 설정 매핑 및 HW-03 동의 plan hash에 포함될 필드를 합의하기 전까지 학습 요청의 실행 전달은 보류한다. context priority 매핑도 동결 전 합의 항목이다.
+학습 설정은 `Configuration.training={dataset_revision,lora_rank,num_layers,iters,max_seq_length}`로 손실 없이 전달하고 배치 크기는 `Configuration.batch_size`로 보존한다. 모두 동의 plan digest에 포함된다. Apple MLX 학습은 해당 플랫폼·런타임·정밀도의 학습 실측 옵션만 사용하며, LoRA는 양자화 8bit base, QLoRA는 4bit base이다. 추론 tok/s·추정 메모리·추측 디코딩을 학습 근거로 전용하지 않는다. CUDA/CPU 학습은 실측이 없으면 `training_not_measured`로 제외하며 불가능하다고 단정하지 않는다. context priority는 기존 REC 계약에만 있고 BE에는 매핑하지 않는다.
 
 ## Python 모듈 연결
 

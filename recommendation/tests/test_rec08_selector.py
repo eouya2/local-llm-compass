@@ -353,7 +353,8 @@ def test_training_options_preserve_rank_and_dataset_and_use_exact_task_evidence(
     row = next(r for r in PLATFORMS.rows if r.platform_id == "apple-metal" and r.workload == workload)
     for c, e in zip(raw["catalog"]["candidates"],raw["catalog"]["evidence"]):
         c.update(workload=workload,runner="mlx-native",backend="mlx",accelerator="apple-silicon",
-                 platform_id="apple-metal",training=dict(dataset_revision="d"*40,lora_rank=8),
+                 platform_id="apple-metal",training=dict(dataset_revision="d"*40,lora_rank=8,
+                                                         num_layers=8,iters=120,max_seq_length=512),
                  platform_conditions={s:["fixture://conditions"] for s in row.conditions})
         e["cell"].update(task=workload,runner="mlx-native",backend="mlx",accelerator="apple-silicon")
     result = select(raw)

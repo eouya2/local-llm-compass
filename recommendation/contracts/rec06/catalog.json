@@ -806,9 +806,9 @@
         "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.",
         "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
         "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
-        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+        "Training requires measured rank, num_layers, batch size, iterations and sequence length, plus an owned dataset revision bound in config-v1 and the consented plan digest."
       ],
-      "implementation": "not_implemented",
+      "implementation": "development_only",
       "execution_validation": "NOT_TESTED",
       "required_inputs": [
         "immutable model ID/revision/license reference/checksum/format",
@@ -851,9 +851,9 @@
         "Selected MLX wheel/macOS deployment and Metal device must be validated; no working-set-to-capacity conversion.",
         "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.",
         "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.",
-        "Training requires versioned rank and BE-owned dataset snapshot plus config-v2/digest agreement; execution handoff remains withheld."
+        "Training requires measured rank, num_layers, batch size, iterations and sequence length, plus an owned dataset revision bound in config-v1 and the consented plan digest."
       ],
-      "implementation": "not_implemented",
+      "implementation": "development_only",
       "execution_validation": "NOT_TESTED",
       "required_inputs": [
         "immutable model ID/revision/license reference/checksum/format",
