@@ -39,7 +39,8 @@ def backend(db, monkeypatch):
     return SimpleNamespace(client=TestClient(app), engine=db, identities=identities)
 
 
-def fixture(backend, *, lease=False, training=False, age=0, short_lease=False, platform=None, model_format="gguf"):
+def fixture(backend, *, lease=False, training=False, age=0, short_lease=False, platform=None,
+            model_format="gguf", inference_input=None):
     suffix = uuid4().hex[:12]
     item = SimpleNamespace(**{name: name + "_" + suffix for name in
                             ("job", "host", "runner", "other", "plan", "consent", "recommendation", "model", "lease")})
@@ -95,7 +96,8 @@ def fixture(backend, *, lease=False, training=False, age=0, short_lease=False, p
             consent=item.consent, plan=item.plan, digest=DIGEST)
         add_job(connection, item.job, host_id=item.host, recommendation_id=item.recommendation, plan_id=item.plan,
                 consent_id=item.consent, configuration=json.dumps(item.config), dataset_id=item.dataset,
-                dataset_revision=REV if training else None)
+                dataset_revision=REV if training else None,
+                **({"input": json.dumps(inference_input)} if inference_input else {}))
         if lease:
             sql(connection, """INSERT INTO leases(id,job_id,runner_id,expires_at)
               VALUES (:lease,:job,:runner,clock_timestamp()+make_interval(secs=>:ttl))""",

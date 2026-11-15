@@ -15,6 +15,7 @@ import json
 import math
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -53,7 +54,10 @@ _ERROR_CODES = {
     "artifact_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
     "artifact_download_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
     "artifact_installed_size_mismatch": "ARTIFACT_VERIFICATION_FAILED",
+    "artifact_changed": "ARTIFACT_VERIFICATION_FAILED",
+    "staged_model_modified": "ARTIFACT_VERIFICATION_FAILED",
     "model_cache_io_failed": "ARTIFACT_CACHE_FAILED",
+    "artifact_insufficient_storage": "ARTIFACT_INSUFFICIENT_STORAGE",
     "insufficient_workspace": "INSUFFICIENT_WORKSPACE",
     "runner_cleanup_failed": "RUNNER_CLEANUP_FAILED",
     "process_cleanup_failed": "RUNNER_CLEANUP_FAILED",
@@ -252,11 +256,17 @@ def build_request(runtime, model, supplied, context, platform, settings):
     }
 
 
+def _same_device(first, second):
+    return os.stat(first).st_dev == os.stat(second).st_dev
+
+
 class LocalExecutor:
     """Pinned HTTPS + SHA-256 cache acquisition and the CPU runner under one private workspace.
 
     ``<workspace>/cache`` holds verified runtime archives and models across jobs;
-    ``<workspace>/jobs`` holds one private ``cpu-run-*`` directory per job.
+    ``<workspace>/jobs`` holds one private ``cpu-run-*`` directory per job. On one
+    filesystem a job hard-links the cached model (cache publication already
+    requires hard links), so the model needs disk space once, in the cache.
     """
 
     def __init__(self, workspace, settings):
@@ -272,8 +282,16 @@ class LocalExecutor:
                                timeout_seconds=self.settings.download_timeout_seconds)["runtime_path"]
 
     def acquire_model(self, spec, digest, cancel_event):
-        from .model_cache import acquire_model
+        from .model_cache import acquire_model, required_free_bytes
 
+        # jobs/ on another filesystem than cache/ means the job must copy the model:
+        # refuse before downloading when that volume cannot hold the copy.
+        self.jobs.mkdir(mode=0o700, exist_ok=True)
+        cache = self.cache if self.cache.exists() else self.workspace
+        size = spec["model_artifact"]["download_bytes"]
+        if (not _same_device(cache, self.jobs)
+                and shutil.disk_usage(self.jobs).free < required_free_bytes(size)):
+            raise PlanError("insufficient_workspace")
         return acquire_model(spec, self.cache, approved_digest=digest, cancel_event=cancel_event,
                              timeout_seconds=self.settings.download_timeout_seconds)["model_path"]
 
@@ -608,6 +626,9 @@ class JobWorker:
             status, validation, code = "failed", "NOT_TESTED", _ERROR_CODES.get(error, "RUNNER_START_FAILED")
         elif state == "failed" and manifest.get("error") == "runtime_configuration_mismatch":
             status, validation, code = "failed", "FAILED", "RUNTIME_CONFIGURATION_MISMATCH"
+        elif state == "failed" and manifest.get("error") == "staged_model_modified":
+            # The process ran, but on bytes no longer matching the verified model.
+            status, validation, code = "failed", "FAILED", "ARTIFACT_VERIFICATION_FAILED"
         else:
             code, validation = _RUNNER_STATES.get(state, ("RUNNER_FAILED", "NOT_TESTED"))
             status = "failed"

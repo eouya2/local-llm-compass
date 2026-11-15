@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 import catalog as c
 from capabilities import (active_record, cancel_unclaimed, candidate_runtime, host, latest_observation,
                           report_is_fresh, runtime_applies, speculative_lease, utc)
+from evidence_bundle import manifest_for
 from contract import transition_allowed
 import model_manifests
 import models as m
@@ -24,9 +25,9 @@ RETRYABLE = ("failed", "cancelled", "timed_out")
 FAILURE_CODE = re.compile(m.JOB_FAILURE_PATTERN)
 # Runner credentials are never stored in job logs, even if a runner echoes one.
 CREDENTIAL = re.compile(r"lc_(?:runner|enroll)_[A-Za-z0-9_-]+")
-SCHEMAS = {"jobs": m.JobCreate, "cancel": m.Empty, "retry": m.RetryCreate, "events": m.JobEvent,
+SCHEMAS = {"jobs": m.JobCreate, "cancel": m.Empty, "retry": m.RetryCreate, "events": m.JobEvent, "evidence-bundle": m.Empty,
            "result": m.ResultUpload, "claim": m.Empty, "lease": m.JobRenewal, "logs": m.LogUpload}
-USER_ACTIONS = ("jobs", "cancel", "retry")
+USER_ACTIONS = ("jobs", "cancel", "retry", "evidence-bundle")
 EMPTY_LEASE = {"job": None, "lease_id": None, "expires_at": None, "runtime": None, "model": None}
 
 
@@ -109,6 +110,19 @@ def get_result(job_id: m.ID, actor: c.Actor):
     with c.transaction(actor) as connection:
         owned_job(connection, job_id, actor.user_id)
         return result_view(connection, job_id)
+
+
+@router.post("/jobs/{job_id}/evidence-bundle")
+def export_evidence(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    with c.transaction(actor) as connection:
+        job = owned_job(connection, job_id, actor.user_id, lock=True)
+
+        def export():
+            manifest = manifest_for(connection, job, request.app.version)
+            audit(connection, actor.user_id, "job.evidence_exported", job_id, request.state.request_id)
+            return manifest
+
+        return c.replayable(connection, request, actor, value, 200, export)
 
 
 @router.post("/jobs/{job_id}/cancel")
