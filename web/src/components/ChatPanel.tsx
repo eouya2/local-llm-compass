@@ -25,11 +25,11 @@ function Reply({ message }: { message: ChatMessage }) {
   </li>
 }
 
-type Props = { job: Job; finished: boolean }
+type Props = { job: Job; finished: boolean; agentOffline?: boolean }
 
 /** Conversation of a chat-mode job: polls new messages (`?after=`) every timing.chatPollMs until the
  * job is terminal, then once more; sends one message at a time; 대화 종료 cancels the job. */
-export default function ChatPanel({ job, finished }: Props) {
+export default function ChatPanel({ job, finished, agentOffline = false }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [pollError, setPollError] = useState<unknown>(null)
   const [draft, setDraft] = useState('')
@@ -73,7 +73,7 @@ export default function ChatPanel({ job, finished }: Props) {
   const open = !finished
   const ending = endRequested || job.cancel_requested
   const content = draft.trim()
-  const canSend = open && !ending && !sending && unanswered.length === 0 && content.length > 0 && draft.length <= MAX_MESSAGE_LENGTH
+  const canSend = open && !agentOffline && !ending && !sending && unanswered.length === 0 && content.length > 0 && draft.length <= MAX_MESSAGE_LENGTH
   const idleMinutes = Math.round((job.input?.idle_timeout_seconds ?? 600) / 60)
 
   async function send() {
@@ -107,8 +107,12 @@ export default function ChatPanel({ job, finished }: Props) {
         : <Reply key={message.message_id} message={message} />)}
     </ol>}
     {unanswered.length > 0 && <p className="chat-waiting" role="status">{finished
-      ? '대화가 끝나 답변을 받지 못했습니다.'
-      : answered.length === 0 ? '런타임과 모델을 준비하고 첫 답변을 만들고 있습니다. 처음 실행할 때는 내려받기 때문에 오래 걸립니다.' : '답변을 만들고 있습니다…'}</p>}
+      ? job.status === 'failed' ? '서버 작업이 실패해 답변을 받지 못했습니다. 실행 결과의 실패 코드를 확인하세요.'
+        : job.status === 'timed_out' ? '서버 작업의 시간이 초과되어 답변을 받지 못했습니다.'
+        : '대화가 끝나 답변을 받지 못했습니다.'
+      : agentOffline ? '에이전트 연결 복구를 기다립니다. 서버에 대기 중인 메시지는 그대로 유지됩니다.'
+        : job.status === 'queued' ? '서버 작업이 대기 중입니다. 에이전트가 작업을 가져오면 모델 준비와 답변을 시작합니다.'
+        : answered.length === 0 ? '런타임과 모델을 준비하고 첫 답변을 만들고 있습니다. 처음 실행할 때는 내려받기 때문에 오래 걸립니다.' : '답변을 만들고 있습니다…'}</p>}
     {pollError !== null && <ErrorNotice error={pollError} title={finished ? '대화 내용을 가져오지 못했습니다.' : '대화 내용을 가져오지 못했습니다. 계속 다시 시도합니다.'} />}
     {open ? <>
       <div className="form-field">

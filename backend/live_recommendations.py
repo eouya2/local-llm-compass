@@ -1,6 +1,7 @@
 """Purpose-driven, figures-backed recommendations; remote cards remain inert data."""
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from itertools import zip_longest
 import hashlib
 import math
@@ -388,12 +389,22 @@ def register_records(connection, records, metrics):
     return result
 
 
-def prepare(connection, records, runtimes, request):
-    """Remote collection completes before catalog writes, so an outage never imports partial results."""
+@dataclass
+class Collection:
+    """Remote, unpersisted results. Collecting these must not hold a database transaction."""
+    found: list[dict]
+    metrics: dict[str, list[dict]]
+    exclusions: list[dict]
+    state: dict
+
+
+def collect(records, runtimes, request):
+    """Collect remote data with no connection; the caller later revalidates and commits atomically."""
     metrics = measured_metrics(records, os.environ.get("REC08_CPU_INPUTS"))
     formats = formats_for(runtimes)
     state = {"status": "disabled", "formats": formats, "fetched_at": None, "message": None}
     exclusions = []
+    found = []
     if request.get("live_search", True) and runtimes:
         state.update(status="completed", fetched_at=d.utc_now(),
                      message="인기·다운로드 전역 상위 표본에서 허용 게시자만 선택했습니다(정렬별 최대 80개, 형식당 최대 6개 저장소, 전체 탐색 아님).")
@@ -414,11 +425,18 @@ def prepare(connection, records, runtimes, request):
                          + ". 실측 카탈로그만 사용합니다. HF_TOKEN(선택): https://huggingface.co/docs/hub/security-tokens")
             # No remote partial figures, no catalog writes after a failed collection.
             metrics = measured_metrics(records, os.environ.get("REC08_CPU_INPUTS"))
-            return metrics, exclusions, state
+            return Collection([], metrics, exclusions, state)
         for record in found:
             if not metrics.get(record["model_id"]):
                 exclusions.append({"model_id": record["model_id"], "repo": record["hf"]["repo"],
                                    "reason": "no_performance_figures"})
-        for identifier, items in register_records(connection, found, metrics).items():
+    return Collection(found, metrics, exclusions, state)
+
+
+def persist_collection(connection, collection):
+    """Import a completed collection only inside the final revalidated recommendation transaction."""
+    metrics = {identifier: list(items) for identifier, items in collection.metrics.items()}
+    if collection.state["status"] == "completed":
+        for identifier, items in register_records(connection, collection.found, metrics).items():
             metrics.setdefault(identifier, []).extend(item for item in items if item not in metrics[identifier])
-    return metrics, exclusions, state
+    return metrics, list(collection.exclusions), dict(collection.state)

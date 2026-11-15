@@ -5,7 +5,7 @@ import { timing } from '../api/client'
 import type { ChatMessage, Job } from '../api/types'
 import { apiError, mockApi, sequence } from '../test/mockApi'
 import type { Call } from '../test/mockApi'
-import { assistantMessage, chatJob, consent, cpuCandidate, failedResult, logs, metalCandidate, mlxCandidate, mlxLogs, mlxPlan, plan, queuedJob, readyRecommendation, runningJob, succeededJob, succeededResult, userMessage } from '../test/fixtures'
+import { assistantMessage, chatJob, consent, cpuCandidate, failedResult, logs, metalCandidate, mlxCandidate, mlxLogs, mlxPlan, onlineHost, plan, queuedJob, readyRecommendation, runningJob, succeededJob, succeededResult, userMessage } from '../test/fixtures'
 
 beforeEach(() => { timing.pollMs = 1; timing.chatPollMs = 1 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -170,6 +170,7 @@ function chatBackend(reply: (message: ChatMessage, n: number) => ChatMessage) {
   const mock = mockApi([
     { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: chatJob } },
     { method: 'GET', path: '/api/v1/jobs/job_1', reply: () => ({ body: job }) },
+    { method: 'GET', path: '/api/v1/hosts/host_1', reply: { body: onlineHost } },
     { method: 'GET', path: /\/logs/, reply: { body: [] } },
     { method: 'GET', path: /^\/api\/v1\/jobs\/job_1\/chat\/messages(\?after=msg_\d+)?$/, reply: call => {
       const pending = messages.at(-1)

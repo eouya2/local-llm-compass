@@ -165,7 +165,7 @@ def test_sampling_preserves_disabled_topk_and_penalty_below_one(monkeypatch):
     assert "min_p" not in result
 
 
-def test_prepare_auto_registers_only_figures_backed_records(monkeypatch):
+def test_collection_is_read_only_then_persists_only_figures_backed_records(monkeypatch):
     base = load_demo_models()[0]
     found = [base | {"model_id": "hf-fixture", "origin": "discovered", "hf": {"repo": "Qwen/Fixture"}},
              base | {"model_id": "hf-no-figures", "origin": "discovered", "hf": {"repo": "Qwen/Empty"}}]
@@ -175,7 +175,9 @@ def test_prepare_auto_registers_only_figures_backed_records(monkeypatch):
     monkeypatch.setattr(live, "figures", lambda hub, policy, repo: [metric()] if repo.endswith("Fixture") else [])
     monkeypatch.setattr(live.c, "execute", lambda *args, **kwargs: SimpleNamespace(scalar=lambda: None, first=lambda: None))
     monkeypatch.setattr(live.c, "register", lambda conn, kind, record: writes.append(record))
-    metrics, exclusions, state = live.prepare(object(), [], select_runtimes(gpu_reports.apple()), {"purpose": "chat"})
+    collection = live.collect([], select_runtimes(gpu_reports.apple()), {"purpose": "chat"})
+    assert writes == []  # even successful remote collection cannot write the catalog
+    metrics, exclusions, state = live.persist_collection(object(), collection)
     assert [record["model_id"] for record in writes] == ["hf-fixture"]
     assert metrics["hf-fixture"] == [metric()]
     assert exclusions == [{"model_id": "hf-no-figures", "repo": "Qwen/Empty", "reason": "no_performance_figures"}]
@@ -186,7 +188,8 @@ def test_outage_keeps_measured_catalog_and_never_partially_registers(monkeypatch
     monkeypatch.setattr(live, "measured_metrics", lambda *args: {"curated": [metric(source="measured")]})
     monkeypatch.setattr(live, "search_live", lambda *args: (_ for _ in ()).throw(d.HubUnavailable()))
     monkeypatch.setattr(live, "register_records", lambda *args: pytest.fail("must not register after outage"))
-    metrics, _, state = live.prepare(object(), [], select_runtimes(gpu_reports.apple()), {"live_search": True})
+    collection = live.collect([], select_runtimes(gpu_reports.apple()), {"live_search": True})
+    metrics, _, state = live.persist_collection(object(), collection)
     assert list(metrics) == ["curated"] and state["status"] == "unavailable"
     assert "HF_UNAVAILABLE" in state["message"]
 
@@ -197,7 +200,7 @@ def test_chat_context_prefers_16k_then_8k_then_honest_shorter(monkeypatch, suppo
     record = {"model_id": "fixture", "revision": SHA}
     monkeypatch.setattr(api, "active_models", lambda conn: [record])
     monkeypatch.setattr(api, "select_runtimes", lambda report: [{"runtime": {}}])
-    monkeypatch.setattr(live, "prepare", lambda *args: ({"fixture": [metric()]}, [], {"status": "disabled"}))
+    collection = live.Collection([], {"fixture": [metric()]}, [], {"status": "disabled"})
     calls = []
     def run(**kwargs):
         threshold = kwargs["request"]["min_context_tokens"]
@@ -209,7 +212,8 @@ def test_chat_context_prefers_16k_then_8k_then_honest_shorter(monkeypatch, suppo
     monkeypatch.setattr(api.c, "execute", lambda *args, **kwargs: None)
     value = m.RecommendationCreate(host_id="host", report_id="report", workload="inference", priority="quality",
                                     min_context_tokens=2048, live_search=False).model_dump()
-    response = api.store_recommendation(object(), SimpleNamespace(user_id="fixture-owner"), value, {"fixture": True})
+    response = api.store_recommendation(object(), SimpleNamespace(user_id="fixture-owner"), value,
+                                        {"fixture": True}, collection=collection)
     assert calls == expected
     assert bool(response["notices"]) == notice
     assert response["candidates"][0]["configuration"]["context_length"] == supported
@@ -233,12 +237,13 @@ def test_no_figures_excludes_models_without_running_an_estimator(monkeypatch):
     record = {"model_id": "fixture", "revision": SHA}
     monkeypatch.setattr(api, "active_models", lambda conn: [record])
     monkeypatch.setattr(api, "select_runtimes", lambda report: [{"runtime": {}}])
-    monkeypatch.setattr(live, "prepare", lambda *args: ({}, [], {"status": "disabled"}))
+    collection = live.Collection([], {}, [], {"status": "disabled"})
     monkeypatch.setattr(api, "recommendation_engine", lambda: pytest.fail("no figures must not qualify"))
     monkeypatch.setattr(api.c, "execute", lambda *args, **kwargs: None)
     value = m.RecommendationCreate(host_id="host", report_id="report", workload="inference",
                                    priority="quality", live_search=False).model_dump()
-    response = api.store_recommendation(object(), SimpleNamespace(user_id="fixture-owner"), value, {"fixture": True})
+    response = api.store_recommendation(object(), SimpleNamespace(user_id="fixture-owner"), value,
+                                        {"fixture": True}, collection=collection)
     assert response["status"] == "no_candidates" and response["candidates"] == []
     assert response["exclusions"][0]["reason"] == "no_performance_figures"
 

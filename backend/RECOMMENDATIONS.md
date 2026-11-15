@@ -81,6 +81,14 @@ quality 정렬은 출처·설정·실제 벤치마크 범위가 모두 같은 �
 
 응답의 `exclusions`는 `{model_id|null,repo|null,reason,backend|null,detail|null}`이고, `notices`는 사용자에게 보여 줄 안내다. `live_search`는 `{status:completed|disabled|unavailable,formats,fetched_at|null,message|null}`로 검색 범위와 장애를 드러낸다. HF 장애/요청 기한 초과 때 부분 등록 없이 자체 실측 모델만 사용한다. 토큰은 선택 `HF_TOKEN`이며 가입/발급/서버 재시작 절차는 [`config/README.ko.md`](../config/README.ko.md)에 있다. 비교를 위한 사용자 PC 추론은 하지 않는다.
 
+### 수집과 DB 잠금의 경계
+
+추론 추천은 짧은 사전 트랜잭션에서 기존 멱등 응답을 확인하고 소유한 최신 보고서·활성 카탈로그를 캡처한 뒤 트랜잭션을 닫는다. HF 검색·모델 카드·archive·파일 헤더 수집은 DB connection이나 host/user 잠금을 보유하지 않은 상태에서 실행한다. 25초 수집 기한과 출처/체크섬 검증은 그대로다. 따라서 수집 중에도 runner의 진단 polling과 heartbeat를 처리할 수 있다.
+
+수집 후 짧은 최종 트랜잭션에서 활성 사용자·호스트 소유권·최신 보고서의 동일성과 신선도·카탈로그 동일성·멱등 키를 다시 확인한 다음, 발견 모델 등록과 추천 snapshot/응답 저장을 한 번에 commit한다. 보고서 또는 카탈로그가 바뀌면 409이며 새 모델·추천·멱등 응답을 부분 저장하지 않는다. 실패를 피하려고 보고서 검증이나 잠금 timeout을 완화하지 않는다.
+
+완료된 동일 키의 재요청은 HF를 재조회하지 않고 저장된 응답을 재생한다. 수집 중 겹친 요청은 최종 쓰기에서 기존 멱등성 경로로 직렬화하므로 동일 키로 중복 import/snapshot을 commit하지 않는다. 학습 추천은 원격 수집이 없는 기존 실측 전용 경로를 유지한다. 동시성 회귀검사 경로는 `backend/tests/test_recommendations_api_database.py`의 Event 기반 runner poll/heartbeat 및 보고서·카탈로그 변경 검사다.
+
 ## 대화 문맥과 샘플링 (C12)
 
 대화 목적은 먼저 최소 16,384 토큰을 요구하고 실제 메모리 예산에 맞지 않으면 최소 8,192를 재평가한다. 이마저 불가능하면 사용자가 명시한 최솟값(미지정이면 2,048)까지 낮출 수 있지만 `notices`에 짧은 대화만 가능하고 긴 대화는 지원되지 않음을 명시한다. 명시한 최솟값보다 낮추지 않는다. 자원 부족을 숨기거나 작은 모델을 일괄 거절하지 않는다. 문맥은 메모리·모델 native limit·근거 옵션을 통과한 실제 후보 값이다.

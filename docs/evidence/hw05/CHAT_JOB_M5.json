@@ -1,0 +1,205 @@
+{
+  "schema_version": "chat-product-job-proof-v1",
+  "captured_at": "2026-11-15T09:24:24.406179+00:00",
+  "hardware": {
+    "cpu_model": "Apple M5 Max",
+    "os": "macos",
+    "os_version": "27.2",
+    "architecture": "aarch64",
+    "logical_cores": 18,
+    "system_ram_gib": 128
+  },
+  "job_id": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c",
+  "configuration": {
+    "backend": "mlx",
+    "model_id": "qwen3-14b-mlx",
+    "workload": "inference",
+    "batch_size": 512,
+    "quantization": "4bit",
+    "context_length": 16384,
+    "model_revision": "a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
+    "schema_version": "config-v1",
+    "backend_version": "0.32.2"
+  },
+  "input": {
+    "mode": "chat",
+    "prompt": "앞으로 한국어로 짧게 답해줘. 내 프로젝트 이름은 로컬 LLM 컴퍼스야. 기억해 둘래?",
+    "max_tokens": 1024,
+    "idle_timeout_seconds": 600
+  },
+  "selected_candidate": {
+    "candidate_id": "rec08-3cc872accb7f8f32056c9715ffc01d9263f286443d10f742ed41a31ece1810bf",
+    "configuration": {
+      "schema_version": "config-v1",
+      "backend": "mlx",
+      "backend_version": "0.32.2",
+      "model_id": "qwen3-14b-mlx",
+      "model_revision": "a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
+      "workload": "inference",
+      "context_length": 16384,
+      "batch_size": 512,
+      "quantization": "4bit"
+    },
+    "estimated_memory_bytes": 17179869184,
+    "confidence": "medium",
+    "reasons": [
+      "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+      "추정 메모리 17179869184 bytes가 예산 66505670656 bytes 이내입니다.",
+      "설치·모델 실행은 검증하지 않았습니다.",
+      "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+      "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+      "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+    ],
+    "execution_validation": "NOT_TESTED",
+    "runtime": {
+      "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+      "backend": "mlx",
+      "device_id": "gpu-0"
+    },
+    "source": "curated",
+    "metrics": [
+      {
+        "benchmark": "global_mmlu_ko_en",
+        "value": 0.6925,
+        "source": "measured",
+        "url": "https://github.com/eouya2/local-llm-compass/blob/bc92871b10989635ea90272b6f1a55945abad8d1/docs/evidence/hw05/QUALITY_M5.json",
+        "comparison_group": "global-mmlu@0e619dbeb342:test:ko200+en200:seed20261115:v1"
+      }
+    ],
+    "purpose_score": {
+      "value": 0.6925,
+      "source": "measured",
+      "comparison_group": "global-mmlu@0e619dbeb342:test:ko200+en200:seed20261115:v1",
+      "benchmarks": [
+        "global_mmlu_ko_en"
+      ]
+    },
+    "speculative": {
+      "draft_model_id": "qwen3-0-6b-mlx",
+      "num_draft_tokens": 3
+    },
+    "observed_performance": {
+      "generation_tokens_per_second": 80.61,
+      "prompt_tokens_per_second": 411.08,
+      "job_id": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c",
+      "measured_at": "2026-11-15T09:22:34.590812Z"
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    },
+    "evidence": {
+      "memory": "measured",
+      "speed": "measured",
+      "quality": "measured"
+    }
+  },
+  "live_search": {
+    "status": "completed",
+    "formats": [
+      "mlx",
+      "gguf"
+    ],
+    "fetched_at": "2026-11-15T09:21:27Z",
+    "message": "인기·다운로드 전역 상위 표본에서 허용 게시자만 선택했습니다(정렬별 최대 80개, 형식당 최대 6개 저장소, 전체 탐색 아님)."
+  },
+  "messages": [
+    {
+      "message_id": "msg_a008b07198a0470b96371b9db415918f",
+      "job_id": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c",
+      "role": "user",
+      "content": "앞으로 한국어로 짧게 답해줘. 내 프로젝트 이름은 로컬 LLM 컴퍼스야. 기억해 둘래?",
+      "status": "answered",
+      "reply_to": null,
+      "max_tokens": 1024,
+      "performance": null,
+      "created_at": "2026-11-15T09:21:47.845502Z"
+    },
+    {
+      "message_id": "msg_422adf11cf6b4ce78357a9b17388e9a9",
+      "job_id": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c",
+      "role": "assistant",
+      "content": "알겠어. 로컬 LLM 컴퍼스 기억했어.",
+      "status": "answered",
+      "reply_to": "msg_a008b07198a0470b96371b9db415918f",
+      "max_tokens": null,
+      "performance": {
+        "generated_tokens": 16,
+        "prompt_tokens_per_second": 374.05,
+        "generation_tokens_per_second": 58.96
+      },
+      "created_at": "2026-11-15T09:22:27.902986Z"
+    },
+    {
+      "message_id": "msg_c3020e5fa1af46198ec4d4a5a7d847b1",
+      "job_id": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c",
+      "role": "user",
+      "content": "내 프로젝트 이름이 뭐라고 했지? 한 문장으로 답해줘.",
+      "status": "answered",
+      "reply_to": null,
+      "max_tokens": 1024,
+      "performance": null,
+      "created_at": "2026-11-15T09:22:28.497555Z"
+    },
+    {
+      "message_id": "msg_c4c089b313354d76a2b97ccfbd9ee8a3",
+      "job_id": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c",
+      "role": "assistant",
+      "content": "로컬 LLM 컴퍼스야.",
+      "status": "answered",
+      "reply_to": "msg_c3020e5fa1af46198ec4d4a5a7d847b1",
+      "max_tokens": null,
+      "performance": {
+        "generated_tokens": 10,
+        "prompt_tokens_per_second": 448.1,
+        "generation_tokens_per_second": 102.27
+      },
+      "created_at": "2026-11-15T09:22:29.237095Z"
+    }
+  ],
+  "logs": [
+    {
+      "log_id": "log_b2288c891a2c49e2b32c47ebb2beac13",
+      "sequence": 1,
+      "recorded_at": "2026-11-15T09:22:34.484631Z",
+      "level": "info",
+      "message": "GPU (mlx, gpu) chat session cancelled: runtime mlx-lm-0-32-2-macos-aarch64, model qwen3-14b-mlx@a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4, context 16384 tokens, max_tokens 1024 per reply, idle timeout 600 s, ended by cancelled, turns answered 2, turns failed 0, exit code 0, duration 23.3 s"
+    },
+    {
+      "log_id": "log_702e38e8f3dc40349387dbc82abf766d",
+      "sequence": 2,
+      "recorded_at": "2026-11-15T09:22:34.484665Z",
+      "level": "info",
+      "message": "Chat sampling: {\"min_p\": 0.0, \"source\": \"model (https://huggingface.co/Qwen/Qwen3-8B#best-practices)\", \"temperature\": 0.7, \"top_k\": 20, \"top_p\": 0.8}"
+    },
+    {
+      "log_id": "log_2939ee7a6a3a4bca867e5013a15889ed",
+      "sequence": 3,
+      "recorded_at": "2026-11-15T09:22:34.484689Z",
+      "level": "info",
+      "message": "Performance: backend=mlx device=gpu offloaded_layers=unknown prompt_tokens=96 prompt_tokens_per_second=411.08 generated_tokens=26 generation_tokens_per_second=80.61 load_ms=unknown prompt_format=chat_template thinking=disabled speculative=draft:qwen3-0-6b-mlx/3"
+    },
+    {
+      "log_id": "log_d7e1f24b026d4333be3fab5253640978",
+      "sequence": 4,
+      "recorded_at": "2026-11-15T09:22:34.484695Z",
+      "level": "info",
+      "message": "Chat summary: 2 replies answered, 0 failed, mean generation 80.61 tok/s, mean prompt 411.08 tok/s, 26 tokens generated, 0 history messages dropped to fit the context"
+    }
+  ],
+  "result": {
+    "job_id": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c",
+    "status": "cancelled",
+    "execution_validation": "NOT_TESTED",
+    "failure_code": null,
+    "artifacts": []
+  },
+  "execution_scope": "Real native installed-agent MLX two-turn Korean chat, context configured to 16384 and per-reply output limit 1024. This is not a full-context saturation or language-quality benchmark.",
+  "completion_scope": "Both real replies answered; owner deliberately cancelled the persistent chat session to release the process. cancelled/NOT_TESTED is the expected session-end result, not a successful one-shot inference validation.",
+  "cache_scope": "Public pinned model files seeded into normal SHA256-checked cache; no authorization or verification bypass.",
+  "regression_scope": "After HF collection was moved outside database transactions, the same live-search→agent claim→chat scenario no longer disconnected the agent.",
+  "browser_used": false
+}

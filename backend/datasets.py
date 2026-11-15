@@ -85,8 +85,15 @@ def dataset_manifest(dataset):
 
 
 def provision_datasets(connection):
-    return [c.register(connection, "datasets", dataset_record(manifest).model_dump())
-            for manifest in load_manifest()]
+    """Only the revision actually served from disk stays active; retain immutable history."""
+    records = []
+    for manifest in load_manifest():
+        dataset = dataset_record(manifest).model_dump()
+        records.append(c.register(connection, "datasets", dataset))
+        c.execute(connection, "UPDATE dataset_revisions SET active=false "
+                  "WHERE dataset_id=:id AND revision<>:revision",
+                  id=dataset["dataset_id"], revision=dataset["revision"])
+    return records
 
 
 @router.get("/jobs/{job_id}/dataset/files/{name}")

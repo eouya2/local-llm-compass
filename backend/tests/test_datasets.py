@@ -245,3 +245,25 @@ def test_catalog_stores_chat_without_relabelling_existing_text(api, pinned):
     assert dict(formats) == {"dataset1": "jsonl-text-v1", "compass-ko-sample-v1": "jsonl-chat-v1"}
     invalid = ds.dataset_record(pinned).model_dump() | {"dataset_id": "invalid-format", "format": "csv"}
     assert call(api, "POST", "/datasets", invalid).status_code == 400
+
+
+def test_provisioning_retires_unserved_revision_without_touching_other_datasets(api, pinned, tmp_path):
+    original = pinned | {"dataset_id": "cutover-lifecycle-dataset"}
+    folder = tmp_path / original["dataset_id"]
+    (tmp_path / pinned["dataset_id"]).rename(folder)
+    (folder / "manifest.json").write_text(json.dumps(original) + "\n")
+    other = ds.dataset_record(original).model_dump() | {"dataset_id": "cutover-unrelated"}
+    with api.engine.begin() as connection:
+        register(connection, "datasets", other)
+        ds.provision_datasets(connection)
+    replacement = original | {"revision": "e" * 40}
+    (folder / "manifest.json").write_text(json.dumps(replacement) + "\n")
+    with api.engine.begin() as connection:
+        ds.provision_datasets(connection)
+    historical = call(api, "GET", f"/datasets/{original['dataset_id']}/revisions/{original['revision']}")
+    assert historical.status_code == 200
+    assert historical.json()["active"] is False
+    records = call(api, "GET", "/datasets").json()
+    current = next(item for item in records if item["dataset_id"] == original["dataset_id"])
+    assert current["revision"] == replacement["revision"] and current["active"] is True
+    assert next(item for item in records if item["dataset_id"] == other["dataset_id"])["active"] is True

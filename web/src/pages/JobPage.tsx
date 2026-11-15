@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, fetchLogsAfter, poll, timing } from '../api/client'
 import { needsFreshReport } from '../api/errors'
 import { backendLabels, deviceLabel, formatBytes, formatTime, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance } from '../api/format'
-import type { Candidate, Consent, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
+import type { Candidate, Consent, Host, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
 import ChatPanel from '../components/ChatPanel'
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
@@ -58,6 +58,9 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const [error, setError] = useState<unknown>(null)
   const [submitting, setSubmitting] = useState(false)
   const [cancelError, setCancelError] = useState<unknown>(null)
+  const [hostConnection, setHostConnection] = useState<Host['connection'] | null>(null)
+  const [connectionError, setConnectionError] = useState<unknown>(null)
+  const [checkingConnection, setCheckingConnection] = useState(false)
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
 
@@ -71,6 +74,21 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const active = submitting || (job !== null && !TERMINAL.includes(job.status))
   // The created job's own input decides: a backend without chat support runs it as a single job.
   const chat = job?.input?.mode === 'chat'
+  const agentOffline = hostConnection !== null && hostConnection !== 'online'
+
+  async function checkConnection(signal = controller.current?.signal) {
+    setCheckingConnection(true)
+    try {
+      const host = await api.getHost(hostId, signal)
+      if (signal?.aborted) return
+      setHostConnection(host.connection)
+      setConnectionError(null)
+    } catch (failure) {
+      if (!signal?.aborted) setConnectionError(failure)
+    } finally {
+      if (!signal?.aborted) setCheckingConnection(false)
+    }
+  }
 
   async function run() {
     if (!validInput || active) return
@@ -84,6 +102,8 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
     setJob(null)
     setLogs([])
     setResult(null)
+    setHostConnection(null)
+    setConnectionError(null)
     let collected: LogEntry[] = []
     let after = 0
     async function moreLogs(jobId: string) {
@@ -107,6 +127,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       const timeout = created.input?.mode === 'chat' ? Number.POSITIVE_INFINITY : timing.jobTimeoutMs
       await poll(async () => {
         const value = await api.getJob(created.job_id, signal)
+        if (created.input?.mode === 'chat' && !TERMINAL.includes(value.status)) await checkConnection(signal)
         await moreLogs(created.job_id)
         return value
       }, value => TERMINAL.includes(value.status), timeout, signal, setJob)
@@ -175,7 +196,15 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       {cancelError !== null && <ErrorNotice error={cancelError} title="작업을 취소하지 못했습니다." />}
     </section>
 
-    {job && chat && <ChatPanel key={job.job_id} job={job} finished={TERMINAL.includes(job.status)} />}
+    {job && chat && !TERMINAL.includes(job.status) && <>
+      {agentOffline && <div className="notice error-notice" role="alert" aria-label="에이전트 연결 끊김">
+        <p>서버가 에이전트의 오프라인 상태를 확인했습니다. 작업 <code>{job.job_id}</code>의 서버 상태는 <code>{job.status}</code>이며 작업 실패로 바꾸거나 취소·재실행하지 않았습니다.</p>
+        <p>이 PC의 에이전트 서비스를 다시 시작하거나 연결을 복구하세요. 기존 작업의 상태는 계속 확인합니다.</p>
+        <button type="button" disabled={checkingConnection} onClick={() => void checkConnection()}>에이전트 연결 다시 확인</button>
+      </div>}
+      {connectionError !== null && <ErrorNotice error={connectionError} title="에이전트 연결 상태를 확인하지 못했습니다. 응답 오류만으로 오프라인이라고 판단하지 않습니다." onRetry={() => void checkConnection()} />}
+    </>}
+    {job && chat && <ChatPanel key={job.job_id} job={job} finished={TERMINAL.includes(job.status)} agentOffline={agentOffline} />}
 
     {job && <section className="card" aria-label="진행 상황">
       <h3>{chat ? 3 : 2}. 진행 상황</h3>

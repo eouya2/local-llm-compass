@@ -30,7 +30,7 @@
 | 실행 검증 | 소형 모델로 짧은 추론 또는 학습 실행 | 실제 성공·실패, 실행 로그, 소요 시간·메모리 측정값, 학습 adapter |
 | 가이드·이력 확인 | 환경에 맞는 안내와 이전 결과 조회 | 한국어 설치·실행·오류 해결 가이드, 재실행 가능한 설정과 검증 기록 |
 
-첫 범위는 소형 모델과 단일 장비 검증입니다. 학습 입력은 형식·출처·라이선스·revision·checksum을 기록한 작은 예제 데이터셋을 선택하는 방식이며, 기본 형식은 각 행에 비어 있지 않은 `text`가 있는 JSONL입니다. 임의 데이터 업로드·자동 정제, 다중 GPU 분산 학습, 전체 파라미터 학습, 원격 GPU 대여, 다중 사용자 공개 서비스는 후속 확장으로 둡니다.
+첫 범위는 소형 모델과 단일 장비 검증입니다. 학습 입력은 형식·출처·라이선스·revision·checksum을 기록한 작은 예제 데이터셋을 선택하는 방식입니다. `jsonl-text-v1`의 `text` 행과 `jsonl-chat-v1`의 `messages` 대화 행을 구분하며, 제공 샘플은 후자입니다. 임의 데이터 업로드·자동 정제, 다중 GPU 분산 학습, 전체 파라미터 학습, 원격 GPU 대여, 다중 사용자 공개 서비스는 후속 확장으로 둡니다.
 
 ### 핵심 기능과 첫 버전의 완성 모습
 
@@ -103,7 +103,7 @@ docker compose up --build --wait
 
 웹의 **이 PC 연결**에서 host를 만든 뒤 10분 일회용 코드를 발급하고, 해당 OS의 명령을 복사하거나 `.command`/`.sh`를 다운로드해 실행합니다. 코드는 셸 명령이 아니라 터미널의 숨김 입력창에 입력합니다. 설치기는 고정 SHA-256의 독립 CPython·venv·서버 제공 agent wheel과 고정 의존성을 사용자 디렉터리에 설치하고 진단/작업용 사용자 서비스를 시작합니다. 수동 패키지 설치는 필요하지 않습니다.
 
-브라우저는 직접 셸을 실행할 수 없습니다. macOS 파일은 실행 권한/Gatekeeper 승인이 필요할 수 있고 Windows는 WSL 안에서 실행합니다. macOS/Linux glibc arm64·x86_64만 지원하며 curl·tar·인터넷이 필요합니다. 연결 자격 증명은 서버 정책(기본 1시간)에 따라 만료되고 자동 갱신하지 않습니다. 만료 시 새 코드를 발급해 다시 실행합니다. 서비스 관리자가 없으면 로그인 세션 한정 백그라운드 실행입니다. 설치 API·경로·정확한 제한은 [runner 설치 설명](backend/RUNNER_LIFECYCLE.md#한-명령-설치-c14)을 따릅니다.
+브라우저는 직접 셸을 실행할 수 없습니다. macOS 파일은 실행 권한/Gatekeeper 승인이 필요할 수 있고 Windows는 WSL 안에서 실행합니다. macOS/Linux glibc arm64·x86_64만 지원하며 curl·tar·인터넷이 필요합니다. 연결 자격 증명은 서버 정책(기본 1시간)에 따라 만료되고 자동 갱신하지 않습니다. 만료 시 새 코드를 발급해 다시 실행합니다. 서비스 관리자가 없으면 로그인 세션 한정 백그라운드 실행입니다. 재연결 시 이미 종료된 프로세스의 PID 기록만 정리하며 살아 있는 프로세스는 중지하거나 교체하지 않습니다. 설치 API·경로·정확한 제한은 [runner 설치 설명](backend/RUNNER_LIFECYCLE.md#한-명령-설치-c14)을 따릅니다.
 
 ### 진단 전 준비와 agent 연결
 
@@ -132,9 +132,9 @@ HW-04의 첫 경로로 [명시적 로컬 CPU 실행기](agent/README.ko.md#hw-04
 ### 현재 모델 실행·학습 경로
 
 - **엔진·추천:** 같은 하드웨어에서 측정한 속도·메모리와 품질 근거를 사용합니다. Apple Silicon은 MLX를 먼저 비교하며 GGUF/Metal로 무조건 고정하지 않습니다. 목적별 Hugging Face 실시간 검색·고정 revision 등록, 측정/추정/미확인 수치의 구분과 `HF_TOKEN` 설정은 [추천 API](backend/RECOMMENDATIONS.md)·[설정 안내](config/README.ko.md)를 따릅니다.
-- **LoRA/QLoRA:** 측정된 M5 Max·MLX 조합에서 작은 CC0 예제 데이터셋을 선택해 실제 `mlx_lm` 학습을 실행합니다. 데이터셋 revision·파일 SHA-256, rank/layer/batch/sequence/iteration 설정을 고정하고 검증 손실·메모리·시간·학습 전후 응답·adapter checksum을 결과에 보존합니다. 실행 방법과 지원 제외 이유는 [학습 안내](backend/TRAINING.ko.md), 원 측정은 [M5 학습 기록](docs/evidence/hw04/TRAINING_M5_MLX.json)에 있습니다. 예제 평가가 훈련 사실 암기 검사라는 한계를 표시하며 일반화 성능으로 해석하지 않습니다.
+- **LoRA/QLoRA:** 측정된 M5 Max·MLX 조합에서 작은 CC0 예제 데이터셋을 선택해 실제 `mlx_lm` 학습을 실행합니다. 데이터셋 revision·파일 SHA-256, rank/layer/batch/sequence/iteration 설정을 고정하고 검증 손실·메모리·시간·학습 전후 응답·adapter checksum을 결과에 보존합니다. 실행 방법과 지원 제외 이유는 [학습 안내](backend/TRAINING.ko.md), 프레임워크 재측정은 [4종 M5 학습 기록](docs/evidence/hw04/TRAINING_M5_MLX.json), 설치기→진단→동의→실제 작업→결과 API 검증은 [제품 LoRA·QLoRA 기록](docs/evidence/hw04/TRAINING_JOB_M5.json)에 있습니다. 예제 평가는 훈련 사실 암기 검사이며 일반화 성능이 아닙니다.
 - **지원 판정:** 추론 성공이나 VRAM 여유만으로 학습을 허용하지 않습니다. 일치하는 학습 측정·런타임·데이터셋 근거가 없는 CPU/CUDA/AMD 조합은 이유와 함께 제외합니다. 드라이버 설치·시스템 패키지 변경은 수행하지 않습니다.
-- **대화:** 실행 가능한 context와 응답용 여유를 함께 계산합니다. 모델에 공개된 생성 설정은 출처와 함께 적용하고, 없으면 명시한 fallback을 사용합니다. 낮은 context 대안은 경고하되 일괄 차단하지 않습니다. 생성 설정을 ‘최적값’으로 보증하지 않습니다.
+- **대화:** 실행 가능한 context와 응답용 여유를 함께 계산합니다. 공개 생성 설정은 출처와 함께 적용하고, 없으면 명시한 fallback을 사용합니다. [제품 채팅 기록](docs/evidence/hw05/CHAT_JOB_M5.json)은 Qwen3 14B MLX에서 문맥 16,384·응답 한도 1,024로 실제 한국어 두 턴과 프로젝트 이름 기억을 확인한 결과입니다. 전체 문맥 부하나 언어 품질 벤치마크는 아닙니다. 낮은 context에는 경고하며, 생성 설정을 ‘최적값’으로 보증하지 않습니다. 오프라인·조회 실패는 가짜 답변으로 표시하지 않고 기존 작업을 유지하며 재연결·명시적 취소를 안내합니다.
 - **한국어 맞춤 가이드:** 콘텐츠·화면 완성은 frontend 민정(`alswjd0125`) 담당이며 [별도 초안 PR #83](https://github.com/eouya2/local-llm-compass/pull/83)에서 검토합니다. 이 통합의 설치·실행 기능과 가이드 완성 여부를 구분합니다.
 
 
@@ -245,8 +245,8 @@ CPU는 GPU가 없는 사용자의 필수 기본 경로이고 Apple, 일반 NVIDI
 | [psutil](https://pypi.org/project/psutil/7.2.2/) | 선택형 가용 RAM 조회 구현 | 7.2.2·BSD 3-clause 기록, M5 Max/Spark/WSL2 실측, cgroup 경계 테스트 |
 | [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) / [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | NVIDIA/AMD 메모리 API·driver 보강 구현 | Spark의 NVML driver/메모리 API 오류와 WSL의 AMD SMI 부재 처리 실측; GPU 메모리 조회 성공은 미검증 |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | 필수 CPU 추론 adapter, CUDA 추론 경로 | 연동 코드, 고정 버전·라이선스, 소형 모델 실행 로그 |
-| [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | 실제 Mac 실행 및 adapter 검증 결과, 장비 확보 시 추가 |
-| [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | CUDA LoRA / 4bit QLoRA 학습 경로 | 선택한 모델·GPU·패키지 조합의 학습·저장·재로딩 결과 |
+| [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | M5 Max 4종 학습 재측정 및 제품 LoRA·QLoRA 작업 성공, 전후 응답·adapter checksum 기록 |
+| [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | 별도 네이티브 CUDA LoRA / NF4 QLoRA 검증 | Spark 학습·adapter 저장·새 base 재로딩 성공; 제품 CUDA dispatch는 미연결 |
 | [huggingface_hub](https://github.com/huggingface/huggingface_hub) | Hugging Face 모델 찾기: 신뢰 게시자 검색·파일 메타데이터·GGUF/safetensors 헤더 Range 읽기 (`backend/model_discovery.py`) | 2.4.x·Apache-2.0 기록, 기록한 HF 응답 기반 테스트, huggingface.co 실제 검색과 curated 10개 재현 |
 
 최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch·psutil의 공통 진단은 연동·실측 증거를 남겼으며 llama.cpp CPU 추론은 별도 실행 목표입니다. Metal은 OS API여서 오픈소스 도입 건수로 세지 않고, `nvidia-ml-py` 공개 래퍼와 드라이버의 NVML도 구분합니다. 목록·dependency 선언만으로 충족 처리하지 않으며 **수업 미사용 여부는 팀 확인이 필요**합니다. 버전·라이선스·실측과 후속 후보는 [오픈소스 기록](docs/OPEN_SOURCE.ko.md)을 참조하세요.
@@ -303,9 +303,9 @@ Issue·PR 템플릿은 준비되어 있습니다. Projects 칸반은 **Todo → 
 | --- | --- | --- |
 | main/develop 계층적 Branch | 팀원별 feature → develop → main 실제 PR·병합 이력 | main/develop에 초기 계획 반영, 팀원별 기능 PR·릴리스 이력 후속 |
 | PR 리뷰 | 타인의 리뷰·수정·승인 기록 | 기준·템플릿 준비, 팀원 초대·실제 리뷰 후속 |
-| 서로 다른 3종 컨테이너 | web/api/PostgreSQL 실제 기동과 healthcheck | Compose 구조 예제만 있음 |
-| 컨테이너 통신 | UI→API→DB 저장·조회 및 내부 연결 증거 | 설계·통합 Issue 준비, 미구현 |
-| 볼륨 | 데이터 저장→볼륨 유지한 down/up→동일 데이터 조회 | 구조 설계, 영속성 실험 미실행 |
+| 서로 다른 3종 컨테이너 | web/api/PostgreSQL 실제 기동과 healthcheck | 격리된 Compose 프로젝트의 3종 컨테이너 준비 및 실제 agent 작업 성공 |
+| 컨테이너 통신 | UI→API→DB 저장·조회 및 내부 연결 증거 | DOM 컴포넌트 검사와 실제 nginx→API→DB·native agent 학습 검증; 브라우저 시각 검증은 미실행 |
+| 볼륨 | 데이터 저장→볼륨 유지한 down/up→동일 데이터 조회 | [3종 컨테이너 재생성 후 두 학습 결과·채팅 결과·메시지 전체 JSON 일치](docs/evidence/hw05/RESULT_PERSISTENCE_M5.json) |
 | 수업 외 오픈소스 1개 이상 | 수업 미사용 확인·실제 연동·버전/라이선스·실행 로그 | 후보·활용 계획 준비, 확인·연동 후속 |
 | Actions 테스트 Workflow 5개 이상 | 각각 실제 테스트 run URL·성공·실패 검출·복구 기록 | 파일 5개 준비, 실제 테스트·실행 증적 없음 |
 

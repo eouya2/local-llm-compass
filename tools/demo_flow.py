@@ -381,20 +381,40 @@ def run(api, args):
 
 
 def converse(api, job_id, status, args):
-    """Exchange messages with a running chat job, then end the session (job cancel)."""
+    """Exchange messages; confirmed offline/error exits preserve the existing server job."""
 
     def reply_to(message_id):
         def answered():
-            if status() in TERMINAL_JOB:
-                raise DemoError("the chat session ended before replying")
-            messages = api.get(f"/jobs/{job_id}/chat/messages")["messages"]
-            return next((m for m in messages if m["role"] == "assistant" and m["reply_to"] == message_id), None)
+            state = status()
+            try:
+                messages = api.get(f"/jobs/{job_id}/chat/messages")["messages"]
+            except DemoError as error:
+                if state in TERMINAL_JOB:
+                    raise DemoError(f"chat job {job_id} ended with server status {state}; messages unavailable: {error}") from None
+                raise
+            reply = next((m for m in messages if m["role"] == "assistant" and m["reply_to"] == message_id), None)
+            if reply is not None:
+                return reply
+            if state in TERMINAL_JOB:
+                detail = f"chat job {job_id} ended with server status {state} before replying"
+                try:
+                    result = api.get(f"/jobs/{job_id}/result")
+                except DemoError as error:
+                    raise DemoError(f"{detail}; result unavailable: {error}") from None
+                raise DemoError(f"{detail}; failure {result.get('failure_code') or '-'}")
+            host = api.get(f"/hosts/{args.host_id}")
+            if host["connection"] in ("offline", "never_connected"):
+                raise DemoError(
+                    f"agent for host {args.host_id} is server-confirmed {host['connection']}; "
+                    f"job {job_id} remains {state}. Restart/reconnect the existing agent and inspect "
+                    "this job, or cancel it explicitly. This client did not cancel, resubmit or retry the job.")
+            return None
         reply = poll(answered, lambda value: value is not None, args.job_timeout, interval=1.0,
                      label="for the reply")
+        if reply["status"] != "answered":
+            raise DemoError(f"chat job {job_id} reply {reply['status']}")
         speed = (reply.get("performance") or {}).get("generation_tokens_per_second")
         print(f"model> {reply['content'].strip()}" + (f"\n       ({speed} tok/s)" if speed else ""))
-        if reply["status"] != "answered":
-            raise DemoError(f"reply {reply['status']}")
 
     first = next(m for m in api.get(f"/jobs/{job_id}/chat/messages")["messages"] if m["role"] == "user")
     print(f"you>   {first['content']}")

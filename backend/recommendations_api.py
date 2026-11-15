@@ -5,6 +5,7 @@ from functools import partial
 from importlib import import_module
 import json
 import os
+import re
 from typing import Annotated
 from uuid import uuid4
 
@@ -164,14 +165,16 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
         raise HTTPException(503, "Recommendation engine returned an invalid decision") from None
 
 
-def store_recommendation(connection, actor, value, report):
+def store_recommendation(connection, actor, value, report, *, collection=None):
     records = active_models(connection)
     runtimes = select_runtimes(report)
     metrics, exclusions, live_state = {}, [], {"status": "disabled"}
     notices = []
     if value["workload"] == "inference" and report is not None:
         try:
-            metrics, exclusions, live_state = live.prepare(connection, records, runtimes, value)
+            if collection is None:
+                raise ValueError("Inference collection must finish before opening the write transaction")
+            metrics, exclusions, live_state = live.persist_collection(connection, collection)
         except (OSError, ValueError):
             raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
         records = active_models(connection)
@@ -270,13 +273,61 @@ def store_recommendation(connection, actor, value, report):
     return response
 
 
+def saved_response(connection, request, actor, value):
+    """Short read-only preflight; final writes still use the shared idempotency implementation."""
+    key = request.headers.get("Idempotency-Key", "")
+    if re.fullmatch(r"[A-Za-z0-9_-]{16,128}", key) is None:
+        raise HTTPException(400, "Valid Idempotency-Key required")
+    existing = c.execute(connection, """SELECT 1 FROM idempotency_records
+        WHERE principal_kind='user' AND principal_id=:owner AND method='POST' AND path=:path AND key=:key""",
+        owner=actor.user_id, path=request.url.path, key=key).first()
+    if existing is None:
+        return None
+
+    def changed():
+        raise HTTPException(409, "Saved request changed during replay; retry with the same key")
+
+    return c.replayable(connection, request, actor, value, 201, changed)
+
+
 @router.post("/recommendations")
 def create(request: Request, actor: c.Actor, value: Payload):
+    if value["workload"] != "inference":
+        # Training does not perform live I/O and keeps its measured-only transaction path.
+        with c.transaction(actor) as connection:
+            def create_training_snapshot():
+                report = owned_report(connection, actor, value)
+                check_dataset(connection, value, actor)
+                response = store_recommendation(connection, actor, value, report)
+                return host_performance.annotate(connection, actor.user_id, value["host_id"], response)
+
+            return c.replayable(connection, request, actor, value, 201, create_training_snapshot)
+
+    # Finish and close all ownership/catalog reads before any remote metadata/file I/O.
+    with c.transaction(actor) as connection:
+        replay = saved_response(connection, request, actor, value)
+        if replay is not None:
+            return replay
+        report = owned_report(connection, actor, value)
+        check_dataset(connection, value, actor)
+        records = active_models(connection)
+        report_snapshot, catalog_snapshot = c.canonical(report), c.canonical(records)
+    try:
+        collection = live.collect(records, select_runtimes(report), value) if report is not None else None
+    except (OSError, ValueError):
+        raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
+
+    # Recheck the key and every mutable input before importing any discovered models or persisting
+    # a recommendation. A report/catalog change aborts this transaction, including its replay row.
     with c.transaction(actor) as connection:
         def create_snapshot():
-            report = owned_report(connection, actor, value)
+            current = owned_report(connection, actor, value)
             check_dataset(connection, value, actor)
-            response = store_recommendation(connection, actor, value, report)
+            if c.canonical(current) != report_snapshot:
+                raise HTTPException(409, "Hardware report changed while collecting the recommendation")
+            if c.canonical(active_models(connection)) != catalog_snapshot:
+                raise HTTPException(409, "Model catalog changed while collecting the recommendation")
+            response = store_recommendation(connection, actor, value, current, collection=collection)
             return host_performance.annotate(connection, actor.user_id, value["host_id"], response)
 
         return c.replayable(connection, request, actor, value, 201, create_snapshot)

@@ -139,7 +139,7 @@ PYTHONUTF8=1 PYTHONPATH=agent/src python -m pytest agent/tests/test_runtime_prof
 
 확인한 기존 로컬 이미지 ID는 `sha256:af419b805f5a73ed14de1ca7ce9a18f85d9bbf7ab2c60e3b87600088f4f6fab5`입니다. registry RepoDigest는 없으므로 다운로드 가능한 OCI 배포물이나 Python wheel-closure 프로필로 취급하지 않습니다. 설치된 버전은 PyTorch `2.14.0a0+b2c75dd062.nv26.9.68203377`, Transformers `5.17.0`, PEFT `0.21.2`, Accelerate `1.15.0`, bitsandbytes `0.50.2`, safetensors `0.8.0`, tokenizers `0.23.2`입니다. NVIDIA GB10 CUDA 장치와 compute capability 12.1을 확인했습니다. worker는 이 버전·장치 범위가 아니면 학습을 거부합니다.
 
-재현 도구 `tools/measure_cuda_training.py`는 위 이미지 안에서 실행합니다. 저장소의 worker와 backend C13에서 제공하는 `datasets/compass-ko-sample-v1`을 **자기 임시 작업 디렉터리**에 복사하고 이 디렉터리만 컨테이너에 `/job`으로 mount합니다. 필요한 경우 `--download-model`로 공개 `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca`를 그 안에 내려받습니다. worker는 네트워크를 쓰지 않고 모델 각 파일·CC0 manifest/파일의 크기와 SHA-256을 검사합니다. 시스템 패키지/드라이버/기존 이미지는 변경하지 않습니다.
+재현 도구 `tools/measure_cuda_training.py`는 위 이미지 안에서 실행하며, 측정된 CC0 revision **`85575f5ada9a2f39228c577641218eac27426e4c`**만 허용합니다. 형식 이름을 정정한 현재 `8b8c774e...` manifest를 과거 측정에 몰래 대입하지 않습니다. [측정 당시 데이터](https://github.com/eouya2/local-llm-compass/tree/4419f171959574aa74621046a29d72620b7b76eb/datasets/compass-ko-sample-v1)를 `git archive 4419f171959574aa74621046a29d72620b7b76eb datasets/compass-ko-sample-v1`로 추출하고 worker·재현 도구와 함께 **자기 임시 작업 디렉터리**에 둡니다. 이 디렉터리만 `/job`으로 mount합니다. `--download-model`은 공개 `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca`를 그 안에 내려받습니다. worker는 네트워크를 쓰지 않고 모델 각 파일·CC0 manifest/파일의 크기와 SHA-256을 검사합니다. 시스템 패키지·드라이버·기존 이미지는 변경하지 않습니다.
 
 ```sh
 # 위 이미지에서 실행. /job 전체가 소유한 임시 디렉터리여야 합니다.

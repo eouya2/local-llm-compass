@@ -53,3 +53,5 @@ Spark에서는 별도로 네이티브 PyTorch/PEFT의 bf16 LoRA와 bitsandbytes 
 - 결과: runner가 `POST /api/v1/jobs/{job_id}/result`로 `training_metrics`와 파일별 artifact 메타데이터를 업로드한다. 성공한 학습에는 비교 결과가 필수다. 추론 결과에는 이 필드를 허용하지 않는다. 소유자는 기존 결과 API에서 확인한다.
 
 `DATASET_DIR`은 서버 운영자가 관리하는 로컬 데이터 디렉터리다. compose는 읽기 전용으로 마운트하며 서버 시작 시 manifest를 검증해 카탈로그에 등록한다. 업로드 API는 메타데이터 등록만 하므로 실제 파일이 없는 임의 데이터셋으로 학습을 시작할 수 없다. 데이터 내용 변경은 새 revision으로 등록해야 하며, 진행 중인 작업의 파일을 교체하지 않는다.
+
+운영자 데이터 디렉터리는 dataset ID마다 한 manifest revision을 제공합니다. 새 revision을 provision하면 같은 ID의 이전 revision은 비활성화하되 메타데이터·작업 이력은 삭제하지 않습니다. 다른 dataset ID와 명시적으로 비활성화한 현재 revision은 건드리지 않습니다. 이전 snapshot을 새 파일로 바꿔치기하지 않으며, 파일이 없는 이전 revision의 재실행은 새 데이터셋 선택이 필요합니다.

@@ -37,7 +37,7 @@ def dataset_bytes():
 def training_lease():
     _, metadata = dataset_bytes()
     dataset = {key: metadata[key] for key in ("dataset_id", "revision", "checksum", "license")}
-    dataset.update(format="jsonl-text-v1", source="https://example.com/ds", split="train")
+    dataset.update(format="jsonl-chat-v1", source="https://example.com/ds", split="train")
     configuration = mlx_job(workload="qlora", context_length=512, batch_size=2)["configuration"] | {
         "training": {"dataset_revision": dataset["revision"], "lora_rank": 8, "num_layers": 8,
                      "iters": 120, "max_seq_length": 512}}

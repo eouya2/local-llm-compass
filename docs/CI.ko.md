@@ -1,10 +1,12 @@
 # CI 운영 가이드
 
-이 문서는 private 저장소 `eouya2/local-llm-compass`의 5인 학생 프로젝트용 CI 기준입니다. HW-02 로컬 감지기와 테스트가 준비됐으며, 나머지 모듈은 아직 초기 틀입니다. 로컬 테스트와 GitHub Actions의 실제 실행 결과는 구분합니다.
+이 문서는 private 저장소 `eouya2/local-llm-compass`의 5인 학생 프로젝트용 CI 기준입니다. 로컬 모듈·계약·Compose 검사, 실제 하드웨어 실행과 GitHub Actions의 실행 결과는 별도 증거로 구분합니다.
 
 ## 현재 상태: 자동 실행 중단, 로컬 테스트로 검증
 
 2026-11-15부터 GitHub Actions의 자동 실행(PR·push)을 껐습니다. 비공개 저장소의 Actions 사용량이 결제 한도에 걸려 job이 시작조차 되지 않았기 때문입니다("recent account payments have failed or your spending limit needs to be increased"). 워크플로 파일은 그대로 두고 트리거만 `workflow_dispatch`(수동 실행)로 남겼습니다. 결제 문제가 풀리면 Actions 탭에서 수동으로 돌릴 수 있습니다.
+
+포함된 Actions compute 할당량은 **계정의 각 결제 주기 시작**에 초기화됩니다. 모든 계정이 매월 1일이거나 실패한 실행을 삭제하면 복원되는 것은 아닙니다. 유효한 결제 수단이 없으면 포함량 소진 후 차단되고, 결제 수단이 있어도 차단 예산이 적용될 수 있습니다. 따라서 위 오류만으로 결제 실패와 예산 소진을 구분하거나 정확한 재개 날짜를 단정하지 않습니다. 저장소 소유자의 Billing에서 주기·결제 상태·예산을 확인해야 하며, 자동 실행 트리거는 별도로 다시 켜야 합니다. [GitHub 공식 과금·초기화 조건](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 
 검증은 같은 명령을 로컬에서 실행하는 `scripts/test-local.sh`로 합니다.
 

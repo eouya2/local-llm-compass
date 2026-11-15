@@ -14,8 +14,27 @@ from urllib.parse import urlsplit
 import warnings
 
 
+def check_existing_process(root):
+    pidfile = root / "service.pid"
+    if not pidfile.exists():
+        return
+    try:
+        pid = int(pidfile.read_text())
+        if not 0 < pid <= 2**31 - 1:
+            raise ValueError
+    except ValueError:
+        raise ValueError("Invalid recorded service PID; inspect service.pid before reconnecting.") from None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        pidfile.unlink()
+        return
+    raise ValueError("Existing process-mode service preserved; stop its recorded process before reconnecting.")
+
+
 def main():
     server, root = sys.argv[1], Path(sys.argv[2])
+    check_existing_process(root)
     if os.environ.get("COMPASS_INSTALL_CODE_STDIN") == "1":
         code = sys.stdin.readline(256).strip()
     else:
@@ -94,6 +113,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError, getpass.GetPassWarning):
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)
+    except (OSError, KeyError, subprocess.SubprocessError, getpass.GetPassWarning):
         print("Installation did not complete. No system packages/drivers changed. Check code expiry and user-service availability.", file=sys.stderr)
         sys.exit(1)

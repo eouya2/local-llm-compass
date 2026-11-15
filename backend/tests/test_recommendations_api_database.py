@@ -1,10 +1,13 @@
 """Real PostgreSQL, stored hardware and catalog fixtures, synthetic REC decisions."""
+from concurrent.futures import ThreadPoolExecutor
 import json
+from threading import Event
 from uuid import uuid4
 
 import pytest
 
 from contract import ROOT, plan_digest
+from catalog_seed import load_demo_models
 import recommendations_api as api
 import test_database
 from test_database import REV, sql
@@ -254,3 +257,80 @@ def test_real_rec08_persists_choice_and_runs_backend_dispatch_flow(backend, monk
     assert call(backend, "GET", path + "/result").json()["execution_validation"] == "NOT_TESTED"
     assert call(backend, "GET", path + "/logs").json() == logs["entries"]
     assert call(backend, "GET", path + "/logs", token="bob").status_code == 404
+
+
+@pytest.mark.parametrize("changed", [None, "report", "catalog"])
+def test_live_collection_does_not_lock_runner_and_rechecks_before_atomic_write(backend, monkeypatch, changed):
+    """Block external collection while exercising real HTTP/PG runner operations."""
+    monkeypatch.setenv("RUNNER_LIFECYCLE_POLICY", policy())
+    item = fixture(backend)
+    value = request_for(backend, item) | {"live_search": True}
+    entered, release = Event(), Event()
+    discovered = next(record for record in load_demo_models() if record["format"] == "gguf") | {
+        "model_id": "hf-concurrency-" + uuid4().hex,
+        "origin": "discovered",
+        "hf": {"repo": "Qwen/Fixture", "url": "https://huggingface.co/Qwen/Fixture",
+               "downloads": 1, "likes": 0, "fetched_at": "2026-11-15T00:00:00Z"},
+    }
+
+    def collect(records, runtimes, request):
+        metrics = api.live.measured_metrics([*records, discovered], None)
+        entered.set()
+        assert release.wait(10), "Fixture collection was never released"
+        return api.live.Collection([discovered], metrics, [], {
+            "status": "completed", "formats": ["gguf"], "fetched_at": "2026-11-15T00:00:00Z",
+            "message": "Synthetic blocked remote collection",
+        })
+
+    def decide(**inputs):
+        record = next(record for record in inputs["models"] if record["model_id"] == item.model)
+        return engine(**(inputs | {"models": [record]}))
+
+    monkeypatch.setattr(api.live, "collect", collect)
+    monkeypatch.setattr(api, "recommendation_engine", lambda: (decide, REV))
+    key = uuid4().hex
+    with backend.engine.connect() as connection:
+        before = sql(connection, "SELECT count(*) FROM recommendations WHERE host_id=:host",
+                     host=item.host).scalar_one()
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(call, backend, "POST", "/recommendations", value, key=key)
+        try:
+            assert entered.wait(5), "Request never reached remote collection"
+            queued = call(backend, "GET", f"/hosts/{item.host}/diagnostics",
+                          token=item.runner, params={"status": "queued"})
+            assert queued.status_code == 200, queued.text
+            heartbeat = call(backend, "POST", f"/runners/{item.runner}/heartbeat",
+                             {"version": "0.1.0"}, token=item.runner)
+            assert heartbeat.status_code == 200, heartbeat.text
+            assert not future.done()  # both calls finished while collection is still blocked
+            with backend.engine.connect() as connection:
+                assert sql(connection, """SELECT count(*) FROM idempotency_records
+                    WHERE path='/api/v1/recommendations' AND key=:key""", key=key).scalar_one() == 0
+            if changed == "report":
+                diagnostic = call(backend, "POST", f"/hosts/{item.host}/diagnostics", {})
+                assert diagnostic.status_code == 202, diagnostic.text
+                uploaded = call(backend, "POST", f"/hosts/{item.host}/capabilities",
+                                report(diagnostic.json()["diagnostic_id"]), token=item.runner)
+                assert uploaded.status_code == 201, uploaded.text
+            elif changed == "catalog":
+                with backend.engine.begin() as connection:
+                    sql(connection, "UPDATE model_revisions SET active=false WHERE model_id=:id",
+                        id=item.model)
+        finally:
+            release.set()
+        response = future.result(timeout=10)
+    assert response.status_code == (201 if changed is None else 409), response.text
+    with backend.engine.connect() as connection:
+        count = sql(connection, "SELECT count(*) FROM recommendations WHERE host_id=:host",
+                    host=item.host).scalar_one()
+        saved = sql(connection, """SELECT count(*) FROM idempotency_records
+            WHERE path='/api/v1/recommendations' AND key=:key""", key=key).scalar_one()
+        imported = sql(connection, "SELECT count(*) FROM model_revisions WHERE model_id=:id",
+                       id=discovered["model_id"]).scalar_one()
+    if changed is None:
+        assert count == before + 1 and saved == 1 and imported == 1
+        monkeypatch.setattr(api.live, "collect", lambda *args: pytest.fail("Saved replay must not collect again"))
+        assert call(backend, "POST", "/recommendations", value, key=key).json() == response.json()
+        assert call(backend, "POST", "/recommendations", value | {"priority": "speed"}, key=key).status_code == 409
+    else:
+        assert count == before and saved == 0 and imported == 0  # no partial import or stale snapshot/replay
