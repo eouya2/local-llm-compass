@@ -10,6 +10,9 @@ on:
       - "docs/evidence/hw04/**"
       - "tools/check_hardware_semantics.py"
       - "tools/measure_models.py"
+      - "tools/eval_quality.py"
+      - "tools/build_rec08_cpu_inputs.py"
+      - "docs/evidence/hw05/**"
       - "tests/test_hardware_contract.py"
       - ".github/workflows/agent-test.yml"
   push:
@@ -20,6 +23,9 @@ on:
       - "docs/evidence/hw04/**"
       - "tools/check_hardware_semantics.py"
       - "tools/measure_models.py"
+      - "tools/eval_quality.py"
+      - "tools/build_rec08_cpu_inputs.py"
+      - "docs/evidence/hw05/**"
       - "tests/test_hardware_contract.py"
       - ".github/workflows/agent-test.yml"
 
@@ -71,7 +77,7 @@ jobs:
 
       - name: Lint agent
         working-directory: agent
-        run: python -m ruff check --config pyproject.toml src tests ../tools/measure_models.py
+        run: python -m ruff check --config pyproject.toml src tests ../tools/measure_models.py ../tools/eval_quality.py ../tools/build_rec08_cpu_inputs.py
 
       - name: Upload agent test report
         if: always()
