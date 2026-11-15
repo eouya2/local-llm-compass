@@ -27,6 +27,9 @@ SERVER_ADAPTER = "llama-server-cpu-b12110"
 GPU_SERVER_ADAPTER = "llama-server-gpu-b12110"
 COMPLETION, SERVER = "llama-completion", "llama-server"
 MIN_DRAFT_TOKENS, MAX_DRAFT_TOKENS = 1, 8
+# A chat request (``session``) keeps llama-server running for one conversation (chat_session).
+MIN_IDLE_SECONDS, MAX_IDLE_SECONDS = 60, 3600
+MAX_SESSION_SECONDS = 24 * 3600
 SOURCE_REVISION = "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
 # Absolute per-artifact ceiling, independent of this machine's disk and memory
 # (acquisition checks free space; recommendation checks memory). 48 GiB admits
@@ -141,18 +144,34 @@ def request_schema(gpu=False):
         "draft": {"allOf": [_model_artifact(), {"properties": {"id": {"const": "draft-model"}}}]},
         "num_draft_tokens": {"type": "integer", "minimum": MIN_DRAFT_TOKENS, "maximum": MAX_DRAFT_TOKENS},
     })
+    # Optional: a chat session (absent = one generation); always llama-server.
+    schema["properties"]["session"] = session_schema()
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$defs"] = definitions
     return schema
+
+
+def session_schema():
+    """``session`` of a chat request: idle end and hard session cap; ``timeout_seconds`` bounds each reply."""
+    return _object({
+        "mode": {"const": "chat"},
+        "idle_timeout_seconds": {"type": "integer", "minimum": MIN_IDLE_SECONDS, "maximum": MAX_IDLE_SECONDS},
+        "max_session_seconds": {"type": "integer", "minimum": MIN_IDLE_SECONDS, "maximum": MAX_SESSION_SECONDS},
+    })
 
 
 def is_gpu_request(spec):
     return isinstance(spec, dict) and spec.get("schema_version") in GPU_REQUESTS
 
 
+def is_chat_request(spec):
+    """A chat request keeps its runtime serving one conversation (chat_session), never one generation."""
+    return isinstance(spec, dict) and "session" in spec
+
+
 def is_server_request(spec):
-    """A request with a draft model runs llama-server (one-shot) instead of llama-completion."""
-    return isinstance(spec, dict) and "speculative" in spec
+    """A request with a draft model or a chat session runs llama-server instead of llama-completion."""
+    return isinstance(spec, dict) and ("speculative" in spec or "session" in spec)
 
 
 def runtime_archives(spec):

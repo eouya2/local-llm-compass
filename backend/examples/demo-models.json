@@ -26,19 +26,6 @@
     "support_evidence": []
   },
   {
-    "model_id": "smollm3",
-    "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
-    "format": "gguf",
-    "quantization": "Q4_K_M",
-    "size_bytes": 1915305312,
-    "license": "apache-2.0",
-    "gated": false,
-    "source": "https://huggingface.co/ggml-org/SmolLM3-3B-GGUF/resolve/4965cb60b150737b68a0408c36aeefb65078f894/SmolLM3-Q4_K_M.gguf",
-    "checksum": "sha256:8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
-    "access_conditions": null,
-    "support_evidence": []
-  },
-  {
     "model_id": "qwen3-4b",
     "revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
     "format": "gguf",

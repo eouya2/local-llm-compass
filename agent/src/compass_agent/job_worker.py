@@ -34,8 +34,8 @@ from .planning_validation import CONTRACTS, PlanError, load_json
 from .mlx_contract import build_mlx_request, check_draft_tokenizer, check_model_files, is_mlx_request, macos_version, model_repo
 from .runner_contract import (
     ADAPTER, COMPLETION, GPU_ADAPTER, GPU_SERVER_ADAPTER, JOB_GPU_REQUEST, JOB_REQUEST, MAX_ARTIFACT_BYTES,
-    MAX_DRAFT_TOKENS, MIN_DRAFT_TOKENS, REQUEST_KINDS, SERVER, SERVER_ADAPTER, check_native_target,
-    native_platform, validate_request,
+    MAX_DRAFT_TOKENS, MAX_IDLE_SECONDS, MAX_SESSION_SECONDS, MIN_DRAFT_TOKENS, MIN_IDLE_SECONDS, REQUEST_KINDS,
+    SERVER, SERVER_ADAPTER, check_native_target, is_chat_request, native_platform, validate_request,
 )
 
 PROFILES = CONTRACTS / "runtime-profiles.json"
@@ -57,6 +57,12 @@ _JOB_BACKENDS = {"llama.cpp": frozenset({"cpu", "metal", "cuda", "vulkan"}), "ml
 MAX_PREVIEW_CHARS = 2000
 _PREVIEW_READ_BYTES = 16 * 1024
 _MIN_CONTEXT, _MAX_CONTEXT, _CONTEXT_STEP = 256, 32768, 256
+_INPUT_KEYS = frozenset({"prompt", "max_tokens", "mode", "idle_timeout_seconds"})
+DEFAULT_IDLE_SECONDS = 600
+# Chat sessions: chat/next poll period, and how often the lease is renewed while chatting so an
+# owner's 대화 종료 (cancel) ends the session within seconds, not one heartbeat interval.
+CHAT_POLL_SECONDS = 1.0
+CHAT_RENEW_SECONDS = 5.0
 
 # Runner/acquisition error code -> fixed server failure code. Unlisted codes are
 # reported as RUNNER_START_FAILED, never as raw internal text.
@@ -92,6 +98,9 @@ _RUN_ERRORS = {
     "gpu_offload_incomplete": ("GPU_OFFLOAD_INCOMPLETE", "FAILED"),
     # mlx-lm exited 0 without printing generated text and its token statistics.
     "generation_missing": ("RUNNER_OUTPUT_INVALID", "FAILED"),
+    # A chat server that never became ready to answer, or a reply that outran the run timeout.
+    "chat_server_not_ready": ("RUNNER_TIMEOUT", "FAILED"),
+    "chat_reply_timeout": ("RUNNER_TIMEOUT", "FAILED"),
 }
 # Runner end state -> (failure code, execution_validation) when the process ran.
 _RUNNER_STATES = {
@@ -144,6 +153,8 @@ class JobSettings:
     threads: int = field(default_factory=default_threads)
     seed: int = 1
     log_limit_bytes: int = 1024 * 1024
+    # Hard cap of one chat session (the server process), whatever the owner keeps sending.
+    chat_session_seconds: int = 4 * 3600
 
     def __post_init__(self):
         if (type(self.run_timeout_seconds) is not int or not 1 <= self.run_timeout_seconds <= 3600
@@ -152,7 +163,9 @@ class JobSettings:
                 or type(self.threads) is not int or not 1 <= self.threads <= 256
                 or type(self.seed) is not int or not 0 <= self.seed <= 2 ** 32 - 2
                 or type(self.log_limit_bytes) is not int
-                or not 1024 <= self.log_limit_bytes <= 64 * 1024 ** 2):
+                or not 1024 <= self.log_limit_bytes <= 64 * 1024 ** 2
+                or type(self.chat_session_seconds) is not int
+                or not MIN_IDLE_SECONDS <= self.chat_session_seconds <= MAX_SESSION_SECONDS):
             raise ValueError("invalid_job_settings")
 
 
@@ -321,11 +334,19 @@ def authorize(lease, profiles, platform, settings):
         _check_speculative(speculative, model, mlx)
     supplied = job["input"]
     if (job["dataset"] is not None or not isinstance(supplied, dict)
-            or supplied.keys() != {"prompt", "max_tokens"}
+            or not {"prompt", "max_tokens"} <= supplied.keys() or supplied.keys() - _INPUT_KEYS
             or not isinstance(supplied["prompt"], str) or not 1 <= len(supplied["prompt"]) <= 4096
             or "\x00" in supplied["prompt"]
-            or not _int(supplied["max_tokens"]) or not 1 <= supplied["max_tokens"] <= 1024):
+            or not _int(supplied["max_tokens"]) or not 1 <= supplied["max_tokens"] <= 1024
+            or supplied.get("mode", "single") not in ("single", "chat")):
         raise JobRefused("JOB_INPUT_INVALID")
+    idle = supplied.get("idle_timeout_seconds", DEFAULT_IDLE_SECONDS)
+    if not _int(idle) or not MIN_IDLE_SECONDS <= idle <= MAX_IDLE_SECONDS:
+        raise JobRefused("JOB_INPUT_INVALID")
+    # C3: a chat job's prompt is message #1 (answered through chat/next) and max_tokens the per-reply cap.
+    session = None if supplied.get("mode", "single") == "single" else {
+        "mode": "chat", "idle_timeout_seconds": idle, "max_session_seconds": settings.chat_session_seconds}
+    supplied = {"prompt": supplied["prompt"], "max_tokens": supplied["max_tokens"]}
     context = configuration.get("context_length")
     if (not _int(context) or not _MIN_CONTEXT <= context <= _MAX_CONTEXT
             or context % _CONTEXT_STEP or supplied["max_tokens"] >= context):
@@ -333,10 +354,10 @@ def authorize(lease, profiles, platform, settings):
     try:
         if mlx:
             spec = build_mlx_request(lease["runtime"], model, supplied, context, platform, settings,
-                                     speculative=speculative)
+                                     speculative=speculative, session=session)
         else:
             spec = build_request(lease["runtime"], model, supplied, context, platform, settings,
-                                 speculative=speculative)
+                                 speculative=speculative, session=session)
         digest = validate_request(spec)
     except PlanError:
         raise JobRefused("JOB_REQUEST_INVALID") from None
@@ -359,18 +380,19 @@ def _model_artifact(model, artifact_id, common):
             "license": model["license"], **common}
 
 
-def build_request(runtime, model, supplied, context, platform, settings, speculative=None):
+def build_request(runtime, model, supplied, context, platform, settings, speculative=None, session=None):
     """Map a checked lease onto the runner's `agent-job-cpu-run-v1` / `agent-job-gpu-run-v1` request.
 
     ``speculative`` (the lease's ``{draft_model, num_draft_tokens}``) adds the draft GGUF and
-    switches the run to llama-server, the profile entrypoint's sibling in the same archive.
+    switches the run to llama-server, the profile entrypoint's sibling in the same archive;
+    ``session`` (a chat job) also runs llama-server, for the whole conversation (chat_session).
     """
     common = {"gated": False, "access_conditions": None, "os": platform[0],
               "architecture": platform[1], "requires": []}
     size = model["size_bytes"]
     accelerator = runtime["accelerator"]
     kind = JOB_REQUEST if accelerator is None else JOB_GPU_REQUEST
-    if speculative is None:
+    if speculative is None and session is None:
         adapter, entrypoint = ADAPTER if accelerator is None else GPU_ADAPTER, runtime["entrypoint"]
     else:
         directory, _, program = runtime["entrypoint"].rpartition("/")
@@ -412,6 +434,8 @@ def build_request(runtime, model, supplied, context, platform, settings, specula
     if speculative is not None:
         request["speculative"] = {"draft": _model_artifact(speculative["draft_model"], "draft-model", common),
                                   "num_draft_tokens": speculative["num_draft_tokens"]}
+    if session is not None:
+        request["session"] = dict(session)
     return request
 
 
@@ -490,6 +514,17 @@ class LocalExecutor:
         self.jobs.mkdir(mode=0o700, exist_ok=True)
         return MlxRunner(spec, runtime_path, wheel_paths, model_paths, self.jobs, approved_digest=digest,
                          draft_paths=draft_paths)
+
+    def chat_server(self, spec, digest, runtime_path, extra_paths, model, draft):
+        """A chat session's server: ``model``/``draft`` are a GGUF path or MLX file paths (draft None = none)."""
+        from .chat_session import LlamaChatServer, MlxChatServer
+
+        self.jobs.mkdir(mode=0o700, exist_ok=True)
+        if is_mlx_request(spec):
+            return MlxChatServer(spec, runtime_path, extra_paths, model, self.jobs, approved_digest=digest,
+                                 draft_paths=draft or ())
+        return LlamaChatServer(spec, runtime_path, model, self.jobs, approved_digest=digest,
+                               extra_paths=extra_paths, draft_path=draft)
 
     def cleanup(self, runner):
         from .mlx_runner import JOB_PREFIX, cleanup_mlx_run
@@ -766,6 +801,10 @@ class JobWorker:
                 self._finish(run, "failed", "NOT_TESTED", refusal, [self._entry(
                     run, "error", "Agent refused the job before any download or execution: " + refusal)])
                 return
+            if is_chat_request(spec):
+                manifest, error, server, stats = self._chat(run, spec, digest)
+                self._chat_conclude(run, spec, manifest, error, server, stats)
+                return
             manifest, error, runner = self._inference(run, spec, digest)
             self._conclude(run, spec, manifest, error, runner)
         except Exception:
@@ -793,49 +832,52 @@ class JobWorker:
             # A probe that cannot answer is not evidence of a usable GPU.
             return False
 
+    def _acquire(self, run, spec, digest):
+        """(runtime path, extra archive/wheel paths, model path(s), draft path(s) or None), verified."""
+        mlx = is_mlx_request(spec)
+        runtime_path = self._executor.acquire_runtime(spec, digest, run.abort)
+        extra_paths = []
+        if spec.get("runtime_extras"):
+            extra_paths = self._executor.acquire_runtime_extras(spec, digest, run.abort)
+        self._progress(run, 20, "Pinned Python runtime and wheel closure verified" if mlx
+                       else "Pinned runtime archive verified" if not extra_paths
+                       else "Pinned runtime and GPU library archives verified")
+        acquire = self._executor.acquire_model_files if mlx else self._executor.acquire_model
+        model, draft = acquire(spec, digest, run.abort), None
+        if spec.get("speculative"):
+            # Same cache, keyed by pin: a draft already used as a target (or in an earlier job) is re-verified only.
+            draft = acquire(spec, digest, run.abort, draft=True)
+            self._progress(run, 40, "Pinned model and draft model files verified")
+        else:
+            self._progress(run, 40, "Pinned model files verified" if mlx else "Pinned model file verified")
+        return runtime_path, extra_paths, model, draft
+
+    def _attach(self, run, runner):
+        """Make ``runner`` the job's stop target; a stop recorded before start() means it never launches."""
+        with run.lock:
+            run.runner = runner
+            pending = set(run.reasons)
+        if pending:
+            if "cancelled" in pending:
+                runner.cancel()
+            else:
+                runner.stop()
+
     def _inference(self, run, spec, digest):
         runner = None
-        mlx = is_mlx_request(spec)
         try:
             if run.abort.is_set():
                 return None, None, None
-            runtime_path = self._executor.acquire_runtime(spec, digest, run.abort)
-            extra_paths = []
-            if spec.get("runtime_extras"):
-                extra_paths = self._executor.acquire_runtime_extras(spec, digest, run.abort)
-            self._progress(run, 20, "Pinned Python runtime and wheel closure verified" if mlx
-                           else "Pinned runtime archive verified" if not extra_paths
-                           else "Pinned runtime and GPU library archives verified")
-            if mlx:
-                model_paths = self._executor.acquire_model_files(spec, digest, run.abort)
-                if spec.get("speculative"):
-                    # Same cache: a draft already used as a target (or in an earlier job) is re-verified only.
-                    draft_paths = self._executor.acquire_model_files(spec, digest, run.abort, draft=True)
-                    self._progress(run, 40, "Pinned model and draft model files verified")
-                    runner = self._executor.mlx_runner(spec, runtime_path, extra_paths, model_paths, digest,
-                                                       draft_paths=draft_paths)
-                else:
-                    self._progress(run, 40, "Pinned model files verified")
-                    runner = self._executor.mlx_runner(spec, runtime_path, extra_paths, model_paths, digest)
+            runtime_path, extra_paths, model, draft = self._acquire(run, spec, digest)
+            if is_mlx_request(spec):
+                options = {} if draft is None else {"draft_paths": draft}
+                runner = self._executor.mlx_runner(spec, runtime_path, extra_paths, model, digest, **options)
             else:
-                model_path = self._executor.acquire_model(spec, digest, run.abort)
-                runner_options = {"extra_paths": extra_paths} if spec.get("accelerator") is not None else {}
-                if spec.get("speculative"):
-                    # Cache entries are keyed by pin: a GGUF cached as an earlier target is re-verified only.
-                    runner_options["draft_path"] = self._executor.acquire_model(spec, digest, run.abort, draft=True)
-                    self._progress(run, 40, "Pinned model and draft model files verified")
-                else:
-                    self._progress(run, 40, "Pinned model file verified")
-                runner = self._executor.runner(spec, runtime_path, model_path, digest, **runner_options)
-            with run.lock:
-                run.runner = runner
-                pending = set(run.reasons)
-            if pending:
-                # Recorded before start(): the runner then never launches a process.
-                if "cancelled" in pending:
-                    runner.cancel()
-                else:
-                    runner.stop()
+                options = {"extra_paths": extra_paths} if spec.get("accelerator") is not None else {}
+                if draft is not None:
+                    options["draft_path"] = draft
+                runner = self._executor.runner(spec, runtime_path, model, digest, **options)
+            self._attach(run, runner)
             started = time.monotonic()
             runner.start()
             if not run.abort.is_set():
@@ -855,6 +897,172 @@ class JobWorker:
                     runner.close()
                 except (PlanError, OSError):
                     pass
+
+    def _chat(self, run, spec, digest):
+        """Serve one chat session: (manifest, error, server, ChatStats)."""
+        from .chat_session import ChatStats
+
+        server, stats = None, ChatStats()
+        try:
+            if run.abort.is_set():
+                return None, None, None, stats
+            runtime_path, extra_paths, model, draft = self._acquire(run, spec, digest)
+            server = self._executor.chat_server(spec, digest, runtime_path, extra_paths, model, draft)
+            self._attach(run, server)
+            started = time.monotonic()
+            server.start()
+            if server.ready(run.abort):
+                gpu = spec.get("accelerator")
+                if not run.abort.is_set():
+                    self._progress(run, 50, "Chat session ready ({}, {})".format(gpu["backend"], gpu["device"])
+                                   if gpu is not None else "Chat session ready (CPU)")
+                self._converse(run, spec, server, stats)
+            server.finish()
+            manifest = server.wait()
+            run.duration = time.monotonic() - started
+            return manifest, None, server, stats
+        except PlanError as error:
+            return None, error.code, server, stats
+        except OSError:
+            return None, "runner_io_failed", server, stats
+        finally:
+            if server is not None:
+                try:
+                    server.close()
+                except (PlanError, OSError):
+                    pass
+
+    def _chat_call(self, run, call, *args, **options):
+        """One chat control request; None on failure (a refused lease is re-checked through /lease)."""
+        try:
+            return call(*args, **options)
+        except ConnectionFailure as exc:
+            if exc.code in SESSION_ENDING:
+                self._session_lost(run, exc)
+            elif exc.code in _LEASE_LOST:
+                # Cancel, lost lease or a message no longer pending: the lease says which.
+                self._renew(run)
+            return None
+
+    def _converse(self, run, spec, server, stats):
+        """Poll chat/next and answer until cancel/lease loss (abort), idle timeout, session cap or server failure."""
+        from .chat_session import ChatServerFailed, ChatTurnFailed
+
+        session = spec["session"]
+        opened = last = renewed = time.monotonic()
+        while not run.abort.is_set():
+            now = time.monotonic()
+            if now - renewed >= CHAT_RENEW_SECONDS:
+                renewed = now
+                run.wake.set()
+            if now - last >= session["idle_timeout_seconds"]:
+                stats.ended_by = "idle_timeout"
+                return
+            if now - opened >= session["max_session_seconds"]:
+                stats.ended_by = "session_limit"
+                return
+            item = self._chat_call(run, self._client.chat_next, run.job_id, run.lease_id)
+            if item is None:
+                run.abort.wait(CHAT_POLL_SECONDS)
+                continue
+            content, status, performance, broken = "", "failed", None, None
+            try:
+                turn = server.reply(item["history"], item["content"],
+                                    item["max_tokens"] or spec["parameters"]["max_tokens"])
+                content, status, performance = turn.text, "answered", turn.performance
+                stats.record(turn)
+            except ChatTurnFailed:
+                stats.failed += 1
+            except ChatServerFailed as error:
+                stats.failed += 1
+                broken = error.code
+            if run.lost():
+                return
+            # A reply is accepted while a cancel is pending, as long as the lease is live.
+            self._chat_call(run, self._client.chat_reply, run.job_id, run.lease_id, item["message_id"], content,
+                            status, performance, attempts=self._attempts())
+            last = time.monotonic()
+            if broken is not None:
+                stats.ended_by = "server_failed"
+                return
+
+    def _chat_conclude(self, run, spec, manifest, error, server, stats):
+        with run.lock:
+            reasons = set(run.reasons)
+        state = manifest["state"] if manifest is not None else None
+        if reasons & {"session", "lease_lost"}:
+            self._emit(job_event(run.job_id, "session_lost" if "session" in reasons else "lease_lost"))
+            status = None
+        elif "local" in reasons:
+            status, validation, code = "failed", "NOT_TESTED", "RUNNER_STOPPED"
+        elif "cancelled" in reasons:
+            # The owner ended the session (대화 종료): cancel acknowledged, with the session's logs.
+            status, validation, code = "cancelled", "NOT_TESTED", None
+        elif error is not None:
+            status, validation, code = "failed", "NOT_TESTED", _ERROR_CODES.get(error, "RUNNER_START_FAILED")
+        elif state == "succeeded":
+            status, validation, code = "succeeded", "PASSED", None
+        elif state == "failed" and manifest.get("error") in _RUN_ERRORS:
+            code, validation = _RUN_ERRORS[manifest["error"]]
+            status = "failed"
+        else:
+            code, validation = _RUNNER_STATES.get(state, ("RUNNER_FAILED", "NOT_TESTED"))
+            status = "failed"
+        if status is not None:
+            stats.ended_by = stats.ended_by or ("cancelled" if "cancelled" in reasons else
+                                                "agent_stopped" if "local" in reasons else "server_failed")
+            entries = self._chat_entries(run, spec, manifest, stats) if manifest is not None else []
+            if code is not None:
+                entries.append(self._entry(run, "error", "Job " + status + ": " + code))
+            self._finish(run, status, validation, code, entries)
+        if server is not None and manifest is not None and manifest.get("runtime_retained"):
+            try:
+                self._executor.cleanup(server)
+            except (PlanError, OSError):
+                self._emit(job_event(run.job_id, "cleanup_failed"))
+
+    def _chat_entries(self, run, spec, manifest, stats):
+        """Content-free session summary: no message text, only counts, rates and the runtime facts."""
+        process = manifest.get("process") or {}
+        parameters, session = spec["parameters"], spec["session"]
+        model = run.lease["model"]
+        gpu = spec.get("accelerator")
+        threads = ", threads {}".format(parameters["threads"]) if "threads" in parameters else ""
+        level = "info" if manifest["state"] == "succeeded" or "cancelled" in run.reasons else "error"
+        summary = ("{kind} chat session {state}: runtime {profile}, model {model}@{revision}, context {context} "
+                   "tokens, max_tokens {tokens} per reply, idle timeout {idle} s{threads}, ended by {ended}, "
+                   "turns answered {answered}, turns failed {failed}, exit code {code}, duration {duration}").format(
+            kind="CPU" if gpu is None else "GPU ({}, {})".format(gpu["backend"], gpu["device"]),
+            state=manifest["state"], profile=run.lease["runtime"]["profile_id"], model=model["model_id"],
+            revision=model["revision"], context=parameters["context_tokens"], tokens=parameters["max_tokens"],
+            idle=session["idle_timeout_seconds"], threads=threads, ended=stats.ended_by,
+            answered=stats.answered, failed=stats.failed, code=process.get("returncode", "unknown"),
+            duration="unknown" if run.duration is None else "%.1f s" % run.duration)
+        entries = [self._entry(run, level, summary)]
+        line = _offload_line(gpu, manifest)
+        if line is not None:
+            entries.append(self._entry(run, level, line))
+        if stats.answered:
+            offload = manifest.get("gpu_offload") or {}
+            facts = dict(stats.performance(), offloaded_layers=offload.get("offloaded_layers"),
+                         total_layers=offload.get("total_layers"))
+            entries.append(self._entry(run, "info", performance_line(
+                gpu, {"performance": facts, "prompt_format": manifest.get("prompt_format")},
+                spec.get("speculative"))))
+        rates = stats.performance()
+        entries.append(self._entry(run, "info", (
+            "Chat summary: {answered} replies answered, {failed} failed, mean generation {generation} tok/s, "
+            "mean prompt {prompt} tok/s, {generated} tokens generated, {dropped} history messages dropped "
+            "to fit the context").format(
+                answered=stats.answered, failed=stats.failed,
+                generation=_value(rates["generation_tokens_per_second"]),
+                prompt=_value(rates["prompt_tokens_per_second"]), generated=stats.generated_tokens,
+                dropped=stats.dropped_history)))
+        if stats.draft_tokens > 0:
+            entries.append(self._entry(run, "info", "Draft acceptance: {}/{} drafted tokens accepted ({:.1f}%)".format(
+                stats.draft_accepted_tokens, stats.draft_tokens,
+                100.0 * stats.draft_accepted_tokens / stats.draft_tokens)))
+        return entries
 
     def _conclude(self, run, spec, manifest, error, runner):
         with run.lock:
@@ -910,14 +1118,8 @@ class JobWorker:
             duration="unknown" if run.duration is None else "%.1f s" % run.duration,
             output=manifest.get("output_bytes", process.get("stdout_bytes", "unknown")))
         entries = [self._entry(run, "info" if manifest["state"] == "succeeded" else "error", summary)]
-        offload = manifest.get("gpu_offload")
-        if gpu is not None and isinstance(offload, dict):
-            def layers(facts):
-                return "device {}, {}/{} layers".format(facts.get("device") or "not initialized", *[
-                    "unknown" if facts.get(key) is None else facts[key] for key in ("offloaded_layers", "total_layers")])
-            line = "GPU offload: " + layers(offload)
-            if isinstance(offload.get("draft"), dict):
-                line += "; draft " + layers(offload["draft"])
+        line = _offload_line(gpu, manifest)
+        if line is not None:
             entries.append(self._entry(run, "info" if manifest["state"] == "succeeded" else "error", line))
         line = performance_line(gpu, manifest, spec.get("speculative"))
         if line is not None:
@@ -950,6 +1152,23 @@ def _value(value):
     if value is None:
         return "unknown"
     return "%.2f" % value if isinstance(value, float) else str(value)
+
+
+def _offload_line(accelerator, manifest):
+    """``GPU offload: device X, N/M layers[; draft ...]`` of a GPU run, or None."""
+    offload = manifest.get("gpu_offload")
+    if accelerator is None or not isinstance(offload, dict):
+        return None
+
+    def layers(facts):
+        return "device {}, {}/{} layers".format(facts.get("device") or "not initialized", *[
+            "unknown" if facts.get(key) is None else facts[key] for key in ("offloaded_layers", "total_layers")])
+
+    line = "GPU offload: " + layers(offload)
+    if isinstance(offload.get("draft"), dict):
+        line += "; draft " + layers(offload["draft"])
+    return line
+
 
 
 def performance_line(accelerator, manifest, speculative=None):

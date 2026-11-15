@@ -53,6 +53,13 @@ _MAX_SEQUENCE = 2 ** 63 - 1
 _MAX_JOB_UPLOAD_BYTES = 64 * 1024
 _MAX_LOG_ENTRIES = 100
 _MAX_MESSAGE_CHARS = 4096
+# C3 chat: a reply may carry 32000 characters (ensure_ascii JSON: up to 6 bytes each), and a
+# chat/next answer carries the whole answered history; both stay far below these bounds.
+MAX_CHAT_CONTENT_CHARS = 32000
+MAX_CHAT_MESSAGE_CHARS = 8000
+_MAX_CHAT_UPLOAD_BYTES = 256 * 1024
+_MAX_CHAT_RESPONSE_BYTES = 8 * 1024 * 1024
+_CHAT_ROLES = frozenset({"user", "assistant"})
 # Transient outcomes of a job POST are retried with the SAME Idempotency-Key and body,
 # so the server replays its stored response instead of applying the change twice.
 _RETRYABLE = frozenset({"timeout", "transport_disconnected", "unavailable"})
@@ -74,6 +81,21 @@ def _text(value):
 
 def _utcnow():
     return datetime.now(timezone.utc)
+
+
+def _rate(value):
+    return type(value) is float and math.isfinite(value) and value >= 0
+
+
+def _performance_ok(value):
+    """C3 ChatMessage ``performance``: null or the runtime's rates for one reply."""
+    return value is None or (
+        isinstance(value, dict)
+        and value.keys() == {"generation_tokens_per_second", "prompt_tokens_per_second", "generated_tokens"}
+        and _rate(value["generation_tokens_per_second"])
+        and (value["prompt_tokens_per_second"] is None or _rate(value["prompt_tokens_per_second"]))
+        and type(value["generated_tokens"]) is int and value["generated_tokens"] >= 0)
+
 
 
 def _expiry(value):
@@ -396,19 +418,69 @@ class AgentClient:
             raise ConnectionFailure("invalid_response", 200)
         return payload
 
-    def _replayable(self, path, value, attempts, *, success=200):
+    def chat_next(self, job_id, lease_id, attempts=1):
+        """The oldest pending chat message with the answered history before it, or None (204).
+
+        Returns {"message_id", "content", "max_tokens" (int or None = job default), "history":
+        [{"role", "content"}...]}. Content is owner data: it never reaches logs or events.
+        """
+        self._job_ids(job_id, lease_id)
+        payload = self._replayable("/api/v1/jobs/" + job_id + "/chat/next", {"lease_id": lease_id}, attempts,
+                                   limit=_MAX_CHAT_RESPONSE_BYTES, no_content=True)
+        if payload is None:
+            return None
+        try:
+            message, history = payload["message"], payload["history"]
+            if (payload.keys() != {"message", "history"} or not isinstance(message, dict)
+                    or message.keys() != {"message_id", "content", "max_tokens"}
+                    or not isinstance(message["message_id"], str) or not _ID.fullmatch(message["message_id"])
+                    or not isinstance(message["content"], str)
+                    or not 1 <= len(message["content"]) <= MAX_CHAT_MESSAGE_CHARS
+                    or not (message["max_tokens"] is None or type(message["max_tokens"]) is int
+                            and 1 <= message["max_tokens"] <= 1024)
+                    or not isinstance(history, list)
+                    or any(not isinstance(item, dict) or item.keys() != {"role", "content"}
+                           or item["role"] not in _CHAT_ROLES or not isinstance(item["content"], str)
+                           or len(item["content"]) > MAX_CHAT_CONTENT_CHARS for item in history)):
+                raise ValueError
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise ConnectionFailure("invalid_response", 200) from None
+        return {"message_id": message["message_id"], "content": message["content"],
+                "max_tokens": message["max_tokens"],
+                "history": [{"role": item["role"], "content": item["content"]} for item in history]}
+
+    def chat_reply(self, job_id, lease_id, message_id, content, status, performance, attempts=JOB_ATTEMPTS):
+        """Post the assistant reply (``answered`` or ``failed``) to one chat message; returns its id."""
+        self._job_ids(job_id, lease_id)
+        if (not isinstance(message_id, str) or not _ID.fullmatch(message_id)
+                or not isinstance(content, str) or len(content) > MAX_CHAT_CONTENT_CHARS or "\x00" in content
+                or status not in ("answered", "failed") or not _performance_ok(performance)):
+            raise ConnectionFailure("invalid_job_upload")
+        payload = self._replayable(
+            "/api/v1/jobs/" + job_id + "/chat/messages/" + message_id + "/reply",
+            {"lease_id": lease_id, "content": content, "status": status, "performance": performance}, attempts,
+            success=201, upload_limit=_MAX_CHAT_UPLOAD_BYTES, limit=_MAX_CHAT_RESPONSE_BYTES)
+        if (not isinstance(payload, dict) or payload.get("job_id") != job_id or payload.get("role") != "assistant"
+                or payload.get("status") != status or not isinstance(payload.get("message_id"), str)
+                or not _ID.fullmatch(payload["message_id"])):
+            raise ConnectionFailure("invalid_response", 201)
+        return payload["message_id"]
+
+    def _replayable(self, path, value, attempts, *, success=200, upload_limit=_MAX_JOB_UPLOAD_BYTES,
+                    limit=_MAX_RESPONSE_BYTES, no_content=False):
         if type(attempts) is not int or not 1 <= attempts <= JOB_ATTEMPTS:
             raise ConnectionFailure("invalid_configuration")
         try:
             body = _json(value)
         except (ValueError, TypeError, RecursionError):
             raise ConnectionFailure("invalid_job_upload") from None
-        if len(body) > _MAX_JOB_UPLOAD_BYTES:
+        if len(body) > upload_limit:
             raise ConnectionFailure("job_upload_too_large")
         key = str(uuid.uuid4())
         for attempt in range(1, attempts + 1):
             try:
-                return self._authenticated("POST", path, body, success=success, idempotency_key=key)
+                return self._authenticated("POST", path, body, success=success, idempotency_key=key, limit=limit,
+                                           no_content=no_content)
             except ConnectionFailure as exc:
                 if exc.code not in _RETRYABLE or attempt == attempts:
                     raise
@@ -469,11 +541,11 @@ class AgentClient:
             raise ConnectionFailure("credential_expired")
 
     def _authenticated(self, method, path, body=None, *, success=200, limit=_MAX_RESPONSE_BYTES,
-                       idempotency_key=None):
+                       idempotency_key=None, no_content=False):
         self._require_credential()
         try:
             return self._request(method, path, body, authenticated=True, success=success, limit=limit,
-                                 idempotency_key=idempotency_key)
+                                 idempotency_key=idempotency_key, no_content=no_content)
         except ConnectionFailure as exc:
             if exc.code == "auth_required":
                 # Revoked or expired server-side: forget it, as a rejected heartbeat does.
@@ -496,7 +568,8 @@ class AgentClient:
         return "/api/v1/runners/" + self._runner_id + "/" + operation
 
     def _request(self, method, path, body=None, *, authenticated=False, success=200,
-                 limit=_MAX_RESPONSE_BYTES, idempotency_key=None):
+                 limit=_MAX_RESPONSE_BYTES, idempotency_key=None, no_content=False):
+        """``no_content``: a 204 reply (no body) is also a success and returns None."""
         request_id = str(uuid.uuid4())
         headers = {"Accept": "application/json", "X-Request-ID": request_id}
         if body is not None:
@@ -557,6 +630,11 @@ class AgentClient:
                     raise ConnectionFailure("invalid_response", status) from None
             if 300 <= status < 400:
                 raise ConnectionFailure("redirect_refused", status)
+            if no_content and status == 204:
+                if response.headers.get_all("Transfer-Encoding", []) or response.getheader(
+                        "Content-Length", "0").strip() not in ("", "0"):
+                    raise ConnectionFailure("invalid_response", status)
+                return None
             if status != success and status not in _STATUS_CODES:
                 raise ConnectionFailure("unexpected_status", status)
             content_types = response.headers.get_all("Content-Type", [])

@@ -262,7 +262,8 @@ class MlxRunner:
     def __init__(self, spec, runtime_path, wheel_paths, model_paths, workspace, *, approved_digest,
                  draft_paths=()):
         digest = validate_request(spec)
-        if not is_mlx_request(spec):
+        if not is_mlx_request(spec) or "session" in spec:
+            # A chat session is served by chat_session.MlxChatServer, never as one generation.
             raise PlanError("invalid_runner_request")
         if approved_digest != digest:
             raise PlanError("development_approval_mismatch")

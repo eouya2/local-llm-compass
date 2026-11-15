@@ -19,8 +19,6 @@ CATALOG = [
      "sha256:33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495", 649376541),
     ("qwen3-1-7b-mlx", "mlx-community/Qwen3-1.7B-4bit", "3b1b1768f8f8cf8351c712464f906e86c2b8269e", "4bit",
      "sha256:a83a37e994ae412ea771f12f50c6f80a796c2f7ce6d50ccb2fa15eecd151b311", 984013244),
-    ("smollm3-mlx", "mlx-community/SmolLM3-3B-4bit", "d3a7e0594d6642dbcfb7d149bed8b0bdf49f95ce", "4bit",
-     "sha256:14cb340d76cce986e7807dcb4f17dd54e421f009d4888575831212a6578ddb3a", 1747378363),
     ("qwen3-4b-mlx", "mlx-community/Qwen3-4B-4bit", "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25", "4bit",
      "sha256:130477bd579e850847691e40ea676a5dce389b7fbc7b8fb14d4987eed796797f", 2278969756),
     ("qwen3-8b-mlx", "mlx-community/Qwen3-8B-4bit", "545dc4251c05440727734bcd94334791f6ab0192", "4bit",
