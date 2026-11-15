@@ -1044,6 +1044,24 @@ def speculative_lease(draft_id="qwen3-0-6b-mlx", tokens=3, target="qwen3-8b-mlx"
             "speculative": {"draft_model": lease_model(draft_id), "num_draft_tokens": tokens}}
 
 
+def foreign_tokenizer_draft():
+    """A self-consistent MLX lease model whose tokenizer.json differs from Qwen3's.
+
+    Synthetic (test-only repo, fake revision and tokenizer checksum) copy of the qwen3-4b-mlx manifest."""
+    from compass_agent.mlx_contract import model_checksum
+    from test_mlx_contract import MANIFESTS
+
+    repo, revision = "test-only/foreign-tokenizer-4bit", "f" * 40
+    files = [item | {"source": f"https://huggingface.co/{repo}/resolve/{revision}/{item['path']}"}
+             | ({"checksum": "sha256:" + "e" * 64} if item["path"] == "tokenizer.json" else {})
+             for item in MANIFESTS["qwen3-4b-mlx"]["files"]]
+    return {"model_id": "foreign-tokenizer-mlx", "revision": revision,
+            "source": f"https://huggingface.co/{repo}/tree/{revision}",
+            "checksum": model_checksum(repo, revision, files), "size_bytes": sum(item["size_bytes"] for item in files),
+            "format": "mlx", "license": "apache-2.0", "gated": False, "files": files}
+
+
+
 def test_speculative_lease_binds_the_draft_model_into_the_request(monkeypatch):
     macos_arm(monkeypatch)
     lease = speculative_lease()
@@ -1063,8 +1081,7 @@ def test_speculative_lease_binds_the_draft_model_into_the_request(monkeypatch):
     (lambda lease: lease["speculative"].update(extra=1), "SPECULATIVE_CONFIG_INVALID"),
     (lambda lease: lease["speculative"]["draft_model"]["files"][0].update(size_bytes=1), "DRAFT_MODEL_NOT_ALLOWED"),
     (lambda lease: lease["speculative"]["draft_model"].update(format="gguf"), "DRAFT_MODEL_NOT_ALLOWED"),
-    (lambda lease: lease.update(speculative=speculative_lease("smollm3-mlx")["speculative"]),
-     "DRAFT_TOKENIZER_MISMATCH"),
+    (lambda lease: lease["speculative"].update(draft_model=foreign_tokenizer_draft()), "DRAFT_TOKENIZER_MISMATCH"),
     # A llama.cpp target takes only a GGUF draft (and an MLX target only an MLX one).
     (lambda lease: lease.update(runtime=lease_runtime(METAL), model=dict(MODEL), job=make_job()),
      "DRAFT_MODEL_NOT_ALLOWED"),
