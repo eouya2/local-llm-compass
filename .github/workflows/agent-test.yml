@@ -3,7 +3,6 @@ name: Agent tests
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, develop]
     paths:
       - "agent/**"
       - "contracts/**"
