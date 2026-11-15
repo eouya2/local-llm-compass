@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Local LLM Compass pinned MLX model manifests",
-  "description": "HW-owned table of the exact files an MLX model needs (Hugging Face repository at a pinned commit). The catalog checksum of an MLX model is sha256 over the canonical manifest entry: UTF-8 json.dumps({\"repo\", \"revision\", \"files\": [{\"path\", \"checksum\", \"size_bytes\"}, ...]}, sort_keys=True, separators=(\",\", \":\")) with files in this table's order (sorted by path); size_bytes is the sum of the file sizes. A lease for format mlx carries these files; the agent recomputes the digest, then downloads and verifies every file before mlx-lm loads the directory.",
+  "description": "HW-owned table of the exact files an MLX model needs (Hugging Face repository at a pinned commit). The catalog checksum of an MLX model is sha256 over the canonical manifest entry: UTF-8 json.dumps({\"repo\", \"revision\", \"files\": [{\"path\", \"checksum\", \"size_bytes\"}, ...]}, sort_keys=True, separators=(\",\", \":\")) with files in this table's order (sorted by path); size_bytes is the sum of the file sizes. A lease for format mlx carries such a file list: one of these curated entries, or one the server built by the same rule for a model it discovered on Hugging Face. The agent does not look the list up here; it recomputes the digest from the leased list, then downloads and verifies every file before mlx-lm loads the directory.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "manifests"],
