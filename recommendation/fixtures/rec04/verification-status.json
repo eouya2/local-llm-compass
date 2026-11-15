@@ -1,0 +1,7 @@
+{
+  "execution_validation": "NOT_TESTED",
+  "measured_cases": [],
+  "fixture_kind": "synthetic_arithmetic_and_support_policy",
+  "production_profile": false,
+  "remaining": ["exact-pin training smoke and scoped peak calibration", "BE-03/REC-06/HW-02/REC-08 integration"]
+}

@@ -1,0 +1,128 @@
+{
+  "schema_version": "rec04-v1-draft",
+  "as_of": "2026-11-15",
+  "placeholder": true,
+  "model": {
+    "model_id": "synthetic-quant-linear",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "license": "SYNTHETIC_ONLY",
+    "format": "safetensors",
+    "metadata_reference": "fixture:quant-layout",
+    "total_parameters": 202,
+    "tensors": [
+      {
+        "name": "q.weight",
+        "parameters": 65,
+        "bits": 4,
+        "block_elements": 64,
+        "pad_last_block": true,
+        "scale_bytes": 8,
+        "zero_bytes": 8,
+        "codebook_bytes": 64,
+        "nested_metadata_bytes": 0
+      },
+      {
+        "name": "v.weight",
+        "parameters": 65,
+        "bits": 4,
+        "block_elements": 64,
+        "pad_last_block": true,
+        "scale_bytes": 8,
+        "zero_bytes": 8,
+        "codebook_bytes": 64,
+        "nested_metadata_bytes": 0
+      }
+    ],
+    "unquantized_parameters": 72,
+    "unquantized_dtype": "float16",
+    "quantization": "mlx-affine",
+    "double_quantization": false
+  },
+  "training": {
+    "dataset_revision": "cccccccccccccccccccccccccccccccccccccccc",
+    "targets": [
+      {
+        "name": "q",
+        "input_features": 13,
+        "output_features": 5,
+        "rank": 2
+      },
+      {
+        "name": "v",
+        "input_features": 13,
+        "output_features": 5,
+        "rank": 2
+      }
+    ],
+    "sequence_length": 16,
+    "micro_batch": 2,
+    "gradient_accumulation": 1,
+    "checkpointing": false,
+    "optimizer": "adamw",
+    "adapter_dtype": "float16",
+    "compute_dtype": "bfloat16",
+    "paged_optimizer": false,
+    "cpu_offload": false,
+    "bias": "none",
+    "modules_to_save": []
+  },
+  "environment": {
+    "runner": "mlx-native",
+    "backend": "mlx",
+    "backend_version": "synthetic-v1",
+    "training_library": "mlx-lm",
+    "training_library_version": "synthetic-v1",
+    "quantization_library": "mlx",
+    "quantization_library_version": "synthetic-v1",
+    "os": "macos",
+    "gpu_vendor": "apple",
+    "gpu_architecture": "synthetic-arch",
+    "driver_version": "synthetic-driver"
+  },
+  "hardware": {
+    "report_id": "synthetic-report",
+    "runtime_id": "synthetic-runtime",
+    "device_id": "gpu-0",
+    "target_pool": {
+      "id": "shared-0",
+      "kind": "shared_system",
+      "scope": "execution_environment",
+      "available_bytes": 100000,
+      "reserved_bytes": 1000
+    },
+    "host_pool": null,
+    "addressable_limit_bytes": 100000
+  },
+  "allocation": {
+    "configuration_checksum": "sha256:9a25b494d478982c1423a2f874beb4fce66c3a18962b24d1fa6b334c76191565",
+    "policy_revision": "dddddddddddddddddddddddddddddddddddddddd",
+    "reference": "fixture:synthetic-allocation",
+    "assumptions": [
+      "Synthetic bytes for arithmetic tests; not a production backend policy.",
+      "State widths, dequant/outlier workspace and activation coefficients are explicit assumptions."
+    ],
+    "gradient_bytes_per_parameter": 4,
+    "optimizer_bytes_per_parameter": 8,
+    "master_bytes_per_parameter": 4,
+    "dequant_buffer_bytes": 4096,
+    "extra_weight_bytes": 256,
+    "runtime_bytes": 1024,
+    "host_bytes": 2048,
+    "activation_linear_bytes": 10,
+    "activation_quadratic_bytes": 2,
+    "activation_fixed_bytes": 64,
+    "safety_margin_ppm": 200000
+  },
+  "support_claims": [
+    {
+      "configuration_checksum": "sha256:9a25b494d478982c1423a2f874beb4fce66c3a18962b24d1fa6b334c76191565",
+      "workload": "qlora",
+      "verdict": "supported",
+      "kind": "code",
+      "reference": "fixture:synthetic-qlora-support",
+      "collected": "2026-11-15",
+      "expires": "2026-11-16"
+    }
+  ]
+}
