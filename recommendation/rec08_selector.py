@@ -35,6 +35,16 @@ RANKING_REASONS = {
     "quality": "카탈로그 품질 정책 순위를 사용했습니다. 실측 품질 점수가 아닙니다.",
     "measured_quality": "같은 평가 세트에서 실측한 정답률 순으로 정렬했습니다.",
 }
+# When a ranked group contains fitted values (C8 estimators), the order is no longer purely measured.
+MIXED_RANKING_REASONS = {
+    "measured_speed": "같은 비교군의 실측·추정 생성 속도(tok/s) 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+    "measured_quality": "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+}
+ESTIMATE_REASONS = {
+    "memory": "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+    "measured_speed": "이 모델의 생성 속도(tok/s)는 실측이 아니라 같은 비교군 실측으로 맞춘 추정값입니다.",
+    "measured_quality": "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+}
 
 
 class Target(Contract):
@@ -71,19 +81,27 @@ class MemoryEstimate(Contract):
     bytes: Bytes
     confidence: Literal["low", "medium", "high"]
     reference: Text
+    # From a fitted estimator (no measurement of this model on this platform), not from a measurement.
+    estimated: bool = False
 
 
 class SpeedMeasurement(Contract):
+    """Generation tok/s; compared only within one group. `estimated`: a fitted value in that group."""
     tokens_per_second: float = Field(gt=0, allow_inf_nan=False)
     comparison_group: Text
     reference: Text
+    estimated: bool = False
 
 
 class QualityMeasurement(Contract):
-    """Accuracy of the exact model file on a fixed, versioned eval set; compared only within one group."""
+    """Accuracy of the exact model file on a fixed, versioned eval set; compared only within one group.
+
+    `estimated`: a fitted value in that group (accuracy trend over model size), not an eval of the file.
+    """
     score: float = Field(ge=0, le=1, allow_inf_nan=False)
     comparison_group: Text
     reference: Text
+    estimated: bool = False
 
 
 class Option(Contract):
@@ -363,13 +381,20 @@ def recommend_with_trace(request: Request, catalog: CatalogSnapshot,
             entry["score"] = list(score(candidates[entry["candidate_id"]]))
     trace["selected_id"] = ordered[0].candidate_id
 
+    ranked_field = {"measured_speed": "speed", "measured_quality": "quality"}.get(policy)
+    mixed = ranked_field is not None and any(getattr(c, ranked_field).estimated for c in eligible)
+
     def choice(item):
         reasons = ["작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
                    f"추정 메모리 {item.memory.bytes} bytes가 예산 {budget} bytes 이내입니다.",
                    "설치·모델 실행은 검증하지 않았습니다."]
-        ranking_reason = RANKING_REASONS.get(policy)
+        if item.memory.estimated:
+            reasons.append(ESTIMATE_REASONS["memory"])
+        ranking_reason = (MIXED_RANKING_REASONS if mixed else RANKING_REASONS).get(policy)
         if ranking_reason:
             reasons.append(ranking_reason)
+        if ranked_field is not None and getattr(item, ranked_field).estimated:
+            reasons.append(ESTIMATE_REASONS[policy])
         if request.placeholder:
             reasons.append("합성 fixture 미리보기이며 설치·동의·실행에 사용할 수 없습니다.")
         return Choice(candidate_id=item.candidate_id, model_id=item.model.model_id,

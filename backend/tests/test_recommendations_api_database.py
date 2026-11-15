@@ -203,6 +203,8 @@ def test_real_rec08_persists_choice_and_runs_backend_dispatch_flow(backend, monk
     candidate, = recommendation["candidates"]
     assert candidate["configuration"]["model_id"] == item.model
     assert candidate["execution_validation"] == "NOT_TESTED"
+    # C8: a measured option without speed/quality evidence.
+    assert candidate["evidence"] == {"memory": "measured", "speed": None, "quality": None}
     rec_id = recommendation["recommendation_id"]
     assert call(backend, "GET", f"/recommendations/{rec_id}").json() == recommendation
     assert call(backend, "GET", f"/recommendations/{rec_id}", token="bob").status_code == 404

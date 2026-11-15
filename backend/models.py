@@ -350,6 +350,16 @@ class ObservedPerformance(Contract):
     measured_at: str = Field(json_schema_extra={"format": "date-time"})
 
 
+class CandidateEvidence(Contract):
+    """Where each ranked value of this candidate comes from (C8): an HW-05 measurement of this model on
+    this platform/runtime, or a fitted estimator (a model nobody measured here, e.g. from Hugging Face)."""
+    memory: Literal["measured", "estimated"]
+    speed: Literal["measured", "estimated"] | None = Field(
+        description="Generation tok/s used for speed ranking; null when the option carries none")
+    quality: Literal["measured", "estimated"] | None = Field(
+        description="Eval-set accuracy used for quality ranking; null when the option carries none")
+
+
 class Candidate(Contract):
     candidate_id: ID
     configuration: Configuration
@@ -363,6 +373,9 @@ class Candidate(Contract):
     observed_performance: ObservedPerformance | None = Field(
         default=None, description="Latest measured run of this model revision, runtime backend and context on "
                                   "the recommendation's host (from its job logs); null when none")
+    evidence: CandidateEvidence | None = Field(
+        default=None, description="Measured or estimated memory/speed/quality; null only on recommendations "
+                                  "stored before estimates existed")
 
     @model_serializer(mode="wrap")
     def omit_absent_speculative(self, handler):

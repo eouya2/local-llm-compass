@@ -14821,6 +14821,18 @@
             ],
             "default": null,
             "description": "Latest measured run of this model revision, runtime backend and context on the recommendation's host (from its job logs); null when none"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Measured or estimated memory/speed/quality; null only on recommendations stored before estimates existed"
           }
         },
         "required": [
@@ -14864,9 +14876,67 @@
               "prompt_tokens_per_second": 1346.45,
               "job_id": "job-1",
               "measured_at": "2026-11-15T00:00:00Z"
+            },
+            "evidence": {
+              "memory": "estimated",
+              "speed": "estimated",
+              "quality": "estimated"
             }
           }
         ]
+      },
+      "CandidateEvidence": {
+        "additionalProperties": false,
+        "description": "Where each ranked value of this candidate comes from (C8): an HW-05 measurement of this model on\nthis platform/runtime, or a fitted estimator (a model nobody measured here, e.g. from Hugging Face).",
+        "properties": {
+          "memory": {
+            "enum": [
+              "measured",
+              "estimated"
+            ],
+            "title": "Memory",
+            "type": "string"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "measured",
+                  "estimated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Generation tok/s used for speed ranking; null when the option carries none",
+            "title": "Speed"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "measured",
+                  "estimated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Eval-set accuracy used for quality ranking; null when the option carries none",
+            "title": "Quality"
+          }
+        },
+        "required": [
+          "memory",
+          "speed",
+          "quality"
+        ],
+        "title": "CandidateEvidence",
+        "type": "object"
       },
       "CandidateRuntime": {
         "additionalProperties": false,

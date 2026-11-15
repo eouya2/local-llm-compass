@@ -31,6 +31,20 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 
 서버 생성 계획의 digest는 구조화한 모델·런타임 메타데이터를 포함한다. 기존 agent 계획의 digest 계산은 호환된다. 기존 agent 계획 생성 API는 agent 전용이며, 구조화 artifact가 없는 그 계획의 작업은 추천 snapshot의 후보 런타임으로 배정한다. 후보별 런타임이 저장되지 않은 이전 추천은 계획 생성·작업 배정에서 409이고, 이전 형식의 ready 응답 조회도 409다. 새 추천을 요청한다.
 
+## 측정하지 않은 모델의 추정 (C8, `evidence`)
+
+`REC08_CPU_INPUTS`의 선택 `estimators`(`estimate-v1`, `tools/build_rec08_cpu_inputs.py`가 같은 HW-05 증적에서 맞춤; 식과 leave-one-out 검증은 `docs/evidence/hw05/MODEL_MATRIX.ko.md`)가 있으면, 대상 런타임 형식의 활성 카탈로그 모델 중 C6 `architecture`(`parameters`, `layers`, `kv_heads`, `head_dim`, `context_length`, `bits_per_weight`)가 있고 그 플랫폼·`backend`의 REC08 option이 하나도 없는 모델에 option을 만든다(`recommendation_adapter.synthesize`). 실측 option이 있는 모델은 그 플랫폼·런타임에서 항상 실측만 쓴다. 이 런타임의 실측 option이 없는 플랫폼에는 만들지 않는다.
+
+- 문맥: 2048/8192/16384/32768 중 모델 기본 문맥(최대 32768) 이하. `max_context_tokens`도 같은 상한.
+- 메모리: `memory["<platform_id>/<backend>"]` 식(파일 크기 → 필요량 + KV 바이트/토큰 × 문맥, KV = 2 × layers × kv_heads × head_dim × 2) × 1.2를 0.5 GiB로 올린 값, `memory_confidence: low`.
+- 속도: 그 플랫폼 장비 계열의 속도 실측이 있으면(`speed["<platform_id>/<backend>"]`) 실측과 **같은 비교군**의 tok/s, `estimated: true`. 실측 option에도 속도가 없는 플랫폼(NVIDIA 외장 GPU)은 없다.
+- 품질: 파라미터 수의 로그 추세로 계산한 정답률(실측과 같은 평가 비교군), `estimated: true`. Qwen3 실측으로 맞춘 추세라 다른 계열에는 검증되지 않은 추정이다.
+- 근거: `platform_conditions`·유효기간은 그 플랫폼·런타임의 실측 option을 그대로 쓰고 모델의 Hugging Face URL(없으면 `source`)을 더한다. speculative는 붙이지 않는다. 대상에 추정 option이 섞이면 `quality_rank`/`speed_rank`를 그 대상의 모든 모델에 대해 생성기와 같은 규칙(파일 크기 내림/오름)으로 다시 매긴다.
+
+실측값과 추정값은 같은 단위·비교군이면 함께 정렬된다. 추천 응답의 모든 후보에는 `evidence: {memory: "measured"|"estimated", speed: "measured"|"estimated"|null, quality: …}`가 있고(값이 없으면 null, 추정 도입 전에 저장된 추천은 `evidence` 자체가 null), reasons는 추정값을 쓴 경우 그 사실을 밝힌다. 대상별 근거 출처는 `engine_decision.rec08.targets[].evidence`에 보존한다.
+
+`recommendation_adapter.estimate_record(record, report, context_length)`는 가져오기 전 미리보기(C7·C10)용 순수 함수다. 보고서의 런타임 중 레코드 형식을 실행하고 추정식·실측 option이 있는 첫 런타임(GPU 먼저)에서 `{context_length, memory_bytes, generation_tokens_per_second|null, quality_score|null, platform_id, backend}`를 돌려주고, 적용할 수 없으면 None이다. 같은 입력이면 추천이 만드는 추정 option과 같은 값이다.
+
 ## 이 PC 실측 속도 (`observed_performance`)
 
 추천 응답(`POST /api/v1/recommendations`, `GET /api/v1/recommendations/{id}`)의 모든 후보에는 `observed_performance`가 있다. 값은 null 또는 `{generation_tokens_per_second, prompt_tokens_per_second|null, job_id, measured_at}`이며, 응답할 때 저장된 작업 로그에서 계산한다(`host_performance.py`). 추천 snapshot·plan digest·순위에는 들어가지 않는다(snapshot에 저장하는 응답에서는 제거한다). 같은 키의 POST 재전송은 처음 응답을 그대로 재생한다.

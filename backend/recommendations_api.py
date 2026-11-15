@@ -104,6 +104,9 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
             raise ValueError
         catalog = {(item["model_id"], item["revision"]): item for item in models}
         grants = speculative_grants(decision)
+        # C8: where each candidate's memory/speed/quality comes from, as the adapter recorded it per target.
+        sources = {candidate_id: value for target in (decision.get("rec08") or {}).get("targets", [])
+                   for candidate_id, value in (target.get("evidence") or {}).items()}
         candidates = []
         seen = set()
         for choice in [decision["selected"], *decision["alternatives"]]:
@@ -136,6 +139,7 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                             "device_id": selection["device_id"]},
                 "speculative": None if grant is None else {
                     "draft_model_id": grant["draft_model_id"], "num_draft_tokens": grant["num_draft_tokens"]},
+                "evidence": sources.get(choice["candidate_id"]),
             })
             if (candidate.candidate_id in seen or candidate.configuration.context_length < value["min_context_tokens"]
                 or not candidate.reasons or candidate.estimated_memory_bytes is None
