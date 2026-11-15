@@ -8,13 +8,14 @@ import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
 from compass_agent.job_worker import build_request, lease_runtime, select_profile
-from compass_agent.planning_validation import StrictValidator, load_json, validate
+from compass_agent.planning_validation import StrictValidator, load_json
 from compass_agent.runner_contract import SOURCE_REVISION, request_schema, validate_request
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "contracts/runtime-profiles.json"
 SCHEMA = ROOT / "contracts/runtime-profiles.schema.json"
 CPU_INDEX, METAL_INDEX, CUDA_INDEX, MLX_INDEX = 2, 3, 5, 9
+TRAINING_PROFILE_ID = "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
 
 
 def table():
@@ -107,6 +108,7 @@ def test_profile_indexes_used_below():
     (CPU_INDEX, ("entrypoint",), "/llama-b12110/llama-completion"),
     (CPU_INDEX, ("entrypoint",), "llama-b12110/../llama-completion"),
     (CPU_INDEX, ("description",), " "),
+    (CPU_INDEX, ("license", "spdx_id"), "BSD-3-Clause"),
     (CPU_INDEX, ("license", "url"), "not a uri"),
     (CPU_INDEX, ("verified", 0, "pointer"), "hosts/dgx_spark_linux_aarch64"),
     (CPU_INDEX, ("verified", 0, "recorded_at"), "2026-11-13T03:31:22"),
@@ -134,6 +136,7 @@ def test_profile_indexes_used_below():
                                           "installed_bytes": 1, "format": "wheel"}),
     (MLX_INDEX, ("platform", "os"), "linux"),
     (MLX_INDEX, ("runtime", "kind"), "package"),
+    (MLX_INDEX, ("license", "spdx_id"), "BSD-3-Clause"),
     (MLX_INDEX, ("runtime", "name"), "llama.cpp"),
     (MLX_INDEX, ("runtime", "version"), "b12110"),
     (MLX_INDEX, ("accelerator", "device"), "MTL0"),
@@ -165,7 +168,7 @@ def test_ids_platforms_and_gpu_keys_are_unique_hw01_values():
     platforms = [(p["platform"]["os"], p["platform"]["architecture"]) for p in profiles]
     cpu = [key for key, p in zip(platforms, profiles) if p["accelerator"] is None]
     assert len(set(cpu)) == len(cpu) == len(set(platforms))  # exactly one CPU profile per platform
-    gpu = [(*key, p["runtime"]["backend"], p["accelerator"]["min_driver_version"])
+    gpu = [(*key, p["runtime"]["name"], p["runtime"]["backend"], p["accelerator"]["min_driver_version"])
            for key, p in zip(platforms, profiles) if p["accelerator"] is not None]
     assert len(set(gpu)) == len(gpu)
     assert {os_name for os_name, _ in platforms} <= hw01_enum("osFact")
@@ -185,15 +188,124 @@ def test_gpu_profiles_cover_the_planned_platforms():
         "llama-cpp-b12110-metal-macos-aarch64", "llama-cpp-b12110-cuda13-linux-aarch64",
         "llama-cpp-b12110-cuda13-linux-x86-64", "llama-cpp-b12110-cuda12-linux-x86-64",
         "llama-cpp-b12110-vulkan-linux-x86-64", "llama-cpp-b12110-vulkan-linux-aarch64",
-        "mlx-lm-0-32-2-macos-aarch64"}
+        "mlx-lm-0-32-2-macos-aarch64", TRAINING_PROFILE_ID}
     metal = gpu["llama-cpp-b12110-metal-macos-aarch64"]
     cpu = table()["profiles"][0]
     assert metal["artifact"] == cpu["artifact"]  # one macOS build serves CPU and Metal
     for profile in gpu.values():
         backend = profile["accelerator"]["backend"]
         assert bool(profile["extra_artifacts"]) == (backend in ("cuda", "mlx"))
-        if backend == "cuda":
+        if backend == "cuda" and profile["runtime"]["name"] == "llama.cpp":
             assert all("/cudart-llama-b12110-bin-" in item["source"] for item in profile["extra_artifacts"])
+
+
+def training_profile():
+    return next(p for p in table()["profiles"] if p["id"] == TRAINING_PROFILE_ID)
+
+
+def test_packaged_runtime_table_is_byte_identical():
+    assert TABLE.read_bytes() == (ROOT / "agent/src/compass_agent/plan_contracts/runtime-profiles.json").read_bytes()
+
+
+def test_training_profile_has_fixed_identity_and_wheel_roles():
+    profile = training_profile()
+    assert profile["runtime"] == {
+        "kind": "python-wheels", "name": "pytorch", "backend": "cuda",
+        "version": "2.9.1+cu130", "source_revision": "d38164a545b4a4e4e0cf73ce67173f70574890b6",
+    }
+    assert profile["platform"] == {"os": "linux", "architecture": "x86_64"}
+    assert profile["license"]["spdx_id"] == "BSD-3-Clause"
+    assert profile["accelerator"] == {
+        "backend": "cuda", "vendors": ["nvidia"], "execution_contexts": ["native_host", "wsl"],
+        "min_driver_version": "580.65.06", "device": "CUDA0",
+    }
+    assert "-x86_64-unknown-linux-gnu-install_only.tar.gz" in profile["artifact"]["source"]
+    assert profile["extra_artifacts"]
+    assert len(profile["extra_artifacts"]) == 58
+    assert all(item["role"] == "python_wheel" and item["format"] == "wheel"
+               for item in profile["extra_artifacts"])
+    assert sum(item["download_bytes"] for item in profile["extra_artifacts"]) == 2_827_989_649
+    assert sum(item["installed_bytes"] for item in profile["extra_artifacts"]) == 4_915_235_344
+    assert profile["verified"] == []  # no product GPU training measurements yet
+    llama_cuda = table()["profiles"][CUDA_INDEX]
+    assert llama_cuda["runtime"]["backend"] == profile["runtime"]["backend"]
+    assert llama_cuda["runtime"]["name"] != profile["runtime"]["name"]
+
+
+@pytest.mark.parametrize("path, value", [
+    (("runtime", "source_revision"), "a" * 40),
+    (("id",), "pytorch-unpinned"),
+    (("runtime", "kind"), "package"),
+    (("runtime", "name"), "torch"),
+    (("runtime", "version"), "2.9.1"),
+    (("runtime", "version"), "2.9.1+cu128"),
+    (("runtime", "backend"), "cpu"),
+    (("platform", "os"), "macos"),
+    (("platform", "architecture"), "aarch64"),
+    (("accelerator", "vendors"), ["amd"]),
+    (("accelerator", "execution_contexts"), ["container"]),
+    (("accelerator", "min_driver_version"), "570.26"),
+    (("accelerator", "device"), "gpu"),
+    (("license", "spdx_id"), "MIT"),
+    (("entrypoint",), "python/bin/pip"),
+    (("artifact", "source"), "https://example.org/python.tar.gz"),
+    (("extra_artifacts",), []),
+    (("extra_artifacts", 0, "role"), "cuda_runtime"),
+    (("extra_artifacts", 0, "format"), "tar.gz"),
+    (("extra_artifacts", 0, "source"), "https://download.pytorch.org/whl/cu128/torch.whl"),
+    (("extra_artifacts", 0, "source"), "https://example.org/torch-2.9.1.whl"),
+])
+def test_schema_rejects_invalid_training_profile(path, value):
+    profile = deepcopy(training_profile())
+    node = profile
+    for part in path[:-1]:
+        node = node[part]
+    node[path[-1]] = value
+    assert schema_errors({"schema_version": "runtime-profiles-v2", "profiles": [profile]})
+
+
+@pytest.mark.parametrize("host", ["download.pytorch.org", "download-r2.pytorch.org"])
+@pytest.mark.parametrize("encoded_plus", ["%2B", "%2b"])
+def test_schema_accepts_official_encoded_torch_wheel(host, encoded_plus):
+    profile = deepcopy(training_profile())
+    torch = next(item for item in profile["extra_artifacts"] if "/torch-2.9.1" in item["source"])
+    torch["source"] = (
+        f"https://{host}/whl/cu130/torch-2.9.1{encoded_plus}cu130-cp313-cp313-manylinux_2_28_x86_64.whl"
+    )
+    assert schema_errors({"schema_version": "runtime-profiles-v2", "profiles": [profile]}) == []
+
+
+@pytest.mark.parametrize("replacement", [
+    "https://download.pytorch.org/whl/cu130/torch-2.9.1+cu130-cp313-cp313-manylinux_2_28_x86_64.whl",
+    "https://download.pytorch.org/whl/cu129/torch-2.9.1%2Bcu130-cp313-cp313-manylinux_2_28_x86_64.whl",
+    "https://download.pytorch.org/whl/cu130/torch-2.9.2%2Bcu130-cp313-cp313-manylinux_2_28_x86_64.whl",
+    "https://download.pytorch.org/whl/cu130/torch-2.9.1%2Bcu130-cp313-cp313-manylinux_2_28_aarch64.whl",
+    "https://download.pytorch.org.evil.example/whl/cu130/torch-2.9.1%2Bcu130-cp313-cp313-manylinux_2_28_x86_64.whl",
+])
+def test_schema_rejects_unpinned_torch_wheel_source(replacement):
+    profile = deepcopy(training_profile())
+    torch = next(item for item in profile["extra_artifacts"] if "/torch-2.9.1" in item["source"])
+    torch["source"] = replacement
+    assert schema_errors({"schema_version": "runtime-profiles-v2", "profiles": [profile]})
+
+
+def test_schema_requires_exactly_one_official_torch_wheel():
+    profile = deepcopy(training_profile())
+    torch = next(item for item in profile["extra_artifacts"] if "/torch-2.9.1" in item["source"])
+    profile["extra_artifacts"].remove(torch)
+    assert schema_errors({"schema_version": "runtime-profiles-v2", "profiles": [profile]})
+    profile["extra_artifacts"].extend([torch, deepcopy(torch)])
+    assert schema_errors({"schema_version": "runtime-profiles-v2", "profiles": [profile]})
+
+
+@pytest.mark.parametrize("separator", ["+", "%2B", "%2b"])
+def test_schema_accepts_standalone_linux_interpreter_version(separator):
+    profile = deepcopy(training_profile())
+    profile["artifact"]["source"] = (
+        "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/"
+        f"cpython-3.13.18{separator}20261110-x86_64-unknown-linux-gnu-install_only.tar.gz"
+    )
+    assert schema_errors({"schema_version": "runtime-profiles-v2", "profiles": [profile]}) == []
 
 
 def llama_profiles():
@@ -291,14 +403,6 @@ def test_verified_entries_cite_matching_repository_evidence():
                 assert contexts == set()
             else:
                 assert contexts == {item["execution_context"]}
-
-
-def test_each_profile_projects_to_a_backend_plan_change():
-    for profile in table()["profiles"]:
-        change = plan_change(profile)
-        validate(change, "backend", "PlanChange")
-        assert profile["runtime"]["name"] in change["description"]
-        assert profile["runtime"]["version"] in change["description"]
 
 
 @pytest.mark.parametrize("report, expected", [

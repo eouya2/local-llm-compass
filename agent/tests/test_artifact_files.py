@@ -11,7 +11,7 @@ import zipfile
 
 import pytest
 
-from compass_agent.artifact_files import inspect_file_artifact
+from compass_agent.artifact_files import inspect_file_artifact, verify_linux_native_closure
 from compass_agent.artifact_io import ReadBudget
 from compass_agent.planning_validation import PlanError
 
@@ -314,13 +314,15 @@ def test_model_config_json_must_be_strict_object(tmp_path, body, code):
     rejected(code, artifact, path, layout=layout)
 
 
-def wheel_fixture(tmp_path, *, dependencies=(), python=">=3.10", changes=None, omit=(), record_change=None):
+def wheel_fixture(tmp_path, *, dependencies=(), python=">=3.10", changes=None, omit=(), record_change=None,
+                  tag=None, target_os="macos"):
+    tag = tag or ("cp313-cp313-manylinux_2_28_x86_64" if target_os == "linux" else "py3-none-any")
     root = "synthetic-1.0.dist-info/"
     metadata = "Metadata-Version: 2.1\nName: synthetic\nVersion: 1.0\nRequires-Python: " + python + "\n"
     metadata += "".join("Requires-Dist: " + item + "\n" for item in dependencies)
     files = {"synthetic/__init__.py": b"raise RuntimeError('MUST NEVER IMPORT')\n",
              root + "METADATA": (metadata + "\n").encode(),
-             root + "WHEEL": b"Wheel-Version: 1.0\nGenerator: synthetic\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n"}
+             root + "WHEEL": f"Wheel-Version: 1.0\nGenerator: synthetic\nRoot-Is-Purelib: true\nTag: {tag}\n\n".encode()}
     files.update(changes or {})
     for path in omit:
         files.pop(path, None)
@@ -334,13 +336,17 @@ def wheel_fixture(tmp_path, *, dependencies=(), python=">=3.10", changes=None, o
     output = io.StringIO(newline="")
     csv.writer(output, lineterminator="\n").writerows(rows)
     files[root + "RECORD"] = output.getvalue().encode()
-    path = tmp_path / "synthetic-1.0-py3-none-any.whl"
+    path = tmp_path / f"synthetic-1.0-{tag}.whl"
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, body in files.items():
             archive.writestr(name, body)
-    artifact = artifact_for(path, format="wheel", os="macos", architecture="aarch64", installed=sum(map(len, files.values())))
+    artifact = artifact_for(path, format="wheel", os=target_os,
+                            architecture="x86_64" if target_os == "linux" else "aarch64",
+                            installed=sum(map(len, files.values())))
     environment = {"kind": "python_wheels", "python_version": "3.13.1", "abi": "cp313",
                    "platform_tag": "macosx_15_0_arm64", "dependencies_complete": True}
+    if target_os == "linux":
+        environment["platform_tag"] = "manylinux_2_28_x86_64"
     return artifact, path, environment
 
 
@@ -491,3 +497,558 @@ def test_report_does_not_claim_json_inspection_without_json_members(tmp_path):
     assert "model_member_sha256_verified" in result["checks"]
     assert "model_json_verified" not in result["checks"]
     assert "model_weight_map_verified" not in result["checks"]
+
+
+def dynamic_elf(*, needed=(), soname=None, rpath=None, runpath=None, glibc=None):
+    """Small ELF64 with one mapped string table and a dynamic segment."""
+    strings = bytearray(b"\0")
+    dynamic = []
+    for tag, items in ((1, needed), (14, [soname] if soname else []),
+                       (15, [rpath] if rpath else []), (29, [runpath] if runpath else [])):
+        for item in items:
+            dynamic.append((tag, len(strings)))
+            strings.extend(item.encode() + b"\0")
+    if glibc:
+        strings.extend(glibc.encode() + b"\0")
+    string_offset = 64 + 2 * 56
+    dynamic_offset = string_offset + len(strings)
+    dynamic.extend([(5, 0x1000 + string_offset), (10, len(strings)), (0, 0)])
+    data = bytearray(elf())
+    struct.pack_into("<Q", data, 32, 64)
+    struct.pack_into("<HH", data, 54, 56, 2)
+    length = dynamic_offset + 16 * len(dynamic)
+    data.extend(struct.pack("<IIQQQQQQ", 1, 4, 0, 0x1000, 0, length, length, 1))
+    data.extend(struct.pack("<IIQQQQQQ", 2, 4, dynamic_offset, 0x1000 + dynamic_offset,
+                            0, 16 * len(dynamic), 16 * len(dynamic), 1))
+    data.extend(strings)
+    data.extend(b"".join(struct.pack("<qQ", *item) for item in dynamic))
+    return bytes(data)
+
+
+@pytest.mark.parametrize("tag", [
+    "cp313-cp313-linux_x86_64", "cp313-cp313-manylinux_2_28_x86_64",
+    "cp39-abi3-manylinux_2_17_x86_64", "py3-none-any",
+])
+def test_linux_wheel_compatible_target_tags(tmp_path, tag):
+    artifact, path, environment = wheel_fixture(tmp_path, tag=tag, target_os="linux")
+    result = inspect(artifact, path, environment=environment)
+    assert "linux_native_metadata_verified" in result["checks"]
+
+
+@pytest.mark.parametrize("tag", [
+    "cp312-cp312-linux_x86_64", "cp313-cp313-manylinux_2_29_x86_64",
+    "cp313-cp313-manylinux_2_28_aarch64", "cp313-cp313-musllinux_1_2_x86_64",
+    "cp314-abi3-manylinux_2_28_x86_64",
+])
+def test_linux_wheel_incompatible_target_tags(tmp_path, tag):
+    artifact, path, environment = wheel_fixture(tmp_path, tag=tag, target_os="linux")
+    rejected("wheel_platform_mismatch", artifact, path, environment=environment)
+
+
+def test_linux_native_torch_nvidia_and_bundled_libgomp_closure(tmp_path):
+    files = {
+        "torch/lib/libtorch.so": dynamic_elf(needed=["libcudart.so.13", "libgomp.so.1", "libc.so.6"]),
+        "torch/lib/libgomp.so.1": dynamic_elf(needed=["libpthread.so.0"]),
+        "nvidia/cuda_runtime/lib/libcudart.so.13": dynamic_elf(needed=["libcuda.so.1", "libdl.so.2"]),
+    }
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux", tag="cp313-cp313-linux_x86_64", changes=files)
+    facts = inspect(artifact, path, environment=environment)
+    assert verify_linux_native_closure([facts], "3.13.1") == ["linux_native_dependency_closure_verified"]
+    facts["native_libraries"] = [item for item in facts["native_libraries"]
+                                 if not item["path"].endswith("/libgomp.so.1")]
+    with pytest.raises(PlanError, match="native_dependency_missing"):
+        verify_linux_native_closure([facts], "3.13.1")
+
+
+@pytest.mark.parametrize("rpath", ["/usr/lib", "$ORIGIN:/tmp", "$LIB", "$ORIGIN/../../.."])
+def test_linux_native_library_paths_cannot_escape(tmp_path, rpath):
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux", changes={"synthetic/native.so": dynamic_elf(rpath=rpath)})
+    with pytest.raises(PlanError, match="unsafe_native_library_path"):
+        facts = inspect(artifact, path, environment=environment)
+        verify_linux_native_closure([facts], "3.13.1")
+
+
+@pytest.mark.parametrize("binary,code", [
+    (dynamic_elf(glibc="GLIBC_2.29"), "native_glibc_mismatch"),
+    (b"not ELF", "unsupported_binary_format"),
+    (elf("aarch64"), "binary_platform_mismatch"),
+])
+def test_linux_native_wheel_rejects_wrong_binary_and_new_glibc(tmp_path, binary, code):
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux", changes={"synthetic/native.so": binary})
+    rejected(code, artifact, path, environment=environment)
+
+
+def test_linux_native_runtime_streamed_archive_and_alias(tmp_path):
+    files = {"python/bin/python3": dynamic_elf(needed=["libpython3.13.so.1.0"], rpath="$ORIGIN/../lib"),
+             "python/lib/libpython3.13.so.1.0": dynamic_elf(needed=["libc.so.6"])}
+    path = archive_file(tmp_path, files, "tar.gz",
+                        [tar_link("python/lib/libpython3.13.so", "libpython3.13.so.1.0")])
+    artifact = artifact_for(path, installed=sum(map(len, files.values())))
+    facts = inspect_file_artifact(
+        artifact, path, model_layout=None,
+        runtime_environment={"kind": "prebuilt_archive", "entrypoint": "python/bin/python3"},
+        artifacts=[artifact], budget=ReadBudget(), linux_native=True)
+    assert len(facts["native_libraries"]) == 3
+    verify_linux_native_closure([facts], "3.13.1")
+
+
+def test_linux_native_origin_resolution_and_fixed_bitsandbytes_selection(tmp_path):
+    files = {
+        "synthetic/native.so": dynamic_elf(needed=["libprivate.so"], rpath="$ORIGIN/../private"),
+        "private/libprivate.so": dynamic_elf(),
+        "bitsandbytes/libbitsandbytes_cuda129.so": dynamic_elf(needed=["libcudart.so.12"]),
+        "bitsandbytes/libbitsandbytes_cuda130.so": dynamic_elf(needed=["libc.so.6"]),
+        "bitsandbytes/libbitsandbytes_cpu.so": dynamic_elf(needed=["libc.so.6"]),
+    }
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", changes=files)
+    facts = inspect(artifact, path, environment=environment)
+    checks = verify_linux_native_closure([facts], "3.13.1")
+    assert "bitsandbytes_unused_cuda_variants_excluded" in checks
+    facts["native_libraries"][-1]["needed"] = ["libunexpected.so"]
+    with pytest.raises(PlanError, match="native_dependency_missing"):
+        verify_linux_native_closure([facts], "3.13.1")
+
+
+def test_linux_native_needed_must_not_be_absolute(tmp_path):
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux",
+        changes={"synthetic/native.so": dynamic_elf(needed=["/tmp/libbad.so"])})
+    rejected("unsupported_native_dependency", artifact, path, environment=environment)
+
+
+@pytest.mark.parametrize("glibc", ["GLIBCXX_3.4.26", "CXXABI_1.3.12"])
+def test_linux_native_cxxabi_floor_is_not_system_escape(tmp_path, glibc):
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux", changes={"synthetic/native.so": dynamic_elf(glibc=glibc)})
+    rejected("native_cxxabi_mismatch", artifact, path, environment=environment)
+
+
+def test_tar_archive_entry_count_bounded(tmp_path):
+    files = {f"f{index}": b"" for index in range(4097)}
+    path = archive_file(tmp_path, files, "tar")
+    rejected("archive_entry_limit", artifact_for(path), path)
+
+
+def test_linux_wheel_official_pytorch_origin_preserves_filename_inspection(tmp_path):
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux", tag="cp313-cp313-linux_x86_64")
+    artifact["source"] = "https://download.pytorch.org/whl/cu130/" + path.name
+    assert "wheel_record_verified" in inspect(artifact, path, environment=environment)["checks"]
+
+
+def test_linux_native_payload_cannot_claim_platform_independent_wheel(tmp_path):
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux", tag="py3-none-any",
+        changes={"synthetic/native.so": dynamic_elf()})
+    rejected("wheel_platform_mismatch", artifact, path, environment=environment)
+
+
+@pytest.mark.parametrize("name", [
+    "bitsandbytes/libbitsandbytes_cuda130.so",
+    "bitsandbytes/libbitsandbytes_cpu.so",
+    "other/libbitsandbytes_cuda129.so",
+])
+def test_linux_native_variant_exclusion_is_not_permissive(tmp_path, name):
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux", changes={name: dynamic_elf(needed=["libunprovided.so"])})
+    facts = inspect(artifact, path, environment=environment)
+    with pytest.raises(PlanError, match="native_dependency_missing"):
+        verify_linux_native_closure([facts], "3.13.1")
+
+
+def test_linux_native_malformed_program_table_is_rejected(tmp_path):
+    binary = bytearray(dynamic_elf())
+    struct.pack_into("<Q", binary, 32, len(binary))
+    artifact, path, environment = wheel_fixture(
+        tmp_path, target_os="linux", changes={"synthetic/native.so": bytes(binary)})
+    rejected("invalid_binary_header", artifact, path, environment=environment)
+
+
+@pytest.mark.parametrize("format", ["zip", "tar.gz"])
+def test_explicit_archive_entry_limit_preserves_default_bound(tmp_path, format):
+    files = {"bin/runner": elf(), **{f"f{index}": b"" for index in range(4096)}}
+    path = archive_file(tmp_path, files, format)
+    artifact = artifact_for(path, installed=sum(map(len, files.values())))
+    environment = {"kind": "prebuilt_archive", "entrypoint": "bin/runner"}
+    rejected("archive_entry_limit", artifact, path, environment=environment)
+    result = inspect_file_artifact(
+        artifact, path, model_layout=None, runtime_environment=environment,
+        artifacts=[artifact], budget=ReadBudget(), archive_entry_limit=8192)
+    assert result["file_count"] == 4097
+
+
+@pytest.mark.parametrize("limit", [0, -1, 32769, True, 8192.0, "8192", None])
+def test_explicit_archive_entry_limit_rejects_invalid_values(tmp_path, limit):
+    artifact, path, environment = runtime(tmp_path)
+    with pytest.raises(PlanError, match="invalid_archive_entry_limit"):
+        inspect_file_artifact(
+            artifact, path, model_layout=None, runtime_environment=environment,
+            artifacts=[artifact], budget=ReadBudget(), archive_entry_limit=limit)
+
+
+def test_inventory_entry_limit_hard_ceiling_and_exact_boundary():
+    from compass_agent.artifact_files import _Inventory
+
+    inventory = _Inventory(entry_limit=32768)
+    for index in range(32768):
+        inventory.add(f"f{index}", False, 0)
+    with pytest.raises(PlanError, match="archive_entry_limit"):
+        inventory.add("overflow", False, 0)
+    for limit in (0, 32769, True):
+        with pytest.raises(PlanError, match="invalid_archive_entry_limit"):
+            _Inventory(entry_limit=limit)
+
+
+def test_python_standalone_origin_relative_needed_resolves_inside_runtime(tmp_path):
+    """Synthetic form of the official CPython libpython3.so DT_NEEDED, not a runtime smoke."""
+    files = {
+        "python/bin/python3": dynamic_elf(needed=["libpython3.13.so.1.0"], rpath="$ORIGIN/../lib"),
+        "python/lib/libpython3.so": dynamic_elf(
+            needed=["$ORIGIN/../lib/libpython3.13.so.1.0"], soname="libpython3.so"),
+        "python/lib/libpython3.13.so.1.0": dynamic_elf(needed=["libc.so.6"]),
+    }
+    path = archive_file(tmp_path, files, "tar.gz")
+    artifact = artifact_for(path, installed=sum(map(len, files.values())))
+    facts = inspect_file_artifact(artifact, path, model_layout=None,
+        runtime_environment={"kind": "prebuilt_archive", "entrypoint": "python/bin/python3"},
+        artifacts=[artifact], budget=ReadBudget(), linux_native=True)
+    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([facts], "3.13.18")
+    facts["native_libraries"] = [item for item in facts["native_libraries"]
+                                if not item["path"].endswith("/libpython3.13.so.1.0")]
+    with pytest.raises(PlanError, match="native_dependency_missing"):
+        verify_linux_native_closure([facts], "3.13.18")
+
+
+@pytest.mark.parametrize("needed,code", [
+    ("$ORIGIN/../../../libbad.so", "unsafe_native_library_path"),
+    ("$ORIGIN/../../runtime/libbad.so", "unsafe_native_library_path"),
+    ("/tmp/libbad.so", "unsupported_native_dependency"),
+    ("$LIB/libbad.so", "unsupported_native_dependency"),
+    ("$ORIGIN/$UNKNOWN/libbad.so", "unsupported_native_dependency"),
+])
+def test_native_origin_needed_never_escapes_or_uses_unknown_variables(tmp_path, needed, code):
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
+        changes={"synthetic/native.so": dynamic_elf(needed=[needed])})
+    with pytest.raises(PlanError, match=code):
+        facts = inspect(artifact, path, environment=environment)
+        verify_linux_native_closure([facts], "3.13.18")
+
+
+def test_native_soname_remains_a_bare_identity(tmp_path):
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
+        changes={"synthetic/native.so": dynamic_elf(soname="$ORIGIN/libprivate.so")})
+    rejected("unsupported_native_dependency", artifact, path, environment=environment)
+
+
+def test_cuda_python_projection_identity_is_exact():
+    from compass_agent.artifact_files import _check_cuda_training_python
+    from compass_agent.job_worker import lease_runtime, load_profiles
+    from compass_agent.cuda_training_contract import PROFILE_ID
+
+    runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == PROFILE_ID))
+    artifact = {**runtime, "name": "cpython", "version": "3.13.18", "role": "runtime", "format": "archive",
+                "os": "linux", "architecture": "x86_64"}
+    _check_cuda_training_python(artifact)
+    for key in ("checksum", "source", "name", "version", "role", "format", "os", "architecture",
+                "download_bytes", "installed_bytes"):
+        changed = {**artifact, key: "not-the-pinned-archive"}
+        with pytest.raises(PlanError, match="invalid_cuda_training_python_projection"):
+            _check_cuda_training_python(changed)
+
+
+def test_cuda_python_projection_excludes_only_proven_gui_paths():
+    from compass_agent.artifact_files import _cuda_training_python_excluded_member
+
+    for path in ("python/lib/libtcl9.0.so", "python/lib/libtcl9tk9.0.so",
+                 "python/lib/itcl4.3.8/libtcl9itcl4.3.8.so",
+                 "python/lib/thread3.0.6/libtcl9thread3.0.6.so",
+                 "python/lib/python3.13/lib-dynload/_tkinter.cpython-313-x86_64-linux-gnu.so",
+                 "python/lib/tcl9.0/init.tcl", "python/lib/tcl9/pkgIndex.tcl",
+                 "python/lib/tk9.0/tk.tcl", "python/lib/python3.13/tkinter/__init__.py"):
+        assert _cuda_training_python_excluded_member(path)
+    assert _cuda_training_python_excluded_member("python/share/terminfo/t/tkterm")
+    for path in ("python/lib/python3.13/idlelib/Icons/tk.gif",
+                 "python/lib/tcl9.0-other/keep", "python/lib/python3.13/tkinter-extra/keep",
+                 "python/lib/python3.13/lib-dynload/_ssl.cpython-313-x86_64-linux-gnu.so"):
+        assert not _cuda_training_python_excluded_member(path)
+
+
+def test_cuda_python_projection_validates_all_bytes_without_materializing_gui(tmp_path, monkeypatch):
+    from compass_agent import artifact_files, runner_artifacts
+
+    files = {
+        "python/bin/python3.13": dynamic_elf(needed=["libc.so.6"]),
+        "python/lib/libtcl9.0.so": dynamic_elf(runpath="/tools/deps/lib"),
+        "python/lib/libtcl9tk9.0.so": dynamic_elf(runpath="/tools/deps/lib:/tools/deps/lib"),
+        "python/lib/python3.13/lib-dynload/_tkinter.cpython-313-x86_64-linux-gnu.so": dynamic_elf(
+            needed=["libtcl9.0.so"]),
+        "python/lib/python3.13/tkinter/__init__.py": b"synthetic tkinter",
+        "python/lib/tcl9.0/init.tcl": b"synthetic Tcl data",
+        "python/lib/itcl4.3.8/pkgIndex.tcl": b"synthetic itcl",
+        "python/lib/thread3.0.6/pkgIndex.tcl": b"synthetic thread",
+        "python/lib/python3.13/idlelib/Icons/tk.gif": b"keep icon",
+        "python/share/terminfo/t/tt": b"keep terminal",
+    }
+    path = archive_file(tmp_path, files, "tar.gz",
+                        [tar_link("python/share/terminfo/t/tkterm", "tt")])
+    artifact = artifact_for(path, installed=sum(map(len, files.values())))
+    environment = {"kind": "prebuilt_archive", "entrypoint": "python/bin/python3.13"}
+    kwargs = {"model_layout": None, "runtime_environment": environment, "artifacts": [artifact],
+              "linux_native": True}
+    # Only this synthetic-mechanics test substitutes the pin gate; exact real pin admission is tested above.
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_python", lambda value: None)
+    monkeypatch.setattr(runner_artifacts, "_check_cuda_training_python", lambda value: None)
+    with pytest.raises(PlanError, match="unsafe_native_library_path"):
+        inspect_file_artifact(artifact, path, budget=ReadBudget(), **kwargs)
+    facts = inspect_file_artifact(artifact, path, budget=ReadBudget(), cuda_training_python=True, **kwargs)
+    assert facts["file_count"] == len(files)
+    excluded = {name for name in files if artifact_files._cuda_training_python_excluded_member(name)}
+    assert facts["runtime_projection"]["excluded_payload_bytes"] == sum(len(files[name]) for name in excluded)
+    assert facts["runtime_projection"]["excluded_file_count"] == len(excluded)
+    verify_linux_native_closure([facts], "3.13.18")
+    root = tmp_path / "projected"
+    root.mkdir(mode=0o700)
+    runner_artifacts._extract(path, root, artifact, ReadBudget(), cuda_training_python=True)
+    for name, raw in files.items():
+        if name in excluded:
+            assert not (root / name).exists()
+        else:
+            assert (root / name).read_bytes() == raw
+    assert not (root / "python/share/terminfo").exists()
+    with pytest.raises(PlanError, match="artifact_installed_size_mismatch"):
+        inspect_file_artifact({**artifact, "installed_bytes": artifact["installed_bytes"] + 1},
+                              path, budget=ReadBudget(), cuda_training_python=True, **kwargs)
+    with pytest.raises(PlanError, match="artifact_checksum_mismatch"):
+        inspect_file_artifact({**artifact, "checksum": "sha256:" + "0" * 64},
+                              path, budget=ReadBudget(), cuda_training_python=True, **kwargs)
+
+
+def test_cuda_wheel_projection_requires_an_exact_registered_wheel():
+    from compass_agent.artifact_files import _check_cuda_training_wheel
+    from compass_agent.cuda_training_contract import PROFILE_ID, wheel_identity
+    from compass_agent.job_worker import lease_runtime, load_profiles
+
+    runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == PROFILE_ID))
+    pinned = next(item for item in runtime["extra_artifacts"] if wheel_identity(item["source"])[0] == "bitsandbytes")
+    name, version, _ = wheel_identity(pinned["source"])
+    artifact = {**pinned, "name": name, "version": version, "role": "dependency",
+                "format": "wheel", "os": "linux", "architecture": "x86_64"}
+    _check_cuda_training_wheel(artifact)
+    for key in ("source", "checksum", "download_bytes", "installed_bytes", "name", "version", "format", "os"):
+        with pytest.raises(PlanError, match="invalid_cuda_training_wheel_projection"):
+            _check_cuda_training_wheel({**artifact, key: "not-a-pinned-wheel"})
+
+
+def test_cuda_source_wheel_projection_preserves_record_and_original_bytes(tmp_path, monkeypatch):
+    from compass_agent import artifact_files
+
+    selected = "bitsandbytes/libbitsandbytes_cuda130.so"
+    files = {
+        selected: dynamic_elf(needed=["libc.so.6"], runpath="/usr/local/cuda-13.0/targets/x86_64-linux/lib"),
+        "bitsandbytes/libbitsandbytes_xpu2025.so": dynamic_elf(glibc="GLIBC_2.32"),
+        "bitsandbytes/libbitsandbytes_rocm64.so": dynamic_elf(runpath="/opt/rocm/lib"),
+    }
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", changes=files)
+    original = path.read_bytes()
+    # Synthetic mechanics only; real projection pin admission is checked separately.
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_wheel", lambda value: None)
+    monkeypatch.setattr(artifact_files, "_cuda_training_wheel_excluded_member",
+        lambda artifact, member: member in artifact_files.CUDA_TRAINING_WHEEL_EXCLUDED_PATHS)
+    with pytest.raises(PlanError):
+        inspect(artifact, path, environment=environment)
+    facts = inspect_file_artifact(artifact, path, model_layout=None, runtime_environment=environment,
+        artifacts=[artifact], budget=ReadBudget(), cuda_training_wheels=True)
+    assert path.read_bytes() == original
+    assert "wheel_record_verified" in facts["checks"]
+    assert facts["runtime_projection"]["excluded_file_count"] == 2
+    assert facts["runtime_projection"]["runpath_rewrite_count"] == 1
+    assert [entry["path"] for entry in facts["native_libraries"]] == ["wheel/" + selected]
+    assert facts["native_libraries"][0]["runpath"] == ["$ORIGIN"]
+    verify_linux_native_closure([facts], "3.13.18")
+
+
+@pytest.mark.parametrize("member,runpath", [
+    ("bitsandbytes/libbitsandbytes_cuda130.so", "/usr/local/cuda-14/lib"),
+    ("other/libforeign.so", "/usr/local/cuda-13.0/targets/x86_64-linux/lib"),
+    ("bitsandbytes/libbitsandbytes_cuda130.so", "$ORIGIN:"),
+])
+def test_cuda_source_projection_does_not_allow_other_runpath_slots(tmp_path, monkeypatch, member, runpath):
+    from compass_agent import artifact_files
+
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
+        changes={member: dynamic_elf(runpath=runpath)})
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_wheel", lambda value: None)
+    with pytest.raises(PlanError, match="unsafe_native_library_path"):
+        inspect_file_artifact(artifact, path, model_layout=None, runtime_environment=environment,
+            artifacts=[artifact], budget=ReadBudget(), cuda_training_wheels=True)
+
+
+def test_cuda_projection_never_excludes_an_unknown_native_variant(tmp_path, monkeypatch):
+    from compass_agent import artifact_files
+
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
+        changes={"bitsandbytes/libbitsandbytes_xpu2027.so": dynamic_elf(glibc="GLIBC_2.32")})
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_wheel", lambda value: None)
+    with pytest.raises(PlanError, match="native_glibc_mismatch"):
+        inspect_file_artifact(artifact, path, model_layout=None, runtime_environment=environment,
+            artifacts=[artifact], budget=ReadBudget(), cuda_training_wheels=True)
+
+
+def test_cusparselt_only_has_an_unchanged_empty_cwd_metadata_view(tmp_path, monkeypatch):
+    from compass_agent import artifact_files
+    from compass_agent.plan_contracts.cuda_training_contract import CUDA_TRAINING_WHEEL_RUNPATH_REWRITES
+
+    member = "nvidia/cusparselt/lib/libcusparseLt.so.0"
+    assert member not in CUDA_TRAINING_WHEEL_RUNPATH_REWRITES
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
+        changes={member: dynamic_elf(needed=["libc.so.6"], runpath="$ORIGIN:")})
+    original = path.read_bytes()
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_wheel", lambda value: None)
+    with pytest.raises(PlanError, match="unsafe_native_library_path"):
+        inspect(artifact, path, environment=environment)
+    facts = inspect_file_artifact(artifact, path, model_layout=None, runtime_environment=environment,
+        artifacts=[artifact], budget=ReadBudget(), cuda_training_wheels=True)
+    assert path.read_bytes() == original
+    assert facts["runtime_projection"]["runpath_rewrite_count"] == 0
+    assert facts["runtime_projection"]["unchanged_cwd_normalization_count"] == 1
+    assert facts["native_libraries"][0]["runpath"] == ["$ORIGIN"]
+
+
+def test_fixed_python_projection_omits_only_the_six_proven_distlib_launchers(tmp_path, monkeypatch):
+    from compass_agent import artifact_files, runner_artifacts
+    from compass_agent.plan_contracts.cuda_training_contract import CUDA_TRAINING_PYTHON_EXCLUDED_PATHS
+
+    launchers = [name for name in CUDA_TRAINING_PYTHON_EXCLUDED_PATHS if name.endswith(".exe")]
+    assert len(launchers) == 6
+    files = {"python/bin/python3.13": dynamic_elf()}
+    files.update({name: b"MZ" + b"\0" * 62 for name in launchers})
+    path = archive_file(tmp_path, files, "tar.gz")
+    artifact = artifact_for(path, installed=sum(map(len, files.values())))
+    kwargs = {"model_layout": None, "runtime_environment": {
+        "kind": "prebuilt_archive", "entrypoint": "python/bin/python3.13"},
+        "artifacts": [artifact], "linux_native": True}
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_python", lambda value: None)
+    monkeypatch.setattr(runner_artifacts, "_check_cuda_training_python", lambda value: None)
+    with pytest.raises(PlanError, match="binary_platform_mismatch"):
+        inspect_file_artifact(artifact, path, budget=ReadBudget(), **kwargs)
+    facts = inspect_file_artifact(artifact, path, budget=ReadBudget(), cuda_training_python=True, **kwargs)
+    assert facts["file_count"] == 7 and facts["runtime_projection"]["excluded_file_count"] == 6
+    root = tmp_path / "projected"
+    root.mkdir(mode=0o700)
+    runner_artifacts._extract(path, root, artifact, ReadBudget(), cuda_training_python=True)
+    assert (root / "python/bin/python3.13").is_file()
+    assert all(not (root / name).exists() for name in launchers)
+    files["python/lib/python3.13/site-packages/pip/_vendor/distlib/unexpected.exe"] = b"MZ" + b"\0" * 62
+    path = archive_file(tmp_path, files, "tar.gz")
+    artifact = artifact_for(path, installed=sum(map(len, files.values())))
+    kwargs["artifacts"] = [artifact]
+    with pytest.raises(PlanError, match="binary_platform_mismatch"):
+        inspect_file_artifact(artifact, path, budget=ReadBudget(), cuda_training_python=True, **kwargs)
+
+
+def test_setuptools_launcher_projection_requires_exact_pinned_source_and_owner():
+    from compass_agent.artifact_files import _check_cuda_training_wheel, _cuda_training_wheel_excluded_member
+    from compass_agent.cuda_training_contract import PROFILE_ID, wheel_identity
+    from compass_agent.job_worker import lease_runtime, load_profiles
+
+    runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == PROFILE_ID))
+    pinned = next(item for item in runtime["extra_artifacts"] if wheel_identity(item["source"])[0] == "setuptools")
+    artifact = {**pinned, "name": "setuptools", "version": "84.2.1", "role": "dependency",
+                "format": "wheel", "os": "linux", "architecture": "x86_64"}
+    _check_cuda_training_wheel(artifact)
+    for leaf in ("cli-32.exe", "cli-64.exe", "cli-arm64.exe", "cli.exe",
+                 "gui-32.exe", "gui-64.exe", "gui-arm64.exe", "gui.exe"):
+        member = "setuptools/" + leaf
+        assert _cuda_training_wheel_excluded_member(artifact, member)
+        assert not _cuda_training_wheel_excluded_member({**artifact, "name": "other"}, member)
+        assert not _cuda_training_wheel_excluded_member({**artifact, "version": "84.2.0"}, member)
+    assert not _cuda_training_wheel_excluded_member(artifact, "setuptools/unexpected.exe")
+    with pytest.raises(PlanError, match="invalid_cuda_training_wheel_projection"):
+        _check_cuda_training_wheel({**artifact, "checksum": "sha256:" + "0" * 64})
+
+
+def test_setuptools_proven_pe_data_projection_retains_all_record_checks(tmp_path, monkeypatch):
+    from compass_agent import artifact_files
+
+    members = ["setuptools/" + leaf for leaf in (
+        "cli-32.exe", "cli-64.exe", "cli-arm64.exe", "cli.exe",
+        "gui-32.exe", "gui-64.exe", "gui-arm64.exe", "gui.exe")]
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", tag="py3-none-any",
+        changes={name: b"MZ" + b"\0" * 62 for name in members})
+    original = path.read_bytes()
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_wheel", lambda value: None)
+    predicate = artifact_files._cuda_training_wheel_excluded_member
+    monkeypatch.setattr(artifact_files, "_cuda_training_wheel_excluded_member",
+        lambda artifact, member: predicate({**artifact, "name": "setuptools", "version": "84.2.1"}, member))
+    with pytest.raises(PlanError, match="binary_platform_mismatch"):
+        inspect(artifact, path, environment=environment)
+    facts = inspect_file_artifact(artifact, path, model_layout=None, runtime_environment=environment,
+        artifacts=[artifact], budget=ReadBudget(), cuda_training_wheels=True)
+    assert facts["runtime_projection"]["excluded_file_count"] == 8
+    assert "wheel_record_verified" in facts["checks"]
+    assert path.read_bytes() == original
+
+
+def test_fixed_terminfo_projection_counts_case_distinct_and_relative_alias_data(tmp_path, monkeypatch):
+    from compass_agent import artifact_files, runner_artifacts
+
+    files = {"python/bin/python3.13": dynamic_elf(),
+             "python/share/terminfo/a/adm1178": b"synthetic terminfo"}
+    aliases = [tar_link("python/share/terminfo/1/1178", "../a/adm1178"),
+               tar_link("python/share/terminfo/2/2621A", "../a/adm1178"),
+               tar_link("python/share/terminfo/2/2621a", "../a/adm1178")]
+    path = archive_file(tmp_path, files, "tar.gz", aliases)
+    artifact = artifact_for(path, installed=sum(map(len, files.values())))
+    options = {"model_layout": None, "runtime_environment": {
+        "kind": "prebuilt_archive", "entrypoint": "python/bin/python3.13"},
+        "artifacts": [artifact], "linux_native": True}
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_python", lambda value: None)
+    monkeypatch.setattr(runner_artifacts, "_check_cuda_training_python", lambda value: None)
+    with pytest.raises(PlanError, match="unsupported_archive_entry"):
+        inspect_file_artifact(artifact, path, budget=ReadBudget(), **options)
+    facts = inspect_file_artifact(artifact, path, budget=ReadBudget(), cuda_training_python=True, **options)
+    assert facts["file_count"] == 2
+    assert facts["runtime_projection"]["excluded_symlink_count"] == 3
+    assert facts["runtime_projection"]["discarded_terminfo_entry_count"] == 4
+    with pytest.raises(PlanError, match="archive_entry_limit"):
+        inspect_file_artifact(artifact, path, budget=ReadBudget(), cuda_training_python=True,
+                              archive_entry_limit=4, **options)
+    root = tmp_path / "projected"
+    root.mkdir(mode=0o700)
+    runner_artifacts._extract(path, root, artifact, ReadBudget(), cuda_training_python=True)
+    assert (root / "python/bin/python3.13").is_file()
+    assert not (root / "python/share/terminfo").exists()
+
+
+@pytest.mark.parametrize("name,target", [
+    ("python/share/terminfo/a/bad", "/outside"),
+    ("python/share/terminfo/a/bad", "../../../../outside"),
+    ("python/bin/unsafe", "../lib/provider.so"),
+])
+def test_fixed_terminfo_projection_does_not_broaden_link_escape_rules(tmp_path, monkeypatch, name, target):
+    from compass_agent import artifact_files
+
+    files = {"python/bin/python3.13": dynamic_elf()}
+    path = archive_file(tmp_path, files, "tar.gz", [tar_link(name, target)])
+    artifact = artifact_for(path, installed=sum(map(len, files.values())))
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_python", lambda value: None)
+    with pytest.raises(PlanError, match="unsupported_archive_entry"):
+        inspect_file_artifact(artifact, path, model_layout=None, runtime_environment={
+            "kind": "prebuilt_archive", "entrypoint": "python/bin/python3.13"},
+            artifacts=[artifact], budget=ReadBudget(), linux_native=True, cuda_training_python=True)
+
+
+def test_discarded_terminfo_still_rejects_exact_duplicates_and_retained_case_collisions():
+    from compass_agent.artifact_files import _Inventory
+
+    inventory = _Inventory()
+    inventory.add_discarded_terminfo("python/share/terminfo/2/2621A", False, 0)
+    inventory.add_discarded_terminfo("python/share/terminfo/2/2621a", False, 0)
+    with pytest.raises(PlanError, match="duplicate_archive_path"):
+        inventory.add_discarded_terminfo("python/share/terminfo/2/2621A", False, 0)
+    inventory.add("bin/Keep", False, 1)
+    with pytest.raises(PlanError):
+        inventory.add("bin/keep", False, 1)

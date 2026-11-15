@@ -28,10 +28,12 @@ import threading
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote
 
 from .artifact_files import inspect_file_artifact
 from .artifact_io import CHUNK_BYTES, MAX_READ_BYTES, ReadBudget, hash_stream, open_regular
 from .cli import write_report
+from .cuda_training_contract import is_cuda_training_request
 from .mlx_contract import MLX_ADAPTER, MLX_REQUEST_KINDS, is_mlx_request
 from .planning_validation import PlanError
 from .runner import prompt_format
@@ -161,6 +163,8 @@ def stage_mlx(spec, runtime_path, wheel_paths, model_paths, job_dir, draft_paths
     Measurement facts are path-free. On failure only this call's directories
     are removed (``runner_staging_cleanup_failed`` if not).
     """
+    if is_cuda_training_request(spec):
+        validate_request(spec)
     created = []
     try:
         wheels, files = spec["runtime_extras"], spec["model"]["files"]
@@ -184,24 +188,36 @@ def stage_mlx(spec, runtime_path, wheel_paths, model_paths, job_dir, draft_paths
         _snapshot(runtime_path, snapshot, runtime, budget)
         measurements = {"runtime": inspect_file_artifact(
             runtime, snapshot, model_layout=None, runtime_environment=spec["runtime_environment"],
-            artifacts=[runtime], budget=budget)}
-        _extract(snapshot, runtime_dir, runtime, budget)
+            artifacts=[runtime], budget=budget, **(
+                {"linux_native": True, "archive_entry_limit": 8192, "cuda_training_python": True}
+                if is_cuda_training_request(spec) else {}))}
+        _extract(snapshot, runtime_dir, runtime, budget, **(
+            {"archive_entry_limit": 8192, "cuda_training_python": True} if is_cuda_training_request(spec) else {}))
         read = budget.consumed
         staged_wheels, checks = [], []
+        native_measurements = [measurements["runtime"]]
         for source, wheel in zip(wheel_paths, wheels):
-            destination = wheel_dir / wheel["source"].rsplit("/", 1)[-1]
+            destination = wheel_dir / unquote(wheel["source"].rsplit("/", 1)[-1])
             copy_budget = ReadBudget(wheel["download_bytes"])
             _snapshot(source, destination, wheel, copy_budget)
             payload = _zip_payload(destination)
+            if is_cuda_training_request(spec) and payload != wheel["installed_bytes"]:
+                raise PlanError("artifact_installed_size_mismatch")
             # The pinned unit is the wheel file; its installed size is what its zip declares.
-            wheel_budget = ReadBudget(2 * wheel["download_bytes"] + 2 * payload + 16 * CHUNK_BYTES)
+            wheel_budget = ReadBudget(2 * wheel["download_bytes"] + 4 * payload + 16 * CHUNK_BYTES)
             facts = inspect_file_artifact(
                 dict(wheel, installed_bytes=payload), destination, model_layout=None,
                 runtime_environment=spec["python_environment"], artifacts=wheels, budget=wheel_budget,
-                wheel_closure=True)
+                wheel_closure=True, **({"archive_entry_limit": 32768, "cuda_training_wheels": True}
+                                      if is_cuda_training_request(spec) else {}))
             checks.append(facts["checks"])
+            native_measurements.append(facts)
             staged_wheels.append(destination)
             read += copy_budget.consumed + wheel_budget.consumed
+        if is_cuda_training_request(spec):
+            from .artifact_files import verify_linux_native_closure
+
+            verify_linux_native_closure(native_measurements, spec["python_environment"]["python_version"])
         measurements["wheels"] = {"count": len(staged_wheels),
                                   "checks": sorted({check for item in checks for check in item})}
         identities, methods, model_read = _stage_files(model_dir, model_paths, files)
@@ -259,10 +275,12 @@ class MlxRunner:
     output equals the target model's own greedy output.
     """
 
+    _accepts_request = staticmethod(is_mlx_request)
+
     def __init__(self, spec, runtime_path, wheel_paths, model_paths, workspace, *, approved_digest,
                  draft_paths=()):
         digest = validate_request(spec)
-        if not is_mlx_request(spec) or "session" in spec:
+        if not self._accepts_request(spec) or "session" in spec:
             # A chat session is served by chat_session.MlxChatServer, never as one generation.
             raise PlanError("invalid_runner_request")
         if approved_digest != digest:

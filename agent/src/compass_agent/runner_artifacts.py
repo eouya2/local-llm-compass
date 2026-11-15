@@ -23,7 +23,9 @@ import zipfile
 import zlib
 
 from .artifact_files import (
-    _ChargedReader, _Inventory, _TarInfo, _safe_name, inspect_file_artifact,
+    _ChargedReader, _Inventory, _TarInfo, _check_cuda_training_python, _cuda_training_python_excluded_member,
+    _measure_member, _safe_name, inspect_file_artifact,
+    _cuda_training_terminfo_link, _cuda_training_terminfo_member,
 )
 from .artifact_io import CHUNK_BYTES, ReadBudget, open_regular
 from .model_cache import required_free_bytes
@@ -153,19 +155,28 @@ def _directories(root, name):
             raise PlanError("archive_path_collision")
 
 
-def _extract(snapshot, root, artifact, budget):
+def _extract(snapshot, root, artifact, budget, *, archive_entry_limit=4096, cuda_training_python=False):
     """Extract into ``root`` (which may already hold another archive); return file directories.
 
     A member that would replace anything already present is ``archive_path_collision``.
     """
     # inspect_file_artifact already validated this private immutable snapshot.
     # Reuse its inventory rules as a second boundary on destination creation.
-    inventory = _Inventory()
+    if cuda_training_python:
+        _check_cuda_training_python(artifact)
+    inventory = _Inventory(entry_limit=archive_entry_limit)
 
     def member(name, directory, size, handle=None):
-        name = inventory.add(name, directory, size)
+        add = (inventory.add_discarded_terminfo
+               if cuda_training_python and _cuda_training_terminfo_member(name) else inventory.add)
+        name = add(name, directory, size)
         if inventory.total > artifact["installed_bytes"]:
             raise PlanError("artifact_installed_size_mismatch")
+        if cuda_training_python and _cuda_training_python_excluded_member(name):
+            if not directory:
+                _measure_member(handle, size, budget)
+                inventory.files[name] = False
+            return
         if directory:
             _directories(root, name)
         else:
@@ -210,6 +221,12 @@ def _extract(snapshot, root, artifact, budget):
                 archive = stack.enter_context(tarfile.open(fileobj=reader, mode="r|", tarinfo=_TarInfo))
                 for entry in archive:
                     if entry.issym():
+                        if cuda_training_python and _cuda_training_terminfo_member(entry.name):
+                            if entry.size:
+                                raise PlanError("unsupported_archive_entry")
+                            name = inventory.add_discarded_terminfo(entry.name, False, 0)
+                            inventory.discarded_terminfo_links[name] = _cuda_training_terminfo_link(name, entry.linkname)
+                            continue
                         if entry.size or "/" in entry.linkname:
                             raise PlanError("unsupported_archive_entry")
                         target = _safe_name(entry.linkname, False)
@@ -233,10 +250,15 @@ def _extract(snapshot, root, artifact, budget):
     # No links exist while directories/files are being written. The shared
     # inventory rejects aliases as parents, cycles, and non-file destinations.
     for name, target in inventory.links.items():
+        if cuda_training_python and (
+                _cuda_training_python_excluded_member(name) or _cuda_training_python_excluded_member(target)):
+            if _cuda_training_python_excluded_member(name) != _cuda_training_python_excluded_member(target):
+                raise PlanError("invalid_cuda_training_python_projection")
+            continue
         if os.path.lexists(root / name):
             raise PlanError("archive_path_collision")
         (root / name).symlink_to(target.rsplit("/", 1)[-1])
-    return sorted({name.rpartition("/")[0] for name in inventory.files})
+    return sorted({name.rpartition("/")[0] for name, materialized in inventory.files.items() if materialized})
 
 
 def _single_file_layout(artifact, path):

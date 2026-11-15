@@ -1,6 +1,6 @@
 # 런타임 프로필 고정 표 (`runtime-profiles-v2`)
 
-서버가 설치 계획의 `changes`와 작업 lease의 `runtime`을 만들 때 쓰는 HW 소유 고정 표입니다(D4/D5). 서버는 런타임 URL·해시·크기를 직접 정하지 않고 이 표에서 그대로 가져옵니다. GPU가 있으면 GPU 프로필을, 없거나 쓸 수 없으면 CPU 프로필을 씁니다.
+서버가 설치 계획의 `changes`와 작업 lease의 `runtime`을 만들 때 쓰는 HW 소유 고정 표입니다(D4/D5). 서버는 런타임 URL·해시·크기를 직접 정하지 않고 이 표에서 그대로 가져옵니다. 추론과 학습 런타임은 `name`과 `backend`를 함께 구분합니다. 추론용 CUDA 성공은 CUDA 학습 가능성이나 학습 성능의 근거가 아닙니다.
 
 - 데이터: [`contracts/runtime-profiles.json`](../contracts/runtime-profiles.json)
 - 스키마: [`contracts/runtime-profiles.schema.json`](../contracts/runtime-profiles.schema.json) (JSON Schema Draft 2020-12)
@@ -9,7 +9,7 @@
 
 ## 대상
 
-[llama.cpp b12110](https://github.com/ggml-org/llama.cpp/releases/tag/b12110)(commit `cd959bae99ff4bed22bef2604f45241c09bbb8c8`) 공식 prebuilt만 담습니다. 라이선스는 MIT입니다([LICENSE](https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE)). CUDA 프로필의 추가 압축 파일(cudart·cuBLAS 라이브러리)은 같은 release의 `cudart-llama-…` asset이며 NVIDIA CUDA 재배포 라이브러리입니다.
+[llama.cpp b12110](https://github.com/ggml-org/llama.cpp/releases/tag/b12110)(commit `cd959bae99ff4bed22bef2604f45241c09bbb8c8`) 공식 prebuilt의 라이선스는 MIT입니다([LICENSE](https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE)). llama.cpp CUDA 프로필의 추가 압축 파일은 같은 release의 `cudart-llama-…` asset이며 NVIDIA CUDA 재배포 라이브러리입니다. 별도의 MLX wheel 프로필과 PyTorch CUDA 학습 wheel 프로필은 아래 절에서 구분합니다.
 
 | 프로필 id | os / arch | backend | GPU vendor | 실행 환경 | 최소 driver | asset (+추가) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -22,6 +22,7 @@
 | `llama-cpp-b12110-cuda12-linux-x86-64` | linux / x86_64 | cuda | nvidia | native_host, wsl | 570.26 | `…-ubuntu-cuda-12.8-x64` + `cudart-…-cuda-12.8-x64` |
 | `llama-cpp-b12110-vulkan-linux-x86-64` | linux / x86_64 | vulkan | amd, intel | native_host | — | `llama-b12110-bin-ubuntu-vulkan-x64.tar.gz` |
 | `llama-cpp-b12110-vulkan-linux-aarch64` | linux / aarch64 | vulkan | amd, intel | native_host | — | `llama-b12110-bin-ubuntu-vulkan-arm64.tar.gz` |
+| `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64` | linux / x86_64 | cuda (`pytorch`) | nvidia | native_host, wsl | 580.65.06 | standalone CPython + 고정 PyTorch cu130 wheel closure |
 
 네이티브 Windows는 범위 밖이라 프로필이 없습니다. Windows 사용자는 WSL2에서 agent를 실행하며, HW-01에서 `system.os = linux`, `execution_context = wsl`이므로 Linux x86_64 CPU 프로필과 CUDA x86_64 프로필(WSL 허용)에 해당합니다. Vulkan 프로필은 WSL을 허용하지 않습니다.
 
@@ -50,8 +51,9 @@
    - 어떤 `gpu_inventory.devices[*]`의 관측 `vendor`가 `accelerator.vendors`에 있음
    - 관측 `system.execution_context`가 `accelerator.execution_contexts`에 있음(unknown은 macOS/Apple에서만 native_host로 취급)
    - `min_driver_version`이 있으면 그 장치의 관측 `driver_version`이 점으로 나눈 정수 비교로 이상
-   - x86_64 CUDA는 해당하는 것 중 가장 높은 것(13 > 12)만
+   - 같은 `runtime.name` 안에서 CUDA 버전을 비교합니다. llama.cpp x86_64 추론은 해당하는 것 중 가장 높은 것(13 > 12)만 선택하며, 별도 PyTorch 학습 프로필과 대체하거나 합치지 않습니다.
    - GPU 메모리 예산은 장치의 `memory_pool_ids` pool(`dedicated_vram` 또는 `shared_system`)의 available bytes. pool이 없으면 GPU 후보 없음(추측 금지)
+   - GPU 프로필 유일 키는 `(os, architecture, runtime.name, backend, min_driver_version)`입니다. PyTorch 학습은 관측 compute capability가 8.0 이상이어야 하며, 미확인 값으로 가능하다고 추측하지 않습니다.
 - 값이 `null`(unknown), `other`, `windows`, `x86`, `armv7l`이거나 표에 없는 조합이면 프로필이 없습니다. 비슷한 플랫폼으로 대체하거나 기본 프로필을 고르지 않습니다.
 
 ## 필드
@@ -60,15 +62,15 @@
 | --- | --- |
 | `id` | 안정적인 프로필 id. BE id 패턴의 부분집합(`^[a-z0-9][a-z0-9-]{0,127}$`) |
 | `platform.os`, `platform.architecture` | 선택 키(HW-01 값) |
-| `runtime.kind/name/version/backend` | `package` / `llama.cpp` / `b12110` / `cpu`·`metal`·`cuda`·`vulkan` |
+| `runtime.kind/name/version/backend` | llama.cpp는 `package/llama.cpp/b12110`, MLX는 `python-wheels/mlx-lm/0.32.2/mlx`, CUDA 학습은 `python-wheels/pytorch/2.9.1+cu130/cuda` |
 | `runtime.source_revision` | release tag가 가리키는 upstream commit |
 | `accelerator` | CPU는 `null`. GPU는 `backend`(runtime.backend와 같음), `vendors`, `execution_contexts`, `min_driver_version`(없으면 `null`), llama.cpp `--device` 이름 `device`(`MTL0`/`CUDA0`/`Vulkan0`) |
-| `artifact.source/checksum/download_bytes/installed_bytes/format` | GitHub release asset HTTPS URL, `sha256:<hex>`, 압축 파일 크기, 압축 해제 payload 합계, `tar.gz` |
-| `extra_artifacts[]` | 같은 runtime 디렉터리에 함께 푸는 추가 압축 파일. 현재 CUDA의 `role: cuda_runtime` 하나. 필드는 `artifact`와 같음 |
-| `entrypoint` | 압축 해제 루트 기준 `llama-completion` 상대 경로 |
+| `artifact.source/checksum/download_bytes/installed_bytes/format` | release 또는 standalone CPython HTTPS URL, `sha256:<hex>`, 압축 파일 크기, 압축 해제 payload 합계, `tar.gz` |
+| `extra_artifacts[]` | llama.cpp CUDA는 `role: cuda_runtime` 압축 파일. MLX/PyTorch는 `role: python_wheel`, `format: wheel`인 전체 의존성 closure(NVIDIA CUDA wheel 포함). 기존 MLX의 `installed_bytes`는 고정 wheel 파일 크기(`download_bytes`); 새 PyTorch CUDA profile은 실측한 비압축 일반 파일 payload 합계이며 staging에서 ZIP 목록·RECORD와 함께 재검증 |
+| `entrypoint` | 압축 해제 루트 기준 `llama-completion` 또는 standalone `python/bin/python3.<minor>` 상대 경로 |
 | `privilege` | `user`(관리자 권한 없음, 격리 작업 공간에만 설치) |
 | `description` | 동의 화면에 보일 변경 설명 |
-| `license.spdx_id`, `license.url` | `MIT`, tag 고정 LICENSE URL |
+| `license.spdx_id`, `license.url` | llama.cpp/MLX는 MIT, PyTorch 프로필은 BSD-3-Clause 및 고정 upstream LICENSE URL. 개별 wheel 라이선스와 NVIDIA CUDA EULA는 별도 적용 |
 | `verified[]` | 저장소에 있는 실제 실행 증적만 인용(`developer_cpu_smoke` / `developer_gpu_smoke`). 빈 배열은 미검증 |
 
 ## lease `runtime` (D5 v2)
@@ -133,32 +135,80 @@ CPU 세 기록은 upstream CI 전용 260K 모델 16 token smoke입니다. 어느
 PYTHONUTF8=1 PYTHONPATH=agent/src python -m pytest agent/tests/test_runtime_profiles.py -q
 ```
 
-## CUDA 학습: Spark의 기존 로컬 framework image
+## CUDA 학습 제품 프로필 v1
 
-`agent/src/compass_agent/cuda_training_child.py`는 PyTorch·Transformers·PEFT의 실제 native CUDA 학습 worker입니다. LoRA는 bf16 base, QLoRA는 bitsandbytes NF4·double quantization·bf16 compute를 사용합니다. 같은 greedy 설정으로 학습 전/후 응답과 validation loss를 측정하고, adapter를 safetensors로 저장한 뒤 새 base에 재로딩해 출력이 정확히 같은지 확인합니다. CC0 예제의 반복 학습 사실을 외우는 실험이며 독립 일반화 평가가 아닙니다.
+고정 ID는 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64`, runtime은 `kind=python-wheels`, `name=pytorch`, `backend=cuda`, `version=2.9.1+cu130`입니다. Linux x86_64의 native host 또는 WSL에서 NVIDIA driver **580.65.06 이상**, 관측 compute capability **8.0 이상**을 요구합니다. Linux aarch64/Spark의 기존 이미지, 네이티브 Windows, 컨테이너를 이 프로필로 대체하지 않습니다.
+  기존 archive 기본 entry 상한 4096은 유지합니다. 별도 PyTorch CUDA 요청은 불변 profile의 SHA-256·개별 크기·총 payload를 검증한 뒤에만 CPython archive 8192 / wheel 32768의 유한 상한을 사용합니다. 실제 Linux CPython archive는 4563 entries이므로 기존 기본 상한으로는 준비할 수 없습니다. 전역 설정 변경이나 검사 생략은 없습니다.
 
-확인한 기존 로컬 이미지 ID는 `sha256:af419b805f5a73ed14de1ca7ce9a18f85d9bbf7ab2c60e3b87600088f4f6fab5`입니다. registry RepoDigest는 없으므로 다운로드 가능한 OCI 배포물이나 Python wheel-closure 프로필로 취급하지 않습니다. 설치된 버전은 PyTorch `2.14.0a0+b2c75dd062.nv26.9.68203377`, Transformers `5.17.0`, PEFT `0.21.2`, Accelerate `1.15.0`, bitsandbytes `0.50.2`, safetensors `0.8.0`, tokenizers `0.23.2`입니다. NVIDIA GB10 CUDA 장치와 compute capability 12.1을 확인했습니다. worker는 이 버전·장치 범위가 아니면 학습을 거부합니다.
+준비는 사용자 권한 작업 공간에서 **standalone CPython과 전체 고정 wheel을 자동 다운로드**하고 SHA-256·크기·archive/wheel 구조와 의존성을 확인한 다음, 해당 Python 안에 offline 설치하는 방식입니다. 시스템 Python, `apt`, 시스템 CUDA toolkit 설치, driver 수정은 필요하지 않습니다. CPython은 `python-build-standalone`의 `x86_64-unknown-linux-gnu-install_only.tar.gz`이며, Torch wheel은 공식 `https://download.pytorch.org/whl/cu130/` 또는 공식 배포 mirror `https://download-r2.pytorch.org/whl/cu130/`의 URL-encoded local version `2.9.1%2Bcu130`을 사용합니다. NVIDIA 라이브러리도 `python_wheel`이지 llama.cpp의 `cuda_runtime` archive가 아닙니다.
 
-재현 도구 `tools/measure_cuda_training.py`는 위 이미지 안에서 실행하며, 측정된 CC0 revision **`85575f5ada9a2f39228c577641218eac27426e4c`**만 허용합니다. 형식 이름을 정정한 현재 `8b8c774e...` manifest를 과거 측정에 몰래 대입하지 않습니다. [측정 당시 데이터](https://github.com/eouya2/local-llm-compass/tree/4419f171959574aa74621046a29d72620b7b76eb/datasets/compass-ko-sample-v1)를 `git archive 4419f171959574aa74621046a29d72620b7b76eb datasets/compass-ko-sample-v1`로 추출하고 worker·재현 도구와 함께 **자기 임시 작업 디렉터리**에 둡니다. 이 디렉터리만 `/job`으로 mount합니다. `--download-model`은 공개 `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca`를 그 안에 내려받습니다. worker는 네트워크를 쓰지 않고 모델 각 파일·CC0 manifest/파일의 크기와 SHA-256을 검사합니다. 시스템 패키지·드라이버·기존 이미지는 변경하지 않습니다.
+PyTorch 자체 라이선스는 **BSD-3-Clause**입니다([v2.9.1 LICENSE](https://github.com/pytorch/pytorch/blob/v2.9.1/LICENSE)). 이 값이 모든 의존성의 라이선스를 뜻하지 않습니다. 각 wheel의 실제 배포 metadata/동봉 라이선스와 NVIDIA CUDA 라이브러리의 [EULA](https://docs.nvidia.com/cuda/eula/index.html)가 각각 적용됩니다.
 
-```sh
-# 위 이미지에서 실행. /job 전체가 소유한 임시 디렉터리여야 합니다.
-python /job/tools/measure_cuda_training.py --workspace /job \
-  --dataset /job/datasets/compass-ko-sample-v1 \
-  --worker /job/agent/src/compass_agent/cuda_training_child.py --download-model
-```
+### 고정 배포물 receipt
 
-기본 측정은 workload별 64회, rank 8, 마지막 8개 layer의 q_proj/v_proj, batch 1, sequence 128, 학습률 0.0005, seed 17입니다. 각 child는 600초로 제한하며 LoRA/QLoRA를 별도 프로세스로 실행합니다. 입력 허용 상한은 200회/rank 32/batch 4/sequence 512/학습률 0.001입니다. 결과의 `metrics`는 현재 C13 `TrainingMetrics` 필드와 같고, 추가 `evidence`에는 버전·정밀도·학습 손실·모델/데이터 무결성·재로딩 결과를 분리합니다.
+| 배포물 | 개수 / entries | 다운로드 bytes | 비압축 일반 파일 payload bytes |
+| --- | --- | --- | --- |
+| CPython 3.13.18 Linux x86_64 archive | 1개 / 4,563 entries | 77,155,083 | 264,234,651 |
+| 전체 wheel closure | 58개 | 2,827,989,649 | 4,915,235,344 |
 
-**제품 dispatch는 연결되지 않았습니다.** 현재 제품 lease는 모델 형식 gguf/mlx와 llama.cpp/mlx-lm runtime만 허용하고 학습 validator는 MLX를 요구합니다. CUDA 후보를 열려면 (1) 공개 safetensors 모델 파일 manifest, (2) 배포 가능한 SHA-256 고정 Python/CUDA wheel closure 또는 registry digest·license·크기·장치 조건을 갖춘 OCI runtime 계약, (3) backend 계획/동의/lease의 명시적인 CUDA 학습 binding, (4) agent의 검증된 데이터 다운로드·bounded process·갱신/취소/result 업로드 dispatch를 함께 구현해야 합니다. 기존 MLX 필드에 CUDA 값을 넣거나 로컬 이미지의 존재만으로 지원 가능 후보를 만들지 않습니다.
+CPython archive SHA-256은 `50c774f6674740739f791c05a9177ed03e2fe02abebda9bca3512eb7309b37cc`, 공식 cu130 Torch cp313 wheel SHA-256은 `bdec3d5e26a472d292ec48d9d56e3feda86f3e60744cb49c92603502ba34d331`입니다. Torch wheel은 12,232 entries이며 가장 큰 단일 member는 547,757,673 bytes입니다. 각 파일의 실제 URL·SHA-256·크기는 고정 표를 따릅니다. Linux amd64 marker 환경에서 받은 전체 closure와 공개 배포 metadata로 pin을 확인했으며, 비압축 payload는 배포물 내부 일반 파일의 합계이지 pip 설치 후 총 디스크 사용량이나 GPU 메모리 요구량이 아닙니다.
 
-측정 이미지 안의 Python은 `3.12.3`입니다(호스트 Python 버전과 별개). `seconds`/`seconds_per_iter`는 GPU 동기화를 포함한 **학습 loop만**의 시간이며 모델 로딩·전후 생성·새 base 재로딩 시간은 포함하지 않습니다. 이 이미지에서는 0.6B 모델의 첫 load/reload도 수분이 걸렸으므로 이 수치를 전체 작업 지연으로 표시하면 안 됩니다. bitsandbytes는 CUDA 13.4 전용 binary가 없어 13.2 binary를 선택했다고 보고했습니다. NF4는 패키지 import가 아니라 실제 학습과 동일 정밀도의 새 base 재로딩까지 성공한 기록만 근거로 삼습니다. 특히 `prepare_model_for_kbit_training`이 비양자화 layer를 fp32로 바꾸므로 reload에도 같은 준비를 적용해야 합니다.
+### 불변 단일 GPU runtime projection
 
-실제 Spark 측정(동일 Qwen3 0.6B revision·CC0 revision·위 기본 64회 설정):
+`cuda-training-runtime-projection-v1`은 고정 CPython의 Tcl/Tk·tkinter·관련 data를 제외합니다.
+`/tools/deps/lib` RUNPATH를 가진 GUI DSO를 포함한 원본 archive의 SHA-256·모든 entry 경로/크기·총 payload는
+그대로 검사하지만 GUI를 staging하거나 ELF closure에 허용하지 않습니다. idlelib icon은 보존합니다.
+같은 headless profile에서 사용하지 않는 **`python/share/terminfo` 전체 subtree**도 제외합니다.
+이 고정 자료의 1,038개 alias 중 300개는 다른 하위 디렉터리를 가리키며 case-distinct Linux 이름도 있으므로,
+버려지는 namespace 안에서만 원본 경로·정확 중복·크기·총 entry cap을 case-sensitive하게 계산합니다.
+그 링크는 파일시스템에서 따라가거나 생성하지 않으며 target도 해당 subtree 안으로 정규화되어야 합니다.
+실제 staging되는 runtime의 casefold 충돌 검사·동일 디렉터리 링크 제한은 그대로입니다.
+`installed_bytes`는 제외 전 원본 payload의 보수적 상한입니다.
 
-| workload | validation loss 전 → 후 | 키워드 적중 전 → 후 | 학습 s/iter | GPU peak allocated bytes | adapter 파일 합계 bytes | 새 base 재로딩 |
-| --- | --- | --- | --- | --- | --- | --- |
-| LoRA bf16 | 4.43240 → 0.58442 | 0/8 → 5/8 | 0.026730 | 1,440,537,600 | 1,321,253 | greedy 출력 일치 |
-| QLoRA NF4 | 4.62175 → 0.58641 | 0/8 → 6/8 | 0.032439 | 1,115,090,944 | 1,321,253 | greedy 출력 일치 |
+같은 정확한 CPython archive에 data로 동봉된 `pip/_vendor/distlib/`의 Windows launcher
+`t32.exe`, `t64-arm.exe`, `t64.exe`, `w32.exe`, `w64-arm.exe`, `w64.exe`도 고정 경로로만 제외합니다.
+전체 원본 hash·모든 entry 크기·총 payload 검증은 그대로이며 이 목록 밖의 외국 플랫폼 바이너리는 계속 거부합니다.
+설치 projection의 일반 파일 읽기는 원본 pin/파일 크기에 결합된 `ReadBudget`을 사용하며 공통 reader의 제한을 해제하지 않습니다.
+고정 `setuptools-84.2.1` wheel에서도 확인된 `setuptools/cli-32.exe`, `cli-64.exe`, `cli-arm64.exe`, `cli.exe`,
+`gui-32.exe`, `gui-64.exe`, `gui-arm64.exe`, `gui.exe` 8개만 같은 방식으로 제외합니다.
+원본 wheel의 모든 byte·RECORD는 검사하고 실제 설치본에서 import 전에 제거합니다. 각 제외 경로는
+고정 wheel 이름·버전 및 profile의 source/hash와 함께 검증하므로 다른 wheel의 동명 파일을 허용하지 않습니다.
 
-원문 응답 쌍·validation loss·학습 손실 64개·adapter 크기/SHA-256·모델 파일 무결성은 [LoRA 기록](evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [NF4 기록](evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json)에 있습니다. [runtime metadata](evidence/hw04/CUDA_TRAINING_SPARK_RUNTIME.json)는 정확한 버전·이미지 ID·두 실행의 worker SHA-256과 제품 dispatch의 남은 계약을 구분합니다. 이 증적은 native framework 실험이지 제품 작업 생성/동의/lease/취소/result 업로드의 종단 간 성공 증거는 아닙니다.
+사용하지 않는 bitsandbytes CUDA/ROCm/XPU DSO와 외부 MPI/PMIx/InfiniBand/libfabric/UCX가 필요한 선택 NVSHMEM
+plugin은 정확한 고정 경로 목록으로 제외합니다. 원본 wheel은 SHA-256·전체 파일 크기·RECORD를 먼저 검증합니다.
+offline pip 후, 첫 framework import 전에 MIT/BSD 배포물인 다음 **두 DT_RUNPATH 슬롯만** 동일 길이 안에서
+짧은 값과 NUL padding으로 재작성합니다. 원본 license notice와 파생 수정 고지·전후 해시를 보존하고
+선택된 실제 ELF의 ABI·경로·의존성 closure를 엄격하게 재검사합니다.
+
+| 설치본 member | 원본 RUNPATH | projection |
+| --- | --- | --- |
+| `bitsandbytes/libbitsandbytes_cuda130.so` | `/usr/local/cuda-13.0/targets/x86_64-linux/lib` | `$ORIGIN` |
+| `nvidia/cusparselt/lib/libcusparseLt.so.0` | `$ORIGIN:` | **바이트 변경 없음**; 아래의 고정 empty-cwd 정책에 한정한 metadata view `$ORIGIN` |
+| `functorch/_C.cpython-313-x86_64-linux-gnu.so` | `$ORIGIN/../torch/lib:/lib/intel64:/lib/intel64_win:/lib/win-x64:/usr/local/cuda/lib64` | `$ORIGIN/../torch/lib` |
+
+NVIDIA SDK 라이선스에 따라 cuSPARSELt 바이너리는 수정하지 않습니다. 해당 정확한 원본 파일의 trailing-empty
+RUNPATH만 `private-empty-owner-0500-v1` 정책과 함께 해석합니다. projection이 만든 private `empty-cwd`는 소유자만
+접근 가능한 `0500` 빈 디렉터리이며 framework child 시작 직전에 소유권·권한·빈 상태·비-symlink 경로를 검증합니다.
+모든 입출력은 절대 경로이고 로그는 별도 writable job 디렉터리로 보냅니다. 다른 파일의 empty-CWD나
+absolute 경로·미확인 변수/슬롯은 계속 거부합니다.
+
+원본 cache·staged wheel 및 NVIDIA 바이너리는 변경하지 않습니다. MIT/BSD 수정 설치본은 원본 RECORD와
+같다고 표기하지 않고 license notice 참조·수정 고지·전후 해시를 기록합니다. 제외 목록·두 재작성 규칙·변경 없는
+cuSPARSELt metadata 규칙·cwd 정책을 공통 `runtime_bundle_checksum`에 결합하므로 이전 정책의 실측을 재사용할 수 없습니다.
+
+### 고정 학습 recipe v1
+
+- Qwen3의 **마지막 8개 transformer layer**에서 `q_proj`, `v_proj`만 LoRA 대상으로 삼습니다. profile v1은 rank 8, batch 2, sequence 512, 120 iterations에 고정되며 다른 조합을 미측정 상태로 실행하지 않습니다.
+- LoRA alpha는 **2 × rank**, dropout은 **0**, learning rate는 **5e-4**, seed는 **1**입니다.
+- LoRA base는 **BF16**입니다. QLoRA는 bitsandbytes **NF4**, **double quantization**, **BF16 compute**를 사용합니다. 단순 CUDA import나 추론 성공을 이 학습 경로의 검증으로 보지 않습니다.
+- CPython/wheel 준비·모델 파일 검증·학습 실행은 서로 구분합니다. wheel의 해시/크기 검증은 GPU 학습 측정이나 end-to-end 제품 작업 성공 증거가 아닙니다.
+- `tools/measure_cuda_training_product.py --yes`는 정확한 최대 다운로드 bytes를 안내한 뒤 실행하는 **로컬 측정**입니다. `local-cuda-training-measurement-run-v1` / `scope=local_measurement` / `authorization=explicit_local_measurement_approval`을 사용하며 서버 lease를 구성하지 않습니다. 측정 JSON의 `server_consent_verified=false`는 자원 실측과 서버 plan·동의·제품 job E2E 증거를 구분합니다. 실제 서버 작업만 `agent-job-cuda-training-run-v1` / `agent_checked_server_lease` 경로를 사용합니다.
+- CUDA `TrainingMetrics.peak_memory_bytes`는 전체 load/train/eval/save/reload 구간의 **Torch allocator reserved peak**인 `torch.cuda.max_memory_reserved()`입니다. `memory_metric=pytorch_cuda_max_memory_reserved`로 명시하고 allocated/reserved 두 값은 별도 evidence에 보존합니다. 이 값은 비-Torch CUDA 할당·다른 process를 포함한 전체 장치 VRAM peak가 아니며, 20%/512 MiB admission headroom도 물리 peak 실측이 아닌 정책입니다.
+
+**이 제품 프로필의 GPU 학습 실측은 아직 없습니다.** `verified`는 빈 배열입니다. llama.cpp CUDA 추론이나 다른 PyTorch 버전의 성공을 이 프로필의 학습 속도·메모리·품질 수치로 전용하지 않습니다.
+
+### 기존 Spark 개발 실험과의 경계
+
+기존 [LoRA 기록](evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [NF4 기록](evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json), [runtime metadata](evidence/hw04/CUDA_TRAINING_SPARK_RUNTIME.json)는 로컬 이미지 `sha256:af419b805f5a73ed14de1ca7ce9a18f85d9bbf7ab2c60e3b87600088f4f6fab5`의 개발 실험입니다. 당시 PyTorch는 `2.14.0a0+b2c75dd062.nv26.9.68203377`, Python은 `3.12.3`, GPU는 GB10(CC 12.1)이었으며, 제품의 Linux x86_64 PyTorch `2.9.1+cu130` wheel closure와 다릅니다.
+
+그 실험은 64회, rank 8, 마지막 8개 layer의 `q_proj/v_proj`, batch 1, sequence 128, learning rate 0.0005, **seed 17**, CC0 dataset revision `85575f5ada9a2f39228c577641218eac27426e4c`를 사용했습니다. 제품 recipe v1의 seed 1이나 새 dataset revision으로 소급해 표기하지 않습니다. 학습 loop 시간은 모델 다운로드·로딩·전후 생성·재로딩 시간을 포함하지 않으며, 기존 기록은 제품 동의/lease/취소/result 업로드의 종단 간 성공이나 독립 일반화 평가의 증거가 아닙니다.

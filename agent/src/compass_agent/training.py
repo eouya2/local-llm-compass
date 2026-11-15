@@ -43,6 +43,7 @@ def download_dataset(fetch, dataset, directory):
         raise DatasetDownloadFailed("dataset_manifest_mismatch") from None
     data = Path(directory) / "data"
     data.mkdir(mode=0o700)
+    _private_text(data / "manifest.json", raw.decode("utf-8"))
     for name in DATA_FILES:
         pin = pins[name]
         status, _, raw = fetch(name, pin["size_bytes"])

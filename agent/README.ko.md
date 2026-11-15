@@ -573,6 +573,70 @@ HW-03 변경에서 실제 수행한 검증:
   - 로그에서 secret/token 문자열 미검출, 컨테이너·임시 디렉터리 삭제. HTTPS, 제품 사용자 인증, Windows/Linux 실장비 진단은 미검증입니다.
 - 2026-11-13: 등록·heartbeat를 구현한 BE #47 `88c1ad2`(로컬 Uvicorn + 일회용 PostgreSQL 16.2)에 이 client를 연결해 등록·heartbeat 성공과 호스트 `online`, 같은 secret 재사용 401, 연결 중 폐기 시 401·`offline`을 확인했습니다. 사용자 신원은 테스트용 주입이었으므로 제품 인증 완료가 아닙니다.
 
+## Linux/WSL NVIDIA 외장 GPU 제품 학습
+
+`pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64`는 `Configuration.backend=pytorch`,
+`runtime.name=pytorch`, `runtime.backend=cuda`로 구분합니다. 기존 llama.cpp CUDA 추론이나
+Apple MLX 요청을 재사용하는 척하지 않습니다. 검증된 CPython 3.13.18 archive와 전체 wheel을
+사용자 작업 디렉터리에 취득하고 해시·RECORD·Linux ABI·ELF 의존성을 검사한 뒤, 해당 인터프리터에
+`pip --isolated --no-index --no-deps --require-hashes`로 설치합니다. 시스템 Python·apt·드라이버는 변경하지 않습니다.
+PyTorch는 BSD-3-Clause이고 NVIDIA CUDA 라이브러리와 bitsandbytes 등은 각 배포물의 별도 라이선스를 따릅니다.
+
+이 고정 profile은 `cuda-training-runtime-projection-v1` 단일 GPU runtime projection도 동의 대상에 포함합니다.
+정확한 CPython archive에서 Tcl/Tk·tkinter 관련 data, headless 학습에서 쓰지 않는 고정 `python/share/terminfo` subtree,
+**실물에서 확인한 pip distlib Windows launcher 6개**를
+제외하고, setuptools 84.2.1의 확인된 Windows launcher 8개 및 wheel의 사용하지 않는 CUDA/ROCm/XPU variant와
+외부 MPI/PMIx/InfiniBand/libfabric/UCX가 필요한 선택 NVSHMEM plugin만 정확한 source/member 소유권으로 제외합니다.
+bitsandbytes CUDA130(MIT)·functorch(BSD)의 **두 RUNPATH 슬롯만** private 설치본에서 안전한 `$ORIGIN` 경로로
+축소하고 license notice와 전후 파생 해시를 기록합니다. **NVIDIA cuSPARSELt 바이너리는 변경하지 않습니다.**
+해당 고정 파일의 `$ORIGIN:` trailing-empty 검색만 metadata view에서 제외하되, 실제 framework child는
+소유자 전용의 비어 있는 `0500` 디렉터리에서 실행합니다. 시작 직전에 경로·소유권·권한·빈 상태를 다시 검증하며,
+모든 입출력 경로는 절대 경로이고 로그는 별도의 writable job 디렉터리에 보존합니다.
+원본 archive/wheel·전체 entry 크기·총 비압축 payload·RECORD 검증은 유지합니다. 수정된 설치본은 원본 RECORD와
+같다고 주장하지 않고 별도 전후 파일 해시를 기록합니다. 제외 목록과 재작성 규칙은 공통 bundle checksum에 결합됩니다.
+기본 MLX/다른 runtime의 경로 허용 규칙은 바꾸지 않으며 호스트 CUDA toolkit·현재 디렉터리 의존성을 허용하지 않습니다.
+
+지원 범위는 Linux x86_64의 native_host/WSL, NVIDIA 드라이버 580.65.06 이상,
+compute capability 8.0 이상 및 실제 BF16 지원입니다. Qwen3-0.6B의 고정 비양자화 safetensors snapshot을
+기반으로 LoRA는 BF16, QLoRA는 NF4 이중 양자화/BF16 연산을 사용합니다. profile v1 recipe는
+q_proj/v_proj, 마지막 8개 layer, rank 8, alpha 16, dropout 0, AdamW learning rate 5e-4,
+batch 2, sequence 512, 120 iterations, seed 1입니다. 같은 non-thinking prompt를 greedy 최대 128 token으로
+학습 전후 평가하며, 저장 adapter를 **신선한 동일 정밀도 base**에 다시 로드해 출력 일치를 검증합니다.
+평가 데이터는 학습 사실 암기 데모이며 일반화 성능 검증이 아닙니다.
+
+완전한 dataset/model/runtime lease는 별도 CUDA 학습 요청으로 인가하고, dataset 파일은 기존 runner channel의
+grant와 SHA-256을 재검증합니다. 오프라인 설치 중에도 취소·lease loss가 동일 process group에 전달됩니다.
+설치·학습·평가·reload는 하나의 timeout을 공유하고, 종료 후 전용 runtime/model/data를 정리합니다.
+CUDA allocated/reserved peak와 host RSS를 구분하며 파일별 adapter checksum을 결과에 기록합니다.
+CUDA의 `TrainingMetrics.peak_memory_bytes`는 `torch.cuda.max_memory_reserved()`이고 측정 JSON의
+`memory_metric`은 `pytorch_cuda_max_memory_reserved`입니다. 이는 **Torch allocator reserved peak**이지
+비-Torch 할당이나 다른 process까지 포함한 전체 장치 VRAM peak가 아닙니다. 기존 20%/512 MiB headroom은
+보수적 admission 정책이며 별도로 측정한 물리 메모리 peak로 표현하지 않습니다.
+
+실제 대상 장비에서 다음 도구가 **제품과 같은 snapshot·recipe 검증·캐시·staging·runner**로 실행합니다.
+별도 Torch 수동 설치나 이미지 변경은 필요하지 않습니다. agent의 기존 `plan` 의존성이 설치된 Python을 사용합니다.
+작업 디렉터리와 출력 상위 디렉터리는 미리 준비해야 하며 출력은 기존 파일을 덮어쓰지 않습니다.
+최대 다운로드 bytes(현재 CPython·전체 wheel·모델 합계 약 4.42 GB)를 출력하고 `--yes`로 로컬 실행을
+명시적으로 승인해야 취득을 시작합니다. 캐시에 있는 파일도 재검증하므로 실제 네트워크 전송량은 더 적을 수 있습니다.
+요청은 `local-cuda-training-measurement-run-v1`, scope는 `local_measurement`이며,
+실제 서버 job lease와 별개입니다. 서버 lease를 만들어 가장하지 않고 manifest authorization은
+`explicit_local_measurement_approval`, 결과의 `server_consent_verified`는 항상 `false`입니다.
+
+```sh
+python tools/measure_cuda_training_product.py --workspace /private/compass-work \
+  --workload lora --output /private/evidence/lora.json --yes
+python tools/measure_cuda_training_product.py --workspace /private/compass-work \
+  --workload qlora --output /private/evidence/qlora.json --yes
+```
+
+성공 시 measurement JSON, 같은 이름의 `-hardware.json`, 실제 `-adapters/`를 보존합니다.
+measurement는 전체 runtime bundle(주 archive + 모든 wheel + recipe profile ID), 모델·dataset revision/checksum,
+정확한 Configuration, CPU/GPU/driver/context, 전용 VRAM에 결합합니다. 그런 실측이 없으면
+제품 후보는 `training_not_measured`이며, 추론 성공이나 Spark 공유 메모리/RSS를 대신 사용하지 않습니다.
+현재 개발 호스트에서 해당 NVIDIA 학습을 실행했다는 주장은 하지 않습니다. Linux/WSL 실장비에서
+두 workload의 학습·평가·reload, 취소·timeout·lease-loss 정리를 확인하는 것이 PR의 남은 실장비 검증 조건입니다.
+과거 Spark의 별도 `cuda_training_child.py`와 측정 도구는 역사적 환경 고정을 그대로 보존합니다.
+
 ## 이후 연결
 
 HW-01은 #35, HW-02 감지기는 #37, HW-03 로컬 계획은 #44, agent 연결 client는 #46으로 develop에 병합됐습니다. 진단 조회·보고서 업로드는 위 D3 경로로 BE 스택에 실제 연결했지만, #13 전체 완료에는 제품 사용자 인증 위에서의 등록·heartbeat·disconnect/lifecycle 통합이 남습니다. HW-03은 로컬 생성기를 제공하지만 전체 manifest/target을 결합한 서버 동의와 REC-06 실데이터 연결은 미완료입니다. HW-04는 위 개발용 CPU 경로만 실측했으며, 제품 설치·모델 실행·전체 HW-05 완료로 대신하지 않습니다.

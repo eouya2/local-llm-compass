@@ -380,3 +380,16 @@ def test_finish_rejects_an_invalid_grace(tmp_path):
     for grace in (0, -1, float("inf"), True, "1"):
         with pytest.raises(PlanError, match="invalid_process_limits"):
             process.finish(grace)
+
+
+@requires_posix
+def test_process_cwd_is_separate_from_private_log_directory(tmp_path):
+    cwd = tmp_path / "empty-cwd"
+    cwd.mkdir(mode=0o500)
+    process = ProcessRunner([sys.executable, "-I", "-c", "import os; print(os.getcwd())"],
+        tmp_path, os.environ.copy(), timeout_seconds=3, log_limit_bytes=4096, process_cwd=cwd)
+    assert process.start().wait()["state"] == "succeeded"
+    assert process.logs()["stdout"].parent == tmp_path
+    assert process.logs()["stdout"].read_text().strip() == str(cwd.resolve())
+    assert list(cwd.iterdir()) == []
+    assert stat.S_IMODE(cwd.stat().st_mode) == 0o500

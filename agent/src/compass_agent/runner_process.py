@@ -54,13 +54,16 @@ class ProcessRunner:
     reason, so its own exit status decides ``succeeded``/``failed``. ``stdin_path``
     (a regular file, never followed through a symlink) replaces /dev/null as stdin;
     ``log_prefix`` names the logs ``<prefix>stdout.log``/``<prefix>stderr.log``.
+    ``process_cwd`` optionally separates the child's cwd from the writable log
+    directory; callers are responsible for their stronger cwd policy checks.
     """
 
     _GRACE_SECONDS = 0.25
     _DRAIN_SECONDS = 0.25
     _POLL_SECONDS = 0.02
 
-    def __init__(self, argv, cwd, env, *, timeout_seconds, log_limit_bytes, stdin_path=None, log_prefix=""):
+    def __init__(self, argv, cwd, env, *, timeout_seconds, log_limit_bytes, stdin_path=None, log_prefix="",
+                 process_cwd=None):
         if (isinstance(timeout_seconds, bool)
                 or not isinstance(timeout_seconds, (int, float))
                 or not math.isfinite(timeout_seconds) or timeout_seconds <= 0
@@ -71,6 +74,7 @@ class ProcessRunner:
             raise PlanError("invalid_process_arguments")
         self._argv = list(argv)
         self._cwd = Path(cwd)
+        self._process_cwd = self._cwd if process_cwd is None else Path(process_cwd)
         self._env = dict(env) if env is not None else None
         self._timeout = timeout_seconds
         self._limit = log_limit_bytes
@@ -115,7 +119,7 @@ class ProcessRunner:
                 if self._stdin is not None:
                     stdin = os.open(self._stdin, os.O_RDONLY | os.O_NOFOLLOW)
                 self._process = subprocess.Popen(
-                    self._argv, cwd=self._cwd, env=self._env,
+                    self._argv, cwd=self._process_cwd, env=self._env,
                     stdin=subprocess.DEVNULL if stdin is None else stdin, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, shell=False, close_fds=True,
                     start_new_session=True,

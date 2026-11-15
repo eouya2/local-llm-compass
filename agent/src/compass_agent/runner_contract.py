@@ -205,6 +205,11 @@ def validate_request(spec):
 
     MLX job requests (``agent-job-mlx-run-v1``) are validated by mlx_contract.
     """
+    if isinstance(spec, dict) and spec.get("schema_version") in (
+            "agent-job-cuda-training-run-v1", "local-cuda-training-measurement-run-v1"):
+        from .cuda_training_contract import validate_cuda_training_request
+
+        return validate_cuda_training_request(spec)
     if isinstance(spec, dict) and spec.get("schema_version") == "agent-job-mlx-run-v1":
         from .mlx_contract import validate_mlx_request
 

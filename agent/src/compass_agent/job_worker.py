@@ -34,6 +34,7 @@ from .planning_validation import CONTRACTS, PlanError, load_json
 from .mlx_contract import (
     build_mlx_request, check_draft_tokenizer, check_model_files, gguf_repo, is_mlx_request, macos_version, model_repo,
 )
+from .cuda_training_contract import build_cuda_training_request, is_cuda_training_request
 from .runner_contract import (
     ADAPTER, COMPLETION, GPU_ADAPTER, GPU_SERVER_ADAPTER, JOB_GPU_REQUEST, JOB_REQUEST, MAX_ARTIFACT_BYTES,
     MAX_DRAFT_TOKENS, MAX_IDLE_SECONDS, MAX_SESSION_SECONDS, MIN_DRAFT_TOKENS, MIN_IDLE_SECONDS, REQUEST_KINDS,
@@ -56,7 +57,8 @@ _MODEL_KEYS = frozenset({"model_id", "revision", "source", "checksum", "size_byt
 _MLX_MODEL_KEYS = _MODEL_KEYS | {"files"}
 # Both may also carry the model's own sampling recommendation (chat sessions use it).
 _OPTIONAL_MODEL_KEYS = _MLX_MODEL_KEYS | {"generation_defaults"}
-_JOB_BACKENDS = {"llama.cpp": frozenset({"cpu", "metal", "cuda", "vulkan"}), "mlx": frozenset({"mlx"})}
+_JOB_BACKENDS = {"llama.cpp": frozenset({"cpu", "metal", "cuda", "vulkan"}), "mlx": frozenset({"mlx"}),
+                 "pytorch": frozenset({"cuda"})}
 MAX_PREVIEW_CHARS = 2000
 _PREVIEW_READ_BYTES = 16 * 1024
 _MIN_CONTEXT, _MAX_CONTEXT, _CONTEXT_STEP = 256, 32768, 256
@@ -91,6 +93,19 @@ _ERROR_CODES = {
     "runtime_install_failed": "RUNTIME_INSTALL_FAILED",
     # The staged draft GGUF's tokenizer metadata differs from the target's (checked before launch).
     "draft_tokenizer_mismatch": "DRAFT_TOKENIZER_MISMATCH",
+    "training_timeout": "RUNNER_TIMEOUT",
+    "native_dependency_missing": "RUNTIME_NATIVE_DEPENDENCY_MISSING",
+    "native_library_collision": "RUNTIME_NATIVE_LIBRARY_COLLISION",
+    "unsupported_native_dependency": "RUNTIME_NATIVE_DEPENDENCY_UNSUPPORTED",
+    "native_glibc_mismatch": "RUNTIME_GLIBC_UNSUPPORTED",
+    "native_cxxabi_mismatch": "RUNTIME_CXXABI_UNSUPPORTED",
+    "wheel_platform_mismatch": "RUNTIME_WHEEL_PLATFORM_MISMATCH",
+    "wheel_dependency_mismatch": "RUNTIME_WHEEL_CLOSURE_INVALID",
+    "wheel_record_mismatch": "ARTIFACT_VERIFICATION_FAILED",
+    "invalid_cuda_training_python_projection": "RUNTIME_PROJECTION_INVALID",
+    "invalid_cuda_training_wheel_projection": "RUNTIME_PROJECTION_INVALID",
+    "invalid_cuda_runtime_projection": "RUNTIME_PROJECTION_INVALID",
+    "unsafe_native_library_path": "RUNTIME_LIBRARY_PATH_UNSAFE",
 }
 # Manifest error of a run whose process ended -> (failure code, execution_validation).
 _RUN_ERRORS = {
@@ -105,6 +120,34 @@ _RUN_ERRORS = {
     # A chat server that never became ready to answer, or a reply that outran the run timeout.
     "chat_server_not_ready": ("RUNNER_TIMEOUT", "FAILED"),
     "chat_reply_timeout": ("RUNNER_TIMEOUT", "FAILED"),
+    "cuda_bf16_unsupported": ("CUDA_BF16_UNSUPPORTED", "FAILED"),
+    "cuda_device_unsupported": ("CUDA_DEVICE_UNSUPPORTED", "FAILED"),
+    "cuda_out_of_memory": ("CUDA_OUT_OF_MEMORY", "FAILED"),
+    "unmeasured_framework_versions": ("RUNTIME_CONFIGURATION_MISMATCH", "FAILED"),
+    "dataset_manifest_checksum_mismatch": ("DATASET_VERIFICATION_FAILED", "FAILED"),
+    "dataset_manifest_invalid": ("DATASET_VERIFICATION_FAILED", "FAILED"),
+    "dataset_file_checksum_mismatch": ("DATASET_VERIFICATION_FAILED", "FAILED"),
+    "model_file_checksum_mismatch": ("ARTIFACT_VERIFICATION_FAILED", "FAILED"),
+    "base_snapshot_must_be_unquantized": ("MODEL_PRECISION_UNSUPPORTED", "FAILED"),
+    "adapter_reload_output_mismatch": ("ADAPTER_RELOAD_FAILED", "FAILED"),
+    "non_finite_training_loss": ("TRAINING_NON_FINITE", "FAILED"),
+    "training_output_invalid": ("RUNNER_OUTPUT_INVALID", "FAILED"),
+    "training_timeout": ("RUNNER_TIMEOUT", "FAILED"),
+    "runtime_install_failed": ("RUNTIME_INSTALL_FAILED", "FAILED"),
+    "cuda_training_failed": ("CUDA_TRAINING_FAILED", "FAILED"),
+    "cuda_device_unavailable": ("GPU_UNAVAILABLE", "FAILED"),
+    "unsupported_cuda_capability": ("CUDA_BF16_UNSUPPORTED", "FAILED"),
+    "cuda_driver_unavailable": ("CUDA_DRIVER_UNAVAILABLE", "FAILED"),
+    "cuda_driver_too_old": ("CUDA_DRIVER_TOO_OLD", "FAILED"),
+    "unmeasured_cuda_runtime": ("RUNTIME_CONFIGURATION_MISMATCH", "FAILED"),
+    "unsupported_cuda_platform": ("RUNTIME_PLATFORM_UNSUPPORTED", "FAILED"),
+    "framework_package_missing": ("RUNTIME_INSTALL_FAILED", "FAILED"),
+    "bitsandbytes_cuda130_unavailable": ("CUDA_NF4_UNAVAILABLE", "FAILED"),
+    "bitsandbytes_nf4_double_quant_unavailable": ("CUDA_NF4_UNAVAILABLE", "FAILED"),
+    "cuda_model_offloaded": ("GPU_OFFLOAD_INCOMPLETE", "FAILED"),
+    "training_execution_failed": ("CUDA_TRAINING_FAILED", "FAILED"),
+    "non_finite_training_gradient": ("TRAINING_NON_FINITE", "FAILED"),
+    "non_finite_validation_loss": ("TRAINING_NON_FINITE", "FAILED"),
 }
 # Runner end state -> (failure code, execution_validation) when the process ran.
 _RUNNER_STATES = {
@@ -256,23 +299,24 @@ def _https(value, *, citation=False):
             and url.password is None and (citation or not url.query))
 
 
-def _leased_model_ok(model, mlx):
+def _leased_model_ok(model, mlx, cuda_training=False):
     """Shape of a leased GGUF model, or of an MLX model with its pinned ``files`` (checked separately).
 
     Curated and server-discovered models pass the same checks: nothing here consults a model
     table. A GGUF source must be the revision-pinned Hugging Face ``resolve`` URL of one ``.gguf``
     file at the leased revision; its checksum and size then pin the bytes.
     """
-    keys = _MLX_MODEL_KEYS if mlx else _MODEL_KEYS
+    keys = _MLX_MODEL_KEYS if mlx or cuda_training else _MODEL_KEYS
     return (isinstance(model, dict) and keys <= model.keys() <= (keys | {"generation_defaults"})
             and _generation_defaults_ok(model.get("generation_defaults"))
-            and model["format"] == ("mlx" if mlx else "gguf") and model["gated"] is False
+            and model["format"] == ("safetensors-snapshot" if cuda_training else "mlx" if mlx else "gguf")
+            and model["gated"] is False
             and isinstance(model["model_id"], str) and bool(_ID.fullmatch(model["model_id"]))
             and isinstance(model["revision"], str) and bool(_REVISION.fullmatch(model["revision"]))
             and isinstance(model["checksum"], str) and bool(_CHECKSUM.fullmatch(model["checksum"]))
             and _https(model["source"]) and _text(model["license"])
             and _int(model["size_bytes"]) and model["size_bytes"] > 0
-            and (mlx or gguf_repo(model["source"], model["revision"]) is not None))
+            and (mlx or cuda_training or gguf_repo(model["source"], model["revision"]) is not None))
 
 
 def _generation_defaults_ok(value):
@@ -339,7 +383,7 @@ def _training_settings(configuration, dataset, manifest):
         if settings is not None or manifest is not None:
             raise JobRefused("JOB_INPUT_INVALID")
         return None
-    if (not isinstance(settings, dict) or configuration.get("backend") != "mlx"
+    if (not isinstance(settings, dict) or configuration.get("backend") not in {"mlx", "pytorch"}
             or not isinstance(dataset, dict) or not isinstance(manifest, dict)):
         raise JobRefused("JOB_WORKLOAD_UNSUPPORTED")
     plan = {"workload": configuration["workload"], "lora_rank": settings.get("lora_rank"),
@@ -380,13 +424,19 @@ def authorize(lease, profiles, platform, settings):
     if profile["runtime"]["backend"] not in backends:
         raise JobRefused("JOB_BACKEND_UNSUPPORTED")
     mlx = profile["runtime"]["backend"] == "mlx"
+    cuda_training = profile["runtime"]["name"] == "pytorch"
+    if cuda_training and training is None:
+        raise JobRefused("JOB_WORKLOAD_UNSUPPORTED")
+    if profile["runtime"]["name"] != {"mlx": "mlx-lm", "pytorch": "pytorch"}.get(
+            configuration.get("backend"), "llama.cpp"):
+        raise JobRefused("JOB_BACKEND_UNSUPPORTED")
     model = lease["model"]
-    if (not _leased_model_ok(model, mlx) or configuration.get("model_id") != model["model_id"]
+    if (not _leased_model_ok(model, mlx, cuda_training) or configuration.get("model_id") != model["model_id"]
             or configuration.get("model_revision") != model["revision"]):
         raise JobRefused("MODEL_NOT_ALLOWED")
     if model["size_bytes"] > MAX_ARTIFACT_BYTES:
         raise JobRefused("MODEL_TOO_LARGE")
-    if mlx and not _mlx_files_ok(model):
+    if (mlx or cuda_training) and not _mlx_files_ok(model):
         raise JobRefused("MODEL_NOT_ALLOWED")
     speculative = lease.get("speculative")
     if speculative is not None and training is not None:
@@ -396,7 +446,7 @@ def authorize(lease, profiles, platform, settings):
     supplied = job["input"]
     if training is not None:
         # A training job has no prompt (input is null) and never a draft or a session.
-        if speculative is not None or supplied is not None or not mlx or job["dataset"] is None:
+        if speculative is not None or supplied is not None or not (mlx or cuda_training) or job["dataset"] is None:
             raise JobRefused("JOB_INPUT_INVALID")
         mode, idle, supplied = "single", None, {"prompt": None, "max_tokens": None}
     else:
@@ -420,7 +470,10 @@ def authorize(lease, profiles, platform, settings):
             or (training is None and supplied["max_tokens"] >= context)):
         raise JobRefused("JOB_CONTEXT_UNSUPPORTED")
     try:
-        if mlx:
+        if cuda_training:
+            spec = build_cuda_training_request(lease["runtime"], model, training, context, platform, settings,
+                                               configuration.get("quantization"))
+        elif mlx:
             spec = build_mlx_request(lease["runtime"], model, supplied, context, platform, settings,
                                      speculative=speculative, session=session, training=training)
         else:
@@ -598,8 +651,12 @@ class LocalExecutor:
 
     def cleanup(self, runner):
         from .mlx_runner import JOB_PREFIX, cleanup_mlx_run
+        from .cuda_training import JOB_PREFIX as CUDA_PREFIX, cleanup_cuda_training_run
         from .runner import cleanup_run
 
+        if runner.job_dir.name.startswith(CUDA_PREFIX):
+            cleanup_cuda_training_run(runner.job_dir)
+            return
         (cleanup_mlx_run if runner.job_dir.name.startswith(JOB_PREFIX) else cleanup_run)(runner.job_dir)
 
     def private_paths(self):
@@ -910,7 +967,7 @@ class JobWorker:
 
     def _acquire(self, run, spec, digest):
         """(runtime path, extra archive/wheel paths, model path(s), draft path(s) or None), verified."""
-        mlx = is_mlx_request(spec)
+        mlx = is_mlx_request(spec) or is_cuda_training_request(spec)
         runtime_path = self._executor.acquire_runtime(spec, digest, run.abort)
         extra_paths = []
         if spec.get("runtime_extras"):
@@ -942,6 +999,7 @@ class JobWorker:
     def _training(self, run, spec, digest):
         """One LoRA/QLoRA job: dataset over the runner channel, eval before/after, mlx_lm.lora."""
         from .training import DatasetDownloadFailed, MlxTrainingRunner
+        from .cuda_training import CudaTrainingRunner
 
         runner = None
         try:
@@ -952,12 +1010,14 @@ class JobWorker:
             def fetch(name, limit):
                 return self._client.fetch_dataset_file(run.job_id, run.lease_id, name, limit)
 
-            runner = MlxTrainingRunner(spec, runtime_path, extra_paths, model, self._executor.jobs,
-                                       fetch, approved_digest=digest)
+            runner_type = CudaTrainingRunner if is_cuda_training_request(spec) else MlxTrainingRunner
+            runner = runner_type(spec, runtime_path, extra_paths, model, self._executor.jobs,
+                                 fetch, approved_digest=digest)
             self._attach(run, runner)
             started = time.monotonic()
             runner.start()
-            self._progress(run, 50, "Pinned dataset verified; evaluating and training on MLX")
+            self._progress(run, 50, "Pinned dataset verified; evaluating and training on " +
+                           ("CUDA" if is_cuda_training_request(spec) else "MLX"))
             manifest = runner.wait()
             run.duration = time.monotonic() - started
             return manifest, None, runner
