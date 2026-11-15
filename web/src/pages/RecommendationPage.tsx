@@ -1,14 +1,15 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api } from '../api/client'
 import { needsFreshReport } from '../api/errors'
 import { deviceLabel, formatBytes, formatTime, formatTokensPerSecond } from '../api/format'
-import type { Candidate, HardwareReport, Priority, Recommendation, Workload } from '../api/types'
+import type { Candidate, Dataset, DatasetRecord, HardwareReport, Priority, Recommendation, Workload } from '../api/types'
 import ErrorNotice from '../components/ErrorNotice'
 import EvidenceBadges from '../components/EvidenceBadges'
 import ModelDiscovery from '../components/ModelDiscovery'
 import RuntimeBadge from '../components/RuntimeBadge'
+import ModelEvidence from '../components/ModelEvidence'
 import type { Preferences } from '../types/preferences'
-import { experienceLabels, priorityLabels, MIN_CONTEXT_TOKENS } from '../types/preferences'
+import { experienceLabels, priorityLabels, purposeLabels, MIN_CONTEXT_TOKENS } from '../types/preferences'
 import './RecommendationPage.css'
 
 const tasks: [Workload, string][] = [['inference', '추론'], ['lora', 'LoRA'], ['qlora', 'QLoRA']]
@@ -29,11 +30,11 @@ function Values({ rows }: { rows: (string | number)[][] }) {
 }
 function Settings({ candidate }: { candidate: Candidate }) {
   const { configuration, runtime } = candidate
-  return <Values rows={[
+  return <><Values rows={[
     ['실행 장치', deviceLabel(runtime)], ['런타임 프로필', runtime.profile_id],
     ['실행 엔진', `${configuration.backend} ${configuration.backend_version}`], ['양자화', configuration.quantization ?? '적용 안 함'],
     ['문맥 길이', `${configuration.context_length.toLocaleString('ko-KR')} 토큰`], ['배치 크기', configuration.batch_size],
-  ]} />
+  ]} />{configuration.training && <Values rows={[['학습 반복 수 (iterations)', configuration.training.iters], ['LoRA rank', configuration.training.lora_rank], ['학습 레이어 수', configuration.training.num_layers], ['학습 최대 시퀀스', configuration.training.max_seq_length]]} />}<ModelEvidence candidate={candidate} /></>
 }
 function ModelDetails({ candidate }: { candidate: Candidate }) {
   return <details className="model-details"><summary>모델·설정 세부 정보</summary><Values rows={[
@@ -66,11 +67,14 @@ function RecommendationResult({ recommendation, onChoose, onRediagnose }: { reco
   // Per-candidate paths (candidates.<id>.quality_rank) collapse to the field they name.
   const missing = [...new Set(recommendation.missing_fields.map(field => field.split('.').at(-1) ?? field))]
   return <div className="recommendation-result" aria-live="polite">
+    {recommendation.live_search && <p className="notice" role="status">실시간 검색: {recommendation.live_search.status === 'completed' ? '완료' : recommendation.live_search.status === 'disabled' ? '사용 안 함' : '사용 불가'} · {recommendation.live_search.formats.join(' → ')} {recommendation.live_search.fetched_at && `· ${formatTime(recommendation.live_search.fetched_at)}`}{recommendation.live_search.message && ` · ${recommendation.live_search.message}`}</p>}
+    {recommendation.notices?.map((notice, i) => <p className="notice" key={i}>{notice}</p>)}
+    {!!recommendation.exclusions?.length && <details className="rec-notes"><summary>제외된 모델과 사유 ({recommendation.exclusions.length})</summary><ul>{recommendation.exclusions.map((item, i) => <li key={i}>{item.model_id ?? item.repo ?? item.backend ?? '후보'}: {({ no_performance_figures: '비교 가능한 성능 수치 없음', training_not_measured: '이 플랫폼·런타임에서 학습 실측 지원 미확인', insufficient_resources: '학습 자원 부족으로 실행 불가 예상' } as Record<string, string>)[item.reason] ?? item.reason} <code>{item.reason}</code>{item.detail && ` · ${item.detail}`}</li>)}</ul></details>}
     <h2 className={recommendation.status === 'ready' ? 'result-status' : 'result-title'}>{labels[recommendation.status]}</h2>
     {recommendation.status === 'ready' && best && <><Best candidate={best} onChoose={onChoose} /><Alternatives candidates={rest} onChoose={onChoose} /></>}
     {recommendation.status === 'needs_information' && <section className="result-message"><h3>확인할 정보</h3><p>추천에 필요한 정보가 부족합니다. 아래 항목을 확인할 수 없었습니다.</p><ul>{missing.map(field => <li key={field}>{fieldLabels[field] ?? '추가 입력 항목'} <code>{field}</code></li>)}</ul><p className="field-help">미확인은 미지원 판정이 아닙니다. 하드웨어를 다시 진단하거나 작업 유형을 바꿔 보세요.</p><button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button></section>}
-    {recommendation.status === 'no_candidates' && <section className="result-message"><h3>조건에 맞는 후보가 없습니다</h3><p>이 PC의 진단 결과와 선택한 조건(최소 문맥 {MIN_CONTEXT_TOKENS.toLocaleString('ko-KR')} 토큰)을 모두 만족하는 모델이 없습니다.</p><p className="field-help">모든 하드웨어가 미지원이라는 뜻은 아닙니다. 우선순위나 작업 유형을 바꾸거나, 메모리를 확보한 뒤 다시 진단해 보세요.</p><button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button></section>}
-    <details className="rec-notes"><summary>결과를 해석할 때 알아둘 점</summary><p>GPU 후보가 먼저, CPU 후보가 그다음에 표시됩니다. 같은 모델이라도 GPU(Metal·CUDA·Vulkan)와 CPU 실행은 별도 후보입니다.</p><p>예상 메모리는 근거 자료에 기반한 추정치이며, 실행 검증은 실제 실행으로 확인했는지를 나타냅니다.</p><p>“실측” 배지는 그 수치(메모리·속도·품질)가 우리 장비에서 같은 모델 파일을 측정한 결과라는 뜻이고, “추정” 배지는 측정하지 않은 모델의 파라미터 수와 양자화로 계산한 값이라는 뜻입니다. 실측값과 추정값은 같은 기준으로 함께 순위를 매깁니다.</p><p>“이 PC 실측”은 이 PC에서 같은 모델·실행 엔진·문맥 길이로 가장 최근에 성공한 작업의 생성 속도입니다. 추천 순서에는 영향을 주지 않습니다.</p></details>
+    {recommendation.status === 'no_candidates' && <section className="result-message"><h3>조건에 맞는 후보가 없습니다</h3><p>이 PC의 자원·실측 지원과 선택한 조건(최소 문맥 {(recommendation.input.min_context_tokens ?? MIN_CONTEXT_TOKENS).toLocaleString('ko-KR')} 토큰)을 모두 만족하는 모델이 없습니다.</p><p className="field-help">모든 하드웨어가 미지원이라는 뜻은 아닙니다. 우선순위나 작업 유형을 바꾸거나, 메모리를 확보한 뒤 다시 진단해 보세요.</p><button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button></section>}
+    <details className="rec-notes"><summary>결과를 해석할 때 알아둘 점</summary><p>GPU 후보가 먼저, CPU 후보가 그다음입니다. 실시간 검색은 신뢰 게시자의 트렌딩·다운로드순 모델을 찾으며 인기 자체를 품질 점수로 쓰지 않습니다.</p><p>한국어·일반 대화: IFEval·MMLU-PRO·BBH(한국어는 한국어 실측·KMMLU 포함), 코딩: HumanEval·MBPP·LiveCodeBench·BBH, 추론: MATH·GPQA·GSM8K, 문서: IFEval·MUSR·MMLU-PRO를 사용합니다. 서버의 목적 점수는 같은 출처·비교 그룹 안에서만 해석하세요. 자체 보고와 표준 평가 점수를 직접 섞지 않습니다. 공유 출처가 없는 후보는 추정 품질 순위로 대체될 수 있습니다.</p><p>예상 메모리는 추정치이고 실행 검증과 다릅니다. “실측”은 우리 장비에서 측정한 해당 수치의 근거입니다. “이 PC 실측”은 이 PC의 최근 성공 작업 속도이며 추천 순위에는 영향을 주지 않습니다.</p></details>
     {import.meta.env.DEV && <details className="developer-tools"><summary>개발 정보 · 추천 재현 정보</summary><Values rows={[
       ['추천 식별값', recommendation.recommendation_id], ['진단 결과 식별값', recommendation.input.report_id ?? '-'],
       ['카탈로그 버전', recommendation.catalog_revision], ['알고리즘 버전', recommendation.algorithm_revision], ['응답 상태', recommendation.status],
@@ -101,7 +105,21 @@ export default function RecommendationPage({ hostId, reportId, report, preferenc
   const priority: Priority = preferences.priority || 'quality'
   const [attempt, setAttempt] = useState(0)
   // A failure belongs to the request it came from; changing the inputs starts a clean request.
-  const request = `${hostId}|${reportId}|${task}|${priority}`
+  const purpose = preferences.purpose ?? 'chat_ko'
+  const [liveSearch, setLiveSearch] = useState(recommendation?.value.input.live_search ?? preferences.live_search ?? true)
+  const [datasets, setDatasets] = useState<DatasetRecord[] | null>(null)
+  const [datasetId, setDatasetId] = useState(recommendation?.value.input.dataset?.dataset_id ?? 'compass-ko-sample-v1')
+  const [datasetError, setDatasetError] = useState<unknown>(null)
+  const training = task !== 'inference'
+  const selected = datasets?.find(item => item.dataset_id === datasetId)
+  const dataset = useMemo<Dataset | null>(() => selected ? Object.fromEntries(Object.entries(selected).filter(([key]) => key !== 'active')) as Dataset : null, [selected])
+  useEffect(() => {
+    if (!training) return
+    const controller = new AbortController()
+    api.listDatasets(controller.signal).then(items => setDatasets(items.filter(item => item.active)), error => { if (!controller.signal.aborted) setDatasetError(error) })
+    return () => controller.abort()
+  }, [training])
+  const request = `${hostId}|${reportId}|${task}|${priority}|${purpose}|${liveSearch}|${training ? JSON.stringify(dataset) : ''}`
   const requestKey = `${request}|${attempt}`
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null)
   const error = failure?.key === requestKey ? failure.error : null
@@ -110,21 +128,27 @@ export default function RecommendationPage({ hostId, reportId, report, preferenc
   const hasCurrent = current !== null
   useEffect(() => {
     if (hasCurrent) return
+    if (training && !dataset) return
     const controller = new AbortController()
-    api.createRecommendation({ host_id: hostId, report_id: reportId, workload: task, priority, min_context_tokens: MIN_CONTEXT_TOKENS }, controller.signal)
+    api.createRecommendation({ host_id: hostId, report_id: reportId, workload: task, priority, purpose, live_search: liveSearch, dataset: training ? dataset : null, min_context_tokens: training ? 256 : MIN_CONTEXT_TOKENS }, controller.signal)
       .then(value => onRecommendation({ request, value }), error => { if (!controller.signal.aborted) setFailure({ key: requestKey, error }) })
     return () => controller.abort()
-  }, [hostId, reportId, task, priority, request, requestKey, hasCurrent, onRecommendation])
+  }, [hostId, reportId, task, priority, purpose, liveSearch, training, dataset, request, requestKey, hasCurrent, onRecommendation])
 
   return <section className="recommendation-page" aria-label="추천 결과">
     <p className="preference-summary"><span>{preferences.experience ? experienceLabels[preferences.experience] : '경험 미선택'}</span><span>요청 우선순위: {priorityLabels[priority]}</span></p>
+    <p className="preference-summary">사용 목적: {purposeLabels[purpose]}</p>
+    <label><input type="checkbox" checked={liveSearch} onChange={event => setLiveSearch(event.target.checked)} /> 신뢰 게시자 안에서 Hugging Face 실시간 검색 (트렌딩·다운로드순)</label>
+    <p className="field-help">검색에는 수 분이 걸릴 수 있습니다. Apple Silicon은 MLX를 먼저 검색합니다. 실시간 인기와 성능은 다른 지표이며, 성능 수치 없는 모델은 제외합니다.</p>
+    {training && <section className="card"><h3>학습 데이터셋 선택</h3>{datasets === null && !datasetError && <p role="status">데이터셋을 불러오는 중…</p>}{datasetError !== null && <ErrorNotice error={datasetError} title="학습 데이터셋을 불러오지 못했습니다." />}<label htmlFor="training-dataset">데이터셋</label><select id="training-dataset" value={datasetId} onChange={event => setDatasetId(event.target.value)}><option value="">선택해 주세요</option>{datasets?.map(item => <option value={item.dataset_id} key={item.dataset_id}>{item.dataset_id} · {item.license}</option>)}</select>{selected && <><p>버전 <code>{selected.revision}</code> · {selected.license}</p><p className="field-help">샘플은 제품 사실과 응답 형식 학습용입니다. 전후 키워드 적중률은 학습 사실 암기 확인이며 일반 지능 향상을 뜻하지 않습니다. 학습 반복 수·rank·레이어는 실측 지원 설정으로 고정됩니다.</p></>}{datasets?.length === 0 && <p>등록된 학습 데이터셋이 없습니다.</p>}</section>}
     <div className="rec-tabs" role="group" aria-label="작업 유형">{tasks.map(([value, label]) => <button type="button" key={value} aria-pressed={task === value} onClick={() => onTaskChange(value)}>{label}</button>)}</div>
-    {!current && error === null && <p className="notice" role="status">이 PC에 맞는 모델을 계산하고 있습니다…</p>}
+    {!current && error === null && (!training || dataset) && <p className="notice" role="status">이 PC에 맞는 모델을 계산하고 있습니다…</p>}
     {error !== null && <ErrorNotice error={error} title="추천을 받지 못했습니다." onRetry={() => setAttempt(value => value + 1)}>
       {needsFreshReport(error) && <button type="button" className="confirm-button" onClick={onRediagnose}>하드웨어 다시 진단</button>}
     </ErrorNotice>}
     {current && <RecommendationResult recommendation={current} onChoose={onChoose} onRediagnose={onRediagnose} />}
     <ModelDiscovery report={report} reportId={reportId} onImported={onCatalogChanged} />
+    <details className="rec-notes"><summary>Hugging Face 토큰 안내</summary><p>토큰은 선택 사항입니다. <a href="https://huggingface.co/join" target="_blank" rel="noreferrer">회원 가입</a> → Settings → Access Tokens → New token에서 Read 권한 토큰을 만드세요. 서버 .env의 HF_TOKEN에 넣고 서버를 재시작합니다. 이 화면에 토큰을 붙여 넣지 마세요. 접근 제한 모델은 토큰이 있어도 제외합니다. <a href="https://huggingface.co/docs/hub/security-tokens" target="_blank" rel="noreferrer">공식 토큰 안내</a></p></details>
     <div className="wizard-actions"><button type="button" onClick={onBack}>← 입력 정보 확인</button><span className="field-help">후보를 고르면 설치 계획을 확인합니다.</span></div>
   </section>
 }

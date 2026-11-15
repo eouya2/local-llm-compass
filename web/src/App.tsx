@@ -10,6 +10,7 @@ import JobPage from './pages/JobPage'
 import ChoiceStep from './components/ChoiceStep'
 import type { Candidate, Consent, Host, Plan } from './api/types'
 import type { Preferences } from './types/preferences'
+import { purposeLabels } from './types/preferences'
 import { STEP } from './types/steps'
 import './App.css'
 
@@ -63,11 +64,11 @@ function App() {
             { value: 'experienced', title: '사용 경험 있음', description: '로컬 모델을 실행하거나 학습해 봤어요.' },
             { value: 'unknown', title: '현재 확인하기 어려움', description: '잘 모르겠어요. 이대로 진행할게요.' },
           ]} />}
-          {page === STEP.workload && <ChoiceStep name="workload" title="어떤 작업을 하고 싶으세요?" description="작업에 따라 필요한 실행 설정과 메모리가 달라집니다. 현재는 모델 실행(추론)만 이 PC에서 실행할 수 있습니다." value={preferences.workload} onChange={value => setPreferences({ ...preferences, workload: value as Preferences['workload'] })} onBack={back} onNext={next} options={[
+          {page === STEP.workload && <><div className="form-field"><label htmlFor="model-purpose">모델 사용 목적</label><select id="model-purpose" value={preferences.purpose ?? 'chat_ko'} onChange={event => setPreferences({ ...preferences, purpose: event.target.value as Preferences['purpose'] })}>{Object.entries(purposeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><p className="field-help">목적을 먼저 고르면 해당 벤치마크로 품질을 비교합니다.</p></div><ChoiceStep name="workload" title="어떤 작업을 하고 싶으세요?" description="학습은 해당 PC·런타임의 실측 지원과 자원이 확인된 후보만 제안합니다. CPU 등 미측정 환경에는 후보와 구체적인 제외 사유를 표시합니다." value={preferences.workload} onChange={value => setPreferences({ ...preferences, workload: value as Preferences['workload'] })} onBack={back} onNext={next} options={[
             { value: 'inference', title: '모델 실행(Inference)', description: '준비된 모델로 질문하고 답변을 받아요.' },
             { value: 'lora', title: 'LoRA 학습', description: '일부 파라미터를 학습해 모델을 내 데이터에 맞춰요. 학습 데이터셋이 필요합니다.' },
             { value: 'qlora', title: 'QLoRA 학습', description: '양자화된 모델을 기반으로 메모리를 절약하며 학습해요. 학습 데이터셋이 필요합니다.' },
-          ]} />}
+          ]} /></>}
           {page === STEP.priority && <ChoiceStep name="priority" title="무엇을 가장 중요하게 생각하세요?" description="우선할 기준 하나를 골라 주세요." value={preferences.priority} onChange={value => setPreferences({ ...preferences, priority: value as Preferences['priority'] })} onBack={back} onNext={next} options={[
             { value: 'quality', title: '품질', description: '더 좋은 결과를 우선하고 싶어요.' },
             { value: 'speed', title: '속도', description: '빠르게 응답받고 싶어요.' },

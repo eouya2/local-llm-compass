@@ -1,7 +1,7 @@
 # Local LLM Compass web
 
 React 19 + Vite + TypeScript. The browser flow is: connect this PC (host + agent runner) →
-hardware diagnosis by the agent → experience / workload / priority → recommendation (GPU
+hardware diagnosis by the agent → experience / purpose / workload / priority → recommendation (GPU
 candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → server installation plan
 (an MLX plan also lists its Python wheels and model files as a breakdown; sizes are the plan
 package change's own totals, which already include extra artifacts) → consent → inference job with logs,
@@ -14,8 +14,11 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
   `Idempotency-Key`. The browser sends no `Authorization` header: the web container's nginx adds
   the local owner credential, and only accepts the page from `http://127.0.0.1:$WEB_PORT` or
   `http://localhost:$WEB_PORT`.
-- The agent's one-time enrollment secret is shown once on the connect step and kept only in that
-  component's state (never stored or logged).
+- Connect requests `POST /hosts/{id}/install-command`. After explicit installation consent it shows
+  the OS-specific generic command and download, plus a ten-minute single-use code entered at the
+  installer's hidden prompt (never in shell command/history or downloaded files). Nothing is stored.
+  It polls `GET /hosts/{id}` until online. macOS downloaded `.command` files can need executable
+  permission and Gatekeeper approval; a browser cannot install or start the service on its own.
 - Job speed and offload come from the agent's job log lines `Performance: key=value ...` (a value
   the runtime does not report, e.g. MLX `load_ms`/`offloaded_layers`, is `unknown` and shown as
   not confirmed) and `GPU offload: device <id>, <n>/<m> layers` (llama.cpp GPU only; MLX has no
@@ -40,6 +43,25 @@ output preview, tokens/sec and GPU offload, or a chat session (대화 모드) wi
   `POST /model-discovery/{discovery_id}/import` `{model_ids}`; after a 201 the stored
   recommendation is dropped and requested again so imported models are ranked. nginx gives the
   search itself (`= /api/v1/model-discovery`) a 180 s read timeout; a search can take minutes.
+- C11 requests include `purpose` and `live_search`; the server searches trusted publishers in
+  trending/download order (MLX first on Apple Silicon) and automatically catalogs eligible models.
+  Candidates show `metrics` source URLs/comparison groups, `purpose_score`, and curated/live provenance.
+  Search outages, notices and exclusion reasons are visible; popularity is not a performance claim.
+  Read-only optional HF tokens belong in the server `.env`, not the UI:
+  https://huggingface.co/docs/hub/security-tokens .
+- Chat uses published `generation_defaults` with its source link, or explicitly identified Qwen3
+  non-thinking fallback constants. Replies default to 1024, limited to context/4. Below 8192 context,
+  launch is blocked with a candidate-selection action; 8192 is a visible fallback, 16384 preferred.
+  Context headroom subtracts the reserved reply; it is not a live tokenizer-based remaining counter.
+- Training selects active metadata from `GET /datasets` (including `compass-ko-sample-v1`, CC0).
+  Recommendations pin measured `configuration.training` (iterations, rank, layers and sequence length);
+  jobs reuse that configuration and dataset with `input:null`. Unsupported platforms/resources surface
+  concrete exclusions rather than fabricated feasibility. `GET /jobs/{id}/result.training_metrics`
+  displays before/after greedy outputs, keyword hits, validation loss, time, memory and adapter hash.
+  This is explicitly a training-facts memorization check, not a general intelligence improvement claim.
+  Sample file downloads remain runner-authenticated; this UI does not expose the runner lease.
+- Tests use mocked HTTP and jsdom render/event smoke only. They do not verify real HF search,
+  installation, online agents, training or visual layout in an actual browser.
 
 Run the full stack with Compose from the repository root and open `http://127.0.0.1:$WEB_PORT`.
 `npm run dev` serves the UI alone; it has no API behind it.

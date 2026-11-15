@@ -35,7 +35,7 @@ export const capability: CapabilityReport = { diagnostic_id: 'diag_1', report, h
 
 const configuration = {
   schema_version: 'config-v1', backend: 'llama.cpp', backend_version: 'b12110', model_id: 'qwen3-0-6b', model_revision: REV,
-  workload: 'inference', context_length: 4096, batch_size: 512, quantization: 'Q8_0',
+  workload: 'inference', context_length: 8192, batch_size: 512, quantization: 'Q8_0',
 } as const
 export const metalCandidate: Candidate = {
   candidate_id: 'cand_metal', configuration, estimated_memory_bytes: 2 * GIB, confidence: 'low', reasons: ['GPU 메모리 예산 안에서 실행 가능'],
@@ -46,7 +46,7 @@ export const cpuCandidate: Candidate = {
   runtime: { profile_id: 'llama-cpp-b12110-cpu-macos-aarch64', backend: 'cpu', device_id: 'cpu' },
 }
 const recommendationBase = {
-  recommendation_id: 'rec_1', input: { host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', min_context_tokens: 4096 },
+  recommendation_id: 'rec_1', input: { host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: true, min_context_tokens: 8192 },
   algorithm_revision: 'b'.repeat(40), catalog_revision: 'c'.repeat(40),
 } as const
 export const readyRecommendation: Recommendation = { ...recommendationBase, status: 'ready', missing_fields: [], candidates: [metalCandidate, cpuCandidate] }

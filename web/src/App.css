@@ -177,3 +177,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .chat-waiting { color: var(--muted); font-size: 12px; margin: 6px 0 12px; }
 .observed-speed { color: #2f6b45; font-size: 11px; font-weight: 550; margin: 6px 0 0; }
 @media (max-width: 760px) { .job-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .topbar-host { display: none; } }
+
+.model-evidence { margin-top: 16px; min-width: 0; }
+.model-evidence h4 { margin-bottom: 8px; }
+.model-evidence table, [aria-label="학습 전후 비교"] table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+.model-evidence th, .model-evidence td, [aria-label="학습 전후 비교"] th, [aria-label="학습 전후 비교"] td { border-bottom: 1px solid var(--border); padding: 10px; vertical-align: top; overflow-wrap: anywhere; }
+[aria-label="학습 전후 비교"] table { min-width: 620px; table-layout: fixed; }
+[aria-label="학습 전후 비교"] code { overflow-wrap: anywhere; }
+.install-actions a { display: inline-block; text-decoration: none; border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; font-size: 12px; }

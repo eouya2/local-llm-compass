@@ -6,6 +6,8 @@ import type { Candidate, Consent, Job, JobInput, JobMode, JobResult, JobStatus, 
 import ChatPanel from '../components/ChatPanel'
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
+import { GenerationSettings } from '../components/ModelEvidence'
+import TrainingResults from '../components/TrainingResults'
 
 type Props = {
   hostId: string
@@ -58,11 +60,14 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
 
+  const training = candidate.configuration.workload !== 'inference'
+  const trainingConfig = candidate.configuration.training
+  const replyLimit = Math.min(1024, Math.floor(candidate.configuration.context_length / 4))
   const tokens = Number(maxTokens)
   const minutes = Number(idleMinutes)
   const chatInput = mode === 'chat'
   const validIdle = !chatInput || (Number.isInteger(minutes) && minutes >= 1 && minutes <= 60)
-  const validInput = prompt.trim().length > 0 && prompt.length <= 4096 && Number.isInteger(tokens) && tokens >= 1 && tokens <= 1024 && validIdle
+  const validInput = training ? !!trainingConfig && !!recommendation.input.dataset : prompt.trim().length > 0 && prompt.length <= 4096 && Number.isInteger(tokens) && tokens >= 1 && tokens <= replyLimit && validIdle && (!chatInput || candidate.configuration.context_length >= 8192)
   const active = submitting || (job !== null && !TERMINAL.includes(job.status))
   // The created job's own input decides: a backend without chat support runs it as a single job.
   const chat = job?.input?.mode === 'chat'
@@ -89,12 +94,12 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       setLogs(collected)
     }
     try {
-      const input: JobInput = chatInput
+      const input: JobInput | null = training ? null : chatInput
         ? { prompt, max_tokens: tokens, mode: 'chat', idle_timeout_seconds: minutes * 60 }
         : { prompt, max_tokens: tokens }
       const created = await api.createJob({
         host_id: hostId, recommendation_id: recommendation.recommendation_id, candidate_id: candidate.candidate_id,
-        plan_id: plan.plan_id, consent_id: consent.consent_id, configuration: candidate.configuration, dataset: null, input,
+        plan_id: plan.plan_id, consent_id: consent.consent_id, configuration: candidate.configuration, dataset: training ? recommendation.input.dataset ?? null : null, input,
       })
       setJob(created)
       setSubmitting(false)
@@ -131,12 +136,14 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const mlx = candidate.runtime.backend === 'mlx'
   const fullOffload = offload !== null && offload.offloaded === offload.total && /^\d+$/.test(offload.offloaded)
   return <section className="job-page">
-    <p className="page-description">동의한 설치 계획으로 이 PC에서 추론 작업을 실행합니다. 대화 모드에서는 모델을 띄워 둔 채 여러 번 질문할 수 있습니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.</p>
+    <p className="page-description">{training ? '동의한 실측 지원 설정으로 학습합니다. 런타임·모델·체크섬 고정 데이터셋을 준비한 뒤 학습 전후 평가와 어댑터를 보고합니다.' : '동의한 설치 계획으로 이 PC에서 추론 작업을 실행합니다. 대화 모드에서는 모델을 띄워 둔 채 여러 번 질문할 수 있습니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.'}</p>
 
     <section className="card">
       <h3>1. 실행 입력</h3>
       <div className="info-row"><span>실행 대상</span><strong>{candidate.configuration.model_id} · <RuntimeBadge runtime={candidate.runtime} /> {deviceLabel(candidate.runtime)}</strong></div>
       <div className="info-row"><span>동의</span><strong>{consent.status === 'active' ? '유효' : consent.status} · {formatTime(consent.expires_at)}까지</strong></div>
+      {training && <section aria-label="학습 실행 설정"><h4>실측 지원 학습 설정</h4><p>데이터셋: {recommendation.input.dataset?.dataset_id ?? '미선택'}</p>{trainingConfig ? <dl className="rec-values">{[['반복 수 (iterations)', trainingConfig.iters], ['LoRA rank (저랭크 크기)', trainingConfig.lora_rank], ['학습 레이어 수', trainingConfig.num_layers], ['배치 크기', candidate.configuration.batch_size], ['최대 시퀀스', trainingConfig.max_seq_length]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="notice">지원 확인된 학습 설정이 없어 실행할 수 없습니다.</p>}<p className="field-help">반복 수는 업데이트 횟수, rank는 학습 어댑터의 크기, 레이어 수는 학습 대상 범위입니다. 미측정 자원 조합을 만들지 않도록 변경할 수 없습니다. 샘플 평가는 학습 사실 암기 확인이며 일반 지능 향상을 보장하지 않습니다.</p></section>}
+      {!training && <>
       <fieldset className="choice-group job-mode" disabled={active}><legend>실행 방식</legend>{modes.map(([value, title, description]) => <label className={`choice-card ${mode === value ? 'is-selected' : ''}`} key={value}>
         <input type="radio" name="job-mode" value={value} checked={mode === value} onChange={() => switchMode(value)} />
         <span className="choice-content"><strong>{title}</strong><span>{description}</span></span><span className="choice-check">{mode === value ? '✓ 선택됨' : '선택'}</span>
@@ -147,22 +154,18 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       </div>
       <div className="form-field">
         <label htmlFor="job-max-tokens">{chatInput ? '답변당 최대 생성 토큰 (1–1024)' : '최대 생성 토큰 (1–1024)'}</label>
-        <input id="job-max-tokens" type="number" min={1} max={1024} step={1} value={maxTokens} disabled={active} aria-invalid={!validInput} onChange={event => setMaxTokens(event.target.value)} />
-        {mode === 'chat' && candidate.configuration.context_length < 16384 && (
-          <p className="field-help" role="note">
-            이 후보의 문맥은 {candidate.configuration.context_length.toLocaleString('ko-KR')} 토큰이라 대화 여유가 부족합니다.
-            같은 모델의 16,384 토큰 이상 후보를 고르면 대화가 더 편해집니다.
-          </p>
-        )}
+        <input id="job-max-tokens" type="number" min={1} max={replyLimit} step={1} value={maxTokens} disabled={active} aria-invalid={!validInput} onChange={event => setMaxTokens(event.target.value)} />
+        {chatInput && <><p className="field-help">전체 문맥 {candidate.configuration.context_length.toLocaleString('ko-KR')} 토큰 · 답변 예약 {tokens.toLocaleString('ko-KR')} 토큰 · 입력·대화 기록·템플릿에 최대 {(candidate.configuration.context_length - tokens).toLocaleString('ko-KR')} 토큰 (실제 남은 양은 대화 길이에 따라 감소)</p>{candidate.configuration.context_length < 8192 ? <div className="notice" role="alert">8,192 토큰 미만에서는 대화를 시작할 수 없습니다. <button type="button" disabled={active} onClick={onChangeCandidate}>8k 이상 후보 선택</button></div> : candidate.configuration.context_length < 16384 ? <p className="notice" role="note">8k 대화 문맥 대체 설정입니다. 메모리가 허용되면 16,384 토큰 이상 후보를 권장합니다.</p> : <p className="field-help">16k 이상 대화 문맥을 사용할 수 있습니다.</p>}<GenerationSettings defaults={candidate.generation_defaults ?? plan.changes.find(change => change.model)?.model?.generation_defaults} /></>}
       </div>
       {chatInput && <div className="form-field">
         <label htmlFor="job-idle-minutes">대화 대기 시간 (분, 1–60)</label>
         <input id="job-idle-minutes" type="number" min={1} max={60} step={1} value={idleMinutes} disabled={active} aria-invalid={!validIdle} onChange={event => setIdleMinutes(event.target.value)} />
         <p className="field-help">마지막 메시지 뒤 이 시간 동안 새 메시지가 없으면 대화를 끝내고 모델을 내립니다.</p>
       </div>}
+      </>}
       <div className="button-group">
         {active && job && !chat && <button type="button" className="cancel-button" disabled={job.cancel_requested} onClick={() => void cancel()}>{job.cancel_requested ? '취소 요청됨' : '작업 취소'}</button>}
-        <button type="button" className="confirm-button" disabled={!validInput || active} onClick={() => void run()}>{submitting ? '작업 생성 중…' : chatInput ? (result ? '새 대화 시작' : '대화 시작') : result ? '다시 실행' : '작업 실행'}</button>
+        <button type="button" className="confirm-button" disabled={!validInput || active} onClick={() => void run()}>{submitting ? '작업 생성 중…' : training ? '학습 실행' : chatInput ? (result ? '새 대화 시작' : '대화 시작') : result ? '다시 실행' : '작업 실행'}</button>
       </div>
       {error !== null && <ErrorNotice error={error} title={job ? '작업 상태를 확인하지 못했습니다.' : '작업을 시작하지 못했습니다.'} onRetry={job ? undefined : () => void run()}>
         {needsFreshReport(error) && <button type="button" className="confirm-button" onClick={onRediagnose}>하드웨어 다시 진단</button>}
@@ -187,6 +190,8 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
     {result && <section className="card" aria-label="실행 결과">
       <h3>{chat ? 4 : 3}. 실행 결과</h3>
       <div className="info-row"><span>결과</span><strong className={result.status === 'succeeded' ? 'connection-online' : 'unknown'}>{statusLabels[result.status]} · {validation[result.execution_validation]}{result.failure_code ? ` · ${result.failure_code}` : ''}</strong></div>
+      {training && <TrainingResults result={result} />}
+      {!training && <>
       {(!chat || performance) && <div className="job-metrics" aria-label="성능">
         <Metric label="생성 속도" value={performance?.generation_tokens_per_second} unit="tok/s" />
         <Metric label="프롬프트 처리 속도" value={performance?.prompt_tokens_per_second} unit="tok/s" />
@@ -204,6 +209,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       {!chat && <>
         <h4 className="section-heading">출력 미리보기</h4>
         {preview ? <><p className="field-help">{preview.note}</p><pre className="output-preview">{preview.text}</pre></> : <p className="field-help">출력 미리보기가 없습니다.</p>}
+      </>}
       </>}
     </section>}
 

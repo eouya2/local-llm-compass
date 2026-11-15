@@ -3,7 +3,7 @@
 // container's nginx adds the local owner credential to header-less requests).
 import type {
   CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, Discovery, DiscoveryCreate, DiscoveryImport, ErrorBody,
-  ErrorDetail, Host, Job, JobCreate, JobResult, LogEntry, Plan, Recommendation, RecommendationCreate, RunnerRegistration,
+  DatasetRecord, ErrorDetail, Host, InstallCommand, Job, JobCreate, JobResult, LogEntry, Plan, Recommendation, RecommendationCreate,
 } from './types'
 
 export const API_BASE = '/api/v1'
@@ -75,13 +75,14 @@ export const api = {
   listHosts: (signal?: AbortSignal) => call<Host[]>('GET', '/hosts', undefined, signal),
   getHost: (hostId: string, signal?: AbortSignal) => call<Host>('GET', `/hosts/${id(hostId)}`, undefined, signal),
   createHost: (name: string) => call<Host>('POST', '/hosts', { name }),
-  createAgentRunner: (hostId: string, name: string) =>
-    call<RunnerRegistration>('POST', `/hosts/${id(hostId)}/runners`, { kind: 'agent', name }),
+  /** A fresh one-time install code and per-OS commands; earlier unused codes of the host stop working. */
+  createInstallCommand: (hostId: string) => call<InstallCommand>('POST', `/hosts/${id(hostId)}/install-command`, {}),
   startDiagnostic: (hostId: string) => call<Diagnostic>('POST', `/hosts/${id(hostId)}/diagnostics`),
   getDiagnostic: (hostId: string, diagnosticId: string, signal?: AbortSignal) =>
     call<Diagnostic>('GET', `/hosts/${id(hostId)}/diagnostics/${id(diagnosticId)}`, undefined, signal),
   getCapabilityReport: (hostId: string, reportId: string, signal?: AbortSignal) =>
     call<CapabilityReport>('GET', `/hosts/${id(hostId)}/capabilities/${id(reportId)}`, undefined, signal),
+  listDatasets: (signal?: AbortSignal) => call<DatasetRecord[]>('GET', '/datasets', undefined, signal),
   createRecommendation: (value: RecommendationCreate, signal?: AbortSignal) =>
     call<Recommendation>('POST', '/recommendations', value, signal),
   generatePlan: (hostId: string, recommendationId: string, candidateId: string, signal?: AbortSignal) =>

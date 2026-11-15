@@ -5,37 +5,40 @@ import { timing } from '../api/client'
 import { apiError, mockApi, sequence } from '../test/mockApi'
 import { host, onlineHost } from '../test/fixtures'
 
-const SECRET = 'lc_enroll_test_secret_value_0123456789'
+const SECRET = 'install_test_code_0123456789'
 beforeEach(() => { timing.pollMs = 1; localStorage.clear(); sessionStorage.clear() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-it('PC를 등록하면 비밀값과 에이전트 명령을 한 번 보여 주고, 연결되면 비밀값을 지운다', async () => {
+it('설치 동의 뒤 일반 명령·다운로드·일회용 코드를 표시하고 온라인이면 코드를 지운다 (모의 API)', async () => {
+  let online = false
   const mock = mockApi([
     { method: 'GET', path: '/api/v1/hosts', reply: { body: [] } },
     { method: 'POST', path: '/api/v1/hosts', reply: { status: 201, body: host } },
-    { method: 'POST', path: '/api/v1/hosts/host_1/runners', reply: { status: 201, body: { runner: { runner_id: 'runner_1', host_id: 'host_1', kind: 'agent', state: 'pending' }, enrollment_secret: SECRET, expires_at: '2026-11-14T10:10:00Z' } } },
-    { method: 'GET', path: '/api/v1/hosts/host_1', reply: sequence({ body: host }, { body: host }, { body: onlineHost }) },
+    { method: 'POST', path: '/api/v1/hosts/host_1/install-command', reply: { status: 201, body: {
+      install_code: SECRET, expires_at: new Date(Date.now() + 600_000).toISOString(),
+      commands: { macos: 'curl -fsSL http://localhost:3000/agent/install.sh | sh', linux: 'curl -fsSL http://localhost:3000/agent/install.sh | sh', wsl: 'curl -fsSL http://localhost:3000/agent/install.sh | sh' },
+      downloads: { macos: '/agent/install.command', linux: '/agent/install.sh', wsl: '/agent/install.sh' }, limitations: ['다운로드 후 실행 권한이 필요할 수 있습니다.'],
+    } } },
+    { method: 'GET', path: '/api/v1/hosts/host_1', reply: () => ({ body: online ? onlineHost : host }) },
   ])
   const onConnected = vi.fn()
   const view = render(<ConnectPage host={null} onConnected={onConnected} onNext={() => {}} />)
-  expect(await screen.findByText(/등록된 PC가 없습니다/)).toBeTruthy()
+  await screen.findByText(/등록된 PC가 없습니다/)
   fireEvent.change(screen.getByLabelText('PC 이름'), { target: { value: '데모 맥' } })
   fireEvent.click(screen.getByRole('button', { name: 'PC 등록' }))
-
-  const secret = await screen.findByLabelText('등록 비밀값')
-  expect(secret.textContent).toBe(SECRET)
-  const command = screen.getByText(/python -m compass_agent connect/).textContent
-  expect(command).toContain('--server-url http://localhost:3000 --allow-insecure-loopback --host-id host_1 --runner-id runner_1')
-  expect(command).toContain('--enrollment-secret-stdin --job-workspace')
-  expect(command).not.toContain(SECRET)
-  expect(mock.posts('/api/v1/hosts')[0].body).toEqual({ name: '데모 맥' })
-  expect(mock.posts('/api/v1/hosts/host_1/runners')[0].body).toEqual({ kind: 'agent', name: '데모 맥-agent' })
-
-  await waitFor(() => expect(onConnected).toHaveBeenCalledWith(onlineHost))
-  expect(screen.queryByLabelText('등록 비밀값')).toBeNull()
+  await screen.findByRole('heading', { name: '이 PC에 에이전트 설치' })
+  expect(screen.queryByLabelText('설치 명령')).toBeNull()
   expect(view.container.textContent).not.toContain(SECRET)
-  expect(JSON.stringify({ ...localStorage })).not.toContain(SECRET)
-  expect(JSON.stringify({ ...sessionStorage })).not.toContain(SECRET)
+  fireEvent.click(screen.getByRole('checkbox'))
+  expect(screen.getByLabelText('일회용 설치 코드').textContent).toBe(SECRET)
+  expect(screen.getByLabelText('설치 명령').textContent).not.toContain(SECRET)
+  expect(['/agent/install.command', '/agent/install.sh']).toContain(screen.getByRole('link', { name: /설치 파일 내려받기/ }).getAttribute('href'))
+  expect(mock.posts('/api/v1/hosts/host_1/install-command')[0].body).toEqual({})
+  online = true
+  await waitFor(() => expect(onConnected).toHaveBeenCalledWith(onlineHost))
+  expect(screen.queryByLabelText('일회용 설치 코드')).toBeNull()
+  expect(view.container.textContent).not.toContain(SECRET)
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(SECRET)
 })
 
 it('이미 연결된 PC를 고르면 바로 연결하고 다음 단계를 연다', async () => {

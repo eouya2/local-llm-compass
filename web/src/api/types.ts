@@ -3,6 +3,7 @@
 
 export type Workload = 'inference' | 'lora' | 'qlora'
 export type Priority = 'quality' | 'speed' | 'memory'
+export type Purpose = 'chat_ko' | 'chat' | 'coding' | 'reasoning' | 'docs'
 export type Confidence = 'high' | 'medium' | 'low' | 'unknown'
 export type ExecutionValidation = 'PASSED' | 'FAILED' | 'NOT_TESTED'
 export type RuntimeBackend = 'cpu' | 'mlx' | 'metal' | 'cuda' | 'vulkan'
@@ -25,9 +26,11 @@ export type Host = {
   latest_report_id: string | null
 }
 
-// Runner, RunnerRegistration (POST /hosts/{host_id}/runners)
-export type Runner = { runner_id: string; host_id: string; kind: 'agent' | 'worker'; state: 'pending' | 'active' | 'revoked' | 'offline' }
-export type RunnerRegistration = { runner: Runner; enrollment_secret: string; expires_at: string }
+// InstallCommand (POST /hosts/{host_id}/install-command, C14): a one-time install code (10 min) and one
+// shell line per OS that downloads and runs the server's install script; the runner is created when the
+// script exchanges the code, so the web never sees an enrollment secret.
+export type InstallOs = 'macos' | 'linux' | 'wsl'
+export type InstallCommand = { host_id?: string; install_code: string; expires_at: string; commands: Record<InstallOs, string>; downloads: Record<InstallOs, string>; limitations: string[] }
 
 // Diagnostic
 export type DiagnosticStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
@@ -98,7 +101,8 @@ export type HardwareReport = {
 export type CapabilityReport = { diagnostic_id: string; report: HardwareReport; host_id: string; received_at: string }
 
 // Dataset
-export type Dataset = { dataset_id: string; revision: string; [key: string]: unknown }
+export type Dataset = { dataset_id: string; revision: string; format: 'jsonl-text-v1'; checksum: string; license: string; source: string; split: 'train' | 'validation' | 'test' }
+export type DatasetRecord = Dataset & { active: boolean }
 
 // RecommendationCreate, Recommendation, Candidate, CandidateRuntime, Configuration
 export type RecommendationCreate = {
@@ -106,6 +110,8 @@ export type RecommendationCreate = {
   report_id: string
   workload: Workload
   priority: Priority
+  purpose?: Purpose
+  live_search?: boolean
   dataset?: Dataset | null
   min_context_tokens?: number | null
 }
@@ -119,6 +125,7 @@ export type Configuration = {
   context_length: number
   batch_size: number
   quantization: string | null
+  training?: { dataset_revision: string; lora_rank: number; iters: number; max_seq_length: number; num_layers: number }
 }
 export type CandidateRuntime = { profile_id: string; backend: RuntimeBackend; device_id: string }
 // Read-time measurement from this host's most recent succeeded job with the same model revision,
@@ -133,6 +140,12 @@ export type ObservedPerformance = {
 // (REC08 evidence) or estimated from parameters + quantization; null = the field has no value.
 export type EvidenceKind = 'measured' | 'estimated'
 export type CandidateEvidence = { memory: EvidenceKind | null; speed: EvidenceKind | null; quality: EvidenceKind | null }
+export type MetricSource = 'measured' | 'leaderboard' | 'model_card'
+export type PerformanceMetric = { benchmark: string; value: number; source: MetricSource; url: string; comparison_group: string }
+export type GenerationDefaults = {
+  temperature?: number | null; top_p?: number | null; top_k?: number | null; min_p?: number | null
+  repetition_penalty?: number | null; presence_penalty?: number | null; max_new_tokens_hint?: number | null; source: string
+}
 export type Candidate = {
   candidate_id: string
   configuration: Configuration
@@ -143,6 +156,10 @@ export type Candidate = {
   runtime: CandidateRuntime
   observed_performance?: ObservedPerformance | null
   evidence?: CandidateEvidence | null
+  source?: 'curated' | 'live'
+  metrics?: PerformanceMetric[]
+  purpose_score?: { value: number; source: MetricSource; comparison_group: string; benchmarks: string[] } | null
+  generation_defaults?: GenerationDefaults | null
 }
 export type Recommendation = {
   recommendation_id: string
@@ -152,6 +169,9 @@ export type Recommendation = {
   candidates: Candidate[]
   algorithm_revision: string
   catalog_revision: string
+  notices?: string[]
+  exclusions?: { model_id?: string | null; repo?: string | null; reason: string; backend?: RuntimeBackend | null; detail?: string }[]
+  live_search?: { status: 'completed' | 'disabled' | 'unavailable'; formats: ModelFormat[]; fetched_at: string | null; message: string | null }
 }
 
 // Hugging Face discovery (C6 catalog record extension, C7 /model-discovery).
@@ -223,6 +243,7 @@ export type LeaseModel = {
   license: string
   gated: boolean
   files?: LeaseModelFile[] | null
+  generation_defaults?: GenerationDefaults | null
 }
 export type LeaseRuntime = {
   profile_id: string
@@ -314,12 +335,21 @@ export type LogEntry = {
   message: string
 }
 export type Artifact = { artifact_id: string; kind: 'adapter' | 'output' | 'metrics'; checksum: string; size_bytes: number; media_type: string }
+export type TrainingMetrics = {
+  workload: 'lora' | 'qlora'; iters: number; lora_rank: number; num_layers: number; batch_size: number; max_seq_length: number
+  seconds: number; seconds_per_iter: number; peak_memory_bytes: number; peak_rss_bytes: number
+  validation_loss_before: number; validation_loss_after: number
+  keyword_hits_before: number; keyword_hits_after: number; eval_items: number; adapter_bytes: number
+  eval_results: { prompt: string; expected_keywords: string[]; before: string; after: string }[]
+  evaluation_scope: 'training_facts_memorization'
+}
 export type JobResult = {
   job_id: string
   status: 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
   execution_validation: ExecutionValidation
   failure_code: string | null
   artifacts: Artifact[]
+  training_metrics?: TrainingMetrics | null
 }
 
 // ChatMessage (chat-mode jobs; message #1 is the job's first prompt)
