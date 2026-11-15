@@ -3,7 +3,7 @@
   "request": {
     "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "algorithm_revision": "80f1a22204bbfa567f82827425097275d54c4293752c3bc2159d632d71b3408c",
+    "algorithm_revision": "c13ff5c6bf40144bec026cd69166f096a7f898797683e2246b20edfc21343233",
     "report_id": "fixture-m5",
     "placeholder": true,
     "runtime_id": "cpu-fixture",
@@ -71,6 +71,7 @@
         "quality_rank": 2,
         "speed_rank": 1,
         "speed": null,
+        "quality": null,
         "install_items": 1,
         "candidate_id": "rec08-0452f5c8f8e7de3c450bd2b47e71b17589d5aa8087849e7c7f99d487abce1382",
         "model": {
@@ -116,6 +117,7 @@
         "quality_rank": 1,
         "speed_rank": 2,
         "speed": null,
+        "quality": null,
         "install_items": 1,
         "candidate_id": "rec08-b8f9bc69aea4e5c7b94947d366c5080d3cec0aabb5b96a97cbdbdf779c7e15dc",
         "model": {
@@ -174,7 +176,7 @@
   "response": {
     "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "algorithm_revision": "80f1a22204bbfa567f82827425097275d54c4293752c3bc2159d632d71b3408c",
+    "algorithm_revision": "c13ff5c6bf40144bec026cd69166f096a7f898797683e2246b20edfc21343233",
     "report_id": "fixture-m5",
     "placeholder": true,
     "status": "ready",
@@ -235,12 +237,12 @@
   },
   "trace": {
     "algorithm_version": "rec-08-v1",
-    "algorithm_revision": "80f1a22204bbfa567f82827425097275d54c4293752c3bc2159d632d71b3408c",
+    "algorithm_revision": "c13ff5c6bf40144bec026cd69166f096a7f898797683e2246b20edfc21343233",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "catalog_fingerprint": "0ada436708f9f04c1e5fd0618132dad90e79724b53d35e5cde05ad51cd0125d0",
+    "catalog_fingerprint": "31496903e1fa232a1751a4b9a4e52a69131de69e96587c6f38631f6d00f69a71",
     "platform_fingerprint": "1f87b2425bf67b9c7a8b989e9c69297633797d230c4db0352529cc990f14a090",
     "evidence_as_of": "2026-11-13",
-    "request_fingerprint": "d382137577c2c845f2ca34f041b9b00222783ef63e02c58114b93b30c12b6a89",
+    "request_fingerprint": "0f090402adf3b09a4e81201f034e03199d3c217b2c2cee2ad347394e835701a5",
     "budget_bytes": 16106127360,
     "ranking_policy": "memory",
     "selected_id": "rec08-0452f5c8f8e7de3c450bd2b47e71b17589d5aa8087849e7c7f99d487abce1382",

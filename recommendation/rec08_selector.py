@@ -28,6 +28,14 @@ ALGORITHM_REVISION = hashlib.sha256(b"\0".join(
     for name in ("rec08_selector.py", "rec07_contract.py", "rec06_contract.py", "support_matrix.py")
 )).hexdigest()
 
+# Korean reason per ranking policy; a policy rank must never read as a measurement.
+RANKING_REASONS = {
+    "speed": "비교 가능한 속도 실측이 부족해 전체 후보에 정책 순위를 적용했습니다. 실측 속도가 아닙니다.",
+    "measured_speed": "같은 비교군에서 실측한 생성 속도(tok/s) 순으로 정렬했습니다.",
+    "quality": "카탈로그 품질 정책 순위를 사용했습니다. 실측 품질 점수가 아닙니다.",
+    "measured_quality": "같은 평가 세트에서 실측한 정답률 순으로 정렬했습니다.",
+}
+
 
 class Target(Contract):
     report_id: Text
@@ -71,6 +79,13 @@ class SpeedMeasurement(Contract):
     reference: Text
 
 
+class QualityMeasurement(Contract):
+    """Accuracy of the exact model file on a fixed, versioned eval set; compared only within one group."""
+    score: float = Field(ge=0, le=1, allow_inf_nan=False)
+    comparison_group: Text
+    reference: Text
+
+
 class Option(Contract):
     """One explicit backend/configuration option, never an inferred capability."""
     workload: Task
@@ -91,6 +106,7 @@ class Option(Contract):
     quality_rank: Positive | None = None
     speed_rank: Positive | None = None
     speed: SpeedMeasurement | None = None
+    quality: QualityMeasurement | None = None
     install_items: Bytes
 
     @model_validator(mode="after")
@@ -131,7 +147,7 @@ def expand_candidates(model: ModelIdentity, options: list[Option]) -> list[Candi
     for option in options:
         identity = {"model": model.model_dump(mode="json", include={"model_id", "revision", "license"}),
                     "option": option.model_dump(mode="json", exclude={
-                        "memory", "quality_rank", "speed_rank", "speed", "install_items",
+                        "memory", "quality_rank", "speed_rank", "speed", "quality", "install_items",
                         "platform_conditions"})}
         identifier = "rec08-" + _digest(identity)
         candidate = Candidate(**option.model_dump(), candidate_id=identifier, model=model)
@@ -316,16 +332,20 @@ def recommend_with_trace(request: Request, catalog: CatalogSnapshot,
         return finish(NoCandidates(**context, status="no_candidates", reasons=[
             "현재 후보는 작업·대상·문맥·지원 또는 메모리 제약을 충족하지 않습니다."]))
 
-    measured_speed = request.priority == "speed" and all(c.speed is not None for c in eligible)
-    if measured_speed:
-        measured_speed = len({c.speed.comparison_group for c in eligible}) == 1
-    rank_field = {"quality": "quality_rank", "speed": "speed_rank"}.get(request.priority)
-    if rank_field and not measured_speed:
+    def measured(field):
+        """True when every eligible candidate carries the measurement in one comparison group."""
+        values = [getattr(c, field) for c in eligible]
+        return all(v is not None for v in values) and len({v.comparison_group for v in values}) == 1
+
+    policy = {"speed": "measured_speed" if measured("speed") else "speed",
+              "quality": "measured_quality" if measured("quality") else "quality"}.get(
+        request.priority, request.priority)
+    rank_field = {"quality": "quality_rank", "speed": "speed_rank"}.get(policy)
+    if rank_field:
         absent = ["candidates." + c.candidate_id + "." + rank_field
                   for c in eligible if getattr(c, rank_field) is None]
         if absent:
             return missing(absent)
-    policy = "measured_speed" if measured_speed else request.priority
     trace["ranking_policy"] = policy
 
     def score(item):
@@ -333,7 +353,8 @@ def recommend_with_trace(request: Request, catalog: CatalogSnapshot,
                    "context": lambda: -item.context_tokens,
                    "quality": lambda: item.quality_rank,
                    "speed": lambda: item.speed_rank,
-                   "measured_speed": lambda: -item.speed.tokens_per_second}[policy]()
+                   "measured_speed": lambda: -item.speed.tokens_per_second,
+                   "measured_quality": lambda: -item.quality.score}[policy]()
         return (primary, item.install_items, item.memory.bytes, item.candidate_id)
 
     ordered = sorted(eligible, key=score)
@@ -346,10 +367,9 @@ def recommend_with_trace(request: Request, catalog: CatalogSnapshot,
         reasons = ["작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
                    f"추정 메모리 {item.memory.bytes} bytes가 예산 {budget} bytes 이내입니다.",
                    "설치·모델 실행은 검증하지 않았습니다."]
-        if request.priority == "speed" and not measured_speed:
-            reasons.append("비교 가능한 속도 실측이 부족해 전체 후보에 정책 순위를 적용했습니다. 실측 속도가 아닙니다.")
-        elif request.priority == "quality":
-            reasons.append("카탈로그 품질 정책 순위를 사용했습니다. 실측 품질 점수가 아닙니다.")
+        ranking_reason = RANKING_REASONS.get(policy)
+        if ranking_reason:
+            reasons.append(ranking_reason)
         if request.placeholder:
             reasons.append("합성 fixture 미리보기이며 설치·동의·실행에 사용할 수 없습니다.")
         return Choice(candidate_id=item.candidate_id, model_id=item.model.model_id,

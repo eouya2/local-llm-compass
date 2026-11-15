@@ -36,6 +36,16 @@ class InputSpeed(m.Contract):
     reference: Reference
 
 
+class InputQuality(m.Contract):
+    """Measured accuracy of this exact model file on a fixed, versioned eval set (same on every platform).
+
+    REC-08 compares it only within one comparison_group (the eval set and its version).
+    """
+    score: float = Field(ge=0, le=1, allow_inf_nan=False)
+    comparison_group: m.Text
+    reference: Reference
+
+
 class InputOption(m.Contract):
     model_id: m.ID
     model_revision: m.Revision
@@ -63,6 +73,8 @@ class InputOption(m.Contract):
     speculative: m.CandidateSpeculative | None = None
     # HW-05 generation tok/s on this platform's machine class; absent when borrowed from another.
     speed: InputSpeed | None = None
+    # Measured eval-set accuracy of model_checksum's file; absent = quality_rank policy order.
+    quality: InputQuality | None = None
 
 
 class Inputs(m.Contract):
@@ -204,6 +216,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                        "reference": option.memory_reference},
             "quality_rank": option.quality_rank, "speed_rank": option.speed_rank,
             "speed": option.speed.model_dump() if option.speed else None,
+            "quality": option.quality.model_dump() if option.quality else None,
             "install_items": 2 + len(runtime["extra_artifacts"]) + (grant is not None),
         }))
         candidate, = selector.expand_candidates(model, [settings])
