@@ -5,7 +5,7 @@ hardware diagnosis by the agent → experience / workload / priority → recomme
 candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → server installation plan
 (an MLX plan also lists its Python wheels and model files as a breakdown; sizes are the plan
 package change's own totals, which already include extra artifacts) → consent → inference job with logs,
-output preview, tokens/sec and GPU offload.
+output preview, tokens/sec and GPU offload, or a chat session (대화 모드) with per-reply tokens/sec.
 
 ## API
 
@@ -22,6 +22,15 @@ output preview, tokens/sec and GPU offload.
   layer offload); MLX jobs add `MLX peak memory: <X> GB`; the last pair `speculative=none` or
   `speculative=draft:<draft_model_id>/<num_draft_tokens>` shows as a speculative-decoding row when a
   draft model was used; the output text from `Output preview (...)`.
+- A candidate's read-time `observed_performance` (this host's latest succeeded job with the same
+  model, backend and context) shows as "이 PC 실측 N tok/s"; candidates without one show nothing.
+- 대화 모드 creates the job with `input.mode: "chat"` and `idle_timeout_seconds` (the form asks for
+  1–60 minutes; single-mode jobs send neither field). The job page polls
+  `GET /jobs/{id}/chat/messages?after=<last message_id>` every second until the job is terminal (then
+  once more), sends one message at a time with `POST /jobs/{id}/chat/messages` `{content}` (the job's
+  `max_tokens` applies), shows each reply's `performance` tok/s, and ends the session with
+  `POST /jobs/{id}/cancel` (대화 종료). The chat panel appears only when the created job's own input
+  says `mode: "chat"`.
 
 Run the full stack with Compose from the repository root and open `http://127.0.0.1:$WEB_PORT`.
 `npm run dev` serves the UI alone; it has no API behind it.

@@ -162,4 +162,18 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .job-metric strong { font-size: 20px; font-weight: 600; letter-spacing: -.4px; }
 .job-metric small { font-size: 11px; color: var(--muted); font-weight: 500; }
 .output-preview { background: #f7f8fa; border-radius: 5px; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; max-height: 360px; overflow-y: auto; }
+.job-mode { margin: 12px 0; }
+.job-mode legend { font-size: 12px; font-weight: 550; padding: 0; margin-bottom: 7px; }
+.job-mode .choice-card { padding: 12px 16px; }
+.job-mode:disabled .choice-card { cursor: default; opacity: .7; }
+.chat-log { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; max-height: 480px; overflow-y: auto; }
+.chat-message { display: grid; gap: 4px; padding: 10px 12px; border-radius: 6px; font-size: 13px; line-height: 1.7; max-width: 85%; }
+.chat-user { justify-self: end; background: #eef2f8; }
+.chat-assistant { justify-self: start; background: #f7f8fa; border: 1px solid #eef0f3; }
+.chat-role { color: #8a929f; font-size: 10px; }
+.chat-content { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-failed { margin: 0; color: #a3422d; font-size: 12px; }
+.chat-speed { color: #2f6b45; font-size: 11px; }
+.chat-waiting { color: var(--muted); font-size: 12px; margin: 6px 0 12px; }
+.observed-speed { color: #2f6b45; font-size: 11px; font-weight: 550; margin: 6px 0 0; }
 @media (max-width: 760px) { .job-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .topbar-host { display: none; } }

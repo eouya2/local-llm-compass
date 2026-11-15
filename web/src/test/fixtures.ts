@@ -1,6 +1,6 @@
 // Test-only API payloads shaped like backend/openapi.json responses (Apple Silicon host, Metal first).
 import type {
-  Candidate, CapabilityReport, Consent, Fact, HardwareReport, Host, Job, JobResult, LogEntry, Plan, Recommendation,
+  Candidate, CapabilityReport, ChatMessage, Consent, Fact, HardwareReport, Host, Job, JobResult, LogEntry, Plan, Recommendation,
 } from '../api/types'
 
 const GIB = 1024 ** 3
@@ -73,6 +73,23 @@ export const queuedJob: Job = {
 }
 export const runningJob: Job = { ...queuedJob, status: 'running' }
 export const succeededJob: Job = { ...queuedJob, status: 'succeeded' }
+
+// Chat mode (C3): the job's first prompt is message #1; replies carry their own timings.
+export const chatJob: Job = { ...queuedJob, input: { prompt: '안녕하세요', max_tokens: 128, mode: 'chat', idle_timeout_seconds: 300 } }
+export function userMessage(n: number, content: string): ChatMessage {
+  return { message_id: `msg_${n}`, job_id: 'job_1', role: 'user', content, status: 'pending', reply_to: null, max_tokens: 128, performance: null, created_at: '2026-11-14T10:02:00Z' }
+}
+export function assistantMessage(n: number, replyTo: number, content: string, tokensPerSecond: number | null = 143.27): ChatMessage {
+  return {
+    message_id: `msg_${n}`, job_id: 'job_1', role: 'assistant', content, status: 'answered', reply_to: `msg_${replyTo}`, max_tokens: null, created_at: '2026-11-14T10:02:01Z',
+    performance: tokensPerSecond === null ? null : { generation_tokens_per_second: tokensPerSecond, prompt_tokens_per_second: 812.4, generated_tokens: 42 },
+  }
+}
+
+// Read-time measurement on this host (C4).
+export const observedMetal: Candidate = {
+  ...metalCandidate, observed_performance: { generation_tokens_per_second: 143.27, prompt_tokens_per_second: 812.4, job_id: 'job_0', measured_at: '2026-11-14T10:01:00Z' },
+}
 
 function log(sequence: number, message: string, level: LogEntry['level'] = 'info'): LogEntry {
   return { log_id: `log_${sequence}`, sequence, recorded_at: '2026-11-14T10:01:00Z', level, message }

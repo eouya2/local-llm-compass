@@ -17,6 +17,11 @@ export function formatTime(value: string) {
 
 export const backendLabels: Record<RuntimeBackend, string> = { mlx: 'MLX', metal: 'Metal', cuda: 'CUDA', vulkan: 'Vulkan', cpu: 'CPU' }
 
+/** A measured tokens-per-second figure for display: one decimal, e.g. "143.3". */
+export function formatTokensPerSecond(value: number) {
+  return value.toFixed(1)
+}
+
 export function runtimeLabel(runtime: Pick<CandidateRuntime, 'backend'>) {
   return runtime.backend === 'cpu' ? 'CPU' : `GPU · ${backendLabels[runtime.backend]}`
 }
