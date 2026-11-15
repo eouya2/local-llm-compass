@@ -132,3 +132,33 @@ CPU 세 기록은 upstream CI 전용 260K 모델 16 token smoke입니다. 어느
 ```bash
 PYTHONUTF8=1 PYTHONPATH=agent/src python -m pytest agent/tests/test_runtime_profiles.py -q
 ```
+
+## CUDA 학습: Spark의 기존 로컬 framework image
+
+`agent/src/compass_agent/cuda_training_child.py`는 PyTorch·Transformers·PEFT의 실제 native CUDA 학습 worker입니다. LoRA는 bf16 base, QLoRA는 bitsandbytes NF4·double quantization·bf16 compute를 사용합니다. 같은 greedy 설정으로 학습 전/후 응답과 validation loss를 측정하고, adapter를 safetensors로 저장한 뒤 새 base에 재로딩해 출력이 정확히 같은지 확인합니다. CC0 예제의 반복 학습 사실을 외우는 실험이며 독립 일반화 평가가 아닙니다.
+
+확인한 기존 로컬 이미지 ID는 `sha256:af419b805f5a73ed14de1ca7ce9a18f85d9bbf7ab2c60e3b87600088f4f6fab5`입니다. registry RepoDigest는 없으므로 다운로드 가능한 OCI 배포물이나 Python wheel-closure 프로필로 취급하지 않습니다. 설치된 버전은 PyTorch `2.14.0a0+b2c75dd062.nv26.9.68203377`, Transformers `5.17.0`, PEFT `0.21.2`, Accelerate `1.15.0`, bitsandbytes `0.50.2`, safetensors `0.8.0`, tokenizers `0.23.2`입니다. NVIDIA GB10 CUDA 장치와 compute capability 12.1을 확인했습니다. worker는 이 버전·장치 범위가 아니면 학습을 거부합니다.
+
+재현 도구 `tools/measure_cuda_training.py`는 위 이미지 안에서 실행합니다. 저장소의 worker와 backend C13에서 제공하는 `datasets/compass-ko-sample-v1`을 **자기 임시 작업 디렉터리**에 복사하고 이 디렉터리만 컨테이너에 `/job`으로 mount합니다. 필요한 경우 `--download-model`로 공개 `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca`를 그 안에 내려받습니다. worker는 네트워크를 쓰지 않고 모델 각 파일·CC0 manifest/파일의 크기와 SHA-256을 검사합니다. 시스템 패키지/드라이버/기존 이미지는 변경하지 않습니다.
+
+```sh
+# 위 이미지에서 실행. /job 전체가 소유한 임시 디렉터리여야 합니다.
+python /job/tools/measure_cuda_training.py --workspace /job \
+  --dataset /job/datasets/compass-ko-sample-v1 \
+  --worker /job/agent/src/compass_agent/cuda_training_child.py --download-model
+```
+
+기본 측정은 workload별 64회, rank 8, 마지막 8개 layer의 q_proj/v_proj, batch 1, sequence 128, 학습률 0.0005, seed 17입니다. 각 child는 600초로 제한하며 LoRA/QLoRA를 별도 프로세스로 실행합니다. 입력 허용 상한은 200회/rank 32/batch 4/sequence 512/학습률 0.001입니다. 결과의 `metrics`는 현재 C13 `TrainingMetrics` 필드와 같고, 추가 `evidence`에는 버전·정밀도·학습 손실·모델/데이터 무결성·재로딩 결과를 분리합니다.
+
+**제품 dispatch는 연결되지 않았습니다.** 현재 제품 lease는 모델 형식 gguf/mlx와 llama.cpp/mlx-lm runtime만 허용하고 학습 validator는 MLX를 요구합니다. CUDA 후보를 열려면 (1) 공개 safetensors 모델 파일 manifest, (2) 배포 가능한 SHA-256 고정 Python/CUDA wheel closure 또는 registry digest·license·크기·장치 조건을 갖춘 OCI runtime 계약, (3) backend 계획/동의/lease의 명시적인 CUDA 학습 binding, (4) agent의 검증된 데이터 다운로드·bounded process·갱신/취소/result 업로드 dispatch를 함께 구현해야 합니다. 기존 MLX 필드에 CUDA 값을 넣거나 로컬 이미지의 존재만으로 지원 가능 후보를 만들지 않습니다.
+
+측정 이미지 안의 Python은 `3.12.3`입니다(호스트 Python 버전과 별개). `seconds`/`seconds_per_iter`는 GPU 동기화를 포함한 **학습 loop만**의 시간이며 모델 로딩·전후 생성·새 base 재로딩 시간은 포함하지 않습니다. 이 이미지에서는 0.6B 모델의 첫 load/reload도 수분이 걸렸으므로 이 수치를 전체 작업 지연으로 표시하면 안 됩니다. bitsandbytes는 CUDA 13.4 전용 binary가 없어 13.2 binary를 선택했다고 보고했습니다. NF4는 패키지 import가 아니라 실제 학습과 동일 정밀도의 새 base 재로딩까지 성공한 기록만 근거로 삼습니다. 특히 `prepare_model_for_kbit_training`이 비양자화 layer를 fp32로 바꾸므로 reload에도 같은 준비를 적용해야 합니다.
+
+실제 Spark 측정(동일 Qwen3 0.6B revision·CC0 revision·위 기본 64회 설정):
+
+| workload | validation loss 전 → 후 | 키워드 적중 전 → 후 | 학습 s/iter | GPU peak allocated bytes | adapter 파일 합계 bytes | 새 base 재로딩 |
+| --- | --- | --- | --- | --- | --- | --- |
+| LoRA bf16 | 4.43240 → 0.58442 | 0/8 → 5/8 | 0.026730 | 1,440,537,600 | 1,321,253 | greedy 출력 일치 |
+| QLoRA NF4 | 4.62175 → 0.58641 | 0/8 → 6/8 | 0.032439 | 1,115,090,944 | 1,321,253 | greedy 출력 일치 |
+
+원문 응답 쌍·validation loss·학습 손실 64개·adapter 크기/SHA-256·모델 파일 무결성은 [LoRA 기록](evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [NF4 기록](evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json)에 있습니다. [runtime metadata](evidence/hw04/CUDA_TRAINING_SPARK_RUNTIME.json)는 정확한 버전·이미지 ID·두 실행의 worker SHA-256과 제품 dispatch의 남은 계약을 구분합니다. 이 증적은 native framework 실험이지 제품 작업 생성/동의/lease/취소/result 업로드의 종단 간 성공 증거는 아닙니다.
