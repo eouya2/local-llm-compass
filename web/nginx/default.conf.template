@@ -73,6 +73,7 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Authorization $compass_authorization;
         proxy_redirect off;
+        proxy_read_timeout 180s;
     }
 
     # Same as /api/ but a Hugging Face search reads GGUF headers from many repos: up to ~2 min
@@ -95,6 +96,17 @@ server {
         proxy_set_header Authorization $compass_authorization;
         proxy_redirect off;
         proxy_read_timeout 180s;
+    }
+
+    location /agent/ {
+        if ($compass_origin_allowed = 0) { return 403; }
+        if ($compass_fetch_site_allowed = 0) { return 403; }
+        proxy_pass $compass_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header Authorization "";
+        proxy_redirect off;
     }
 
     location ~ ^/health(/ready)?$ {

@@ -1,12 +1,11 @@
 # Local LLM Compass web
 
 React 19 + Vite + TypeScript. The browser flow is: connect this PC (host + agent runner) →
-hardware diagnosis by the agent → experience / workload / priority → recommendation (GPU
-candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → 맞춤 가이드 (FE-06) →
-server installation plan (an MLX plan also lists its Python wheels and model files as a breakdown; sizes
-are the plan package change's own totals, which already include extra artifacts) → consent → inference
-job with logs, output preview, tokens/sec, GPU offload and draft acceptance, or a chat session (대화 모드)
-with per-reply tokens/sec. The top bar's 작업 이력 opens the job history.
+hardware diagnosis by the agent → experience / purpose / workload / priority → recommendation (GPU
+candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → server installation plan
+(an MLX plan also lists its Python wheels and model files as a breakdown; sizes are the plan
+package change's own totals, which already include extra artifacts) → consent → inference job with logs,
+output preview, tokens/sec and GPU offload, or a chat session (대화 모드) with per-reply tokens/sec.
 
 ## API
 
@@ -15,8 +14,11 @@ with per-reply tokens/sec. The top bar's 작업 이력 opens the job history.
   `Idempotency-Key`. The browser sends no `Authorization` header: the web container's nginx adds
   the local owner credential, and only accepts the page from `http://127.0.0.1:$WEB_PORT` or
   `http://localhost:$WEB_PORT`.
-- The agent's one-time enrollment secret is shown once on the connect step and kept only in that
-  component's state (never stored or logged).
+- Connect requests `POST /hosts/{id}/install-command`. After explicit installation consent it shows
+  the OS-specific generic command and download, plus a ten-minute single-use code entered at the
+  installer's hidden prompt (never in shell command/history or downloaded files). Nothing is stored.
+  It polls `GET /hosts/{id}` until online. macOS downloaded `.command` files can need executable
+  permission and Gatekeeper approval; a browser cannot install or start the service on its own.
 - Job speed and offload come from the agent's job log lines `Performance: key=value ...` (a value
   the runtime does not report, e.g. MLX `load_ms`/`offloaded_layers`, is `unknown` and shown as
   not confirmed) and `GPU offload: device <id>, <n>/<m> layers` (llama.cpp GPU only; MLX has no
@@ -41,33 +43,37 @@ with per-reply tokens/sec. The top bar's 작업 이력 opens the job history.
   `POST /model-discovery/{discovery_id}/import` `{model_ids}`; after a 201 the stored
   recommendation is dropped and requested again so imported models are ranked. nginx gives the
   search itself (`= /api/v1/model-discovery`) a 180 s read timeout; a search can take minutes.
+- C11 requests include `purpose` and `live_search`; the server searches trusted publishers in
+  trending/download order (MLX first on Apple Silicon) and automatically catalogs eligible models.
+  Candidates show `metrics` source URLs/comparison groups, `purpose_score`, and curated/live provenance.
+  Search outages, notices and exclusion reasons are visible; popularity is not a performance claim.
+  Read-only optional HF tokens belong in the server `.env`, not the UI:
+  https://huggingface.co/docs/hub/security-tokens .
+- Chat uses published `generation_defaults` with its source link, or explicitly identified Qwen3
+  non-thinking fallback constants. Replies default to 1024, limited to context/4. Below 8192 context,
+  a limited-context warning preserves launch and a longer-candidate action; 8192 is a visible
+  fallback, 16384 preferred when resources permit. Reply defaults and numeric controls follow the cap.
+  Recommendation requests allow a 2048-token minimum so resource-limited short-context fallback is
+  possible; the server first attempts 16k and 8k rather than treating that minimum as the preference.
+  Context headroom subtracts the reserved reply; it is not a live tokenizer-based remaining counter.
+- Training selects active metadata from `GET /datasets` (including `compass-ko-sample-v1`, CC0).
+  Recommendations pin measured `configuration.training` (iterations, rank, layers and sequence length);
+  jobs reuse that configuration and dataset with `input:null`. Unsupported platforms/resources surface
+  concrete exclusions rather than fabricated feasibility. `GET /jobs/{id}/result.training_metrics`
+  displays before/after greedy outputs, keyword hits, validation loss, time, memory and adapter hash.
+  This is explicitly a training-facts memorization check, not a general intelligence improvement claim.
+  Sample file downloads remain runner-authenticated; this UI does not expose the runner lease.
+- CLI fallback: `python3 tools/demo_flow.py run --host-id HOST_ID --workload lora --dataset
+  compass-ko-sample-v1 --backend mlx --model MODEL_ID --yes` resolves active pinned dataset metadata
+  from `/datasets`, uses the selected measured configuration and `input:null`, and prints only the
+  returned structured `training_metrics` and adapter metadata. QLoRA uses `--workload qlora`.
+  Training minimum context defaults to 256 (the candidate can use a larger measured sequence);
+  `--min-context` overrides it. Existing inference/chat defaults and discovery commands are preserved.
+- Tests use mocked HTTP and jsdom render/event smoke only. They do not verify real HF search,
+  installation, online agents, training or visual layout in an actual browser.
 
 Run the full stack with Compose from the repository root and open `http://127.0.0.1:$WEB_PORT`.
 `npm run dev` serves the UI alone; it has no API behind it.
-
-## 맞춤 가이드 (FE-06)
-
-`src/components/Guide.tsx` builds the Korean guide from the chosen candidate, the server plan and the
-host report: what the configuration is (quantization, context, GPU offload, speculative decoding,
-MLX/llama.cpp, measured vs estimated), what gets installed and where (`<--job-workspace>/cache`, `jobs/`),
-how to run it (web and `tools/demo_flow.py`), how to read the results, troubleshooting and verification.
-Memory, speed and quality wording follows the candidate's C8 `evidence` (실측/추정; the shared notes in
-`src/guide/content.ts` are also used by the recommendation and history screens).
-The reviewed content lives in `src/guide/content.ts`: every fixed job `failure_code` the agent
-(`job_worker.py`) and backend (`LEASE_EXPIRED`) can return, with cause/action and the source file, and the
-platform × runtime rows verified on real hardware (`docs/evidence`), unverified ones labelled NOT_TESTED.
-The guide step generates the installation plan once; the plan step reuses it. A finished job shows the
-guide under its result, opened at the failure code's entry (`#guide-error-<CODE>`).
-
-## 작업 이력
-
-`src/pages/HistoryPage.tsx` lists the owner's jobs (`GET /jobs`, pages of 100 via `after_id`, in job-id
-order because jobs carry no creation time) and shows a job's configuration, status, result, its
-`Performance:` line, draft acceptance and failure-code guide entry (recommendation, plan and report are
-fetched by id; a missing one is shown as absent). 증적 번들 calls `POST /jobs/{id}/evidence-bundle` (BE-06)
-and downloads the JSON. 같은 설정으로 다시 never replays the old job: it diagnoses the host again,
-recomputes the recommendation with the original request, and continues at the guide with the candidate of
-the same model revision, runtime backend and context — or at the new recommendation when there is none.
 
 ## Checks
 

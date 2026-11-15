@@ -18,6 +18,9 @@ prints credentials, secrets or local paths. Exit 0 only when every step succeede
    message, each --message is sent after the previous reply (without --message, further
    messages are read from the terminal; an empty line ends), then the session is ended.
    --model MODEL_ID runs the first candidate of that catalog model (e.g. one imported below).
+   --workload lora|qlora --dataset compass-ko-sample-v1 trains the server's active pinned
+   sample dataset with the chosen measured configuration and prints actual training_metrics.
+   Training is not chat mode; its default minimum context is 256 (inference remains 4096).
 3. Search trusted Hugging Face publishers, compare and add models to the catalog:
      python3 tools/demo_flow.py discover --host-id HOST_ID --format gguf --query qwen2.5 [--import MODEL_ID]
    Diagnoses first so every found model shows its estimated memory/speed/quality on this PC.
@@ -240,14 +243,32 @@ def discover(api, args):
 
 
 def run(api, args):
+    training = args.workload != "inference"
+    if training and args.chat:
+        raise DemoError("--chat is only available with --workload inference")
+    dataset = None
+    if training:
+        step(f"Resolve active pinned dataset ({args.dataset})")
+        matches = [item for item in api.get("/datasets")
+                   if item["dataset_id"] == args.dataset and item["active"] and item["split"] == "train"]
+        if len(matches) != 1:
+            raise DemoError(f"expected one active training revision of dataset {args.dataset}; found {len(matches)}")
+        dataset = {key: matches[0][key] for key in
+                   ("dataset_id", "revision", "format", "checksum", "license", "source", "split")}
+        print(f"dataset {dataset['dataset_id']}, revision {dataset['revision']}, checksum {dataset['checksum']}")
     host_id = args.host_id
     report_id = diagnose(api, args)
+    min_context = args.min_context if args.min_context is not None else (256 if training else 4096)
 
-    step(f"Recommendation (inference, priority {args.priority})")
-    recommendation = api.post("/recommendations", {
-        "host_id": host_id, "report_id": report_id, "workload": "inference", "priority": args.priority,
-        "min_context_tokens": args.min_context})
+    step(f"Recommendation ({args.workload}, priority {args.priority})")
+    request = {"host_id": host_id, "report_id": report_id, "workload": args.workload,
+               "priority": args.priority, "min_context_tokens": min_context}
+    if training:
+        request |= {"dataset": dataset, "live_search": False}
+    recommendation = api.post("/recommendations", request)
     if recommendation["status"] != "ready":
+        for excluded in recommendation.get("exclusions") or []:
+            print("excluded: " + json.dumps(excluded, ensure_ascii=False))
         raise DemoError(f"recommendation {recommendation['status']}: "
                         f"missing {', '.join(recommendation['missing_fields']) or '-'}")
     candidates = recommendation["candidates"]
@@ -285,14 +306,14 @@ def run(api, args):
                        {"plan_version": plan["version"], "plan_digest": plan["digest"]})
     print(f"consent {consent['consent_id']} {consent['status']}")
 
-    step("Chat session" if args.chat else "Inference job")
-    job_input = {"prompt": args.prompt, "max_tokens": args.max_tokens}
+    step("Training job" if training else "Chat session" if args.chat else "Inference job")
+    job_input = None if training else {"prompt": args.prompt, "max_tokens": args.max_tokens}
     if args.chat:
         job_input |= {"mode": "chat", "idle_timeout_seconds": args.idle_timeout}
     job = api.post("/jobs", {
         "host_id": host_id, "recommendation_id": recommendation["recommendation_id"],
         "candidate_id": chosen["candidate_id"], "plan_id": plan["plan_id"], "consent_id": consent["consent_id"],
-        "configuration": configuration, "dataset": None, "input": job_input})
+        "configuration": configuration, "dataset": dataset, "input": job_input})
     job_id = job["job_id"]
     print(f"job {job_id} {job['status']}")
     seen = [job["status"]]
@@ -339,6 +360,17 @@ def run(api, args):
     expected = ("cancelled", "succeeded") if args.chat else ("succeeded",)
     if result["status"] not in expected:
         raise DemoError(f"job {result['status']}")
+    if training:
+        metrics = result.get("training_metrics")
+        if metrics is None:
+            raise DemoError("training job completed without reported training_metrics")
+        print("training_metrics:")
+        print(json.dumps(metrics, ensure_ascii=False, indent=2))
+        print("Evaluation: training-facts memorization, not general intelligence improvement.")
+        for artifact in result.get("artifacts") or []:
+            if artifact["kind"] == "adapter":
+                print(f"adapter: {artifact['size_bytes']} bytes, {artifact['checksum']}")
+        return 0
     # mlx-lm has no layer offload report: MLX always runs on the Metal GPU.
     if backend not in ("cpu", "mlx"):
         offload = OFFLOAD.search(text)
@@ -395,12 +427,16 @@ def main(argv=None):
     reg.add_argument("--secret-file", required=True, help="New file for the one-time enrollment secret")
     flow = commands.add_parser("run", help="Diagnose, recommend, plan, consent and run one job")
     flow.add_argument("--host-id", required=True)
+    flow.add_argument("--workload", choices=("inference", "lora", "qlora"), default="inference")
+    flow.add_argument("--dataset", default="compass-ko-sample-v1",
+                      help="Training dataset id; its active train revision is resolved from the server")
     flow.add_argument("--priority", choices=("quality", "speed", "memory"), default="quality")
     flow.add_argument("--backend", choices=("any", "gpu", "cpu", "metal", "mlx", "cuda", "vulkan"), default="any",
                       help="Runtime backend of the candidate to run (default: the top candidate)")
     flow.add_argument("--candidate", type=int, help="Run the N-th listed candidate (overrides --backend)")
     flow.add_argument("--model", help="Run the first candidate of this catalog model id")
-    flow.add_argument("--min-context", type=int, default=4096)
+    flow.add_argument("--min-context", type=int,
+                      help="Minimum context tokens (default: training 256, inference/chat 4096)")
     flow.add_argument("--prompt", default="Explain in two sentences why GPUs speed up language models.")
     flow.add_argument("--max-tokens", type=int, default=128)
     flow.add_argument("--yes", action="store_true", help="Consent to the generated plan without asking")

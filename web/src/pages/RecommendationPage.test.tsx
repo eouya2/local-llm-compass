@@ -34,7 +34,7 @@ it('ready 추천은 GPU(Metal) 후보를 먼저, CPU 후보를 대안으로 보�
   expect(best.textContent).toContain('2.0 GiB')
   const alternatives = screen.getByRole('table')
   expect(alternatives.querySelector('.runtime-badge')?.textContent).toBe('CPU')
-  expect(mock.posts('/api/v1/recommendations')[0].body).toEqual({ host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', min_context_tokens: 4096 })
+  expect(mock.posts('/api/v1/recommendations')[0].body).toEqual({ host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: true, dataset: null, min_context_tokens: 2048 })
 
   fireEvent.click(within(best).getByRole('button', { name: '설치 계획 보기' }))
   expect(onChoose).toHaveBeenLastCalledWith(metalCandidate)
@@ -84,11 +84,12 @@ it('no_candidates는 후보 없음과 조건 변경 안내를 보여 준다', as
 it('작업 유형을 바꾸면 그 유형으로 다시 추천을 요청한다', async () => {
   const mock = withReply(workload => ({ status: 201, body: workload === 'lora'
     ? { ...needsInformation, recommendation_id: 'rec_2', input: { ...needsInformation.input, workload: 'lora' }, missing_fields: ['dataset'] }
-    : readyRecommendation }))
+    : readyRecommendation }), [{ method: 'GET', path: '/api/v1/datasets', reply: { body: [{ dataset_id: 'compass-ko-sample-v1', revision: 'a'.repeat(40), active: true, format: 'jsonl-text-v1', checksum: `sha256:${'b'.repeat(64)}`, source: 'https://github.com/eouya2/local-llm-compass', split: 'train', license: 'CC0-1.0' }] } }])
   render(<Harness />)
   await screen.findByRole('region', { name: '가장 적합한 모델' })
   fireEvent.click(screen.getByRole('button', { name: 'LoRA' }))
-  expect(await screen.findByText('학습 데이터셋')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: '추가 정보 필요' })).toBeTruthy()
+  expect(screen.getByLabelText('데이터셋')).toBeTruthy()
   expect(mock.posts('/api/v1/recommendations').map(call => call.body?.workload)).toEqual(['inference', 'lora'])
 })
 

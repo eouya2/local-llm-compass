@@ -93,8 +93,8 @@ docker compose up --build --wait
 브라우저에서 <http://localhost:8080> 을 엽니다. 종료는 `docker compose down`, DB까지 지우려면 `docker compose down --volumes`입니다.
 
 - **공개 포트:** `web`만 `127.0.0.1:8080`에 공개합니다(8080이 이미 쓰이면 `.env`의 `WEB_PORT`로 변경, 브라우저·agent도 같은 포트 사용). `api`(8000)와 `db`(5432)는 컨테이너 내부 네트워크에만 있습니다. api는 시작할 때 `alembic upgrade head`를 적용합니다.
-- **경로:** web(nginx)이 `/api/`와 `/health`, `/health/ready`를 경로 그대로 api에 전달하고 나머지는 SPA로 응답합니다. agent는 `http://127.0.0.1:8080`을 서버 주소로 사용합니다. 현재 web 화면은 API를 호출하지 않는 mock 데이터 화면이며, API 연결 시 상대 경로 `/api/v1`을 사용합니다.
-- **owner 토큰(D1):** `Authorization` 헤더가 없는 `/api/` 요청에만 nginx가 `Bearer $LOCAL_OWNER_TOKEN`을 붙입니다. agent의 runner 자격 증명은 그대로 통과합니다. 토큰은 응답·접근 로그에 남기지 않습니다. 같은 PC의 다른 프로세스도 이 포트에 헤더 없이 요청하면 owner로 전달되는 로컬 단일 사용자 구조입니다. 백엔드의 owner 토큰 검증은 #59에서 추가됩니다.
+- **경로:** web(nginx)이 `/api/`와 `/health`, `/health/ready`를 경로 그대로 api에 전달하고 나머지는 SPA로 응답합니다. 웹은 상대 경로 `/api/v1`으로 실제 API를 호출하며, agent는 `http://127.0.0.1:8080`을 서버 주소로 사용합니다.
+- **owner 토큰(D1):** `Authorization` 헤더가 없는 `/api/` 요청에만 nginx가 `Bearer $LOCAL_OWNER_TOKEN`을 붙이고 백엔드가 검증합니다. agent의 runner 자격 증명은 그대로 통과합니다. 토큰은 응답·접근 로그에 남기지 않습니다. 같은 PC의 다른 프로세스도 이 포트에 헤더 없이 요청하면 owner로 전달되는 로컬 단일 사용자 구조입니다.
 - **브라우저 보호:** Host가 `localhost`·`127.0.0.1`·`[::1]`과 `WEB_PORT`(기본 8080)의 조합이 아니면 421(DNS rebinding 차단), `/api/` 요청의 `Origin`이 이 세 출처가 아니거나 `Sec-Fetch-Site`가 `cross-site`·`same-site`이면 403입니다. 다른 localhost 포트의 페이지도 same-site이므로 함께 거부합니다. `WEB_PORT`가 1–65535의 숫자가 아니면 web 컨테이너가 시작을 거부합니다.
 - **선택 설정:** `RUNNER_LIFECYCLE_POLICY`를 생략하면 [runner 등록 문서](backend/RUNNER_LIFECYCLE.md)의 로컬 검증값을 사용합니다. `CATALOG_DATA_KEY`는 key version `local-v1`의 Fernet 키로 쓰입니다.
 - **검증:** 기동 후 `python3 -m pip install -r tests/integration/requirements.txt && python3 -m pytest tests/integration`으로 smoke test를 실행합니다. `bash tests/integration/check_persistence.sh`는 DB에 표식 행을 넣고 모든 컨테이너를 다시 만든 뒤(`down`, 볼륨 유지) 행이 남아 있는지와 api가 다시 준비되는지 확인합니다.
@@ -119,7 +119,7 @@ HW-03은 [로컬 설치 계획 CLI](agent/README.ko.md#hw-03-로컬-설치-계�
 
 `preflight`는 이미 확보한 artifact의 실제 SHA-256·크기, archive/model layout·wheel metadata/의존성·OCI platform을 읽기 전용으로 검사하고 로컬 workspace의 디스크 여유를 확인합니다. 검토한 plan digest와 연결하며, 입력·파일·원본 관측이 부족하면 부분 성공을 전체 준비 완료로 승격하지 않습니다. 다운로드·추출·설치·바이너리 실행은 하지 않습니다. `verified`도 로컬 파일 검사 결과일 뿐 해당 GPU에서의 실행 성공이나 서버 동의가 아닙니다.
 
-**로컬 계획 완성 ≠ 서버 동의·실행 승인.** 현재 BE 계약에는 전체 artifact/target 결합이 없어 API 제출을 차단하며, training 매핑도 합의 전입니다. 기존 BE 형태의 preview와 전체 로컬 계획 hash를 구분합니다. 현재 구현·입력 형식·재검증·한계는 위 CLI 안내를 따릅니다.
+**로컬 계획 완성 ≠ 서버 동의·실행 승인.** 독립 HW-03 CLI의 preview/hash는 제품 서버의 동의를 대신하지 않습니다. 제품 실행은 등록된 모델·런타임·데이터셋의 고정 artifact를 포함한 서버 계획, 사용자 동의와 유효한 작업 lease를 별도로 검증합니다. 독립 CLI의 입력 형식·재검증·한계는 위 안내를 따릅니다.
 
 ### 개발용 CPU 실행기 검증
 
@@ -127,7 +127,15 @@ HW-04의 첫 경로로 [명시적 로컬 CPU 실행기](agent/README.ko.md#hw-04
 
 공개 단일 모델은 별도 [`fetch-model` 명령](agent/README.ko.md#승인된-공개-모델-다운로드캐시)으로 취득할 수 있습니다. 전체 개발 요청 승인, 고정 revision·checksum·실제 크기 검증, 모델별 캐시, 중단 파일 정리와 제한된 재시도를 제공합니다. M5에서 실제 다운로드 → 캐시 재사용 → CPU 실행 → 작업 정리를 확인했습니다. [취득 검증 기록](docs/evidence/hw04/MODEL_CACHE_M5.json). 현재 공개 단일 GGUF·artifact당 최대 48 GiB 범위이며, 받기 전에 캐시 volume에 `크기 + max(1 GiB, 10%)` 여유 공간이 있는지 확인합니다([크기 상한과 디스크 여유 공간](agent/README.ko.md#크기-상한과-디스크-여유-공간)). 개발 CLI의 runtime 자동 다운로드와 gated 접근은 제외합니다.
 
-**개발용 실행 승인과 제품 서버 동의는 별개입니다.** HW-03 preview를 실행 승인으로 받지 않으며 추천/API에 연결하지 않았습니다. 현재 runner는 macOS/Linux의 신뢰된 로컬 실행 파일만 대상으로 하고 native Windows는 실행 전 거부합니다. MLX·CUDA·AMD 가속, runtime·분할 모델 다운로드/gated token, 학습·dataset, 서버 plan/hash/동의 통합은 아직 구현되지 않았습니다. 고정 소형 CI 샘플의 성공을 전체 HW-04/05 또는 모든 장비의 모델 지원 완료로 표시하지 않습니다.
+**개발용 실행 승인과 제품 서버 동의는 별개입니다.** 이 절의 개발 CLI는 단일 GGUF·CPU 실행 검증용입니다. 제품 agent에는 별도의 leased llama.cpp/MLX 추론·MLX 학습 경로가 있으며, 아래 범위를 따릅니다. 고정 소형 샘플의 성공을 모든 장비·모델의 지원 완료로 표시하지 않습니다.
+
+### 현재 모델 실행·학습 경로
+
+- **엔진·추천:** 같은 하드웨어에서 측정한 속도·메모리와 품질 근거를 사용합니다. Apple Silicon은 MLX를 먼저 비교하며 GGUF/Metal로 무조건 고정하지 않습니다. 목적별 Hugging Face 실시간 검색·고정 revision 등록, 측정/추정/미확인 수치의 구분과 `HF_TOKEN` 설정은 [추천 API](backend/RECOMMENDATIONS.md)·[설정 안내](config/README.ko.md)를 따릅니다.
+- **LoRA/QLoRA:** 측정된 M5 Max·MLX 조합에서 작은 CC0 예제 데이터셋을 선택해 실제 `mlx_lm` 학습을 실행합니다. 데이터셋 revision·파일 SHA-256, rank/layer/batch/sequence/iteration 설정을 고정하고 검증 손실·메모리·시간·학습 전후 응답·adapter checksum을 결과에 보존합니다. 실행 방법과 지원 제외 이유는 [학습 안내](backend/TRAINING.ko.md), 원 측정은 [M5 학습 기록](docs/evidence/hw04/TRAINING_M5_MLX.json)에 있습니다. 예제 평가가 훈련 사실 암기 검사라는 한계를 표시하며 일반화 성능으로 해석하지 않습니다.
+- **지원 판정:** 추론 성공이나 VRAM 여유만으로 학습을 허용하지 않습니다. 일치하는 학습 측정·런타임·데이터셋 근거가 없는 CPU/CUDA/AMD 조합은 이유와 함께 제외합니다. 드라이버 설치·시스템 패키지 변경은 수행하지 않습니다.
+- **대화:** 실행 가능한 context와 응답용 여유를 함께 계산합니다. 모델에 공개된 생성 설정은 출처와 함께 적용하고, 없으면 명시한 fallback을 사용합니다. 낮은 context 대안은 경고하되 일괄 차단하지 않습니다. 생성 설정을 ‘최적값’으로 보증하지 않습니다.
+- **한국어 맞춤 가이드:** 콘텐츠·화면 완성은 frontend 민정(`alswjd0125`) 담당이며 [별도 초안 PR #83](https://github.com/eouya2/local-llm-compass/pull/83)에서 검토합니다. 이 통합의 설치·실행 기능과 가이드 완성 여부를 구분합니다.
 
 
 ### 팀 간에 주고받을 공통 데이터
