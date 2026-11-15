@@ -120,7 +120,9 @@ def test_mlx_candidate_leases_the_wheel_runtime_and_the_manifest_files(api):
     assert lease["model"] == {"model_id": record["model_id"], "revision": record["revision"],
                               "source": record["source"], "checksum": record["checksum"],
                               "size_bytes": record["size_bytes"], "format": "mlx", "license": record["license"],
-                              "gated": False, "files": manifest["files"]}
+                              "gated": False, "files": manifest["files"],
+                              **({} if record.get("generation_defaults") is None
+                                 else {"generation_defaults": record["generation_defaults"]})}
     assert model_manifests.digest(manifest | {"files": lease["model"]["files"]}) == lease["model"]["checksum"]
     assert lease["job"]["configuration"]["backend"] == "mlx"
     # The plan digest covers the wheel closure and every model file.

@@ -110,7 +110,7 @@ python -m catalog_seed --deactivate
 
 MLX 항목(`format`="mlx", `quantization`="8bit"/"4bit", `source`=`https://huggingface.co/<repo>/tree/<revision>`)의 `checksum`은 고정 MLX manifest(`vendor/mlx-model-manifests`) 항목의 canonical digest, `size_bytes`는 파일 크기 합이다. seed는 MLX 항목마다 manifest가 이 값을 묶는지 확인하고, 맞지 않으면 등록하지 않는다.
 
-모든 모델 레코드는 선택 필드 `origin`(curated 기본/discovered), `architecture`, `hf`, `files`를 가진다(목록·조회 응답에는 항상 키가 있음).
+모든 모델 레코드는 선택 필드 `origin`(curated 기본/discovered), `architecture`, `hf`, `files`, `generation_defaults`를 가진다(목록·조회 응답에는 항상 키가 있음). `generation_defaults`는 그 모델이 스스로 권장한 샘플링 값(출처 URL 포함)이며 대화 세션이 이 값을 쓴다. 데모 Qwen3 파일은 카드의 비사고(non-thinking) 권장값(0.7/0.8/20/0)을 담고, 발견된 모델은 generation_config.json(없으면 base 모델 것)에서 읽는다.
 데모 10개는 curated이며 고정 GGUF 헤더·MLX config/safetensors 헤더에서 읽은 `architecture`를 가진다.
 Hugging Face에서 찾아 가져온 레코드(discovered)와 규칙은 `MODEL_DISCOVERY.md`에 있다. discovered MLX는 자기 `files`의 canonical digest가 checksum과 같아야 lease된다.
 

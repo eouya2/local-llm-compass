@@ -13,6 +13,12 @@ import test_job_control_database
 import test_job_dispatch_database
 from test_job_dispatch_database import call, claim, detail, entry, job_create
 
+
+@pytest.fixture(autouse=True)
+def chat_context_headroom(monkeypatch):
+    """Chat needs context headroom (C12): the shared fixture config is created at 8192 here."""
+    monkeypatch.setitem(test_database.CONFIG, "context_length", 8192)
+
 pytestmark = pytest.mark.database
 db = test_database.db
 backend = test_job_control_database.backend
