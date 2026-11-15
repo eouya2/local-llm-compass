@@ -18,7 +18,9 @@ Spark에서는 별도로 네이티브 PyTorch/PEFT의 bf16 LoRA와 bitsandbytes 
 
 ## 예제 데이터와 비교 질문
 
-자체 작성한 제품 사용 사실 8개를 반복한다. `train.jsonl` 64행, `valid.jsonl` 8행, `test.jsonl` 8행, `eval_prompts.json` 8문항이며 데이터셋 디렉터리의 `LICENSE`에 CC0-1.0 전문이 있다. JSONL은 `messages:[{role,content},...]` 대화 행이다. 비교 질문의 `expect`는 문자열 배열이다.
+자체 작성한 제품 사용 사실 8개를 반복한다. `train.jsonl` 64행, `valid.jsonl` 8행, `test.jsonl` 8행, `eval_prompts.json` 8문항이며 데이터셋 디렉터리의 `LICENSE`에 CC0-1.0 전문이 있다. 샘플의 `format`은 **`jsonl-chat-v1`**이고 JSONL은 `messages:[{role,content},...]` 대화 행이다. `jsonl-text-v1`은 별도 `{"text":"..."}` 행 전용으로 그대로 지원하며 chat의 별칭이 아니다. 비교 질문의 `expect`는 문자열 배열이다.
+
+샘플의 형식 메타데이터를 정정한 revision은 `8b8c774e0110466b88b4af04fe79f179c06ca612`이다. 데이터 파일 4개의 바이트는 이전 `85575f5ada9a2f39228c577641218eac27426e4c`와 같지만 manifest의 format·revision과 manifest SHA256은 다르다. 과거 revision에 묶인 실측을 새 revision의 실행 증거라고 표시하지 않는다. 새 revision의 학습 추천에는 새 revision을 명시한 재측정 근거가 필요하다.
 
 예시 질문:
 

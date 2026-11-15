@@ -25,6 +25,16 @@ def digest(content):
     return "sha256:" + hashlib.sha256(content).hexdigest()
 
 
+def validate_rows(content, dataset_format):
+    """The declared wire format selects one schema; text and chat rows are never aliases."""
+    row_type = {"jsonl-text-v1": m.TrainingRow, "jsonl-chat-v1": m.ChatTrainingRow}[dataset_format]
+    lines = content.decode("utf-8").splitlines()
+    if not lines:
+        raise ValueError("Dataset split must contain at least one training row")
+    for line in lines:
+        row_type.model_validate_json(line)
+
+
 def load_manifest(directory=None):
     """Validate metadata and the exact on-disk bytes before admitting a training job."""
     root = Path(directory or dataset_dir()).resolve()
@@ -48,6 +58,8 @@ def load_manifest(directory=None):
             content = path.read_bytes()
             if digest(content) != metadata.checksum or len(content) != metadata.size_bytes:
                 raise ValueError("Dataset file fails integrity validation")
+            if name.endswith(".jsonl"):
+                validate_rows(content, record.format)
         if record.checksum != files["train.jsonl"]["checksum"]:
             raise ValueError("Dataset checksum does not bind the training file")
         yield manifest

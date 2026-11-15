@@ -6,6 +6,7 @@ import json
 import database
 from catalog import execute, register
 from contract import ROOT
+from datasets import validate_rows
 from model_manifests import dispatchable
 from models import Model
 from validation import validate_payload
@@ -27,9 +28,7 @@ def load_example(directory=ROOT / "examples"):
     rows = content.decode("utf-8").splitlines()
     if not rows or len(rows) != manifest["rows"]:
         raise ValueError("Invalid example row count")
-    for row in rows:
-        if validate_payload("TrainingRow", json.loads(row)):
-            raise ValueError("Invalid example text row")
+    validate_rows(content, dataset["format"])
     return dataset
 
 

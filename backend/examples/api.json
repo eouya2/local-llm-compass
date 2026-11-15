@@ -1676,5 +1676,21 @@
     "reason": "training_not_measured",
     "backend": "cpu",
     "detail": "학습 실측이 없어 제공하지 않습니다. 불가능 판정은 아닙니다."
+  },
+  "ChatTrainingMessage": {
+    "role": "user",
+    "content": "Synthetic chat question."
+  },
+  "ChatTrainingRow": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Synthetic chat question."
+      },
+      {
+        "role": "assistant",
+        "content": "Synthetic chat answer."
+      }
+    ]
   }
 }

@@ -22,7 +22,7 @@ class Contract(BaseModel):
 class Dataset(Contract):
     dataset_id: ID
     revision: Revision
-    format: Literal["jsonl-text-v1"]
+    format: Literal["jsonl-text-v1", "jsonl-chat-v1"]
     checksum: Digest
     license: Text
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
@@ -54,6 +54,22 @@ class DatasetManifest(Contract):
 
 class TrainingRow(Contract):
     text: Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
+
+
+class ChatTrainingMessage(Contract):
+    role: Literal["system", "user", "assistant"]
+    content: Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
+
+
+class ChatTrainingRow(Contract):
+    messages: Annotated[list[ChatTrainingMessage], Field(min_length=2)]
+
+    @model_validator(mode="after")
+    def conversation(self):
+        roles = {message.role for message in self.messages}
+        if not {"user", "assistant"} <= roles or self.messages[-1].role != "assistant":
+            raise ValueError("chat training requires user and assistant messages ending in an assistant answer")
+        return self
 
 
 class ErrorDetail(Contract):

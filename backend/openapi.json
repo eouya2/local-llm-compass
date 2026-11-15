@@ -16245,6 +16245,70 @@
           }
         ]
       },
+      "ChatTrainingMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "system",
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "content": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatTrainingMessage",
+        "type": "object",
+        "examples": [
+          {
+            "role": "user",
+            "content": "Synthetic chat question."
+          }
+        ]
+      },
+      "ChatTrainingRow": {
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTrainingMessage"
+            },
+            "minItems": 2,
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "ChatTrainingRow",
+        "type": "object",
+        "examples": [
+          {
+            "messages": [
+              {
+                "role": "user",
+                "content": "Synthetic chat question."
+              },
+              {
+                "role": "assistant",
+                "content": "Synthetic chat answer."
+              }
+            ]
+          }
+        ]
+      },
       "ChatTurn": {
         "additionalProperties": false,
         "properties": {
@@ -16556,7 +16620,10 @@
             "type": "string"
           },
           "format": {
-            "const": "jsonl-text-v1",
+            "enum": [
+              "jsonl-text-v1",
+              "jsonl-chat-v1"
+            ],
             "title": "Format",
             "type": "string"
           },
@@ -16719,7 +16786,10 @@
             "type": "string"
           },
           "format": {
-            "const": "jsonl-text-v1",
+            "enum": [
+              "jsonl-text-v1",
+              "jsonl-chat-v1"
+            ],
             "title": "Format",
             "type": "string"
           },

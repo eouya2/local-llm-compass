@@ -1,8 +1,8 @@
 {
   "schema_version": "compass-dataset-v1",
   "dataset_id": "compass-ko-sample-v1",
-  "revision": "85575f5ada9a2f39228c577641218eac27426e4c",
-  "format": "jsonl-text-v1",
+  "revision": "8b8c774e0110466b88b4af04fe79f179c06ca612",
+  "format": "jsonl-chat-v1",
   "license": "CC0-1.0",
   "source": "https://github.com/eouya2/local-llm-compass/tree/develop/datasets/compass-ko-sample-v1",
   "split": "train",

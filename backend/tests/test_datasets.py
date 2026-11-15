@@ -30,11 +30,12 @@ def pinned(tmp_path, monkeypatch):
     folder.mkdir()
     files = {}
     for name in ("train.jsonl", "valid.jsonl", "test.jsonl", "eval_prompts.json"):
-        content = ("{}\n" if name.endswith(".jsonl") else "[]\n").encode()
+        content = ('{"messages":[{"role":"user","content":"Question"},{"role":"assistant","content":"Answer"}]}\n'
+                   if name.endswith(".jsonl") else "[]\n").encode()
         (folder / name).write_bytes(content)
         files[name] = {"checksum": ds.digest(content), "size_bytes": len(content)}
     manifest = {"schema_version": "compass-dataset-v1", "dataset_id": "compass-ko-sample-v1",
-                "revision": "d" * 40, "format": "jsonl-text-v1", "license": "CC0-1.0",
+                "revision": "d" * 40, "format": "jsonl-chat-v1", "license": "CC0-1.0",
                 "source": "https://example.com/ds", "split": "train", "files": files,
                 "checksum": files["train.jsonl"]["checksum"]}
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -233,3 +234,14 @@ def test_inference_cannot_read_training_files_or_submit_training_metrics(api):
                           "execution_validation": "PASSED", "failure_code": None, "artifacts": [],
                           "training_metrics": metrics()}
     assert call(api, "POST", path + "/result", result, token=item.runner).status_code == 400
+
+
+def test_catalog_stores_chat_without_relabelling_existing_text(api, pinned):
+    with api.engine.begin() as connection:
+        dataset = ds.provision_datasets(connection)[0]
+        formats = sql(connection, """SELECT dataset_id,format FROM dataset_revisions
+            WHERE dataset_id IN ('dataset1','compass-ko-sample-v1')""").all()
+    assert dataset["format"] == "jsonl-chat-v1"
+    assert dict(formats) == {"dataset1": "jsonl-text-v1", "compass-ko-sample-v1": "jsonl-chat-v1"}
+    invalid = ds.dataset_record(pinned).model_dump() | {"dataset_id": "invalid-format", "format": "csv"}
+    assert call(api, "POST", "/datasets", invalid).status_code == 400
