@@ -69,3 +69,27 @@ def test_integrity_and_path_boundaries(request_data, kind, tmp_path):
         request_data["model_files"][0]["path"] = "../outside"
     with pytest.raises(ValueError):
         validate(request_data)
+
+
+def test_cc0_message_rows_use_non_thinking_chat_template(tmp_path):
+    from compass_agent.cuda_training_child import dataset_texts
+
+    class Tokenizer:
+        def apply_chat_template(self, messages, **options):
+            assert options == {"tokenize": False, "add_generation_prompt": False, "enable_thinking": False}
+            return messages[0]["content"] + " => " + messages[1]["content"]
+
+    path = tmp_path / "train.jsonl"
+    path.write_text(json.dumps({"messages": [{"role": "user", "content": "질문"},
+                                           {"role": "assistant", "content": "정답"}]}) + "\n")
+    assert dataset_texts(path, Tokenizer()) == ["질문 => 정답"]
+
+
+@pytest.mark.parametrize("row", [[], {"messages": ["invalid", {}]},
+    {"messages": [{"role": "user", "content": "x"}]}, {"text": ""}, {"unknown": "x"}])
+def test_bad_training_rows_are_rejected(tmp_path, row):
+    from compass_agent.cuda_training_child import dataset_texts
+    path = tmp_path / "train.jsonl"
+    path.write_text(json.dumps(row) + "\n")
+    with pytest.raises(ValueError):
+        dataset_texts(path, None)

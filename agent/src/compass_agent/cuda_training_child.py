@@ -26,6 +26,32 @@ def digest(path):
     return "sha256:" + result.hexdigest()
 
 
+def dataset_texts(path, tokenizer):
+    """Preserve text rows; apply the same non-thinking chat template to message rows as eval."""
+    values = []
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        if not isinstance(item, dict):
+            raise ValueError("invalid_training_rows")
+        if set(item) == {"text"} and isinstance(item["text"], str) and item["text"]:
+            values.append(item["text"])
+            continue
+        messages = item.get("messages")
+        if (set(item) != {"messages"} or not isinstance(messages, list) or len(messages) != 2
+                or any(not isinstance(row, dict) for row in messages)
+                or [row.get("role") for row in messages] != ["user", "assistant"]
+                or any(set(row) != {"role", "content"} or not isinstance(row["content"], str)
+                       or not row["content"] for row in messages)):
+            raise ValueError("invalid_training_rows")
+        values.append(tokenizer.apply_chat_template(messages, tokenize=False,
+                      add_generation_prompt=False, enable_thinking=False))
+    if not values:
+        raise ValueError("invalid_training_rows")
+    return values
+
+
 def validate(request):
     """Validate the exact measured scope before loading a framework or allocating GPU memory."""
     if request.get("model_revision") != MODEL_REVISION or request.get("dataset_revision") != DATASET_REVISION:
@@ -117,14 +143,8 @@ def run(request):
     model.config.use_cache = False
     data = Path(request["data"])
 
-    def rows(name):
-        values = [json.loads(line)["text"] for line in (data / name).read_text().splitlines() if line.strip()]
-        if not values or any(not isinstance(value, str) or not value for value in values):
-            raise ValueError("invalid_training_rows")
-        return values
-
-    train = rows("train.jsonl")
-    valid = rows("valid.jsonl")
+    train = dataset_texts(data / "train.jsonl", tokenizer)
+    valid = dataset_texts(data / "valid.jsonl", tokenizer)
     evals = json.loads((data / "eval_prompts.json").read_text())
     if not isinstance(evals, list) or not 1 <= len(evals) <= 32:
         raise ValueError("invalid_eval_prompts")
