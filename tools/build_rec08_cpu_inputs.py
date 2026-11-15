@@ -253,7 +253,9 @@ def training_options(spec, root, commit):
         if key in options:
             raise ValueError(f"{spec['training']}: duplicate training measurement")
         options[key] = {
-            "workload": result["workload"], "lora_rank": result["lora_rank"], "iters": result["iters"],
+            "workload": result["workload"], "lora_rank": result["lora_rank"],
+            "num_layers": result["num_layers"], "iters": result["iters"],
+            "dataset_revision": report["dataset"]["revision"],
             "max_seq_length": result["max_seq_length"],
             "seconds_per_iter": result["seconds_per_iter"], "reference": reference}
     return options
@@ -368,18 +370,23 @@ def build(spec, root=ROOT):
             "model_id": record["model_id"], "model_revision": record["revision"],
             "model_checksum": record["checksum"], "runtime_checksum": by_id[profile_id]["artifact"]["checksum"],
             "platform_id": platform_id, "backend": "mlx",
+            "cpu_model": load(root / spec["training"])["cpu_model"],
             "context_tokens": training_option["max_seq_length"],
             "max_context_tokens": limit or training_option["max_seq_length"],
-            "batch_size": 2,
-            "memory_bytes": candidate_bytes(result["peak_rss_bytes"]),
+            "batch_size": result["batch_size"],
+            "memory_bytes": candidate_bytes(max(result["peak_rss_bytes"], result["peak_memory_bytes"])),
             "memory_confidence": "medium", "memory_reference": training_option["reference"],
             "support_reference": training_option["reference"],
             "collected": report_date(load(root / spec["training"])).isoformat(),
             "expires": (report_date(load(root / spec["training"]))
                         + dt.timedelta(days=spec["valid_days"])).isoformat(),
-            "platform_conditions": {}, "quality_rank": quality_rank[model_id],
-            "speed_rank": speed_rank[model_id], "training": training_option})
-    keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"]) for o in options]
+            "platform_conditions": {},
+            "quality_rank": quality_rank[model_id],
+            "speed_rank": 1 + sum(item["seconds_per_iter"] < result["seconds_per_iter"]
+                                  for item in load(root / spec["training"])["results"]),
+            "training": training_option})
+    keys = [(o["platform_id"], o["runtime_checksum"], o["model_id"], o["context_tokens"],
+             (o.get("training") or {}).get("workload", "inference")) for o in options]
     if len(set(keys)) != len(keys):
         raise ValueError("duplicate platform/runtime/model/context option")
     value = {"schema_version": SCHEMA, "reserved_bytes": spec["reserved_bytes"], "options": options}

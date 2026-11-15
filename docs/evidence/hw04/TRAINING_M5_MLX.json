@@ -3,6 +3,7 @@
   "recorded_at": "2026-11-15T05:40:05.550911+00:00",
   "platform_id": "apple-metal",
   "machine_label": "apple-m5-max-128gb",
+  "cpu_model": "Apple M5 Max",
   "complete": true,
   "dataset": {
     "dataset_id": "compass-ko-sample-v1",

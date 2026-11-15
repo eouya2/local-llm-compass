@@ -429,9 +429,10 @@ def test_training_options_come_only_from_the_training_evidence(tmp_path):
     spec = write_tree(tmp_path, {"arm.json": arm, "x86.json": x86}, [APPLE_MLX, CPU_WSL])
     training = {
         "schema_version": "hw05-training-matrix-v1", "recorded_at": "2026-11-15T04:55:00Z",
-        "platform_id": "apple-metal",
-        "results": [{"model_id": LARGE, "workload": "qlora", "lora_rank": 16, "iters": 120,
-                     "max_seq_length": 512, "peak_rss_bytes": 5 * GIB, "seconds_per_iter": 0.185}]}
+        "platform_id": "apple-metal", "cpu_model": "Apple M5 Max", "dataset": {"revision": "b" * 40},
+        "results": [{"model_id": LARGE, "workload": "qlora", "lora_rank": 8, "num_layers": 8, "iters": 120,
+                     "batch_size": 2, "max_seq_length": 512, "peak_rss_bytes": 5 * GIB,
+                     "peak_memory_bytes": 6 * GIB, "seconds_per_iter": 0.185}]}
     (tmp_path / "training.json").write_text(json.dumps(training), encoding="utf-8")
     spec["training"] = "training.json"
     got = options(build_inputs.build(spec, root=tmp_path))
@@ -440,6 +441,6 @@ def test_training_options_come_only_from_the_training_evidence(tmp_path):
     option = trained[0]
     assert (option["platform_id"], option["backend"], option["context_tokens"]) == ("apple-metal", "mlx", 512)
     assert option["training"]["workload"] == "qlora" and option["training"]["iters"] == 120
-    assert option["memory_bytes"] == build_inputs.candidate_bytes(5 * GIB)
+    assert option["memory_bytes"] == build_inputs.candidate_bytes(6 * GIB)
     # The unmeasured platform gets no training option.
     assert not any(option.get("training") for key, option in got.items() if key[0] == "cpu-wsl")
