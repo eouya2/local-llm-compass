@@ -1,8 +1,9 @@
 """llama.cpp (CPU/Metal/CUDA) speculative decoding with a paired GGUF draft — recommendation -> plan ->
 consent -> job -> lease on real PostgreSQL with the real REC-08 selector.
 
-The GGUF records are the pinned demo catalog rows; whether a draft may speculate for a target comes from
-the vendored speculative-pairs table. Nothing is installed or executed.
+The GGUF records are the pinned demo catalog rows (plus a synthetic unpaired target from synthetic_models);
+whether a draft may speculate for a target comes from the vendored speculative-pairs table. Nothing is
+installed or executed.
 """
 import json
 
@@ -15,6 +16,7 @@ import gpu_reports
 from gpu_reports import GIB
 import model_manifests
 import runtime_profiles
+from synthetic_models import unpaired_gguf
 import test_database
 from test_database import sql
 import test_gpu_dispatch_database
@@ -39,17 +41,17 @@ HOSTS = {  # backend -> (report, REC-06 platform)
 
 
 def write_options(api, report, options):
-    """options: (model_id, platform_id, runtime backend, speculative or None)."""
+    """options: (catalog record, platform_id, runtime backend, speculative or None)."""
     from rec06_contract import load_catalog
 
     catalog = load_catalog(REC / "contracts/rec06/catalog.json")
     runtimes = {entry["runtime"]["backend"]: entry["runtime"] for entry in runtime_profiles.select_runtimes(report)}
     values = []
-    for model_id, platform_id, runtime_backend, speculative in options:
+    for record, platform_id, runtime_backend, speculative in options:
         row = next(r for r in catalog.rows if r.platform_id == platform_id and r.workload == "inference"
                    and r.backend == "llama.cpp")
-        record = MODELS[model_id]
-        values.append({"model_id": model_id, "model_revision": record["revision"], "model_checksum": record["checksum"],
+        values.append({"model_id": record["model_id"], "model_revision": record["revision"],
+                       "model_checksum": record["checksum"],
                        "runtime_checksum": runtimes[runtime_backend]["checksum"], "platform_id": platform_id,
                        "backend": runtime_backend, "context_tokens": 2048, "max_context_tokens": 4096,
                        "batch_size": 512, "memory_bytes": 3 * GIB, "memory_confidence": "low",
@@ -60,15 +62,16 @@ def write_options(api, report, options):
                                       "options": values}), encoding="utf-8")
 
 
-def speculative_host(api, runtime_backend, target_id):
+def speculative_host(api, runtime_backend, target):
+    """`target` is a demo model_id or a (synthetic) catalog record."""
     item = fixture(api)
     with api.engine.begin() as connection:
-        target = register(connection, "models", MODELS[target_id])
+        target = register(connection, "models", target if isinstance(target, dict) else MODELS[target])
         draft = register(connection, "models", MODELS["qwen3-0-6b"])
     make_report, platform = HOSTS[runtime_backend]
     report = make_report()
     store_report(api, item, report)
-    write_options(api, report, [(target_id, platform, runtime_backend, DRAFT)])
+    write_options(api, report, [(target, platform, runtime_backend, DRAFT)])
     return item, target, draft, recommend(api, item, report)
 
 
@@ -97,7 +100,7 @@ def test_paired_gguf_draft_is_planned_and_leased(api, runtime_backend):
 
 
 def test_unpaired_gguf_draft_is_dropped_with_a_trace_reason(api):
-    item, target, _, recommendation = speculative_host(api, "metal", "smollm3")
+    item, target, _, recommendation = speculative_host(api, "metal", unpaired_gguf())
     candidate, = recommendation["candidates"]
     assert candidate["configuration"]["model_id"] == target["model_id"] and "speculative" not in candidate
     with api.engine.connect() as connection:
@@ -105,7 +108,7 @@ def test_unpaired_gguf_draft_is_dropped_with_a_trace_reason(api):
                     id=recommendation["recommendation_id"]).scalar_one()
     traced, = [t for t in saved["engine_decision"]["rec08"]["targets"] if t["backend"] == "metal"]
     assert traced["speculative"] == {}
-    assert traced["speculative_dropped"] == [{"candidate_id": candidate["candidate_id"], "model_id": "smollm3",
+    assert traced["speculative_dropped"] == [{"candidate_id": candidate["candidate_id"], "model_id": "unpaired-gguf",
                                               "draft_model_id": "qwen3-0-6b", "reason": "draft_not_paired"}]
     plan, lease = plan_and_claim(api, item, recommendation, candidate)
     assert len(plan["changes"]) == 2 and "speculative" not in lease

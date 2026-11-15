@@ -51,11 +51,20 @@ OPERATIONS = [
     ("get", "/jobs/{job_id}/logs", None, list[m.LogEntry], 200, ["user"], "owner"),
     ("post", "/jobs/{job_id}/logs", m.LogUpload, m.Ack, 202, ["agent", "worker"], "assigned_runner"),
     ("get", "/jobs/{job_id}/result", None, m.JobResult, 200, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/evidence-bundle", m.Empty, m.EvidenceBundle, 200, ["user"], "owner"),
     ("post", "/jobs/{job_id}/result", m.ResultUpload, m.JobResult, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/runners/{runner_id}/jobs/claim", m.Empty, m.Lease, 200, ["agent", "worker"], "runner_scope"),
     ("post", "/jobs/{job_id}/lease", m.JobRenewal, m.Lease, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/events", m.JobEvent, m.Job, 200, ["agent", "worker"], "assigned_runner"),
+    ("post", "/jobs/{job_id}/chat/messages", m.ChatMessageCreate, m.ChatMessage, 201, ["user"], "owner"),
+    ("get", "/jobs/{job_id}/chat/messages", None, m.ChatMessageList, 200, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/chat/next", m.ChatPoll, m.ChatNext, 200, ["agent", "worker"], "assigned_runner"),
+    ("post", "/jobs/{job_id}/chat/messages/{message_id}/reply", m.ChatReply, m.ChatMessage, 201,
+     ["agent", "worker"], "assigned_runner"),
 ]
+
+# Runner chat poll: read-only, so it carries no Idempotency-Key and answers 204 when idle.
+POLL = "/jobs/{job_id}/chat/next"
 
 
 def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=True, scope=True,
@@ -225,14 +234,22 @@ def openapi_contract():
             elif suffix in ("/models", "/datasets"):
                 operation["parameters"][-1] = {"name": "cursor", "in": "query", "description": "Opaque cursor scoped to caller and catalog query", "schema": {"type": "string"}}
                 operation["responses"][str(status)]["headers"] = {**headers, "X-Next-Cursor": {"description": "Omitted on last page", "schema": {"type": "string"}}}
+        if suffix == "/jobs/{job_id}/chat/messages" and method == "get":
+            operation["parameters"].append({"name": "after", "in": "query", "description":
+                "Return messages after this message id (oldest first, at most 200)",
+                "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
+        if suffix == POLL:
+            operation["description"] += " Read-only poll: no Idempotency-Key needed; 204 when nothing is pending."
+            operation["responses"]["204"] = {"description": "No pending message, or the job's cancel was requested",
+                                             "headers": headers}
         if request is not None:
             operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/" + request.__name__}}}}
             operation["requestBody"]["content"]["application/json"]["example"] = examples[request.__name__]
-            if ownership != "one_time_secret":
+            if ownership == "one_time_secret":
+                operation["description"] += " Single-use enrollment secret substitutes for Bearer; expired/used/invalid secret is 401."
+            elif suffix != POLL:
                 operation["parameters"].append({"name": "Idempotency-Key", "in": "header", "required": True,
                     "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$"}})
-            else:
-                operation["description"] += " Single-use enrollment secret substitutes for Bearer; expired/used/invalid secret is 401."
         paths.setdefault(path, {})[method] = operation
     return {"openapi": "3.1.0", "info": {"title": "Local LLM Compass API contract draft", "version": "0.1.0"},
             "paths": paths, "components": {"schemas": schemas, "securitySchemes": {

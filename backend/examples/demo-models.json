@@ -91,19 +91,6 @@
     "support_evidence": []
   },
   {
-    "model_id": "smollm3-mlx",
-    "revision": "d3a7e0594d6642dbcfb7d149bed8b0bdf49f95ce",
-    "format": "mlx",
-    "quantization": "4bit",
-    "size_bytes": 1747378363,
-    "license": "apache-2.0",
-    "gated": false,
-    "source": "https://huggingface.co/mlx-community/SmolLM3-3B-4bit/tree/d3a7e0594d6642dbcfb7d149bed8b0bdf49f95ce",
-    "checksum": "sha256:14cb340d76cce986e7807dcb4f17dd54e421f009d4888575831212a6578ddb3a",
-    "access_conditions": null,
-    "support_evidence": []
-  },
-  {
     "model_id": "qwen3-4b-mlx",
     "revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
     "format": "mlx",

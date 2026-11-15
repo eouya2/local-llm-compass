@@ -231,6 +231,13 @@ class CandidateSpeculative(Contract):
     num_draft_tokens: Annotated[int, Field(ge=1, le=8)]
 
 
+class ObservedPerformance(Contract):
+    """Read-time measurement on this host: never stored in the snapshot, digests or ranking."""
+    generation_tokens_per_second: Annotated[float, Field(ge=0, allow_inf_nan=False)]
+    prompt_tokens_per_second: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None
+    job_id: ID
+    measured_at: str = Field(json_schema_extra={"format": "date-time"})
+
 
 class Candidate(Contract):
     candidate_id: ID
@@ -242,6 +249,9 @@ class Candidate(Contract):
     runtime: CandidateRuntime
     speculative: CandidateSpeculative | None = Field(
         default=None, description="Absent when the candidate runs without a draft model")
+    observed_performance: ObservedPerformance | None = Field(
+        default=None, description="Latest measured run of this model revision, runtime backend and context on "
+                                  "the recommendation's host (from its job logs); null when none")
 
     @model_serializer(mode="wrap")
     def omit_absent_speculative(self, handler):
@@ -319,8 +329,21 @@ class Consent(ConsentCreate):
 
 
 class JobInput(Contract):
-    prompt: Text = Field(description="Inference prompt for the assigned runner; never written to server logs")
-    max_tokens: Annotated[int, Field(ge=1, le=1024)]
+    prompt: Text = Field(description="Inference prompt (chat: the first user message); never written to server logs")
+    max_tokens: Annotated[int, Field(ge=1, le=1024)] = Field(description="Generation cap (chat: per-reply default)")
+    mode: Literal["single", "chat"] = Field(
+        "single", description="chat keeps the model loaded for follow-up messages; absent on the wire means single")
+    idle_timeout_seconds: Annotated[int, Field(ge=60, le=3600)] = Field(
+        600, description="Chat only: the runner ends the session after this long without a new message")
+
+    @model_serializer(mode="wrap")
+    def omit_single_mode_fields(self, handler):
+        # Single-mode inputs keep their original {prompt, max_tokens} shape for existing runners.
+        value = handler(self)
+        if self.mode == "single":
+            value.pop("mode", None)
+            value.pop("idle_timeout_seconds", None)
+        return value
 
 
 class JobCreate(Contract):
@@ -379,6 +402,12 @@ class JobResult(Contract):
     execution_validation: Literal["PASSED", "FAILED", "NOT_TESTED"]
     failure_code: Text | None
     artifacts: list[Artifact]
+
+
+class EvidenceBundle(Contract):
+    schema_version: Literal["evidence-bundle-v1"]
+    checksum: Digest
+    manifest: dict
 
 
 class ResultUpload(JobResult):
@@ -557,3 +586,64 @@ class JobEvent(Contract):
 
 class JobRenewal(Contract):
     lease_id: ID
+
+
+# Chat content is owner data: never written to logs, events or audit text.
+ChatText = Annotated[str, StringConstraints(min_length=1, max_length=8000, pattern=r"^\s*[^\s\x00][^\x00]*$")]
+ReplyText = Annotated[str, StringConstraints(max_length=32000, pattern=r"^[^\x00]*$")]
+Rate = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+class ChatMessageCreate(Contract):
+    content: ChatText
+    max_tokens: Annotated[int, Field(ge=1, le=1024)] | None = Field(
+        None, description="Reply cap; defaults to the job input max_tokens")
+
+
+class ChatPerformance(Contract):
+    generation_tokens_per_second: Rate
+    prompt_tokens_per_second: Rate | None
+    generated_tokens: Annotated[int, Field(ge=0, le=2**31 - 1)]
+
+
+class ChatMessage(Contract):
+    message_id: ID
+    job_id: ID
+    role: Literal["user", "assistant"]
+    content: str = Field(description="Owner data; user messages 1..8000 chars, assistant replies up to 32000")
+    status: Literal["pending", "answered", "failed"]
+    reply_to: ID | None = Field(description="Assistant only: the user message it answers")
+    max_tokens: Annotated[int, Field(ge=1, le=1024)] | None = Field(description="User only: resolved reply cap")
+    performance: ChatPerformance | None
+    created_at: str = Field(json_schema_extra={"format": "date-time"})
+
+
+class ChatMessageList(Contract):
+    messages: list[ChatMessage] = Field(description="Oldest first, after the `after` message; at most 200")
+
+
+class ChatPoll(Contract):
+    lease_id: ID
+
+
+class ChatPending(Contract):
+    message_id: ID
+    content: str
+    max_tokens: Annotated[int, Field(ge=1, le=1024)]
+
+
+class ChatTurn(Contract):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatNext(Contract):
+    message: ChatPending = Field(description="The oldest pending user message")
+    history: list[ChatTurn] = Field(description="Answered turns before it, oldest first")
+
+
+class ChatReply(Contract):
+    lease_id: ID
+    content: ReplyText
+    status: Literal["answered", "failed"]
+    performance: ChatPerformance | None = None

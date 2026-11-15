@@ -1,6 +1,7 @@
 """Speculative decoding grants: draft validation, adapter grants/drops and wire shapes (no database).
 
-The catalog records and manifests are the pinned demo MLX snapshots; evidence options are test inputs.
+The catalog records and manifests are the pinned demo MLX snapshots, plus synthetic records (synthetic_models)
+for refusals the shipped catalog cannot reach; evidence options are test inputs.
 """
 from datetime import date
 import json
@@ -16,6 +17,7 @@ import model_manifests
 import models as m
 import recommendation_adapter as adapter
 from runtime_profiles import select_runtimes
+from synthetic_models import foreign_tokenizer_mlx, unpaired_gguf
 
 REC = ROOT.parent / "recommendation"
 SOURCE = "https://example.com/test-only/speculative-evidence"
@@ -30,17 +32,30 @@ def lease_fields(model_id):
 @pytest.mark.parametrize("target,draft,reason", [
     ("qwen3-8b-mlx", "qwen3-0-6b-mlx", None), ("qwen3-14b-mlx", "qwen3-0-6b-mlx", None),
     ("qwen3-1-7b-mlx", "qwen3-0-6b-mlx", None), ("qwen3-0-6b-mlx", "qwen3-0-6b-mlx", "draft_is_target"),
-    ("smollm3-mlx", "qwen3-0-6b-mlx", "draft_tokenizer_mismatch"),
-    ("qwen3-8b-mlx", "smollm3-mlx", "draft_tokenizer_mismatch"),
     ("qwen3-8b", "qwen3-0-6b-mlx", "speculative_unsupported_format"),
     ("qwen3-8b-mlx", "qwen3-0-6b", "speculative_unsupported_format"),
     # GGUF: the pinned speculative-pairs table decides, not the catalog.
     ("qwen3-8b", "qwen3-0-6b", None), ("qwen3-14b", "qwen3-0-6b", None), ("qwen3-4b", "qwen3-0-6b", None),
     ("qwen3-1-7b", "qwen3-0-6b", None), ("qwen3-0-6b", "qwen3-0-6b", "draft_is_target"),
-    ("smollm3", "qwen3-0-6b", "draft_not_paired"), ("qwen3-8b", "qwen3-1-7b", "draft_not_paired"),
+    ("qwen3-8b", "qwen3-1-7b", "draft_not_paired"),
 ])
 def test_draft_needs_identical_tokenizer_files(target, draft, reason):
     assert model_manifests.draft_problem(MODELS[target], MODELS[draft]) == reason
+
+
+def test_draft_with_a_foreign_tokenizer_is_refused(monkeypatch):
+    foreign = foreign_tokenizer_mlx(monkeypatch)
+    assert model_manifests.draft_problem(foreign, MODELS["qwen3-0-6b-mlx"]) == "draft_tokenizer_mismatch"
+    assert model_manifests.draft_problem(MODELS["qwen3-8b-mlx"], foreign) == "draft_tokenizer_mismatch"
+    with pytest.raises(ValueError):
+        model_manifests.speculative_lease(foreign, MODELS["qwen3-0-6b-mlx"], 3)
+
+
+def test_gguf_target_without_a_pair_entry_is_refused():
+    target = unpaired_gguf()
+    assert model_manifests.draft_problem(target, MODELS["qwen3-0-6b"]) == "draft_not_paired"
+    with pytest.raises(ValueError):
+        model_manifests.speculative_lease(target, MODELS["qwen3-0-6b"], 4)
 
 
 def test_unpinned_draft_is_unavailable():
@@ -55,8 +70,6 @@ def test_speculative_lease_shape():
                      "num_draft_tokens": 3}
     assert set(value["draft_model"]) == {"model_id", "revision", "source", "checksum", "size_bytes", "format",
                                          "license", "gated", "files"}
-    with pytest.raises(ValueError):
-        model_manifests.speculative_lease(MODELS["smollm3-mlx"], MODELS["qwen3-0-6b-mlx"], 3)
     for tokens in (0, 9):
         with pytest.raises(ValidationError):
             model_manifests.speculative_lease(MODELS["qwen3-8b-mlx"], MODELS["qwen3-0-6b-mlx"], tokens)
@@ -84,8 +97,6 @@ def test_wire_shapes_omit_absent_speculation():
     assert m.Lease.model_validate(gguf_lease).model_dump()["speculative"] == gguf
     with pytest.raises(ValidationError):
         m.Lease.model_validate(gguf_lease | {"runtime": runtime})
-    with pytest.raises(ValueError):
-        model_manifests.speculative_lease(MODELS["smollm3"], MODELS["qwen3-0-6b"], 4)
     candidate = EXAMPLES["Candidate"]
     assert "speculative" not in m.Candidate.model_validate(candidate).model_dump()
     granted = candidate | {"speculative": {"draft_model_id": "qwen3-0-6b-mlx", "num_draft_tokens": 3}}
@@ -101,15 +112,16 @@ def selector(monkeypatch):
     return rec08_selector
 
 
-def option(model_id, backend, report, speculative=None):
+def option(model, backend, report, speculative=None):
+    """`model` is a catalog model_id or a (synthetic) catalog record."""
     from rec06_contract import load_catalog
 
     row_id, platform = {"mlx": ("apple-metal-inference", "apple-metal"),
                         "metal": ("apple-metal-llamacpp-inference", "apple-metal")}[backend]
     row = next(r for r in load_catalog(REC / "contracts/rec06/catalog.json").rows if r.id == row_id)
     runtime = next(e["runtime"] for e in select_runtimes(report) if e["runtime"]["backend"] == backend)
-    record = MODELS[model_id]
-    value = {"model_id": model_id, "model_revision": record["revision"], "model_checksum": record["checksum"],
+    record = model if isinstance(model, dict) else MODELS[model]
+    value = {"model_id": record["model_id"], "model_revision": record["revision"], "model_checksum": record["checksum"],
              "runtime_checksum": runtime["checksum"], "platform_id": platform, "backend": backend,
              "context_tokens": 4096, "max_context_tokens": 8192, "batch_size": 512, "memory_bytes": 6 * GIB,
              "memory_confidence": "low", "memory_reference": SOURCE, "support_reference": SOURCE,
@@ -134,22 +146,23 @@ def run(selector, tmp_path, report, options, models=None):
 DRAFT = {"draft_model_id": "qwen3-0-6b-mlx", "num_draft_tokens": 3}
 
 
-def test_adapter_grants_valid_drafts_and_drops_the_rest_with_a_reason(selector, tmp_path):
+def test_adapter_grants_valid_drafts_and_drops_the_rest_with_a_reason(selector, tmp_path, monkeypatch):
     report = gpu_reports.apple()
+    foreign = foreign_tokenizer_mlx(monkeypatch)
     decision = run(selector, tmp_path, report, [
-        option("qwen3-8b-mlx", "mlx", report, DRAFT), option("smollm3-mlx", "mlx", report, DRAFT),
+        option("qwen3-8b-mlx", "mlx", report, DRAFT), option(foreign, "mlx", report, DRAFT),
         option("qwen3-4b-mlx", "mlx", report, DRAFT | {"draft_model_id": "unknown-draft"}),
         option("qwen3-0-6b-mlx", "mlx", report, DRAFT),
         option("qwen3-1-7b-mlx", "mlx", report),
-        option("qwen3-8b", "metal", report, DRAFT)])
+        option("qwen3-8b", "metal", report, DRAFT)], models=[*MODELS.values(), foreign])
     mlx, metal, _ = decision["rec08"]["targets"]
     by_model = {c["model"]["model_id"]: c["candidate_id"] for c in mlx["catalog"]["candidates"]}
     assert mlx["speculative"] == {by_model["qwen3-8b-mlx"]: {
         "draft_model_id": "qwen3-0-6b-mlx", "draft_model_revision": MODELS["qwen3-0-6b-mlx"]["revision"],
         "num_draft_tokens": 3}}
     assert sorted((d["model_id"], d["reason"]) for d in mlx["speculative_dropped"]) == [
-        ("qwen3-0-6b-mlx", "draft_is_target"), ("qwen3-4b-mlx", "draft_model_unavailable"),
-        ("smollm3-mlx", "draft_tokenizer_mismatch")]
+        ("foreign-tokenizer-mlx", "draft_tokenizer_mismatch"), ("qwen3-0-6b-mlx", "draft_is_target"),
+        ("qwen3-4b-mlx", "draft_model_unavailable")]
     # A metal (GGUF) option naming an MLX draft has no GGUF draft of that id.
     assert [(d["model_id"], d["reason"]) for d in metal["speculative_dropped"]] == [
         ("qwen3-8b", "draft_model_unavailable")]
@@ -162,14 +175,16 @@ GGUF_DRAFT = {"draft_model_id": "qwen3-0-6b", "num_draft_tokens": 4}
 
 def test_llama_cpp_options_get_paired_gguf_drafts(selector, tmp_path):
     report = gpu_reports.apple()
+    unpaired = unpaired_gguf()
     decision = run(selector, tmp_path, report, [
-        option("qwen3-8b", "metal", report, GGUF_DRAFT), option("smollm3", "metal", report, GGUF_DRAFT)])
+        option("qwen3-8b", "metal", report, GGUF_DRAFT), option(unpaired, "metal", report, GGUF_DRAFT)],
+        models=[*MODELS.values(), unpaired])
     metal, = [target for target in decision["rec08"]["targets"] if target["backend"] == "metal"]
     by_model = {c["model"]["model_id"]: c["candidate_id"] for c in metal["catalog"]["candidates"]}
     assert metal["speculative"] == {by_model["qwen3-8b"]: {
         "draft_model_id": "qwen3-0-6b", "draft_model_revision": MODELS["qwen3-0-6b"]["revision"],
         "num_draft_tokens": 4}}
-    assert metal["speculative_dropped"] == [{"candidate_id": by_model["smollm3"], "model_id": "smollm3",
+    assert metal["speculative_dropped"] == [{"candidate_id": by_model["unpaired-gguf"], "model_id": "unpaired-gguf",
                                              "draft_model_id": "qwen3-0-6b", "reason": "draft_not_paired"}]
 
 

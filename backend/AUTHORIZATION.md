@@ -45,10 +45,15 @@
 | GET | /api/v1/jobs/{job_id}/logs | user | owner | - |
 | POST | /api/v1/jobs/{job_id}/logs | agent, worker | assigned_runner | - |
 | GET | /api/v1/jobs/{job_id}/result | user | owner | - |
+| POST | /api/v1/jobs/{job_id}/evidence-bundle | user | owner | - |
 | POST | /api/v1/jobs/{job_id}/result | agent, worker | assigned_runner | - |
 | POST | /api/v1/runners/{runner_id}/jobs/claim | agent, worker | runner_scope | - |
 | POST | /api/v1/jobs/{job_id}/lease | agent, worker | assigned_runner | - |
 | POST | /api/v1/jobs/{job_id}/events | agent, worker | assigned_runner | - |
+| POST | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
+| GET | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
+| POST | /api/v1/jobs/{job_id}/chat/next | agent, worker | assigned_runner | - |
+| POST | /api/v1/jobs/{job_id}/chat/messages/{message_id}/reply | agent, worker | assigned_runner | - |
 
 인증 실패 401, 역할/추가 권한/scope 불허 403, 타인/미존재 404.
 owner_references: 본문 참조까지 소유권/연결 검사. assigned_runner: 활성 lease와 DB 배정 runner 검사.

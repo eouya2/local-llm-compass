@@ -12,7 +12,7 @@ llama.cpp 추론을 CPU와 GPU(Apple Metal, NVIDIA CUDA)에서, Apple Silicon에
 
 백엔드는 #69의 `rec08_selector.recommend_with_trace(request, catalog, platforms)`를 호출한다. 로컬 Python 환경에서 저장소 루트 기준 `python -m pip install ./recommendation`으로 선택기를 설치한다. 소스 트리 밖에서 실행할 때는 `REC08_PLATFORMS_PATH`에 REC-06 카탈로그 파일 경로를 지정하고 같은 디렉터리의 LICENSE 사본을 함께 제공한다. 선택기 모듈이 없거나 지정한 설정을 읽거나 검증할 수 없으면 503을 반환한다.
 
-`REC08_CPU_INPUTS`는 서버 운영자가 제공하는 근거 JSON 파일 경로다(`recommendation_adapter.Inputs`). `schema_version`은 `rec08-cpu-inputs-v1`이며, `reserved_bytes`와 `options`를 받는다. 각 option은 모델 ID·revision·checksum, 런타임 checksum, REC-06 플랫폼 ID, 선택 `backend`(`cpu` 기본, `metal`, `cuda`, `vulkan`), 선택 `cpu_model`, 문맥·배치·최대 문맥, 메모리 예상값·근거, 지원 근거와 유효기간을 고정한다. GPU option의 `memory_bytes`는 장치 메모리 요구량이고 `runtime_checksum`은 해당 GPU 프로필의 artifact checksum이다. 조건이 있는 플랫폼은 해당 조건의 근거를 `platform_conditions`에 제공한다. 순위 정책은 `quality_rank`와 `speed_rank`로 제공할 수 있다. 선택 `speed`(`tokens_per_second`, `comparison_group`, `reference`)는 그 플랫폼 장비군에서 실측한 생성 속도다. speed 우선순위에서 한 대상의 적격 후보가 모두 같은 `comparison_group`의 `speed`를 가지면 REC-08이 tok/s 내림차순으로 정렬하고(`ranking_policy: measured_speed`), 하나라도 없거나 비교군이 다르면 그 대상 전체에 `speed_rank`를 쓴다. 예약량 `reserved_bytes`는 CPU와 GPU 대상 모두에 같은 값으로 적용한다.
+`REC08_CPU_INPUTS`는 서버 운영자가 제공하는 근거 JSON 파일 경로다(`recommendation_adapter.Inputs`). `schema_version`은 `rec08-cpu-inputs-v1`이며, `reserved_bytes`와 `options`를 받는다. 각 option은 모델 ID·revision·checksum, 런타임 checksum, REC-06 플랫폼 ID, 선택 `backend`(`cpu` 기본, `metal`, `cuda`, `vulkan`), 선택 `cpu_model`, 문맥·배치·최대 문맥, 메모리 예상값·근거, 지원 근거와 유효기간을 고정한다. GPU option의 `memory_bytes`는 장치 메모리 요구량이고 `runtime_checksum`은 해당 GPU 프로필의 artifact checksum이다. 조건이 있는 플랫폼은 해당 조건의 근거를 `platform_conditions`에 제공한다. 순위 정책은 `quality_rank`와 `speed_rank`로 제공할 수 있다. 선택 `speed`(`tokens_per_second`, `comparison_group`, `reference`)는 그 플랫폼 장비군에서 실측한 생성 속도다. speed 우선순위에서 한 대상의 적격 후보가 모두 같은 `comparison_group`의 `speed`를 가지면 REC-08이 tok/s 내림차순으로 정렬하고(`ranking_policy: measured_speed`), 하나라도 없거나 비교군이 다르면 그 대상 전체에 `speed_rank`를 쓴다. 선택 `quality`(`score` 0~1, `comparison_group`, `reference`)는 그 option의 모델 파일(GGUF 양자화 또는 MLX snapshot)을 고정·버전 관리된 평가 세트로 측정한 정답률이며, 같은 파일이면 모든 플랫폼에서 같다. quality 우선순위에서 한 대상의 적격 후보가 모두 같은 `comparison_group`의 `quality`를 가지면 score 내림차순으로 정렬하고(`ranking_policy: measured_quality`), 아니면 그 대상 전체에 `quality_rank`를 쓴다. 두 측정 모두 후보 ID에 들어가지 않으며, 후보 reasons에 실측 정렬인지 정책 순위인지 한국어로 표시한다. 예약량 `reserved_bytes`는 CPU와 GPU 대상 모두에 같은 값으로 적용한다.
 
 MLX option은 `backend`="mlx", `platform_id`="apple-metal"(REC-06 행 `apple-metal-inference`, runner `mlx-native`)이고 `runtime_checksum`은 MLX 프로필 artifact(standalone CPython) checksum, `memory_bytes`는 통합 메모리 요구량이다. 모델 checksum은 고정 MLX manifest의 canonical digest다.
 
@@ -30,3 +30,11 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 데모 환경의 운영값과 모델별 지원 근거는 REC·HW 확인이 필요하다. API 컨테이너에 선택기와 REC-06 계약을 함께 설치하는 작업은 인프라에서 맡는다.
 
 서버 생성 계획의 digest는 구조화한 모델·런타임 메타데이터를 포함한다. 기존 agent 계획의 digest 계산은 호환된다. 기존 agent 계획 생성 API는 agent 전용이며, 구조화 artifact가 없는 그 계획의 작업은 추천 snapshot의 후보 런타임으로 배정한다. 후보별 런타임이 저장되지 않은 이전 추천은 계획 생성·작업 배정에서 409이고, 이전 형식의 ready 응답 조회도 409다. 새 추천을 요청한다.
+
+## 이 PC 실측 속도 (`observed_performance`)
+
+추천 응답(`POST /api/v1/recommendations`, `GET /api/v1/recommendations/{id}`)의 모든 후보에는 `observed_performance`가 있다. 값은 null 또는 `{generation_tokens_per_second, prompt_tokens_per_second|null, job_id, measured_at}`이며, 응답할 때 저장된 작업 로그에서 계산한다(`host_performance.py`). 추천 snapshot·plan digest·순위에는 들어가지 않는다(snapshot에 저장하는 응답에서는 제거한다). 같은 키의 POST 재전송은 처음 응답을 그대로 재생한다.
+
+- 대상: 추천의 호스트에서 같은 소유자의 작업 중 결과가 `succeeded`이거나, 대화 모드 작업이 `cancelled`(소유자의 대화 종료)로 끝났고 `Performance:` 로그가 있는 것. 단일 실행의 cancelled·failed·timed_out은 제외한다. 수동 입력(snapshot) 추천은 호스트가 없어 항상 null이다.
+- 일치 조건: 작업 설정의 `model_id`·`model_revision`·`context_length`가 후보 설정과 같고, agent가 올린 `Performance: backend=<cpu|metal|cuda|vulkan|mlx> … prompt_tokens_per_second=<float|unknown> … generation_tokens_per_second=<float|unknown> …` 줄의 `backend`가 후보 `runtime.backend`와 같아야 한다. 생성 속도가 양의 유한 숫자가 아니면 그 줄은 쓰지 않고, 입력 처리 속도가 `unknown`이면 null이다. speculative 사용 여부는 일치 조건에 없다.
+- 가장 최근 결과(`job_results.created_at`, 같은 작업은 마지막 `Performance:` 줄)를 쓰며, `measured_at`은 그 결과의 서버 저장 시각(UTC)이다.

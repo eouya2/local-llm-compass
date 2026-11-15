@@ -11915,6 +11915,260 @@
         }
       }
     },
+    "/api/v1/jobs/{job_id}/evidence-bundle": {
+      "post": {
+        "operationId": "post_jobs_job_id_evidence-bundle",
+        "summary": "/jobs/{job_id}/evidence-bundle",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceBundle"
+                },
+                "example": {
+                  "schema_version": "evidence-bundle-v1",
+                  "checksum": "sha256:502023f543bd81b2d9dc588230f2d10d4ed3cbde045e7b1333e4fa41195ca8c4",
+                  "manifest": {
+                    "job": {
+                      "id": "job-1",
+                      "status": "queued"
+                    },
+                    "artifacts": [],
+                    "artifacts_absent_reason": "result_pending"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runners/{runner_id}/jobs/claim": {
       "post": {
         "operationId": "post_runners_runner_id_jobs_claim",
@@ -12697,6 +12951,1065 @@
           }
         }
       }
+    },
+    "/api/v1/jobs/{job_id}/chat/messages": {
+      "post": {
+        "operationId": "post_jobs_job_id_chat_messages",
+        "summary": "/jobs/{job_id}/chat/messages",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "201": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                },
+                "example": {
+                  "message_id": "msg-3",
+                  "job_id": "job-1",
+                  "role": "assistant",
+                  "content": "Synthetic reply",
+                  "status": "answered",
+                  "reply_to": "msg-2",
+                  "max_tokens": null,
+                  "performance": {
+                    "generation_tokens_per_second": 87.73,
+                    "prompt_tokens_per_second": 1346.45,
+                    "generated_tokens": 64
+                  },
+                  "created_at": "2026-11-15T00:00:03Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatMessageCreate"
+              },
+              "example": {
+                "content": "Synthetic follow-up question",
+                "max_tokens": 128
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "get_jobs_job_id_chat_messages",
+        "summary": "/jobs/{job_id}/chat/messages",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessageList"
+                },
+                "example": {
+                  "messages": [
+                    {
+                      "message_id": "msg-2",
+                      "job_id": "job-1",
+                      "role": "user",
+                      "content": "Synthetic follow-up question",
+                      "status": "answered",
+                      "reply_to": null,
+                      "max_tokens": 128,
+                      "performance": null,
+                      "created_at": "2026-11-15T00:00:01Z"
+                    },
+                    {
+                      "message_id": "msg-3",
+                      "job_id": "job-1",
+                      "role": "assistant",
+                      "content": "Synthetic reply",
+                      "status": "answered",
+                      "reply_to": "msg-2",
+                      "max_tokens": null,
+                      "performance": {
+                        "generation_tokens_per_second": 87.73,
+                        "prompt_tokens_per_second": 1346.45,
+                        "generated_tokens": 64
+                      },
+                      "created_at": "2026-11-15T00:00:03Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Return messages after this message id (oldest first, at most 200)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/jobs/{job_id}/chat/next": {
+      "post": {
+        "operationId": "post_jobs_job_id_chat_next",
+        "summary": "/jobs/{job_id}/chat/next",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "agent",
+          "worker"
+        ],
+        "x-ownership": "assigned_runner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants. Read-only poll: no Idempotency-Key needed; 204 when nothing is pending.",
+        "responses": {
+          "200": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatNext"
+                },
+                "example": {
+                  "message": {
+                    "message_id": "msg-2",
+                    "content": "Synthetic follow-up question",
+                    "max_tokens": 128
+                  },
+                  "history": [
+                    {
+                      "role": "user",
+                      "content": "Synthetic example prompt"
+                    },
+                    {
+                      "role": "assistant",
+                      "content": "Synthetic first reply"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No pending message, or the job's cancel was requested",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatPoll"
+              },
+              "example": {
+                "lease_id": "lease-1"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/chat/messages/{message_id}/reply": {
+      "post": {
+        "operationId": "post_jobs_job_id_chat_messages_message_id_reply",
+        "summary": "/jobs/{job_id}/chat/messages/{message_id}/reply",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "agent",
+          "worker"
+        ],
+        "x-ownership": "assigned_runner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "201": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                },
+                "example": {
+                  "message_id": "msg-3",
+                  "job_id": "job-1",
+                  "role": "assistant",
+                  "content": "Synthetic reply",
+                  "status": "answered",
+                  "reply_to": "msg-2",
+                  "max_tokens": null,
+                  "performance": {
+                    "generation_tokens_per_second": 87.73,
+                    "prompt_tokens_per_second": 1346.45,
+                    "generated_tokens": 64
+                  },
+                  "created_at": "2026-11-15T00:00:03Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatReply"
+              },
+              "example": {
+                "lease_id": "lease-1",
+                "content": "Synthetic reply",
+                "status": "answered",
+                "performance": {
+                  "generation_tokens_per_second": 87.73,
+                  "prompt_tokens_per_second": 1346.45,
+                  "generated_tokens": 64
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12839,6 +14152,18 @@
             ],
             "default": null,
             "description": "Absent when the candidate runs without a draft model"
+          },
+          "observed_performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObservedPerformance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Latest measured run of this model revision, runtime backend and context on the recommendation's host (from its job logs); null when none"
           }
         },
         "required": [
@@ -12876,6 +14201,12 @@
               "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
               "backend": "cpu",
               "device_id": "cpu"
+            },
+            "observed_performance": {
+              "generation_tokens_per_second": 87.73,
+              "prompt_tokens_per_second": 1346.45,
+              "job_id": "job-1",
+              "measured_at": "2026-11-15T00:00:00Z"
             }
           }
         ]
@@ -12936,6 +14267,404 @@
           "num_draft_tokens"
         ],
         "title": "CandidateSpeculative",
+        "type": "object"
+      },
+      "ChatMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "job_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "content": {
+            "description": "Owner data; user messages 1..8000 chars, assistant replies up to 32000",
+            "title": "Content",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "answered",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "reply_to": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assistant only: the user message it answers",
+            "title": "Reply To"
+          },
+          "max_tokens": {
+            "anyOf": [
+              {
+                "maximum": 1024,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User only: resolved reply cap",
+            "title": "Max Tokens"
+          },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatPerformance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "job_id",
+          "role",
+          "content",
+          "status",
+          "reply_to",
+          "max_tokens",
+          "performance",
+          "created_at"
+        ],
+        "title": "ChatMessage",
+        "type": "object",
+        "examples": [
+          {
+            "message_id": "msg-3",
+            "job_id": "job-1",
+            "role": "assistant",
+            "content": "Synthetic reply",
+            "status": "answered",
+            "reply_to": "msg-2",
+            "max_tokens": null,
+            "performance": {
+              "generation_tokens_per_second": 87.73,
+              "prompt_tokens_per_second": 1346.45,
+              "generated_tokens": 64
+            },
+            "created_at": "2026-11-15T00:00:03Z"
+          }
+        ]
+      },
+      "ChatMessageCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
+            "title": "Content",
+            "type": "string"
+          },
+          "max_tokens": {
+            "anyOf": [
+              {
+                "maximum": 1024,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Reply cap; defaults to the job input max_tokens",
+            "title": "Max Tokens"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "ChatMessageCreate",
+        "type": "object",
+        "examples": [
+          {
+            "content": "Synthetic follow-up question",
+            "max_tokens": 128
+          }
+        ]
+      },
+      "ChatMessageList": {
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "description": "Oldest first, after the `after` message; at most 200",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "ChatMessageList",
+        "type": "object",
+        "examples": [
+          {
+            "messages": [
+              {
+                "message_id": "msg-2",
+                "job_id": "job-1",
+                "role": "user",
+                "content": "Synthetic follow-up question",
+                "status": "answered",
+                "reply_to": null,
+                "max_tokens": 128,
+                "performance": null,
+                "created_at": "2026-11-15T00:00:01Z"
+              },
+              {
+                "message_id": "msg-3",
+                "job_id": "job-1",
+                "role": "assistant",
+                "content": "Synthetic reply",
+                "status": "answered",
+                "reply_to": "msg-2",
+                "max_tokens": null,
+                "performance": {
+                  "generation_tokens_per_second": 87.73,
+                  "prompt_tokens_per_second": 1346.45,
+                  "generated_tokens": 64
+                },
+                "created_at": "2026-11-15T00:00:03Z"
+              }
+            ]
+          }
+        ]
+      },
+      "ChatNext": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/ChatPending",
+            "description": "The oldest pending user message"
+          },
+          "history": {
+            "description": "Answered turns before it, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            },
+            "title": "History",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "history"
+        ],
+        "title": "ChatNext",
+        "type": "object",
+        "examples": [
+          {
+            "message": {
+              "message_id": "msg-2",
+              "content": "Synthetic follow-up question",
+              "max_tokens": 128
+            },
+            "history": [
+              {
+                "role": "user",
+                "content": "Synthetic example prompt"
+              },
+              {
+                "role": "assistant",
+                "content": "Synthetic first reply"
+              }
+            ]
+          }
+        ]
+      },
+      "ChatPending": {
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "max_tokens": {
+            "maximum": 1024,
+            "minimum": 1,
+            "title": "Max Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message_id",
+          "content",
+          "max_tokens"
+        ],
+        "title": "ChatPending",
+        "type": "object"
+      },
+      "ChatPerformance": {
+        "additionalProperties": false,
+        "properties": {
+          "generation_tokens_per_second": {
+            "minimum": 0,
+            "title": "Generation Tokens Per Second",
+            "type": "number"
+          },
+          "prompt_tokens_per_second": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens Per Second"
+          },
+          "generated_tokens": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "title": "Generated Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generation_tokens_per_second",
+          "prompt_tokens_per_second",
+          "generated_tokens"
+        ],
+        "title": "ChatPerformance",
+        "type": "object"
+      },
+      "ChatPoll": {
+        "additionalProperties": false,
+        "properties": {
+          "lease_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Lease Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lease_id"
+        ],
+        "title": "ChatPoll",
+        "type": "object",
+        "examples": [
+          {
+            "lease_id": "lease-1"
+          }
+        ]
+      },
+      "ChatReply": {
+        "additionalProperties": false,
+        "properties": {
+          "lease_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Lease Id",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 32000,
+            "pattern": "^[^\\x00]*$",
+            "title": "Content",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "answered",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatPerformance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "lease_id",
+          "content",
+          "status"
+        ],
+        "title": "ChatReply",
+        "type": "object",
+        "examples": [
+          {
+            "lease_id": "lease-1",
+            "content": "Synthetic reply",
+            "status": "answered",
+            "performance": {
+              "generation_tokens_per_second": 87.73,
+              "prompt_tokens_per_second": 1346.45,
+              "generated_tokens": 64
+            }
+          }
+        ]
+      },
+      "ChatTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatTurn",
         "type": "object"
       },
       "Configuration": {
@@ -13553,6 +15282,47 @@
           }
         ]
       },
+      "EvidenceBundle": {
+        "additionalProperties": false,
+        "properties": {
+          "schema_version": {
+            "const": "evidence-bundle-v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "title": "Manifest",
+            "type": "object"
+          }
+        },
+        "required": [
+          "schema_version",
+          "checksum",
+          "manifest"
+        ],
+        "title": "EvidenceBundle",
+        "type": "object",
+        "examples": [
+          {
+            "schema_version": "evidence-bundle-v1",
+            "checksum": "sha256:502023f543bd81b2d9dc588230f2d10d4ed3cbde045e7b1333e4fa41195ca8c4",
+            "manifest": {
+              "job": {
+                "id": "job-1",
+                "status": "queued"
+              },
+              "artifacts": [],
+              "artifacts_absent_reason": "result_pending"
+            }
+          }
+        ]
+      },
       "Heartbeat": {
         "additionalProperties": false,
         "properties": {
@@ -14090,7 +15860,7 @@
         "additionalProperties": false,
         "properties": {
           "prompt": {
-            "description": "Inference prompt for the assigned runner; never written to server logs",
+            "description": "Inference prompt (chat: the first user message); never written to server logs",
             "maxLength": 4096,
             "minLength": 1,
             "pattern": "\\S",
@@ -14098,9 +15868,28 @@
             "type": "string"
           },
           "max_tokens": {
+            "description": "Generation cap (chat: per-reply default)",
             "maximum": 1024,
             "minimum": 1,
             "title": "Max Tokens",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "single",
+            "description": "chat keeps the model loaded for follow-up messages; absent on the wire means single",
+            "enum": [
+              "single",
+              "chat"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "idle_timeout_seconds": {
+            "default": 600,
+            "description": "Chat only: the runner ends the session after this long without a new message",
+            "maximum": 3600,
+            "minimum": 60,
+            "title": "Idle Timeout Seconds",
             "type": "integer"
           }
         },
@@ -14113,7 +15902,9 @@
         "examples": [
           {
             "prompt": "Synthetic example prompt",
-            "max_tokens": 64
+            "max_tokens": 64,
+            "mode": "chat",
+            "idle_timeout_seconds": 600
           }
         ]
       },
@@ -15206,6 +16997,47 @@
             "active": true
           }
         ]
+      },
+      "ObservedPerformance": {
+        "additionalProperties": false,
+        "description": "Read-time measurement on this host: never stored in the snapshot, digests or ranking.",
+        "properties": {
+          "generation_tokens_per_second": {
+            "minimum": 0,
+            "title": "Generation Tokens Per Second",
+            "type": "number"
+          },
+          "prompt_tokens_per_second": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens Per Second"
+          },
+          "job_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "measured_at": {
+            "format": "date-time",
+            "title": "Measured At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "generation_tokens_per_second",
+          "prompt_tokens_per_second",
+          "job_id",
+          "measured_at"
+        ],
+        "title": "ObservedPerformance",
+        "type": "object"
       },
       "Plan": {
         "additionalProperties": false,

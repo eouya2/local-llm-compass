@@ -15,12 +15,16 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 | `POST /api/v1/jobs/{job_id}/result` | 배정된 runner의 종료 보고에 따라 상태·결과·artifact 메타데이터·lease 해제와 중지 시각을 함께 저장 |
 | `GET /api/v1/jobs/{job_id}/result` | 소유자가 완료 결과를 조회. 준비 중이면 409 |
 | `POST /api/v1/jobs/{job_id}/retry` | 종료 확인이 있는 재시도 가능 작업을 현재 동의와 입력 조건으로 다시 검증해 같은 `input`의 새 queued 작업 생성 |
+| `POST /api/v1/jobs/{job_id}/chat/messages` | 소유자가 대화 모드 작업에 사용자 메시지 추가 (201 `ChatMessage`) |
+| `GET /api/v1/jobs/{job_id}/chat/messages` | 소유자가 대화를 오래된 순으로 조회 (`after`=message_id, 최대 200건) |
+| `POST /api/v1/jobs/{job_id}/chat/next` | 배정된 runner가 유효 lease로 답할 메시지와 이전 대화를 받음. 없으면 204 |
+| `POST /api/v1/jobs/{job_id}/chat/messages/{message_id}/reply` | 배정된 runner가 유효 lease로 답변(또는 실패)과 속도를 저장 (201 `ChatMessage`) |
 
-모든 POST는 `Idempotency-Key`가 필요합니다. 같은 키와 본문의 재전송은 저장된 응답을 재생하고, 같은 키에 다른 본문은 409입니다.
+`chat/next`를 제외한 모든 POST는 `Idempotency-Key`가 필요합니다. 같은 키와 본문의 재전송은 저장된 응답을 재생하고, 같은 키에 다른 본문은 409입니다. `chat/next`는 상태를 바꾸지 않는 조회(poll)라 키가 필요 없고 저장하지 않습니다.
 
 ## 작업 생성
 
-`input`은 `{prompt: 1~4096자, max_tokens: 1~1024}`이며 `configuration.workload`가 `inference`일 때만 필수이고 그 외에는 null입니다. DB도 신규 작업에 같은 규칙과 형식을 강제하며 생성 후 변경할 수 없습니다. 서버 로그에는 prompt를 기록하지 않습니다.
+`input`은 `{prompt: 1~4096자, max_tokens: 1~1024}`이며 `configuration.workload`가 `inference`일 때만 필수이고 그 외에는 null입니다. 선택 필드 `mode`("single" 기본 | "chat")와 `idle_timeout_seconds`(60~3600, 기본 600, 대화에만 의미)가 있습니다. 단일 실행 입력은 기존 runner 호환을 위해 두 필드 없이 `{prompt, max_tokens}`로 저장·응답하고, 대화 입력은 네 필드를 모두 가집니다. DB도 신규 작업에 같은 규칙과 형식을 강제하며 생성 후 변경할 수 없습니다. 서버 로그에는 prompt를 기록하지 않습니다.
 
 검사 순서는 다음과 같습니다.
 
@@ -78,13 +82,24 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 
 재시도는 요청에서 현재 `consent_id`만 받습니다. 원본의 호스트·추천·후보·모델 revision·설정·데이터셋·입력을 그대로 참조합니다. 현재 유효한 동의와 계획, 활성 카탈로그 revision, 해당 추천이 참조한 최신 관측을 확인합니다. 입력이 없는 이전 추론 작업은 재시도할 수 없습니다(409). 재시도 이력 중 실행 중인 작업이나 중지 미확인 작업이 있으면 409입니다.
 
+## 대화(chat) 세션
+
+대화 모드(`input.mode="chat"`) 작업은 runner가 모델을 띄운 채로 여러 메시지에 답합니다. claim·lease 갱신·취소·결과 규칙은 단일 실행과 같습니다. runner는 대화 중에도 기존처럼 `POST /jobs/{id}/lease`로 lease를 갱신하며, 소유자의 대화 종료는 기존 `POST /jobs/{id}/cancel`입니다(runner가 `cancelled` 결과로 중지를 확인). idle 종료는 runner가 `idle_timeout_seconds` 동안 새 메시지가 없을 때 정상 결과로 보고합니다.
+
+- `ChatMessage` = `{message_id, job_id, role: user|assistant, content, status: pending|answered|failed, reply_to, max_tokens, performance, created_at}`. 작업의 `prompt`는 작업 생성(재시도 포함)과 같은 transaction에서 1번 사용자 메시지(`pending`, `max_tokens`=입력값)가 됩니다(DB trigger `chat_session_start`).
+- 소유자 메시지: `content` 1~8000자(공백이 아닌 문자 1개 이상, NUL 불가), `max_tokens` 1~1024(생략하면 작업 `input.max_tokens`를 저장). 대화 모드가 아니거나, 종료(terminal) 작업이거나, 이미 취소를 요청한 작업이면 409 `CHAT_NOT_AVAILABLE`. 타인 작업 404, runner 403.
+- 조회: 오래된 순서(저장 순서), `after`가 가리키는 메시지 다음부터 최대 200건. 이 작업에 없는 `after`는 404, 단일 실행 작업은 빈 목록입니다.
+- `chat/next`: `/events`와 같은 인증(runner 자격 증명, 작업에 배정된 같은 runner의 유효 lease; 다른 runner 403, 해제·만료 lease 409). 대화 모드가 아니면 409 `CHAT_NOT_AVAILABLE`. 가장 오래된 `pending` 사용자 메시지 `{message_id, content, max_tokens}`와 그보다 앞선 `answered` 메시지들(`{role, content}`, 오래된 순; 실패한 턴은 제외)을 반환합니다. 대기 메시지가 없거나 취소가 요청된 작업이면 204입니다.
+- `reply`: 같은 인증. `content` 0~32000자(NUL 불가), `status` answered|failed, `performance` null 또는 `{generation_tokens_per_second, prompt_tokens_per_second|null, generated_tokens}`. 사용자 메시지의 상태를 같은 값으로 바꾸고 `reply_to`가 그 메시지인 assistant 메시지를 만듭니다. 사용자 메시지가 아니거나 없으면 404, 이미 답한 메시지는 409 `CHAT_MESSAGE_NOT_PENDING`. 취소 요청 뒤에도 lease가 유효하면 진행 중이던 답을 저장할 수 있습니다.
+- 메시지 원문은 소유자 데이터입니다. `chat_messages`에만 저장하고 로그·이벤트·감사 기록에는 넣지 않습니다. 작업 행과 FK `ON DELETE CASCADE`로 묶여 작업과 함께 삭제되며, DB trigger가 원문·역할 변경과 `pending`→`answered|failed` 외의 상태 변경을 거부합니다(migration `0007_chat_messages`).
+
 ## 서버 만료 확인
 
 `python -m job_control expire-leases`는 만료된 미해제 lease를 한 번에 최대 25건 처리합니다. 작업 상태와 결과를 `timed_out`으로 저장하고 lease를 해제하며, 중지 시각은 비워 둡니다. 운영에서 실행할 주기는 INF와 연결해야 합니다.
 
 ## 검증과 남은 경계
 
-- PostgreSQL 테스트: `python -m pytest tests/test_job_control_database.py tests/test_job_dispatch_database.py -q` (일회용 `_test` DB의 `DATABASE_URL` 필요). 프로필 고정·선택 단위 테스트는 `tests/test_runtime_profiles.py`입니다.
+- PostgreSQL 테스트: `python -m pytest tests/test_job_control_database.py tests/test_job_dispatch_database.py tests/test_chat_database.py tests/test_host_performance_database.py -q` (일회용 `_test` DB의 `DATABASE_URL` 필요). 프로필 고정·선택 단위 테스트는 `tests/test_runtime_profiles.py`입니다.
 - 추천 생성 API는 [추천·설치 계획 인계](RECOMMENDATIONS.md)의 조건을 따른다. 모델과 런타임은 agent가 취득하고 실행한다.
 - HW-04의 로컬 `timed_out`, `output_limit`, 서버 취소 없이 끝난 `stopped`는 유효한 lease에서 `failed`로 보내는 안을 검토한다. 제안 코드는 각각 `RUNNER_TIMEOUT`, `OUTPUT_LIMIT`, `RUNNER_STOPPED`다. `cancelled`는 서버 취소 요청 후 중지 확인에 사용한다.
 - `execution_validation`은 HW-01과 같은 `PASSED` / `FAILED` / `NOT_TESTED` 값을 사용한다. 요청한 설정과 실제 설정이 다르면 `FAILED`, 검증하지 않은 실행은 `NOT_TESTED`로 보고하는 방향을 HW와 확인한다.

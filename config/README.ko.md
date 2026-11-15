@@ -41,6 +41,7 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 | `max_context_tokens` | 그 모델로 측정한 가장 큰 문맥(모델의 학습 문맥이 아님) |
 | `quality_rank` / `speed_rank` | 파일이 큰 순 / 작은 순. 실측이 아닌 정책 순위 |
 | `speed` | 그 플랫폼과 같은 아키텍처·메모리 모델 장비에서 잰 생성 tok/s와 비교군(장비·backend·프롬프트·토큰 수). speed 우선순위는 한 대상의 후보가 모두 같은 비교군이면 이 값으로 정렬하고, 아니면 `speed_rank`를 씀. 다른 장비 값을 빌린 option(`low`)에는 없음 |
+| `quality` | 그 option의 모델 파일(GGUF 양자화 또는 MLX snapshot) 자체를 고정·버전 관리된 평가 세트로 우리 장비에서 잰 정답률 `score`(0~1)와 비교군(평가 세트와 버전), 근거 URL. 파일이 같으면 모든 플랫폼에서 같은 값. quality 우선순위는 한 대상의 후보가 모두 같은 비교군이면 score 내림차순(`measured_quality`), 하나라도 없거나 비교군이 다르면 `quality_rank`를 씀. 측정이 없으면 생략 |
 | `platform_conditions` | REC-06 `<플랫폼>-inference` 행의 조건 전부. 근거는 런타임 실행 증적(HW-04), 작업 E2E, 런타임 프로필, 해당 측정 |
 | `collected` / `expires` | 측정 기록 시각의 UTC 날짜 / `valid_days` 이후 |
 | `reserved_bytes` | 모든 host에 같은 값 적용(OS·다른 앱 여유) |

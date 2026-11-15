@@ -75,12 +75,17 @@ M5 메모리·속도 측정값을 Spark/WSL 실측값으로 재사용하지 않�
 |---|---|
 | memory | 예상 bytes 오름차순 |
 | context | 최소 문맥 충족 후 context_tokens 내림차순 |
-| quality | 명시적 카탈로그 quality_rank 오름차순 |
-| speed | 전 후보에 동일 comparison_group의 실측이 있으면 tok/s 내림차순 |
+| quality | 전 후보에 동일 comparison_group의 실측 정답률이 있으면 score 내림차순, 아니면 quality_rank 오름차순 |
+| speed | 전 후보에 동일 comparison_group의 실측이 있으면 tok/s 내림차순, 아니면 speed_rank 오름차순 |
 
-speed 측정이 하나라도 없거나 비교군이 다르면 **전 후보에** 명시적 speed_rank를 사용하고
-한국어 reasons에 정책 순위임을 표시한다. 필요한 정책 순위가 없으면 추가 정보를 요구한다.
-속도 비교군은 adapter가 같은 장비/설정/측정 조건으로 비교 가능함을 확인해야 한다.
+`quality`는 `{score: 0..1, comparison_group, reference}`로, 그 카탈로그 모델 파일(GGUF 양자화
+또는 MLX snapshot)을 고정·버전 관리된 평가 세트로 측정한 정답률이다. `speed`는
+`{tokens_per_second, comparison_group, reference}`다. 두 측정 모두 후보 ID·digest에 들어가지 않는다.
+측정이 하나라도 없거나 비교군이 다르면 **전 후보에** 명시적 정책 순위(quality_rank/speed_rank)를
+사용하고 한국어 reasons에 정책 순위임을 표시한다. 필요한 정책 순위가 없으면 추가 정보를 요구한다.
+실측으로 정렬하면 trace의 `ranking_policy`는 `measured_quality`/`measured_speed`이고 reasons에
+"같은 평가 세트에서 실측한 정답률 순" 또는 "같은 비교군에서 실측한 생성 속도(tok/s) 순"을 남긴다.
+비교군은 adapter가 같은 평가 세트·장비/설정/측정 조건으로 비교 가능함을 확인해야 한다.
 공통 tie-break는 설치 항목 수 → 예상 bytes → candidate_id 오름차순이다.
 
 카탈로그가 FAILED를 보고한 후보는 제외한다. PASSED를 받더라도 선택기는 실제 실행 증거의
