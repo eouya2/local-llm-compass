@@ -14,6 +14,9 @@ prints credentials, secrets or local paths. Exit 0 only when every step succeede
    --backend picks the first candidate with that runtime backend (any|gpu|cpu|metal|mlx|cuda|vulkan);
    --candidate N picks the N-th listed candidate instead. Consent is asked interactively
    unless --yes is given.
+   --chat keeps the model loaded and holds a conversation instead: --prompt is the first
+   message, each --message is sent after the previous reply (without --message, further
+   messages are read from the terminal; an empty line ends), then the session is ended.
 
 The base URL defaults to http://127.0.0.1:$WEB_PORT (8080 when unset).
 """
@@ -216,8 +219,8 @@ def run(api, args):
         detail = change.get("runtime") or {}
         extra = f", backend {detail['backend']}" if detail.get("backend") else ""
         if extras := detail.get("extra_artifacts"):
-            # download_bytes covers the main artifact only; extras (e.g. MLX's wheels) download too.
-            extra += (f", +{len(extras)} extra artifacts "
+            # download_bytes already includes the extras (e.g. MLX's wheels, CUDA runtime).
+            extra += (f", incl. {len(extras)} extra artifacts "
                       f"{sum(item['download_bytes'] for item in extras) / 1024 ** 2:.0f} MiB")
         if speculative := change.get("speculative"):
             extra += f", speculative draft ({speculative['num_draft_tokens']} tokens)"
@@ -229,12 +232,14 @@ def run(api, args):
                        {"plan_version": plan["version"], "plan_digest": plan["digest"]})
     print(f"consent {consent['consent_id']} {consent['status']}")
 
-    step("Inference job")
+    step("Chat session" if args.chat else "Inference job")
+    job_input = {"prompt": args.prompt, "max_tokens": args.max_tokens}
+    if args.chat:
+        job_input |= {"mode": "chat", "idle_timeout_seconds": args.idle_timeout}
     job = api.post("/jobs", {
         "host_id": host_id, "recommendation_id": recommendation["recommendation_id"],
         "candidate_id": chosen["candidate_id"], "plan_id": plan["plan_id"], "consent_id": consent["consent_id"],
-        "configuration": configuration, "dataset": None,
-        "input": {"prompt": args.prompt, "max_tokens": args.max_tokens}})
+        "configuration": configuration, "dataset": None, "input": job_input})
     job_id = job["job_id"]
     print(f"job {job_id} {job['status']}")
     seen = [job["status"]]
@@ -246,6 +251,8 @@ def run(api, args):
             print(f"job {value}", flush=True)
         return value
 
+    if args.chat:
+        converse(api, job_id, status, args)
     poll(status, lambda value: value in TERMINAL_JOB, args.job_timeout, label="for the job")
     result = api.get(f"/jobs/{job_id}/result")
     logs, after = [], 0
@@ -276,7 +283,8 @@ def run(api, args):
               f"speculative {fields.get('speculative', 'unknown')}")
     if peak := MLX_PEAK.search(text):
         print(f"MLX peak memory: {peak.group(1)}")
-    if result["status"] != "succeeded":
+    expected = ("cancelled", "succeeded") if args.chat else ("succeeded",)
+    if result["status"] not in expected:
         raise DemoError(f"job {result['status']}")
     # mlx-lm has no layer offload report: MLX always runs on the Metal GPU.
     if backend not in ("cpu", "mlx"):
@@ -285,6 +293,43 @@ def run(api, args):
             raise DemoError("GPU job did not report a full layer offload")
         print(f"GPU: {offload.group(2)}/{offload.group(3)} layers offloaded to {offload.group(1)}")
     return 0
+
+
+def converse(api, job_id, status, args):
+    """Exchange messages with a running chat job, then end the session (job cancel)."""
+
+    def reply_to(message_id):
+        def answered():
+            if status() in TERMINAL_JOB:
+                raise DemoError("the chat session ended before replying")
+            messages = api.get(f"/jobs/{job_id}/chat/messages")["messages"]
+            return next((m for m in messages if m["role"] == "assistant" and m["reply_to"] == message_id), None)
+        reply = poll(answered, lambda value: value is not None, args.job_timeout, interval=1.0,
+                     label="for the reply")
+        speed = (reply.get("performance") or {}).get("generation_tokens_per_second")
+        print(f"model> {reply['content'].strip()}" + (f"\n       ({speed} tok/s)" if speed else ""))
+        if reply["status"] != "answered":
+            raise DemoError(f"reply {reply['status']}")
+
+    first = next(m for m in api.get(f"/jobs/{job_id}/chat/messages")["messages"] if m["role"] == "user")
+    print(f"you>   {first['content']}")
+    reply_to(first["message_id"])
+    pending = list(args.message or [])
+    while True:
+        if pending:
+            text = pending.pop(0)
+            print(f"you>   {text}")
+        elif args.message or not sys.stdin.isatty():
+            break
+        else:
+            text = input("you>   ").strip()
+            if not text:
+                break
+        message = api.post(f"/jobs/{job_id}/chat/messages", {"content": text})
+        reply_to(message["message_id"])
+    api.post(f"/jobs/{job_id}/cancel", {})
+    print("session ended")
+
 
 
 def main(argv=None):
@@ -309,6 +354,9 @@ def main(argv=None):
     flow.add_argument("--connect-timeout", type=float, default=120)
     flow.add_argument("--diagnostic-timeout", type=float, default=180)
     flow.add_argument("--job-timeout", type=float, default=1800)
+    flow.add_argument("--chat", action="store_true", help="Hold a conversation with the model kept loaded")
+    flow.add_argument("--message", action="append", help="--chat: a follow-up message (repeatable)")
+    flow.add_argument("--idle-timeout", type=int, default=600, help="--chat: end after this many idle seconds")
     flow.add_argument("--preview-lines", type=int, default=8)
     args = parser.parse_args(argv)
     api = Api(args.base_url, args.http_timeout)
