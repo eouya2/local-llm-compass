@@ -31,8 +31,11 @@ another class's value is borrowed only when the platform's class measured nothin
 
 A "medium" option also carries `speed`: the generation tok/s of the configuration it was sized
 from, in a comparison group naming the machine, backend, prompt and token count. REC-08 ranks
-the speed priority by it only when every eligible candidate of a target shares one group, so a
-value borrowed from another machine class or extrapolated ("low") never carries a speed.
+the speed priority by it only when every eligible candidate of a target shares one group. An
+option extrapolated from a smaller context measured on its own machine class keeps that run's
+speed (same prompt and token count; the context size only changes the allocation), so a long
+context does not knock a whole target back to the policy rank. A value borrowed from another
+machine class never carries a speed.
 
 `quality` (spec `quality`: tools/eval_quality.py evidence) is the measured accuracy of the
 option's exact model file on a fixed eval set; the same on every platform.
@@ -191,7 +194,7 @@ def extrapolate(runs, source, context, memory, kv_per_token):
 
 
 def sized(own, exact_runs, context, memory, kv_per_token):
-    """(chosen run, need bytes, measured on this platform's machine class) for one context.
+    """(chosen run, need bytes, measured at this context, sized from this machine class) for one context.
 
     Order: measured by this class at the context; extrapolated from this class's largest
     smaller context; borrowed from another class at the context; extrapolated from another
@@ -199,12 +202,13 @@ def sized(own, exact_runs, context, memory, kv_per_token):
     """
     for runs, measured in ((exact_runs, True), (own, False)):
         if any(run["context"] == context for run in runs):
-            return (*choose([run for run in runs if run["context"] == context], memory, kv_per_token), measured)
+            return (*choose([run for run in runs if run["context"] == context], memory, kv_per_token),
+                    measured, measured)
         if runs is exact_runs and any(run["context"] < context for run in runs):
             source = max(run["context"] for run in runs if run["context"] < context)
-            return (*extrapolate(runs, source, context, memory, kv_per_token), False)
+            return (*extrapolate(runs, source, context, memory, kv_per_token), False, True)
     source = max(run["context"] for run in own if run["context"] < context)
-    return (*extrapolate(own, source, context, memory, kv_per_token), False)
+    return (*extrapolate(own, source, context, memory, kv_per_token), False, False)
 
 
 def quality_scores(spec, root, commit):
@@ -267,7 +271,7 @@ def build(spec, root=ROOT):
                 for context in contexts:
                     if limit and context > limit:
                         continue
-                    chosen, need, measured = sized(own, exact_runs, context, memory, kv)
+                    chosen, need, measured, same_class = sized(own, exact_runs, context, memory, kv)
                     evidence = REPOSITORY + commit + "/" + chosen["path"]
                     record = chosen["record"]
                     option = {
@@ -292,7 +296,7 @@ def build(spec, root=ROOT):
                     if chosen["speculative"]:
                         option["speculative"] = {key: chosen["speculative"][key]
                                                  for key in ("draft_model_id", "num_draft_tokens")}
-                    if measured and chosen["speed_group"] and chosen["tps"] > 0:
+                    if same_class and chosen["speed_group"] and chosen["tps"] > 0:
                         option["speed"] = {"tokens_per_second": chosen["tps"],
                                            "comparison_group": chosen["speed_group"], "reference": evidence}
                     if record["checksum"] in quality:

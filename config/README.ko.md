@@ -31,7 +31,7 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 | --- | --- |
 | 포함 조건 | 모든 표본이 종료 코드 0이고, llama가 보고한 `n_ctx`가 요청 문맥과 같고, 토큰을 생성한 측정만 사용 |
 | `memory_bytes` | 같은 아키텍처에서 측정한 최대 피크 RSS × 1.2를 0.5 GiB 단위로 올림(**휴리스틱**). 같은 아키텍처 측정이 없으면 다른 아키텍처의 최댓값을 쓰고 `memory_confidence: low` |
-| 긴 문맥(16384, 32768) | 그 장비 계열이 측정한 문맥이면 위와 같음. 측정하지 않은 문맥은 그 아래 가장 큰 측정 문맥의 필요량 + 늘어난 토큰 수 × KV 바이트/토큰(모델의 고정된 config.json: 2 × 레이어 × KV 헤드 × head_dim × 2바이트, draft 모델 포함, `docs/evidence/hw05/KV_BYTES_PER_TOKEN.json`)으로 외삽하고 `memory_confidence: low`, `speed` 없음 |
+| 긴 문맥(16384, 32768) | 그 장비 계열이 측정한 문맥이면 위와 같음. 측정하지 않은 문맥은 그 아래 가장 큰 측정 문맥의 필요량 + 늘어난 토큰 수 × KV 바이트/토큰(모델의 고정된 config.json: 2 × 레이어 × KV 헤드 × head_dim × 2바이트, draft 모델 포함, `docs/evidence/hw05/KV_BYTES_PER_TOKEN.json`)으로 외삽하고 `memory_confidence: low`. `speed`는 외삽 출발점인 같은 장비 계열 측정값을 유지하고, 다른 계열 값을 빌린 경우에는 없음 |
 | `model_*` | 측정 파일 sha256과 `backend/examples/demo-models.json`의 `checksum` 대조. spec의 `excluded_models`(도구 모델 id, 제품에서 뺀 모델)는 건너뛰고, 그 밖의 카탈로그에 없는 모델은 생성 실패 |
 | `runtime_checksum` | `contracts/runtime-profiles.json`의 플랫폼 CPU 프로필. 측정에 쓴 런타임이 프로필과 다르면 생성 실패 |
 | `max_context_tokens` | spec의 `max_context_tokens`(Qwen3 기본 문맥 32768, 모델 카드). spec에 없으면 그 모델로 측정한 가장 큰 문맥 |
