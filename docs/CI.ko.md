@@ -2,9 +2,27 @@
 
 이 문서는 private 저장소 `eouya2/local-llm-compass`의 5인 학생 프로젝트용 CI 기준입니다. HW-02 로컬 감지기와 테스트가 준비됐으며, 나머지 모듈은 아직 초기 틀입니다. 로컬 테스트와 GitHub Actions의 실제 실행 결과는 구분합니다.
 
-## 현재 상태
+## 현재 상태: 자동 실행 중단, 로컬 테스트로 검증
 
-`.github/workflows/`에는 아래 테스트 Workflow 5개가 있습니다. 수동 실행과 함께 `main`·`develop` 대상 PR 및 push에 모듈 경로 필터를 적용했습니다. agent Workflow는 실제 감지기·계약 테스트를 실행하며, 5개 파일이 있다는 것만으로 평가 기준의 5종 테스트 검증을 완료한 것은 아닙니다.
+2026-11-15부터 GitHub Actions의 자동 실행(PR·push)을 껐습니다. 비공개 저장소의 Actions 사용량이 결제 한도에 걸려 job이 시작조차 되지 않았기 때문입니다("recent account payments have failed or your spending limit needs to be increased"). 워크플로 파일은 그대로 두고 트리거만 `workflow_dispatch`(수동 실행)로 남겼습니다. 결제 문제가 풀리면 Actions 탭에서 수동으로 돌릴 수 있습니다.
+
+검증은 같은 명령을 로컬에서 실행하는 `scripts/test-local.sh`로 합니다.
+
+```bash
+scripts/test-local.sh                    # 전체: agent contract backend recommendation web integration
+scripts/test-local.sh agent backend      # 일부만
+```
+
+- 필요한 것: Python 3.13(`PYTHON=...`으로 지정 가능), Node.js 22와 npm(web), Docker(backend, integration).
+- 워크트리마다 `.venv-test/`에 테스트용 가상환경을 만들고, 의존성 파일이 바뀌면 다시 만듭니다.
+- backend는 임시 `postgres:17` 컨테이너에서 `upgrade head → downgrade base → upgrade head` 뒤 전체 테스트를 실행하고 컨테이너를 지웁니다.
+- integration은 비어 있는 포트와 새로 만든 비밀값으로 별도 compose 프로젝트를 띄워 smoke 테스트, DB 영속성 확인, 재실행을 한 뒤 컨테이너·볼륨·이미지를 지웁니다. 개발자의 기존 compose 볼륨에는 손대지 않습니다.
+- 로그는 `test-results/local/<suite>.log`에 남고, 마지막에 suite별 결과 표와 커밋을 출력합니다. **PR에는 이 표를 붙입니다.**
+- agent는 실행한 운영체제에서만 검사됩니다(Actions는 Linux·macOS·Windows 3종). 다른 OS 결과가 필요한 변경은 해당 장비에서 따로 실행해 기록합니다.
+
+## 워크플로 목록
+
+`.github/workflows/`에는 아래 테스트 Workflow 5개가 있습니다. 지금은 수동 실행 전용입니다. agent Workflow는 실제 감지기·계약 테스트를 실행하며, 5개 파일이 있다는 것만으로 평가 기준의 5종 테스트 검증을 완료한 것은 아닙니다.
 
 | 파일 | 필수 체크로 사용할 고유 job 이름 | 예상 구현 위치 | 핵심 검증 |
 | --- | --- | --- | --- |
@@ -26,17 +44,12 @@ HW-02 구현 커밋 `2283a4f`의 [실제 Agent tests 실행](https://github.com/
 4. 모듈 준비 후 같은 PR에서 해당 Workflow 파일 자체와 사용하는 공통 계약 파일도 경로 필터에 추가합니다. 초기에는 모듈이 없으므로 Workflow 파일만 바꾸는 문서·준비 PR을 제품 테스트 통과로 세지 않습니다.
 5. M3 INF-05에서 다섯 Workflow의 성공·실패 검출·수정 후 복구 증적과 Compose E2E를 모읍니다. 미실행, 취소, 스킵은 통과가 아닙니다.
 
-예시: 현재 frontend Workflow의 자동 트리거는 다음과 같습니다.
+예시: frontend Workflow의 트리거는 다음과 같습니다(자동 실행 중단 이후).
 
 ```yaml
 on:
+  # Automatic runs are off (Actions billing limit); run scripts/test-local.sh instead.
   workflow_dispatch:
-  pull_request:
-    branches: [main, develop]
-    paths: ["web/**", ".github/workflows/frontend-test.yml"]
-  push:
-    branches: [main, develop]
-    paths: ["web/**", ".github/workflows/frontend-test.yml"]
 ```
 
 backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 런타임 프로필 테스트가 인용하는 `docs/evidence/hw04/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. frontend는 `web/**`, integration은 `compose.yml`, `web/**`, `backend/**`, `tests/integration/**`와 각자의 Workflow 파일을 감시합니다.
