@@ -63,13 +63,13 @@ _FALLBACK_SOURCE = "preset (Qwen3 card, non-thinking)"
 
 def sampling_of(spec):
     """(sampling dict, source text) for one lease: the model's own recommendation when present."""
-    defaults = (spec.get("model") or {}).get("generation_defaults")
+    defaults = spec.get("generation_defaults")
     if isinstance(defaults, dict) and defaults.get("temperature") is not None \
             and defaults.get("top_p") is not None:
         numbers = {key: defaults[key] for key in ("temperature", "top_p", "top_k", "min_p",
-                                                 "repetition_penalty", "max_new_tokens_hint")
+                                                 "repetition_penalty", "presence_penalty")
                    if defaults.get(key) is not None}
-        return dict(SAMPLING | numbers), f"model ({defaults.get('source')})"
+        return {"top_k": 0, "min_p": 0.0, **numbers}, f"model ({defaults.get('source')})"
     return dict(SAMPLING), _FALLBACK_SOURCE
 # A whole session's server logs (one model load plus every turn); not owner content.
 CHAT_LOG_LIMIT_BYTES = 16 * 1024 * 1024
@@ -267,7 +267,6 @@ class _ChatServer:
         if approved_digest != digest:
             raise PlanError("development_approval_mismatch")
         self.spec = json.loads(json.dumps(spec))
-        self.sampling, self.sampling_source = sampling_of(self.spec)
         self.sampling, self.sampling_source = sampling_of(self.spec)
         self.target = check_native_target(self.spec)
         self.digest = digest
@@ -690,6 +689,8 @@ class LlamaChatServer(_ChatServer):
         body = {"messages": messages, "max_tokens": max_tokens, **self.sampling,
                 "seed": self.spec["parameters"]["seed"],
                 "cache_prompt": True, "stream": False, **extra}
+        if "repetition_penalty" in body:
+            body["repeat_penalty"] = body.pop("repetition_penalty")
         text, timings = server_answer(self._post("/v1/chat/completions", body, deadline - time.monotonic()),
                                       "/v1/chat/completions")
 

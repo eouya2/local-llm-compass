@@ -418,6 +418,39 @@ class AgentClient:
             raise ConnectionFailure("invalid_response", 200)
         return payload
 
+    def fetch_file(self, path, size_limit):
+        """One authenticated raw GET (dataset files): (status, headers, body bytes).
+
+        Dataset files are tiny, pinned by sha256 on arrival; the same channel and
+        credential as job fetch, never a redirect follower.
+        """
+        if self._token is None:
+            raise ConnectionFailure("auth_required")
+        if not isinstance(path, str) or not path.startswith("/") or len(path) > 2048:
+            raise ConnectionFailure("invalid_configuration")
+        connection = None
+        try:
+            if self._secure:
+                connection = http.client.HTTPSConnection(self._hostname, self._port, timeout=self._timeout,
+                                                        context=ssl.create_default_context())
+            else:
+                connection = http.client.HTTPConnection(self._hostname, self._port, timeout=self._timeout)
+            connection.request("GET", path, headers={
+                "Authorization": "Bearer " + self._token, "Accept": "application/octet-stream"})
+            response = connection.getresponse()
+            body = response.read(size_limit + 1)
+            headers = {key.lower(): value for key, value in response.getheaders()}
+            if response.status != 200:
+                return response.status, headers, body[:size_limit]
+            if len(body) > size_limit:
+                raise ConnectionFailure("dataset_too_large")
+            return 200, headers, body
+        except (OSError, http.client.HTTPException):
+            raise ConnectionFailure("dataset_transport_failed") from None
+        finally:
+            if connection is not None:
+                connection.close()
+
     def chat_next(self, job_id, lease_id, attempts=1):
         """The oldest pending chat message with the answered history before it, or None (204).
 

@@ -1,0 +1,99 @@
+"""Trusted worker script executed by the staged, pinned MLX interpreter (not a model plugin)."""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+from pathlib import Path
+import resource
+import sys
+import time
+from types import SimpleNamespace
+
+
+def run(request):
+    import mlx.core as mx
+    import numpy as np
+    from mlx_lm import generate, load
+    from mlx_lm.lora import CONFIG_DEFAULTS, train_model
+    from mlx_lm.sample_utils import make_sampler
+    from mlx_lm.tuner.datasets import CacheDataset, load_dataset
+    from mlx_lm.tuner.trainer import evaluate
+
+    plan = request["training"]
+    np.random.seed(request["seed"])
+    mx.random.seed(request["seed"])
+    if not mx.metal.is_available() or mx.default_device() != mx.gpu:
+        raise RuntimeError("MLX GPU unavailable")
+    model, tokenizer = load(request["model"], tokenizer_config={"trust_remote_code": False},
+                            trust_remote_code=False)
+    config = json.loads((Path(request["model"]) / "config.json").read_text())
+    bits = (config.get("quantization") or {}).get("bits")
+    if (plan["workload"] == "qlora" and bits != 4
+            or plan["workload"] == "lora" and bits not in (None, 8, 16)):
+        raise ValueError("Training workload does not match base precision")
+    args = copy.deepcopy(CONFIG_DEFAULTS)
+    args.update(model=request["model"], data=request["data"], train=True,
+                adapter_path=request["adapters"], seed=request["seed"],
+                batch_size=plan["batch_size"], num_layers=plan["num_layers"],
+                iters=plan["iters"], max_seq_length=plan["max_seq_length"],
+                save_every=plan["iters"] + 1, steps_per_eval=plan["iters"],
+                val_batches=-1, report_to=None, trust_remote_code=False)
+    args["lora_parameters"]["rank"] = plan["lora_rank"]
+    args = SimpleNamespace(**args)
+    train_set, valid_set, _ = load_dataset(args, tokenizer)
+    evals = json.loads((Path(request["data"]) / "eval_prompts.json").read_text())
+
+    def loss():
+        return float(evaluate(model, CacheDataset(valid_set), batch_size=plan["batch_size"],
+                              num_batches=-1, max_seq_length=plan["max_seq_length"]))
+
+    def answers():
+        model.eval()
+        outputs = []
+        for item in evals:
+            prompt = tokenizer.apply_chat_template(
+                [{"role": "user", "content": item["prompt"]}], tokenize=False,
+                add_generation_prompt=True, enable_thinking=False)
+            outputs.append(generate(model, tokenizer, prompt=prompt, max_tokens=128,
+                                    sampler=make_sampler(temp=0), verbose=False))
+        return outputs
+
+    before_loss = loss()
+    before = answers()
+    mx.reset_peak_memory()
+    started = time.monotonic()
+    train_model(args, model, train_set, valid_set)
+    mx.synchronize()
+    seconds = time.monotonic() - started
+    peak_memory = int(mx.get_peak_memory())
+    after_loss = loss()
+    after = answers()
+    rows = [{"prompt": item["prompt"], "expected_keywords": item["expect"],
+             "before": first, "after": last} for item, first, last in zip(evals, before, after)]
+
+    def hits(outputs):
+        return sum(any(word.casefold() in answer.casefold() for word in item["expect"])
+                   for item, answer in zip(evals, outputs))
+
+    artifacts = []
+    for name in ("adapter_config.json", "adapters.safetensors"):
+        path = Path(request["adapters"]) / name
+        data = path.read_bytes()
+        artifacts.append({"path": name, "checksum": "sha256:" + hashlib.sha256(data).hexdigest(),
+                          "size_bytes": len(data)})
+    metrics = {key: plan[key] for key in ("workload", "iters", "lora_rank", "num_layers", "batch_size",
+                                         "max_seq_length")}
+    metrics.update(seconds=round(seconds, 4), seconds_per_iter=round(seconds / plan["iters"], 6),
+                   peak_memory_bytes=peak_memory,
+                   peak_rss_bytes=int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
+                   validation_loss_before=before_loss, validation_loss_after=after_loss,
+                   keyword_hits_before=hits(before), keyword_hits_after=hits(after), eval_items=len(evals),
+                   adapter_bytes=sum(item["size_bytes"] for item in artifacts), eval_results=rows,
+                   evaluation_scope="training_facts_memorization")
+    Path(request["result"]).write_text(json.dumps({"metrics": metrics, "artifacts": artifacts},
+                                                ensure_ascii=False, allow_nan=False), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    run(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")))
