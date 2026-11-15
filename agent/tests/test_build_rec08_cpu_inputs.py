@@ -263,7 +263,7 @@ def test_quality_is_the_model_files_measured_score_on_every_platform(tmp_path):
         build_inputs.build(spec, root=tmp_path)
 
 
-def test_long_contexts_without_a_measurement_are_extrapolated_low_and_without_speed(tmp_path):
+def test_long_contexts_without_a_measurement_are_extrapolated_low_keeping_their_class_speed(tmp_path):
     labelled = {"machine_label": "m5", "parameters": {"prompt_sha256": "ab" * 32, "max_tokens": 128}}
     arm = matrix("macos", "aarch64", {(LARGE, 2048): {"peak_rss_bytes_max": 4 * GIB},
                                       (LARGE, 8192): {"peak_rss_bytes_max": 5 * GIB},
@@ -278,12 +278,15 @@ def test_long_contexts_without_a_measurement_are_extrapolated_low_and_without_sp
     assert measured["memory_confidence"] == "medium" and measured["speed"]["tokens_per_second"] == 10.0
     # 6 GiB at 16384 + 16384 more tokens x 256 KiB/token (4 GiB) = 10 GiB x 1.2 -> 12 GiB.
     assert (extrapolated["memory_bytes"], extrapolated["memory_confidence"]) == (12 * GIB, "low")
-    assert "speed" not in extrapolated and extrapolated["memory_reference"].endswith("/arm.json")
+    # Same prompt and token count measured at 16384 on this class: the speed carries over, so a
+    # long-context option never knocks the target off measured-speed ranking.
+    assert extrapolated["speed"] == measured["speed"] and extrapolated["memory_reference"].endswith("/arm.json")
     # x86 measured only 2048: its own class extrapolates (3 GiB + 6144 x 256 KiB = 4.5 GiB -> 5.5 GiB)
     # rather than borrowing the arm64 measurement at 8192.
     wsl = got[("cpu-wsl", LARGE, 8192)]
     assert (wsl["memory_bytes"], wsl["memory_confidence"], wsl["memory_reference"][-8:]) == (
-        int(5.5 * GIB), "low", "x86.json") and "speed" not in wsl
+        int(5.5 * GIB), "low", "x86.json")
+    assert wsl["speed"]["comparison_group"] == got[("cpu-wsl", LARGE, 2048)]["speed"]["comparison_group"]
 
 
 def test_extrapolated_mlx_option_adds_the_draft_kv_and_check_compares_with_measurement(tmp_path):
