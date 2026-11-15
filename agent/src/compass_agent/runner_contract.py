@@ -17,7 +17,12 @@ from .planning_validation import (
 
 ADAPTER = "llama-completion-cpu-b12110"
 SOURCE_REVISION = "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
-MAX_ARTIFACT_BYTES = 1024 ** 3
+# Absolute per-artifact ceiling, independent of this machine's disk and memory
+# (acquisition checks free space; recommendation checks memory). 48 GiB admits
+# single-file CPU GGUF models up to a 70B Q4_K_M (~40 GiB) while the runner's
+# staging read budget (2x model + 10x runtime archive, runner_artifacts._budget)
+# stays under its fixed 128 GiB limit for runtime archives below 3 GiB.
+MAX_ARTIFACT_BYTES = 48 * 1024 ** 3
 DEVELOPMENT_REQUEST = "development-cpu-run-v1"
 JOB_REQUEST = "agent-job-cpu-run-v1"
 # request schema_version -> (scope, execution manifest schema_version, authorization)

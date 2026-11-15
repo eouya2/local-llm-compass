@@ -381,6 +381,12 @@ class JobResult(Contract):
     artifacts: list[Artifact]
 
 
+class EvidenceBundle(Contract):
+    schema_version: Literal["evidence-bundle-v1"]
+    checksum: Digest
+    manifest: dict
+
+
 class ResultUpload(JobResult):
     status: Literal["succeeded", "failed", "cancelled"]
     failure_code: Annotated[str, StringConstraints(pattern=JOB_FAILURE_PATTERN)] | None
