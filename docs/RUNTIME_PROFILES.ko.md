@@ -132,3 +132,22 @@ CPU 세 기록은 upstream CI 전용 260K 모델 16 token smoke입니다. 어느
 ```bash
 PYTHONUTF8=1 PYTHONPATH=agent/src python -m pytest agent/tests/test_runtime_profiles.py -q
 ```
+
+## CUDA 학습: Spark의 기존 로컬 framework image
+
+`agent/src/compass_agent/cuda_training_child.py`는 PyTorch·Transformers·PEFT의 실제 native CUDA 학습 worker입니다. LoRA는 bf16 base, QLoRA는 bitsandbytes NF4·double quantization·bf16 compute를 사용합니다. 같은 greedy 설정으로 학습 전/후 응답과 validation loss를 측정하고, adapter를 safetensors로 저장한 뒤 새 base에 재로딩해 출력이 정확히 같은지 확인합니다. CC0 예제의 반복 학습 사실을 외우는 실험이며 독립 일반화 평가가 아닙니다.
+
+확인한 기존 로컬 이미지 ID는 `sha256:af419b805f5a73ed14de1ca7ce9a18f85d9bbf7ab2c60e3b87600088f4f6fab5`입니다. registry RepoDigest는 없으므로 다운로드 가능한 OCI 배포물이나 Python wheel-closure 프로필로 취급하지 않습니다. 설치된 버전은 PyTorch `2.14.0a0+b2c75dd062.nv26.9.68203377`, Transformers `5.17.0`, PEFT `0.21.2`, Accelerate `1.15.0`, bitsandbytes `0.50.2`, safetensors `0.8.0`, tokenizers `0.23.2`입니다. NVIDIA GB10 CUDA 장치와 compute capability 12.1을 확인했습니다. worker는 이 버전·장치 범위가 아니면 학습을 거부합니다.
+
+재현 도구 `tools/measure_cuda_training.py`는 위 이미지 안에서 실행합니다. 저장소의 worker와 backend C13에서 제공하는 `datasets/compass-ko-sample-v1`을 **자기 임시 작업 디렉터리**에 복사하고 이 디렉터리만 컨테이너에 `/job`으로 mount합니다. 필요한 경우 `--download-model`로 공개 `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca`를 그 안에 내려받습니다. worker는 네트워크를 쓰지 않고 모델 각 파일·CC0 manifest/파일의 크기와 SHA-256을 검사합니다. 시스템 패키지/드라이버/기존 이미지는 변경하지 않습니다.
+
+```sh
+# 위 이미지에서 실행. /job 전체가 소유한 임시 디렉터리여야 합니다.
+python /job/tools/measure_cuda_training.py --workspace /job \
+  --dataset /job/datasets/compass-ko-sample-v1 \
+  --worker /job/agent/src/compass_agent/cuda_training_child.py --download-model
+```
+
+기본 측정은 workload별 64회, rank 8, 마지막 8개 layer의 q_proj/v_proj, batch 1, sequence 128, 학습률 0.0005, seed 17입니다. 각 child는 600초로 제한하며 LoRA/QLoRA를 별도 프로세스로 실행합니다. 입력 허용 상한은 200회/rank 32/batch 4/sequence 512/학습률 0.001입니다. 결과의 `metrics`는 현재 C13 `TrainingMetrics` 필드와 같고, 추가 `evidence`에는 버전·정밀도·학습 손실·모델/데이터 무결성·재로딩 결과를 분리합니다.
+
+**제품 dispatch는 연결되지 않았습니다.** 현재 제품 lease는 모델 형식 gguf/mlx와 llama.cpp/mlx-lm runtime만 허용하고 학습 validator는 MLX를 요구합니다. CUDA 후보를 열려면 (1) 공개 safetensors 모델 파일 manifest, (2) 배포 가능한 SHA-256 고정 Python/CUDA wheel closure 또는 registry digest·license·크기·장치 조건을 갖춘 OCI runtime 계약, (3) backend 계획/동의/lease의 명시적인 CUDA 학습 binding, (4) agent의 검증된 데이터 다운로드·bounded process·갱신/취소/result 업로드 dispatch를 함께 구현해야 합니다. 기존 MLX 필드에 CUDA 값을 넣거나 로컬 이미지의 존재만으로 지원 가능 후보를 만들지 않습니다.
