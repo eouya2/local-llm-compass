@@ -141,8 +141,10 @@ export default function RecommendationPage({ hostId, reportId, report, preferenc
   return <section className="recommendation-page" aria-label="추천 결과">
     <p className="preference-summary"><span>{preferences.experience ? experienceLabels[preferences.experience] : '경험 미선택'}</span><span>요청 우선순위: {priorityLabels[priority]}</span></p>
     <p className="preference-summary">사용 목적: {purposeLabels[purpose]}</p>
-    <label><input type="checkbox" checked={liveSearch} onChange={event => setLiveSearch(event.target.checked)} /> 신뢰 게시자 안에서 Hugging Face 실시간 검색 (트렌딩·다운로드순)</label>
-    <p className="field-help">검색에는 수 분이 걸릴 수 있습니다. Apple Silicon은 MLX를 먼저 검색합니다. 실시간 인기와 성능은 다른 지표이며, 성능 수치 없는 모델은 제외합니다.</p>
+    {training
+      ? <p className="field-help">학습은 이 장치 유형에서 실측된 학습 설정만 추천하므로 Hugging Face 실시간 검색을 사용하지 않습니다.</p>
+      : <><label><input type="checkbox" checked={liveSearch} onChange={event => setLiveSearch(event.target.checked)} /> 신뢰 게시자 안에서 Hugging Face 실시간 검색 (트렌딩·다운로드순)</label>
+        <p className="field-help">검색에는 수 분이 걸릴 수 있습니다. Apple Silicon은 MLX를 먼저 검색합니다. 실시간 인기와 성능은 다른 지표이며, 성능 수치 없는 모델은 제외합니다.</p></>}
     {training && <section className="card"><h3>학습 데이터셋 선택</h3>{datasets === null && !datasetError && <p role="status">데이터셋을 불러오는 중…</p>}{datasetError !== null && <ErrorNotice error={datasetError} title="학습 데이터셋을 불러오지 못했습니다." />}<label htmlFor="training-dataset">데이터셋</label><select id="training-dataset" value={datasetId} onChange={event => setDatasetId(event.target.value)}><option value="">선택해 주세요</option>{datasets?.map(item => <option value={item.dataset_id} key={item.dataset_id}>{item.dataset_id} · {item.license}</option>)}</select>{selected && <><p>버전 <code>{selected.revision}</code> · {selected.license}</p><p className="field-help">샘플은 제품 사실과 응답 형식 학습용입니다. 전후 키워드 적중률은 학습 사실 암기 확인이며 일반 지능 향상을 뜻하지 않습니다. 학습 반복 수·rank·레이어는 실측 지원 설정으로 고정됩니다.</p></>}{datasets?.length === 0 && <p>등록된 학습 데이터셋이 없습니다.</p>}</section>}
     <div className="rec-tabs" role="group" aria-label="작업 유형">{tasks.map(([value, label]) => <button type="button" key={value} aria-pressed={task === value} onClick={() => onTaskChange(value)}>{label}</button>)}</div>
     {!current && error === null && (!training || dataset) && <p className="notice" role="status">이 PC에 맞는 모델을 계산하고 있습니다…</p>}
