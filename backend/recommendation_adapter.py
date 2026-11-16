@@ -327,6 +327,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     """Run REC-08 for one target; returns (entry, response) with response=None when skipped."""
     from rec07_contract import NeedsInformation, Request
     from support_matrix import Evidence, EvidenceKind, Support
+    from calculator_trace import evaluate_option
 
     runtime = selection["runtime"]
     backend = runtime["backend"]
@@ -349,6 +350,13 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                     or permitted is None or record["model_id"] in permitted)}
     workload = request["workload"]
     training_request = workload in ("lora", "qlora")
+    if training_request:
+        entry["calculator_boundary"] = {
+            "mode": "diagnostic_only", "candidate_generation": "measured_training_options_only",
+            "execution_authorized": False,
+            "unmeasured_configuration": "not_evaluated_without_an_exact_measured_run_plan",
+        }
+    calculations = {}
     measured_options = [option for option in inputs.options
                         if (option.model_id, option.model_revision, option.model_checksum) in records
                         and option.backend == backend and option.runtime_checksum == runtime["checksum"]
@@ -407,6 +415,12 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         }))
         candidate, = selector.expand_candidates(model, [settings])
         candidates.append(candidate)
+        calculations[candidate.candidate_id] = evaluate_option(
+            option=option.model_dump(mode="json"), configuration=settings.model_dump(mode="json"),
+            record=record, runtime=runtime, target=target.model_dump(mode="json"), report=report,
+            host_pool_id=cpu_pool(report)[0], addressable_limit=target_info.get("limit"),
+            limit_source=target_info.get("limit_source"), reserved_bytes=inputs.reserved_bytes,
+            evidence_as_of=evidence_as_of, dataset=request.get("dataset"), estimated=estimated)
         sources[candidate.candidate_id] = {
             "memory": "estimated" if estimated else "measured",
             **{field: None if value is None else "estimated" if value.estimated else "measured"
@@ -448,7 +462,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             "memory_exceeds_budget" in item["rules"] for item in result.trace["candidates"]):
         response["reasons"].insert(0, "insufficient_resources: 실측 학습 메모리가 이 장치의 가용 예산을 초과합니다.")
     return entry | {"status": "selected", "request": engine_request.model_dump(mode="json"),
-                    "catalog": snapshot.model_dump(mode="json"), "trace": result.trace,
+                    "catalog": snapshot.model_dump(mode="json"), "trace": result.trace | {"calculators": calculations},
                     "speculative": grants, "speculative_dropped": dropped, "evidence": sources,
                     "response": response}, response
 
