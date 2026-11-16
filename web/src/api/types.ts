@@ -338,6 +338,9 @@ export type LogEntry = {
   message: string
 }
 export type Artifact = { artifact_id: string; kind: 'adapter' | 'output' | 'metrics'; checksum: string; size_bytes: number; media_type: string }
+// Result artifacts: adapters are uploaded by the agent and served by GET /jobs/{job_id}/artifacts/{artifact_id}
+// (`stored`); output/metrics stay metadata-only (`file_name` null, `stored` false).
+export type ResultArtifact = Artifact & { file_name: string | null; stored: boolean }
 export type TrainingMetrics = {
   workload: 'lora' | 'qlora'; iters: number; lora_rank: number; num_layers: number; batch_size: number; max_seq_length: number
   seconds: number; seconds_per_iter: number; peak_memory_bytes: number; peak_rss_bytes: number
@@ -351,7 +354,7 @@ export type JobResult = {
   status: 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
   execution_validation: ExecutionValidation
   failure_code: string | null
-  artifacts: Artifact[]
+  artifacts: ResultArtifact[]
   training_metrics?: TrainingMetrics | null
 }
 
@@ -376,5 +379,23 @@ export type CandidateSpeculative = { draft_model_id: string; num_draft_tokens: n
 export type LeaseSpeculative = { draft_model: LeaseModel; num_draft_tokens: number }
 
 // POST /jobs/{job_id}/evidence-bundle (BE-06): an allowlisted manifest whose checksum
-// `python -m evidence_bundle bundle.json` (backend) verifies.
-export type EvidenceBundle = { schema_version: 'evidence-bundle-v1'; checksum: string; manifest: Record<string, unknown> }
+// `python -m evidence_bundle bundle.json` (backend) verifies. v2 adds the reproduction pins.
+export type EvidenceManifest = {
+  job: { id: string; status: JobStatus; workload: Workload; backend: string; backend_version: string; quantization: string | null; context_length: number; batch_size: number }
+  model: { id: string; revision: string; checksum: string; format: string; license: string | null }
+  runtime: { profile_id: string; name: string; version: string; backend: string; checksum: string; source_revision: string; license: string | null } | null
+  training: { dataset_revision: string; lora_rank: number; iters: number; max_seq_length: number; num_layers: number } | null
+  dataset: { id: string; revision: string; format: string; checksum: string; license: string | null; manifest_checksum: string | null } | null
+  training_metrics: TrainingMetrics | null
+  performance: { backend: string; generation_tokens_per_second: number; prompt_tokens_per_second: number | null } | null
+  artifacts: { kind: Artifact['kind']; file_name: string | null; checksum: string; size_bytes: number; stored: boolean }[]
+  artifacts_absent_reason: 'none_recorded' | 'result_pending' | null
+  reproduce: {
+    cli: { command: 'python tools/demo_flow.py'; args: string[]; placeholders: Record<string, string> }
+    api_steps: { method: 'GET' | 'POST' | 'PUT'; path: string; purpose: string }[]
+    compare: string[]
+    notes: string[]
+  }
+  [key: string]: unknown
+}
+export type EvidenceBundle = { schema_version: 'evidence-bundle-v2'; checksum: string; manifest: EvidenceManifest }

@@ -24,6 +24,13 @@ def test_owner_bundle_has_verifiable_artifacts_and_omits_private_fields(backend)
     queued = post(backend, item.job, "evidence-bundle", {}).json()
     assert queued["manifest"]["artifacts_absent_reason"] == "result_pending"
     assert post(backend, item.job, "events", event(item), token=item.runner).status_code == 200
+    # The job's own runtime counters; a later unparseable line never replaces the measurement.
+    lines = ["Performance: backend=cpu device=cpu prompt_tokens_per_second=40.5 generation_tokens_per_second=12.25",
+             "Performance: backend=cpu generation_tokens_per_second=unknown"]
+    entries = [{"log_id": f"perf_{index}", "sequence": index, "recorded_at": "2026-11-13T00:00:00Z",
+                "level": "info", "message": line} for index, line in enumerate(lines, 1)]
+    assert post(backend, item.job, "logs", {"lease_id": item.lease, "entries": entries},
+                token=item.runner).status_code == 202
     artifact = {"artifact_id": secret, "kind": "output", "checksum": DIGEST,
                 "size_bytes": 3, "media_type": "text/plain"}
     done = result(item, status="succeeded", artifacts=[artifact]) | {"execution_validation": "PASSED"}
@@ -34,7 +41,14 @@ def test_owner_bundle_has_verifiable_artifacts_and_omits_private_fields(backend)
     manifest = bundle["manifest"]
     assert bundle["checksum"] == checksum(manifest)
     assert bundle["checksum"] != checksum(manifest | {"service_version": "changed"})
-    assert manifest["artifacts"] == [{"kind": "output", "checksum": DIGEST, "size_bytes": 3}]
+    assert manifest["artifacts"] == [{"kind": "output", "file_name": None, "checksum": DIGEST, "size_bytes": 3,
+                                      "stored": False}]
+    # Inference re-runs need the owner's own prompt: only a placeholder is exported.
+    args = manifest["reproduce"]["cli"]["args"]
+    assert args[args.index("--prompt") + 1] == "<PROMPT>" and args[args.index("--max-tokens") + 1] == "3"
+    assert manifest["training"] is manifest["dataset"] is manifest["training_metrics"] is None
+    assert manifest["performance"] == {"backend": "cpu", "generation_tokens_per_second": 12.25,
+                                       "prompt_tokens_per_second": 40.5}
     assert manifest["artifacts_absent_reason"] is None
     assert manifest["execution"] == {"status": "succeeded", "validation": "PASSED"}
     assert [event["sequence"] for event in manifest["events"]] == [1, 2]

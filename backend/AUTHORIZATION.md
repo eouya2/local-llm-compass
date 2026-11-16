@@ -53,6 +53,8 @@
 | POST | /api/v1/jobs/{job_id}/lease | agent, worker | assigned_runner | - |
 | POST | /api/v1/jobs/{job_id}/events | agent, worker | assigned_runner | - |
 | GET | /api/v1/jobs/{job_id}/dataset/files/{name} | agent, worker | assigned_runner | - |
+| PUT | /api/v1/jobs/{job_id}/artifacts/{artifact_id} | agent, worker | assigned_runner | - |
+| GET | /api/v1/jobs/{job_id}/artifacts/{artifact_id} | user | owner | - |
 | POST | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
 | GET | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
 | POST | /api/v1/jobs/{job_id}/chat/next | agent, worker | assigned_runner | - |

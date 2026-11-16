@@ -116,6 +116,9 @@ export const FAILURES: FailureEntry[] = [
   { code: 'RUNNER_CLEANUP_FAILED', title: '실행 정리 실패', source: AGENT_README,
     cause: '실행이 끝난 뒤 프로세스 종료나 작업 폴더의 런타임·모델 사본 정리에 실패했습니다. 파일이 남아 있을 수 있어 에이전트는 자동 재시도와 수동 정리를 거부합니다.',
     action: '자동으로 정리하는 방법은 없습니다. 작업 폴더의 jobs/ 아래에 그 작업의 런타임·모델 사본이 남아 있을 수 있으니 작업 로그와 함께 확인하세요.' },
+  { code: 'ARTIFACT_UPLOAD_FAILED', title: '어댑터 업로드 실패', source: WORKER,
+    cause: '학습은 끝났지만 어댑터 파일을 서버에 올리지 못했습니다(네트워크 오류 3회, 임대 만료, 파일 변경, 서버 저장 공간 부족 등). 서버는 업로드·검증되지 않은 어댑터를 결과로 받지 않으므로 성공으로 기록하지 않습니다.',
+    action: '에이전트 연결과 서버 저장 공간을 확인한 뒤 다시 실행하세요. 작업 로그의 “Adapter upload failed” 줄에 원인 코드가 있습니다.' },
   // Recorded by the backend.
   { code: 'LEASE_EXPIRED', title: '작업 임대 만료', source: 'backend/job_control.py',
     cause: '에이전트가 작업 임대를 갱신하지 못했습니다. 서버의 시간 초과 상태는 실제 프로세스 중지 확인을 뜻하지 않습니다.',

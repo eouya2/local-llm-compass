@@ -102,7 +102,7 @@ export const logs: LogEntry[] = [
 ]
 export const succeededResult: JobResult = {
   job_id: 'job_1', status: 'succeeded', execution_validation: 'PASSED', failure_code: null,
-  artifacts: [{ artifact_id: 'output_1', kind: 'output', checksum: DIGEST, size_bytes: 52, media_type: 'text/plain' }],
+  artifacts: [{ artifact_id: 'output_1', kind: 'output', checksum: DIGEST, size_bytes: 52, media_type: 'text/plain', file_name: null, stored: false }],
 }
 export const failedResult: JobResult = { job_id: 'job_1', status: 'failed', execution_validation: 'NOT_TESTED', failure_code: 'RUNNER_START_FAILED', artifacts: [] }
 

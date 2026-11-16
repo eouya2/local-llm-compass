@@ -274,6 +274,6 @@ def test_terminal_result_and_artifacts_commit_or_rollback_together(backend, stat
     assert request(backend, "GET", f"/{item.job}/result").status_code == 409
     finished = post(backend, item.job, "result", result(item, status=status, artifacts=[artifact]),
                     token=item.runner)
-    assert finished.status_code == 200 and finished.json()["artifacts"] == [artifact] and finished.json()["status"] == status
+    assert finished.status_code == 200 and finished.json()["artifacts"] == [artifact | {"file_name": None, "stored": False}] and finished.json()["status"] == status
     assert request(backend, "GET", f"/{item.job}/result").json() == finished.json()
     assert post(backend, item.job, "retry", {"consent_id": item.consent}).status_code == (202 if status == "failed" else 409)

@@ -114,6 +114,8 @@ export const api = {
   getPlan: (planId: string, signal?: AbortSignal) => call<Plan>('GET', `/installation-plans/${id(planId)}`, undefined, signal),
   /** BE-06 evidence bundle of one job (an audited export, hence POST). */
   exportEvidenceBundle: (jobId: string) => call<EvidenceBundle>('POST', `/jobs/${id(jobId)}/evidence-bundle`),
+  /** Owner download of a server-stored adapter file (plain navigation: nginx adds the owner credential). */
+  artifactDownloadUrl: (jobId: string, artifactId: string) => `${API_BASE}/jobs/${id(jobId)}/artifacts/${id(artifactId)}`,
   getJobResult: (jobId: string, signal?: AbortSignal) => call<JobResult>('GET', `/jobs/${id(jobId)}/result`, undefined, signal),
   sendChatMessage: (jobId: string, value: ChatMessageCreate) => call<ChatMessage>('POST', `/jobs/${id(jobId)}/chat/messages`, value),
   /** Chat messages oldest first; only those after `afterMessageId` when given. */

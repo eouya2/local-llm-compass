@@ -33,7 +33,13 @@ def test_operations_have_auth_errors_and_fail_closed(operation):
     assert op["security"] == ([{"HTTPBearer": []}] if roles else [])
     assert op["x-ownership"] == policy
     assert {"400", "401", "403", "404", "409", "501", str(status)} <= op["responses"].keys()
-    if body:
+    if body is bytes:
+        # Streamed artifact upload: integrity headers instead of a JSON body; PUT needs no Idempotency-Key.
+        required = {p["name"] for p in op["parameters"] if p.get("required")}
+        assert {"lease_id", "name", "X-Checksum", "Content-Length"} <= required
+        assert "Idempotency-Key" not in required
+        assert set(op["requestBody"]["content"]) == {"application/octet-stream"}
+    elif body:
         assert body.__name__ in EXAMPLES
         # The runner chat poll is read-only and every discovery search is new (KEYLESS): no Idempotency-Key.
         assert any(p["name"] == "Idempotency-Key" and p["required"] for p in op["parameters"]) == (

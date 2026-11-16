@@ -76,7 +76,8 @@ class Backend:
         self.lease = None
         self.last_sequence = 0
         self.events, self.logs, self.results, self.replays = [], [], [], {}
-        self.overrides = {key: deque() for key in ("claim", "renew", "event", "logs", "result")}
+        self.overrides = {key: deque() for key in ("claim", "renew", "event", "logs", "result", "upload")}
+        self.uploads = {}
         self.revoked = False
         self.lease_conflict = False
         self.heartbeats = 0
@@ -133,6 +134,13 @@ class Backend:
                 artifact["size_bytes"] for artifact in body["artifacts"]
                 if artifact["kind"] == "adapter") != metrics["adapter_bytes"]:
             return 400, error("INVALID_REQUEST")
+        # Like the backend: an adapter is accepted only as this job's uploaded, verified bytes.
+        for artifact in body["artifacts"]:
+            stored = self.uploads.get(artifact["artifact_id"])
+            if artifact["kind"] == "adapter" and (stored is None or stored[0] != job_id or (
+                    "sha256:" + hashlib.sha256(stored[2]).hexdigest(), len(stored[2])) != (
+                    artifact["checksum"], artifact["size_bytes"])):
+                return 409, error("CONFLICT")
         if body["status"] == "cancelled" and not job["cancel_requested"]:
             return 409, error("CONFLICT")
         self.last_sequence = body["sequence"]
@@ -172,6 +180,30 @@ def backend():
             if self.headers.get("Authorization") != "Bearer " + TOKEN or state.revoked:
                 return self.reply(401, error("UNAUTHENTICATED"))
             self.reply(200, [])
+
+        def do_PUT(self):
+            raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            state.requests.append(SimpleNamespace(method="PUT", path=self.path, headers=dict(self.headers),
+                                                  body=None, raw=raw))
+            if self.headers.get("Authorization") != "Bearer " + TOKEN or state.revoked:
+                return self.reply(401, error("UNAUTHENTICATED"))
+            match = re.fullmatch(r"/api/v1/jobs/([^/]+)/artifacts/([^/?]+)\?lease_id=([^&]+)&name=(.+)", self.path)
+            job_id, artifact_id, lease_id, name = match.groups()
+            with state.lock:
+                override = state.overrides["upload"].popleft() if state.overrides["upload"] else {}
+                if "status" in override:
+                    return self.reply(override["status"], error(
+                        {400: "INVALID_REQUEST", 401: "UNAUTHENTICATED", 409: "CONFLICT", 503: "UNAVAILABLE"}[
+                            override["status"]]))
+                if not state.live(job_id, {"lease_id": lease_id}):
+                    return self.reply(409, error("CONFLICT"))
+                checksum = "sha256:" + hashlib.sha256(raw).hexdigest()
+                if checksum != self.headers.get("X-Checksum"):
+                    return self.reply(400, error("INVALID_REQUEST"))
+                state.uploads[artifact_id] = (job_id, name, raw)
+            self.reply(201, {"artifact_id": artifact_id, "job_id": job_id, "file_name": name, "checksum": checksum,
+                             "size_bytes": len(raw), "media_type": "application/octet-stream",
+                             "uploaded_at": stamp()})
 
         def do_POST(self):
             raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
@@ -1470,3 +1502,91 @@ def test_local_shutdown_after_training_success_reports_consistent_terminal_failu
         "failed", "NOT_TESTED", "RUNNER_STOPPED")
     assert result["artifacts"] == [] and result.get("training_metrics") is None
     assert job_events(events) == [("failed", "RUNNER_STOPPED")]
+
+
+def _training_finish(backend, tmp_path, *overrides):
+    """A claimed training run whose two adapter files exist on disk; returns (run, worker, events, files)."""
+    from compass_agent.job_worker import _Run
+    from test_training import training_lease
+
+    lease = training_lease()
+    metrics = json.loads((ROOT / "backend/examples/api.json").read_text())["TrainingMetrics"]
+    metrics["workload"] = lease["job"]["configuration"]["workload"]
+    files = {"adapter_config.json": b'{"r":8}', "adapters.safetensors": b"wts"}
+    assert sum(map(len, files.values())) == metrics["adapter_bytes"]
+    backend.add(lease["job"], runtime=lease["runtime"], model=lease["model"])
+    backend.overrides["upload"].extend(overrides)
+    client = AgentClient(backend.url, lease["job"]["host_id"], "runner-1", allow_insecure_loopback=True)
+    client.enroll(SECRET)
+    run = _Run(client.claim_job())
+    adapters = tmp_path / "adapters"
+    adapters.mkdir()
+    artifacts = []
+    for name, content in files.items():
+        (adapters / name).write_bytes(content)
+        artifact = {"artifact_id": "adapter_" + uuid.uuid4().hex, "kind": "adapter", "size_bytes": len(content),
+                    "checksum": "sha256:" + hashlib.sha256(content).hexdigest(), "media_type": "application/octet-stream"}
+        artifacts.append(artifact)
+        run.uploads.append((artifact, name, adapters / name))
+    events = []
+    worker = JobWorker(client, FakeExecutor(tmp_path), SETTINGS, emit=events.append, stop=threading.Event(),
+                       renew_interval=1, platform=PLATFORM)
+    worker._finish(run, "succeeded", "PASSED", None, [], artifacts=artifacts, training_metrics=metrics)
+    return run, events, files, artifacts
+
+
+def test_training_success_uploads_each_adapter_before_the_result(backend, tmp_path):
+    _, events, files, artifacts = _training_finish(backend, tmp_path)
+    [result] = backend.results
+    assert (result["status"], result["failure_code"]) == ("succeeded", None)
+    assert result["artifacts"] == artifacts and result["training_metrics"]["adapter_bytes"] == 10
+    assert {name: raw for _, name, raw in backend.uploads.values()} == files
+    steps = [item.path.split("?")[0].split("/")[5] for item in backend.requests
+             if item.method in ("PUT", "POST") and item.path.startswith("/api/v1/jobs/")]
+    # Progress, both uploads under the live lease, then the result that releases it.
+    assert steps == ["events", "artifacts", "artifacts", "result"]
+    put = [item for item in backend.requests if item.method == "PUT"]
+    assert all("Idempotency-Key" not in item.headers and item.headers["Content-Type"] == "application/octet-stream"
+               for item in put)
+    assert job_events(events) == [("succeeded", None)]
+
+
+def test_transient_upload_failure_is_retried_with_identical_bytes(backend, tmp_path):
+    _, events, files, _ = _training_finish(backend, tmp_path, {"status": 503})
+    [result] = backend.results
+    assert result["status"] == "succeeded"
+    first = [item for item in backend.requests if item.method == "PUT"]
+    assert len(first) == 3 and first[0].path == first[1].path and first[0].raw == first[1].raw
+
+
+@pytest.mark.parametrize("status,code", [(409, "conflict"), (400, "invalid_request")])
+def test_rejected_upload_reports_failure_without_adapters_or_metrics(backend, tmp_path, status, code):
+    _, events, _, _ = _training_finish(backend, tmp_path, {"status": status})
+    assert len([item for item in backend.requests if item.method == "PUT"]) == 1  # never retried
+    [result] = backend.results
+    assert (result["status"], result["execution_validation"], result["failure_code"]) == (
+        "failed", "NOT_TESTED", "ARTIFACT_UPLOAD_FAILED")
+    assert result["artifacts"] == [] and result.get("training_metrics") is None
+    assert any(entry["message"] == "Adapter upload failed: " + code for entry in backend.logs)
+    assert ("artifact_upload_failed", code) in job_events(events)
+
+
+def test_changed_adapter_file_is_never_uploaded(backend, tmp_path, monkeypatch):
+    from compass_agent import connection
+
+    original = connection._file_digest
+    monkeypatch.setattr(connection, "_file_digest", lambda handle: "sha256:" + "0" * 64)
+    try:
+        _, events, _, _ = _training_finish(backend, tmp_path)
+    finally:
+        monkeypatch.setattr(connection, "_file_digest", original)
+    assert not [item for item in backend.requests if item.method == "PUT"]
+    [result] = backend.results
+    assert result["failure_code"] == "ARTIFACT_UPLOAD_FAILED"
+    assert ("artifact_upload_failed", "artifact_changed") in job_events(events)
+
+
+def test_revoked_credential_during_upload_ends_session_without_result(backend, tmp_path):
+    run, events, _, _ = _training_finish(backend, tmp_path, {"status": 401})
+    assert backend.results == [] and "session" in run.reasons
+    assert job_events(events)[-1] == ("session_lost", "auth_required")

@@ -200,25 +200,27 @@ def metrics(workload="qlora"):
                               "before": "unknown", "after": "answer"}]}
 
 
-def test_training_result_persists_comparison_and_matches_consented_settings(api, pinned):
+def test_training_result_persists_comparison_and_matches_consented_settings(api, pinned, tmp_path, monkeypatch):
+    from test_artifact_store_database import upload_adapters
+
     item, job, lease = create_training(api, pinned)
     path = f"/jobs/{job['job_id']}"
     lease_ref = {"lease_id": lease["lease_id"]}
     assert call(api, "POST", path + "/events", lease_ref | {
         "sequence": 1, "status": "running", "progress": 5, "message": None}, token=item.runner).status_code == 200
+    artifacts = upload_adapters(api, monkeypatch, tmp_path, job["job_id"], lease["lease_id"], item.runner,
+                                {"adapter_config.json": b"{}\n", "adapters.safetensors": b"weights"})
     value = lease_ref | {"job_id": job["job_id"], "sequence": 2, "status": "succeeded",
-                         "execution_validation": "PASSED", "failure_code": None, "artifacts": [
-                             {"artifact_id": "adapter-config", "kind": "adapter", "checksum": "sha256:" + "a" * 64,
-                              "size_bytes": 3, "media_type": "application/json"},
-                             {"artifact_id": "adapter-weights", "kind": "adapter", "checksum": "sha256:" + "b" * 64,
-                              "size_bytes": 7, "media_type": "application/octet-stream"}]}
+                         "execution_validation": "PASSED", "failure_code": None, "artifacts": artifacts}
     assert call(api, "POST", path + "/result", value, token=item.runner).status_code == 400
     assert call(api, "POST", path + "/result", value | {"training_metrics": metrics() | {"lora_rank": 16}},
                 token=item.runner).status_code == 400
     response = call(api, "POST", path + "/result", value | {"training_metrics": metrics()}, token=item.runner)
     assert response.status_code == 200, response.text
     saved = call(api, "GET", path + "/result").json()
-    assert saved["training_metrics"] == metrics() and saved["artifacts"] == value["artifacts"]
+    assert saved["training_metrics"] == metrics()
+    assert saved["artifacts"] == [artifact | {"file_name": name, "stored": True} for artifact, name in
+                                  zip(artifacts, ("adapter_config.json", "adapters.safetensors"))]
     assert call(api, "GET", path + "/result", token="bob").status_code == 404
     assert call(api, "GET", path + "/dataset/files/train.jsonl", params=lease_ref, token=item.runner).status_code == 409
 

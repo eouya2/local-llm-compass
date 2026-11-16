@@ -185,10 +185,13 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 | 작업 디렉터리 디스크 부족 / 정리 실패 / 입출력 / 그 밖의 시작 실패 | `failed` / `NOT_TESTED` / `INSUFFICIENT_WORKSPACE` / `RUNNER_CLEANUP_FAILED` / `RUNNER_IO_FAILED` / `RUNNER_START_FAILED` |
 | 서버 취소(`job.cancel_requested=true`를 lease 갱신·이벤트 응답에서 확인) | process group 취소 후 `cancelled` / `NOT_TESTED` / null |
 | 로컬 종료(Ctrl+C·SIGTERM) | process group 정지 후 `failed` / `NOT_TESTED` / `RUNNER_STOPPED`를 재시도 없이 1회 보고. 성공은 보고하지 않음 |
+| 학습 성공 후 어댑터 업로드 실패(재시도 후 timeout·연결 끊김·503, 409/400/404, 파일 변경 `artifact_changed`) | `failed` / `NOT_TESTED` / `ARTIFACT_UPLOAD_FAILED`, 어댑터 메타데이터·`training_metrics` 제외, 로그 `Adapter upload failed: <code>` |
 | lease 갱신 409/403/404·비정상 응답·만료, 다른 runtime/model | process group 정지, **아무 결과도 보고하지 않음**(서버 lease 만료가 처리) |
 | 작업 중 401·credential 만료 | process group 정지, 보고 없음, 세션 종료(exit 2, `auth_required`) |
 
 학습 성공 반환과 로컬 종료가 겹쳐 `RUNNER_STOPPED`로 전환할 때는 adapter 메타데이터와 `training_metrics`를 함께 제외합니다. 성공 artifacts만 제거하고 양의 `adapter_bytes`가 담긴 metrics를 남겨 서버가 종료 결과를 거부하는 불일치를 만들지 않습니다.
+
+학습이 성공하면 결과를 보내기 전에, lease를 갱신하는 동안 각 어댑터 파일을 `PUT /api/v1/jobs/{job_id}/artifacts/{artifact_id}`로 스트리밍합니다(진행 90 "Uploading adapter files to the server"). 파일은 `O_NOFOLLOW`로 열고 일반 파일·크기·SHA-256을 다시 확인합니다. 64 KiB 블록으로 보내며 보낸 바이트도 해시합니다. 파일당 512 MiB를 넘으면 보내지 않습니다. 같은 id·같은 바이트의 PUT은 서버에서 멱등이므로 timeout·연결 끊김·503에 한해 최대 3회 다시 보냅니다. 전역 업로드 한도(1 MiB)는 그대로이며 이 경로만 파일 스트리밍을 씁니다. 서버 동작은 [backend/ARTIFACTS.md](../backend/ARTIFACTS.md)를 참고하세요.
 
 진행 이벤트가 409이면 취소인지 lease 상실인지 즉시 lease 갱신으로 확인합니다. 첫 `running` 이벤트가 취소로 거부되면 실행하지 않고 `cancelled`(queued→cancelled)를 보냅니다.
 
