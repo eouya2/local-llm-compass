@@ -5,6 +5,7 @@
   python3 scripts/release.py build --version 1.0.0 --output-dir releases [--source .] \
       [--gate-report test-results/local/summary.md] [--previous-manifest OLD/release-manifest.json]
   python3 scripts/release.py build ... --staging-unverified   # no passing gate: staging-only bundle
+  python3 scripts/release.py build ... --no-cache             # rebuild all layers (reproducibility check)
 
   # In an unpacked bundle (all commands verify every checksum first and refuse on mismatch)
   python3 scripts/release.py verify --bundle .
@@ -262,7 +263,7 @@ def build(source, version, output_dir, **options):
 
 
 def build_export(source, commit, epoch, version, output_dir, *, gate_report=None, staging_unverified=False,
-                 previous_manifest=None):
+                 previous_manifest=None, no_cache=False):
     if gate_report is not None:
         gate = gate_status(parse_gate_report(Path(gate_report).read_text()), commit)
     else:
@@ -289,7 +290,8 @@ def build_export(source, commit, epoch, version, output_dir, *, gate_report=None
     (bundle / "images").mkdir()
     for name, (context, extra) in contexts.items():
         tag = image_tag(name, version)
-        ops.run(["docker", "build", "--quiet", "--build-arg", f"SOURCE_DATE_EPOCH={epoch}",
+        ops.run(["docker", "build", "--quiet", *(["--no-cache"] if no_cache else []),
+                 "--build-arg", f"SOURCE_DATE_EPOCH={epoch}",
                  *[arg for key, value in labels.items() for arg in ("--label", f"{key}={value}")],
                  *[arg for key, path in extra.items() for arg in ("--build-context", f"{key}={path}")],
                  "-t", tag, str(context)])
@@ -408,6 +410,7 @@ def main(argv=None):
     make.add_argument("--staging-unverified", action="store_true",
                       help="Without a passing gate, build a bundle marked UNVERIFIED_STAGING")
     make.add_argument("--previous-manifest", type=Path)
+    make.add_argument("--no-cache", action="store_true", help="Rebuild every image layer (reproducibility checks)")
     check = commands.add_parser("verify")
     check.add_argument("--bundle", type=Path, required=True)
     for name in ("install", "rollback"):
@@ -425,7 +428,7 @@ def main(argv=None):
         if args.command == "build":
             result = {"bundle": str(build(args.source, args.version, args.output_dir, gate_report=args.gate_report,
                                           staging_unverified=args.staging_unverified,
-                                          previous_manifest=args.previous_manifest))}
+                                          previous_manifest=args.previous_manifest, no_cache=args.no_cache))}
         elif args.command == "verify":
             manifest = verify_bundle(args.bundle)
             result = {"verified": True, "version": manifest["version"], "files": len(manifest["files"]),
