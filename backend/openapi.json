@@ -12520,15 +12520,227 @@
                   "$ref": "#/components/schemas/EvidenceBundle"
                 },
                 "example": {
-                  "schema_version": "evidence-bundle-v1",
-                  "checksum": "sha256:502023f543bd81b2d9dc588230f2d10d4ed3cbde045e7b1333e4fa41195ca8c4",
+                  "schema_version": "evidence-bundle-v2",
+                  "checksum": "sha256:6d5bf3a20d927a17e6b5f752b38e35d13d5c19f751f6d41f3beac9d957f370d9",
                   "manifest": {
                     "job": {
                       "id": "job-1",
-                      "status": "queued"
+                      "status": "succeeded",
+                      "workload": "lora",
+                      "backend": "mlx",
+                      "backend_version": "0.32.2",
+                      "quantization": "8bit",
+                      "context_length": 512,
+                      "batch_size": 2
                     },
-                    "artifacts": [],
-                    "artifacts_absent_reason": "result_pending"
+                    "service_version": "0.1.0",
+                    "verify_command": "python -m evidence_bundle bundle.json",
+                    "observation": {
+                      "schema_version": "0.1.0",
+                      "os": {
+                        "status": "observed",
+                        "value": "macos"
+                      },
+                      "architecture": {
+                        "status": "observed",
+                        "value": "arm64"
+                      }
+                    },
+                    "recommendation": {
+                      "status": "ready",
+                      "priority": "memory",
+                      "algorithm_revision": "1111111111111111111111111111111111111111",
+                      "catalog_revision": "2222222222222222222222222222222222222222"
+                    },
+                    "estimate": {
+                      "memory_bytes": 3221225472,
+                      "confidence": "medium"
+                    },
+                    "support_evidence": [],
+                    "model": {
+                      "id": "qwen3-0-6b-mlx",
+                      "revision": "3333333333333333333333333333333333333333",
+                      "checksum": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                      "format": "mlx",
+                      "license": "apache-2.0"
+                    },
+                    "runtime": {
+                      "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+                      "name": "mlx-lm",
+                      "version": "0.32.2",
+                      "backend": "mlx",
+                      "checksum": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                      "source_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "license": "mit"
+                    },
+                    "training": {
+                      "dataset_revision": "ffffffffffffffffffffffffffffffffffffffff",
+                      "lora_rank": 8,
+                      "iters": 120,
+                      "max_seq_length": 512,
+                      "num_layers": 8
+                    },
+                    "dataset": {
+                      "id": "compass-ko-sample-v1",
+                      "revision": "ffffffffffffffffffffffffffffffffffffffff",
+                      "format": "jsonl-chat-v1",
+                      "checksum": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "license": "cc0-1.0",
+                      "manifest_checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    },
+                    "training_metrics": {
+                      "workload": "lora",
+                      "iters": 120,
+                      "lora_rank": 8,
+                      "num_layers": 8,
+                      "batch_size": 2,
+                      "max_seq_length": 512,
+                      "seconds": 60.0,
+                      "seconds_per_iter": 0.5,
+                      "peak_memory_bytes": 1073741824,
+                      "peak_rss_bytes": 2147483648,
+                      "validation_loss_before": 3.0,
+                      "validation_loss_after": 1.0,
+                      "keyword_hits_before": 0,
+                      "keyword_hits_after": 1,
+                      "eval_items": 1,
+                      "adapter_bytes": 10,
+                      "eval_results": [
+                        {
+                          "prompt": "Synthetic fixture question",
+                          "expected_keywords": [
+                            "answer"
+                          ],
+                          "before": "unknown",
+                          "after": "answer"
+                        }
+                      ],
+                      "evaluation_scope": "training_facts_memorization"
+                    },
+                    "performance": null,
+                    "consent": {
+                      "status": "active",
+                      "expires_at": "2026-11-08T12:30:00Z",
+                      "plan_version": 1,
+                      "plan_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+                    },
+                    "events": [
+                      {
+                        "sequence": 1,
+                        "status": "running",
+                        "progress": 0,
+                        "recorded_at": "2026-11-08T12:00:00Z"
+                      },
+                      {
+                        "sequence": 2,
+                        "status": "succeeded",
+                        "progress": null,
+                        "recorded_at": "2026-11-08T12:05:00Z"
+                      }
+                    ],
+                    "execution": {
+                      "status": "succeeded",
+                      "validation": "PASSED"
+                    },
+                    "artifacts": [
+                      {
+                        "kind": "adapter",
+                        "file_name": "adapters.safetensors",
+                        "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                        "size_bytes": 10,
+                        "stored": true
+                      }
+                    ],
+                    "artifacts_absent_reason": null,
+                    "reproduce": {
+                      "cli": {
+                        "command": "python tools/demo_flow.py",
+                        "args": [
+                          "run",
+                          "--host-id",
+                          "<HOST_ID>",
+                          "--workload",
+                          "lora",
+                          "--model",
+                          "qwen3-0-6b-mlx",
+                          "--priority",
+                          "memory",
+                          "--min-context",
+                          "512",
+                          "--backend",
+                          "mlx",
+                          "--dataset",
+                          "compass-ko-sample-v1",
+                          "--yes"
+                        ],
+                        "placeholders": {
+                          "<HOST_ID>": "재실행할 기기에서 `demo_flow.py register`로 만든 host_id"
+                        }
+                      },
+                      "api_steps": [
+                        {
+                          "method": "POST",
+                          "path": "/api/v1/hosts/{host_id}/diagnostics",
+                          "purpose": "새 HW-01 진단으로 현재 기기 관측"
+                        },
+                        {
+                          "method": "POST",
+                          "path": "/api/v1/recommendations",
+                          "purpose": "같은 workload·priority·dataset으로 추천 생성"
+                        },
+                        {
+                          "method": "POST",
+                          "path": "/api/v1/installation-plans/generate",
+                          "purpose": "model·runtime pin이 같은 후보로 설치 계획 생성"
+                        },
+                        {
+                          "method": "POST",
+                          "path": "/api/v1/installation-plans/{plan_id}/consents",
+                          "purpose": "계획 digest에 동의"
+                        },
+                        {
+                          "method": "POST",
+                          "path": "/api/v1/jobs",
+                          "purpose": "동의한 configuration·dataset으로 작업 생성"
+                        },
+                        {
+                          "method": "GET",
+                          "path": "/api/v1/jobs/{job_id}/result",
+                          "purpose": "결과·training_metrics·산출물 checksum 확인"
+                        },
+                        {
+                          "method": "GET",
+                          "path": "/api/v1/jobs/{job_id}/artifacts/{artifact_id}",
+                          "purpose": "어댑터 파일을 받아 X-Checksum 검증"
+                        },
+                        {
+                          "method": "POST",
+                          "path": "/api/v1/jobs/{job_id}/evidence-bundle",
+                          "purpose": "새 증적을 내보내 compare 필드 대조"
+                        }
+                      ],
+                      "compare": [
+                        "model.revision",
+                        "model.checksum",
+                        "runtime.profile_id",
+                        "runtime.version",
+                        "runtime.checksum",
+                        "job.backend",
+                        "job.backend_version",
+                        "job.quantization",
+                        "job.context_length",
+                        "job.batch_size",
+                        "dataset.revision",
+                        "dataset.checksum",
+                        "dataset.manifest_checksum",
+                        "training"
+                      ],
+                      "notes": [
+                        "CLI는 추천 후보 중 같은 model·runtime backend의 첫 후보를 고르므로 실행 전 계획의 pin을 compare 필드와 대조하세요.",
+                        "측정값(학습 시간·손실·tok/s)은 기기 상태에 따라 달라지며 동일성을 보장하지 않습니다.",
+                        "평가는 학습 사실 암기 평가이며 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다."
+                      ]
+                    }
                   }
                 }
               }
@@ -14021,6 +14233,563 @@
           {
             "name": "lease_id",
             "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/jobs/{job_id}/artifacts/{artifact_id}": {
+      "put": {
+        "operationId": "put_jobs_job_id_artifacts_artifact_id",
+        "summary": "/jobs/{job_id}/artifacts/{artifact_id}",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "agent",
+          "worker"
+        ],
+        "x-ownership": "assigned_runner",
+        "description": "Streams one adapter file under the live lease of a running training job. Hashed while received, fsynced and renamed into place; idempotent for identical bytes (200), 409 ARTIFACT_CONFLICT for different bytes, 400 ARTIFACT_TOO_LARGE / ARTIFACT_CHECKSUM_MISMATCH. No Idempotency-Key: PUT replays are naturally idempotent.",
+        "responses": {
+          "201": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredArtifact"
+                },
+                "example": {
+                  "artifact_id": "artifact-1",
+                  "job_id": "job-1",
+                  "file_name": "adapters.safetensors",
+                  "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "size_bytes": 1,
+                  "media_type": "application/octet-stream",
+                  "uploaded_at": "2026-11-08T12:04:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Identical bytes were already stored (idempotent re-upload)",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredArtifact"
+                },
+                "example": {
+                  "artifact_id": "artifact-1",
+                  "job_id": "job-1",
+                  "file_name": "adapters.safetensors",
+                  "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "size_bytes": 1,
+                  "media_type": "application/octet-stream",
+                  "uploaded_at": "2026-11-08T12:04:00Z"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "lease_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+            }
+          },
+          {
+            "name": "X-Checksum",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "Content-Length",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 536870912
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "get_jobs_job_id_artifacts_artifact_id",
+        "summary": "/jobs/{job_id}/artifacts/{artifact_id}",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner",
+        "description": "Verified adapter bytes of an owned job's terminal result (X-Checksum re-hashed before streaming); 404 for foreign or unreferenced artifacts.",
+        "responses": {
+          "200": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Checksum": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "artifact_id",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string",
@@ -17936,11 +18705,94 @@
           }
         ]
       },
+      "EvidenceApiStep": {
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "enum": [
+              "GET",
+              "POST",
+              "PUT"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "path": {
+            "pattern": "^/api/v1/[A-Za-z0-9_{}/.-]+$",
+            "title": "Path",
+            "type": "string"
+          },
+          "purpose": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "path",
+          "purpose"
+        ],
+        "title": "EvidenceApiStep",
+        "type": "object"
+      },
+      "EvidenceArtifact": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "adapter",
+              "output",
+              "metrics"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "size_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "file_name",
+          "checksum",
+          "size_bytes",
+          "stored"
+        ],
+        "title": "EvidenceArtifact",
+        "type": "object"
+      },
       "EvidenceBundle": {
         "additionalProperties": false,
         "properties": {
           "schema_version": {
-            "const": "evidence-bundle-v1",
+            "const": "evidence-bundle-v2",
             "title": "Schema Version",
             "type": "string"
           },
@@ -17950,9 +18802,7 @@
             "type": "string"
           },
           "manifest": {
-            "additionalProperties": true,
-            "title": "Manifest",
-            "type": "object"
+            "$ref": "#/components/schemas/EvidenceManifest"
           }
         },
         "required": [
@@ -17964,18 +18814,797 @@
         "type": "object",
         "examples": [
           {
-            "schema_version": "evidence-bundle-v1",
-            "checksum": "sha256:502023f543bd81b2d9dc588230f2d10d4ed3cbde045e7b1333e4fa41195ca8c4",
+            "schema_version": "evidence-bundle-v2",
+            "checksum": "sha256:6d5bf3a20d927a17e6b5f752b38e35d13d5c19f751f6d41f3beac9d957f370d9",
             "manifest": {
               "job": {
                 "id": "job-1",
-                "status": "queued"
+                "status": "succeeded",
+                "workload": "lora",
+                "backend": "mlx",
+                "backend_version": "0.32.2",
+                "quantization": "8bit",
+                "context_length": 512,
+                "batch_size": 2
               },
-              "artifacts": [],
-              "artifacts_absent_reason": "result_pending"
+              "service_version": "0.1.0",
+              "verify_command": "python -m evidence_bundle bundle.json",
+              "observation": {
+                "schema_version": "0.1.0",
+                "os": {
+                  "status": "observed",
+                  "value": "macos"
+                },
+                "architecture": {
+                  "status": "observed",
+                  "value": "arm64"
+                }
+              },
+              "recommendation": {
+                "status": "ready",
+                "priority": "memory",
+                "algorithm_revision": "1111111111111111111111111111111111111111",
+                "catalog_revision": "2222222222222222222222222222222222222222"
+              },
+              "estimate": {
+                "memory_bytes": 3221225472,
+                "confidence": "medium"
+              },
+              "support_evidence": [],
+              "model": {
+                "id": "qwen3-0-6b-mlx",
+                "revision": "3333333333333333333333333333333333333333",
+                "checksum": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                "format": "mlx",
+                "license": "apache-2.0"
+              },
+              "runtime": {
+                "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+                "name": "mlx-lm",
+                "version": "0.32.2",
+                "backend": "mlx",
+                "checksum": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "source_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "license": "mit"
+              },
+              "training": {
+                "dataset_revision": "ffffffffffffffffffffffffffffffffffffffff",
+                "lora_rank": 8,
+                "iters": 120,
+                "max_seq_length": 512,
+                "num_layers": 8
+              },
+              "dataset": {
+                "id": "compass-ko-sample-v1",
+                "revision": "ffffffffffffffffffffffffffffffffffffffff",
+                "format": "jsonl-chat-v1",
+                "checksum": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "license": "cc0-1.0",
+                "manifest_checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              "training_metrics": {
+                "workload": "lora",
+                "iters": 120,
+                "lora_rank": 8,
+                "num_layers": 8,
+                "batch_size": 2,
+                "max_seq_length": 512,
+                "seconds": 60.0,
+                "seconds_per_iter": 0.5,
+                "peak_memory_bytes": 1073741824,
+                "peak_rss_bytes": 2147483648,
+                "validation_loss_before": 3.0,
+                "validation_loss_after": 1.0,
+                "keyword_hits_before": 0,
+                "keyword_hits_after": 1,
+                "eval_items": 1,
+                "adapter_bytes": 10,
+                "eval_results": [
+                  {
+                    "prompt": "Synthetic fixture question",
+                    "expected_keywords": [
+                      "answer"
+                    ],
+                    "before": "unknown",
+                    "after": "answer"
+                  }
+                ],
+                "evaluation_scope": "training_facts_memorization"
+              },
+              "performance": null,
+              "consent": {
+                "status": "active",
+                "expires_at": "2026-11-08T12:30:00Z",
+                "plan_version": 1,
+                "plan_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+              },
+              "events": [
+                {
+                  "sequence": 1,
+                  "status": "running",
+                  "progress": 0,
+                  "recorded_at": "2026-11-08T12:00:00Z"
+                },
+                {
+                  "sequence": 2,
+                  "status": "succeeded",
+                  "progress": null,
+                  "recorded_at": "2026-11-08T12:05:00Z"
+                }
+              ],
+              "execution": {
+                "status": "succeeded",
+                "validation": "PASSED"
+              },
+              "artifacts": [
+                {
+                  "kind": "adapter",
+                  "file_name": "adapters.safetensors",
+                  "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "size_bytes": 10,
+                  "stored": true
+                }
+              ],
+              "artifacts_absent_reason": null,
+              "reproduce": {
+                "cli": {
+                  "command": "python tools/demo_flow.py",
+                  "args": [
+                    "run",
+                    "--host-id",
+                    "<HOST_ID>",
+                    "--workload",
+                    "lora",
+                    "--model",
+                    "qwen3-0-6b-mlx",
+                    "--priority",
+                    "memory",
+                    "--min-context",
+                    "512",
+                    "--backend",
+                    "mlx",
+                    "--dataset",
+                    "compass-ko-sample-v1",
+                    "--yes"
+                  ],
+                  "placeholders": {
+                    "<HOST_ID>": "재실행할 기기에서 `demo_flow.py register`로 만든 host_id"
+                  }
+                },
+                "api_steps": [
+                  {
+                    "method": "POST",
+                    "path": "/api/v1/hosts/{host_id}/diagnostics",
+                    "purpose": "새 HW-01 진단으로 현재 기기 관측"
+                  },
+                  {
+                    "method": "POST",
+                    "path": "/api/v1/recommendations",
+                    "purpose": "같은 workload·priority·dataset으로 추천 생성"
+                  },
+                  {
+                    "method": "POST",
+                    "path": "/api/v1/installation-plans/generate",
+                    "purpose": "model·runtime pin이 같은 후보로 설치 계획 생성"
+                  },
+                  {
+                    "method": "POST",
+                    "path": "/api/v1/installation-plans/{plan_id}/consents",
+                    "purpose": "계획 digest에 동의"
+                  },
+                  {
+                    "method": "POST",
+                    "path": "/api/v1/jobs",
+                    "purpose": "동의한 configuration·dataset으로 작업 생성"
+                  },
+                  {
+                    "method": "GET",
+                    "path": "/api/v1/jobs/{job_id}/result",
+                    "purpose": "결과·training_metrics·산출물 checksum 확인"
+                  },
+                  {
+                    "method": "GET",
+                    "path": "/api/v1/jobs/{job_id}/artifacts/{artifact_id}",
+                    "purpose": "어댑터 파일을 받아 X-Checksum 검증"
+                  },
+                  {
+                    "method": "POST",
+                    "path": "/api/v1/jobs/{job_id}/evidence-bundle",
+                    "purpose": "새 증적을 내보내 compare 필드 대조"
+                  }
+                ],
+                "compare": [
+                  "model.revision",
+                  "model.checksum",
+                  "runtime.profile_id",
+                  "runtime.version",
+                  "runtime.checksum",
+                  "job.backend",
+                  "job.backend_version",
+                  "job.quantization",
+                  "job.context_length",
+                  "job.batch_size",
+                  "dataset.revision",
+                  "dataset.checksum",
+                  "dataset.manifest_checksum",
+                  "training"
+                ],
+                "notes": [
+                  "CLI는 추천 후보 중 같은 model·runtime backend의 첫 후보를 고르므로 실행 전 계획의 pin을 compare 필드와 대조하세요.",
+                  "측정값(학습 시간·손실·tok/s)은 기기 상태에 따라 달라지며 동일성을 보장하지 않습니다.",
+                  "평가는 학습 사실 암기 평가이며 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다."
+                ]
+              }
             }
           }
         ]
+      },
+      "EvidenceCli": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "python tools/demo_flow.py",
+            "title": "Command",
+            "type": "string"
+          },
+          "args": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Args",
+            "type": "array"
+          },
+          "placeholders": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "description": "Values the re-runner supplies, e.g. <HOST_ID>",
+            "title": "Placeholders",
+            "type": "object"
+          }
+        },
+        "required": [
+          "command",
+          "args",
+          "placeholders"
+        ],
+        "title": "EvidenceCli",
+        "type": "object"
+      },
+      "EvidenceDataset": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "jsonl-text-v1",
+              "jsonl-chat-v1"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "manifest_checksum": {
+            "anyOf": [
+              {
+                "pattern": "^sha256:[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pinned dataset manifest bytes; null before admission pinned one",
+            "title": "Manifest Checksum"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "format",
+          "checksum",
+          "license",
+          "manifest_checksum"
+        ],
+        "title": "EvidenceDataset",
+        "type": "object"
+      },
+      "EvidenceJob": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "timed_out"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "workload": {
+            "enum": [
+              "inference",
+              "lora",
+              "qlora"
+            ],
+            "title": "Workload",
+            "type": "string"
+          },
+          "backend": {
+            "enum": [
+              "llama.cpp",
+              "mlx",
+              "pytorch"
+            ],
+            "title": "Backend",
+            "type": "string"
+          },
+          "backend_version": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Backend Version",
+            "type": "string"
+          },
+          "quantization": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantization"
+          },
+          "context_length": {
+            "exclusiveMinimum": 0,
+            "title": "Context Length",
+            "type": "integer"
+          },
+          "batch_size": {
+            "exclusiveMinimum": 0,
+            "title": "Batch Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "workload",
+          "backend",
+          "backend_version",
+          "quantization",
+          "context_length",
+          "batch_size"
+        ],
+        "title": "EvidenceJob",
+        "type": "object"
+      },
+      "EvidenceManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/EvidenceJob"
+          },
+          "service_version": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Service Version",
+            "type": "string"
+          },
+          "verify_command": {
+            "const": "python -m evidence_bundle bundle.json",
+            "title": "Verify Command",
+            "type": "string"
+          },
+          "observation": {
+            "additionalProperties": true,
+            "title": "Observation",
+            "type": "object"
+          },
+          "recommendation": {
+            "additionalProperties": true,
+            "title": "Recommendation",
+            "type": "object"
+          },
+          "estimate": {
+            "additionalProperties": true,
+            "title": "Estimate",
+            "type": "object"
+          },
+          "support_evidence": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Support Evidence",
+            "type": "array"
+          },
+          "model": {
+            "$ref": "#/components/schemas/EvidenceModel"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceRuntime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null until a runner claimed the job"
+          },
+          "training": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceDataset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "training_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidencePerformance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "consent": {
+            "additionalProperties": true,
+            "title": "Consent",
+            "type": "object"
+          },
+          "events": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "execution": {
+            "additionalProperties": true,
+            "title": "Execution",
+            "type": "object"
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceArtifact"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "artifacts_absent_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none_recorded",
+                  "result_pending"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifacts Absent Reason"
+          },
+          "reproduce": {
+            "$ref": "#/components/schemas/EvidenceReproduce"
+          }
+        },
+        "required": [
+          "job",
+          "service_version",
+          "verify_command",
+          "observation",
+          "recommendation",
+          "estimate",
+          "support_evidence",
+          "model",
+          "runtime",
+          "training",
+          "dataset",
+          "training_metrics",
+          "performance",
+          "consent",
+          "events",
+          "execution",
+          "artifacts",
+          "artifacts_absent_reason",
+          "reproduce"
+        ],
+        "title": "EvidenceManifest",
+        "type": "object"
+      },
+      "EvidenceModel": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "gguf",
+              "mlx",
+              "safetensors-snapshot"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Known SPDX-style id; null when not on the export allowlist",
+            "title": "License"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "checksum",
+          "format",
+          "license"
+        ],
+        "title": "EvidenceModel",
+        "type": "object"
+      },
+      "EvidencePerformance": {
+        "additionalProperties": false,
+        "description": "The job's own `Performance:` log line (runtime counters), never an estimate.",
+        "properties": {
+          "backend": {
+            "enum": [
+              "cpu",
+              "metal",
+              "cuda",
+              "vulkan",
+              "mlx"
+            ],
+            "title": "Backend",
+            "type": "string"
+          },
+          "generation_tokens_per_second": {
+            "exclusiveMinimum": 0,
+            "title": "Generation Tokens Per Second",
+            "type": "number"
+          },
+          "prompt_tokens_per_second": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens Per Second"
+          }
+        },
+        "required": [
+          "backend",
+          "generation_tokens_per_second",
+          "prompt_tokens_per_second"
+        ],
+        "title": "EvidencePerformance",
+        "type": "object"
+      },
+      "EvidenceReproduce": {
+        "additionalProperties": false,
+        "description": "How to re-run the same pinned job; no secrets, prompts, training rows or local paths.",
+        "properties": {
+          "cli": {
+            "$ref": "#/components/schemas/EvidenceCli"
+          },
+          "api_steps": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceApiStep"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Api Steps",
+            "type": "array"
+          },
+          "compare": {
+            "description": "Manifest fields a re-run must match to count as the same configuration",
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Compare",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cli",
+          "api_steps",
+          "compare",
+          "notes"
+        ],
+        "title": "EvidenceReproduce",
+        "type": "object"
+      },
+      "EvidenceRuntime": {
+        "additionalProperties": false,
+        "description": "The exact runtime profile the lease granted (copied from the stored lease).",
+        "properties": {
+          "profile_id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,127}$",
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "llama.cpp",
+              "mlx-lm",
+              "pytorch"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Version",
+            "type": "string"
+          },
+          "backend": {
+            "enum": [
+              "cpu",
+              "metal",
+              "cuda",
+              "vulkan",
+              "mlx"
+            ],
+            "title": "Backend",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "source_revision": {
+            "pattern": "^[a-f0-9]{40}$",
+            "title": "Source Revision",
+            "type": "string"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          }
+        },
+        "required": [
+          "profile_id",
+          "name",
+          "version",
+          "backend",
+          "checksum",
+          "source_revision",
+          "license"
+        ],
+        "title": "EvidenceRuntime",
+        "type": "object"
       },
       "GenerationDefaults": {
         "additionalProperties": false,
@@ -18952,7 +20581,7 @@
           },
           "artifacts": {
             "items": {
-              "$ref": "#/components/schemas/Artifact"
+              "$ref": "#/components/schemas/ResultArtifact"
             },
             "title": "Artifacts",
             "type": "array"
@@ -22307,6 +23936,82 @@
           }
         ]
       },
+      "ResultArtifact": {
+        "additionalProperties": false,
+        "description": "A result artifact as the owner sees it: adapters are stored server-side and downloadable.",
+        "properties": {
+          "artifact_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "adapter",
+              "output",
+              "metrics"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "size_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "media_type": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,126}/[A-Za-z0-9][A-Za-z0-9.+_-]{0,126}$",
+            "title": "Media Type",
+            "type": "string"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Uploaded file name (adapters); null for metadata-only kinds (output, metrics)",
+            "title": "File Name"
+          },
+          "stored": {
+            "description": "true: GET /jobs/{job_id}/artifacts/{artifact_id} serves the verified bytes",
+            "title": "Stored",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "kind",
+          "checksum",
+          "size_bytes",
+          "media_type",
+          "file_name",
+          "stored"
+        ],
+        "title": "ResultArtifact",
+        "type": "object",
+        "examples": [
+          {
+            "artifact_id": "artifact-1",
+            "kind": "adapter",
+            "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "size_bytes": 1,
+            "media_type": "application/octet-stream",
+            "file_name": "adapters.safetensors",
+            "stored": true
+          }
+        ]
+      },
       "ResultUpload": {
         "additionalProperties": false,
         "properties": {
@@ -22349,6 +24054,7 @@
             "items": {
               "$ref": "#/components/schemas/Artifact"
             },
+            "maxItems": 64,
             "title": "Artifacts",
             "type": "array"
           },
@@ -22757,6 +24463,70 @@
         "examples": [
           {
             "lease_id": "lease-1"
+          }
+        ]
+      },
+      "StoredArtifact": {
+        "additionalProperties": false,
+        "description": "Runner upload receipt: the server streamed, hashed and stored exactly these bytes.",
+        "properties": {
+          "artifact_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "job_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "file_name": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+            "title": "File Name",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "size_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "media_type": {
+            "const": "application/octet-stream",
+            "title": "Media Type",
+            "type": "string"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "job_id",
+          "file_name",
+          "checksum",
+          "size_bytes",
+          "media_type",
+          "uploaded_at"
+        ],
+        "title": "StoredArtifact",
+        "type": "object",
+        "examples": [
+          {
+            "artifact_id": "artifact-1",
+            "job_id": "job-1",
+            "file_name": "adapters.safetensors",
+            "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "size_bytes": 1,
+            "media_type": "application/octet-stream",
+            "uploaded_at": "2026-11-08T12:04:00Z"
           }
         ]
       },
