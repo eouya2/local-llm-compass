@@ -103,7 +103,9 @@ docker compose up --build --wait
 
 웹의 **이 PC 연결**에서 host를 만든 뒤 10분 일회용 코드를 발급하고, 해당 OS의 명령을 복사하거나 `.command`/`.sh`를 다운로드해 실행합니다. 코드는 셸 명령이 아니라 터미널의 숨김 입력창에 입력합니다. 설치기는 고정 SHA-256의 독립 CPython·venv·서버 제공 agent wheel과 고정 의존성을 사용자 디렉터리에 설치하고 진단/작업용 사용자 서비스를 시작합니다. 수동 패키지 설치는 필요하지 않습니다.
 
-브라우저는 직접 셸을 실행할 수 없습니다. macOS 파일은 실행 권한/Gatekeeper 승인이 필요할 수 있고 Windows는 WSL 안에서 실행합니다. macOS/Linux glibc arm64·x86_64만 지원하며 curl·tar·인터넷이 필요합니다. 연결 자격 증명은 서버 정책(기본 1시간)에 따라 만료되고 자동 갱신하지 않습니다. 만료 시 새 코드를 발급해 다시 실행합니다. 서비스 관리자가 없으면 로그인 세션 한정 백그라운드 실행입니다. 재연결 시 이미 종료된 프로세스의 PID 기록만 정리하며 살아 있는 프로세스는 중지하거나 교체하지 않습니다. 설치 API·경로·정확한 제한은 [runner 설치 설명](backend/RUNNER_LIFECYCLE.md#한-명령-설치-c14)을 따릅니다.
+브라우저는 직접 셸을 실행할 수 없습니다. macOS 파일은 실행 권한/Gatekeeper 승인이 필요할 수 있고 Windows는 WSL 안에서 실행합니다. macOS/Linux glibc arm64·x86_64만 지원하며 curl·tar·인터넷이 필요합니다. 연결 중에는 heartbeat가 자격 증명을 갱신하며(기본 유효기간 1시간), 일시적인 네트워크·서버 장애에는 서비스가 재등록 없이 지수 백오프로 다시 연결합니다. 만료·폐기된 자격 증명은 자동으로 복구하지 않으므로 새 코드를 발급해 다시 실행합니다. macOS는 launchd, Linux/WSL은 `systemd --user`가 있으면 사용자 서비스로, 없으면 로그인 세션 한정 백그라운드 프로세스로 실행합니다. 실행 중인 agent를 덮어쓰지 않고, 이미 종료된 프로세스의 기록만 정리합니다. 설치 API·경로·정확한 제한은 [runner 설치 설명](backend/RUNNER_LIFECYCLE.md#한-명령-설치-c14)을 따릅니다.
+
+에이전트를 아직 설치하지 않았다면 연결 화면의 **에이전트 없이 사양 입력으로 미리보기**에서 OS·아키텍처·RAM을 직접 입력해 실행 불가 미리보기 추천을 볼 수 있습니다. 입력값은 사용자 보고값으로 저장되며 설치·실행·동의 단계로 이어지지 않습니다.
 
 ### 진단 전 준비와 agent 연결
 
@@ -132,10 +134,11 @@ HW-04의 첫 경로로 [명시적 로컬 CPU 실행기](agent/README.ko.md#hw-04
 ### 현재 모델 실행·학습 경로
 
 - **엔진·추천:** 같은 하드웨어에서 측정한 속도·메모리와 품질 근거를 사용합니다. Apple Silicon은 MLX를 먼저 비교하며 GGUF/Metal로 무조건 고정하지 않습니다. 목적별 Hugging Face 실시간 검색·고정 revision 등록, 측정/추정/미확인 수치의 구분과 `HF_TOKEN` 설정은 [추천 API](backend/RECOMMENDATIONS.md)·[설정 안내](config/README.ko.md)를 따릅니다.
-- **LoRA/QLoRA:** 측정된 M5 Max·MLX 조합에서 작은 CC0 예제 데이터셋을 선택해 실제 `mlx_lm` 학습을 실행합니다. 데이터셋 revision·파일 SHA-256, rank/layer/batch/sequence/iteration 설정을 고정하고 검증 손실·메모리·시간·학습 전후 응답·adapter checksum을 결과에 보존합니다. 실행 방법과 지원 제외 이유는 [학습 안내](backend/TRAINING.ko.md), 프레임워크 재측정은 [4종 M5 학습 기록](docs/evidence/hw04/TRAINING_M5_MLX.json), 설치기→진단→동의→실제 작업→결과 API 검증은 [제품 LoRA·QLoRA 기록](docs/evidence/hw04/TRAINING_JOB_M5.json)에 있습니다. 예제 평가는 훈련 사실 암기 검사이며 일반화 성능이 아닙니다.
+- **LoRA/QLoRA:** 측정된 M5 Max·MLX 조합에서 작은 CC0 예제 데이터셋(`jsonl-chat-v1`)을 선택해 실제 `mlx_lm` 학습을 실행합니다. 데이터셋 revision·파일 SHA-256, rank/layer/batch/sequence/iteration 설정을 고정하고 검증 손실·메모리·시간·학습 전후 응답을 결과에 보존합니다. 학습된 어댑터 파일은 lease가 유효할 때 서버에 SHA-256 검증 업로드되어 작업 이력에서 내려받을 수 있습니다([어댑터 저장](backend/ARTIFACTS.md)). 실행 방법과 지원 제외 이유는 [학습 안내](backend/TRAINING.ko.md), 프레임워크 재측정은 [4종 M5 학습 기록](docs/evidence/hw04/TRAINING_M5_MLX.json), 설치기→진단→동의→실제 작업→결과 API 검증은 [제품 LoRA·QLoRA 기록](docs/evidence/hw04/TRAINING_JOB_M5.json)에 있습니다. 예제 평가는 훈련 사실 암기 검사이며 일반화 성능이 아닙니다.
 - **지원 판정:** 추론 성공이나 VRAM 여유만으로 학습을 허용하지 않습니다. 일치하는 학습 측정·런타임·데이터셋 근거가 없는 CPU/CUDA/AMD 조합은 이유와 함께 제외합니다. 드라이버 설치·시스템 패키지 변경은 수행하지 않습니다.
 - **대화:** 실행 가능한 context와 응답용 여유를 함께 계산합니다. 공개 생성 설정은 출처와 함께 적용하고, 없으면 명시한 fallback을 사용합니다. [제품 채팅 기록](docs/evidence/hw05/CHAT_JOB_M5.json)은 Qwen3 14B MLX에서 문맥 16,384·응답 한도 1,024로 실제 한국어 두 턴과 프로젝트 이름 기억을 확인한 결과입니다. 전체 문맥 부하나 언어 품질 벤치마크는 아닙니다. 낮은 context에는 경고하며, 생성 설정을 ‘최적값’으로 보증하지 않습니다. 오프라인·조회 실패는 가짜 답변으로 표시하지 않고 기존 작업을 유지하며 재연결·명시적 취소를 안내합니다.
-- **한국어 맞춤 가이드:** 콘텐츠·화면 완성은 frontend 민정(`alswjd0125`) 담당이며 [별도 초안 PR #83](https://github.com/eouya2/local-llm-compass/pull/83)에서 검토합니다. 이 통합의 설치·실행 기능과 가이드 완성 여부를 구분합니다.
+- **한국어 맞춤 가이드:** 선택한 OS·실행기·모델·설정에 맞춘 설치·실행·결과 해석·오류 해결 안내와 실패 코드별 조치를 제공합니다. 각 콘텐츠는 revision·발행일·철회 사유·적용 조건·검증 수준(verified/estimated/NOT_TESTED/unsupported)을 기록하며, 하드웨어·추천 역할의 사람 검수는 기록 전까지 `pending`으로 표시합니다([발행 절차](docs/GUIDE_PUBLISHING.ko.md)).
+- **작업 복구:** lease가 만료된 작업은 실행하던 agent가 프로세스 정리를 확인한 뒤 서버에 중지를 알리고(`stop-confirmation`), 그 다음에야 재시도할 수 있습니다. 운영 중 장애 대응·백업/복구·릴리스 절차는 [운영 안내](docs/OPERATIONS.ko.md)·[릴리스 안내](docs/RELEASE.ko.md)를 따릅니다.
 
 
 ### 팀 간에 주고받을 공통 데이터
