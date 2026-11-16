@@ -372,7 +372,7 @@ FINAL = {"succeeded", "failed", "cancelled", "lease_lost", "session_lost", "resu
 
 
 def session(backend, executor, *, until=None, interval=0.02, accelerator_check=None, platform=None,
-            os_version=lambda: None):
+            os_version=lambda: None, state_path=None):
     """Run until a final job event (or ``until``) or a session-ending failure.
 
     ``accelerator_check`` stands in for the machine's own GPU re-check (default: no usable GPU).
@@ -389,7 +389,7 @@ def session(backend, executor, *, until=None, interval=0.02, accelerator_check=N
         return JobWorker(client, executor, SETTINGS, emit=emit, stop=stop,
                          renew_interval=renew_interval, platform=platform or PLATFORM,
                          accelerator_check=accelerator_check or (lambda accelerator, platform: False),
-                         os_version=os_version)
+                         os_version=os_version, state_path=state_path)
 
     client = AgentClient(backend.url, "host-1", "runner-1", allow_insecure_loopback=True)
     code = run_session(client, SECRET, interval, diagnose=lambda: pytest.fail("no diagnostics queued"),
@@ -743,6 +743,51 @@ def test_conflicting_confirmations_are_bounded(backend, tmp_path):
     assert code == 0
     assert job_events(events)[-1] == ("stop_unconfirmed", "conflict")
     assert len(stop_requests(backend)) == STOP_CONFIRM_ROUNDS and backend.stops == []
+
+
+def test_stop_still_owed_when_the_agent_stops_is_confirmed_after_restart(backend, tmp_path):
+    state = tmp_path / "pending-stops.json"
+    backend.ttl = 0.3
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="hang", on_wait=lambda runner: setattr(backend, "lease_conflict", True))
+    pending = lambda event: event.get("schema_version") == "agent-job-v1" and event["state"] == "stop_pending"
+    # The process exits right after the stop is queued, before its lease has expired by the local clock.
+    code, events = session(backend, executor, until=pending, state_path=state)
+    assert code == 0 and job_events(events)[-2:] == [("lease_lost", None), ("stop_pending", None)]
+    assert stop_requests(backend) == [] and state.stat().st_mode & 0o777 == 0o600
+    assert list(json.loads(state.read_text())) == ["job-1"]
+
+    # A new agent process with the same workspace confirms it after its first heartbeats (bounded wait).
+    backend.lease_conflict = False
+    deadline = time.monotonic() + 10
+    code, events = session(backend, FakeExecutor(tmp_path), state_path=state,
+                           until=lambda event: stop_settled(event) or time.monotonic() > deadline)
+    assert code == 0 and job_events(events) == [("stop_confirmed", None)]
+    assert backend.stops == ["job-1"] and not state.exists()
+
+
+def test_unreadable_or_invalid_pending_stops_are_ignored(backend, tmp_path):
+    from compass_agent.job_worker import STOP_CONFIRM_ROUNDS
+
+    state = tmp_path / "pending-stops.json"
+    past = "2026-01-01T00:00:00+00:00"
+    state.write_text(json.dumps({
+        "job-9": {"lease_id": "lease-job-9", "not_before": past, "rounds": 1},
+        "bad id!": {"lease_id": "lease-x", "not_before": past, "rounds": 1},
+        "job-2": {"lease_id": "lease-job-2", "not_before": "yesterday", "rounds": 1},
+        "job-3": {"lease_id": "lease-job-3", "not_before": "2026-01-01T00:00:00", "rounds": 1},
+        "job-4": {"lease_id": "lease-job-4", "not_before": past, "rounds": STOP_CONFIRM_ROUNDS + 1},
+        "job-5": "lease-job-5"}))
+    code, events = session(backend, FakeExecutor(tmp_path), until=stop_settled, state_path=state)
+    assert code == 0
+    # Only the well-formed entry is sent; this server never leased job-9, so it is dropped as unconfirmed.
+    assert [item.path.split("/")[-2] for item in stop_requests(backend)] == ["job-9"]
+    assert job_events(events)[-1][0] == "stop_unconfirmed" and not state.exists()
+
+    state.write_text("{not json")
+    code, events = session(backend, FakeExecutor(tmp_path), until=lambda event: event.get("state") == "connected",
+                           state_path=state)
+    assert code == 0 and len(stop_requests(backend)) == 1
 
 
 @pytest.mark.parametrize("status,reason,code", [(403, "forbidden", 0), (401, "auth_required", 2)])

@@ -745,7 +745,7 @@ class JobWorker:
     """
 
     def __init__(self, client, executor, settings, *, emit, stop, renew_interval,
-                 profiles=None, platform=None, accelerator_check=None, os_version=macos_version):
+                 profiles=None, platform=None, accelerator_check=None, os_version=macos_version, state_path=None):
         if (isinstance(renew_interval, bool) or not isinstance(renew_interval, (int, float))
                 or not math.isfinite(renew_interval) or renew_interval <= 0):
             raise ValueError("invalid_renew_interval")
@@ -771,8 +771,10 @@ class JobWorker:
         self._run = None
         self._closing = False
         self.failure = None
-        # job_id -> {"lease_id", "not_before", "rounds"}: stops the server has not recorded yet.
-        self._pending_stops = {}
+        # job_id -> {"lease_id", "not_before", "rounds"}: stops the server has not recorded yet. With a
+        # state_path they survive an agent restart, so the next session still confirms them.
+        self._state_path = None if state_path is None else Path(state_path)
+        self._pending_stops = self._load_pending_stops()
         self._confirm_lock = threading.Lock()
 
     @property
@@ -840,6 +842,7 @@ class JobWorker:
         with self._lock:
             self._pending_stops[run.job_id] = {"lease_id": run.lease_id, "not_before": run.expires_at,
                                                "rounds": STOP_CONFIRM_ROUNDS}
+            self._save_pending_stops()
         self._emit(job_event(run.job_id, "stop_pending"))
         self.confirm_stops()
 
@@ -857,11 +860,14 @@ class JobWorker:
                 try:
                     self._client.confirm_stop(job_id, entry["lease_id"], attempts=self._attempts())
                 except ConnectionFailure as exc:
-                    entry["rounds"] -= 1
+                    with self._lock:
+                        entry["rounds"] -= 1
+                        self._save_pending_stops()
                     ending = exc.code in SESSION_ENDING
                     if ending or (exc.code != "conflict" and not transient(exc)) or entry["rounds"] <= 0:
                         with self._lock:
                             self._pending_stops.pop(job_id, None)
+                            self._save_pending_stops()
                         self._emit(job_event(job_id, "stop_unconfirmed", reason=exc.code, http_status=exc.http_status))
                     if ending:
                         # The credential is rejected: the owner must reconnect; the session ends.
@@ -869,12 +875,59 @@ class JobWorker:
                             if self.failure is None:
                                 self.failure = exc
                             self._pending_stops.clear()
+                            self._save_pending_stops()
                         self._stop.set()
                         return
                     continue
                 with self._lock:
                     self._pending_stops.pop(job_id, None)
+                    self._save_pending_stops()
                 self._emit(job_event(job_id, "stop_confirmed"))
+
+    def _load_pending_stops(self):
+        """Pending stops a previous agent process could not confirm; malformed entries are dropped."""
+        path = self._state_path
+        if path is None or path.is_symlink() or not path.is_file():
+            return {}
+        try:
+            stored = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        pending = {}
+        for job_id, entry in (stored.items() if isinstance(stored, dict) else ()):
+            try:
+                not_before = datetime.fromisoformat(entry["not_before"])
+                if (_ID.fullmatch(job_id) and _ID.fullmatch(entry["lease_id"]) and not_before.tzinfo is not None
+                        and type(entry["rounds"]) is int and 0 < entry["rounds"] <= STOP_CONFIRM_ROUNDS):
+                    pending[job_id] = {"lease_id": entry["lease_id"], "not_before": not_before,
+                                       "rounds": entry["rounds"]}
+            except (KeyError, TypeError, ValueError):
+                continue
+        return pending
+
+    def _save_pending_stops(self):
+        """Write the pending stops atomically (owner-only); called with self._lock held.
+
+        A failed write keeps them in memory: the old behaviour, confirmed only by this process.
+        """
+        path = self._state_path
+        if path is None:
+            return
+        try:
+            if not self._pending_stops:
+                path.unlink(missing_ok=True)
+                return
+            data = json.dumps({job_id: {"lease_id": entry["lease_id"], "not_before": entry["not_before"].isoformat(),
+                                        "rounds": entry["rounds"]} for job_id, entry in self._pending_stops.items()})
+            temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        except OSError:
+            pass
 
     def _renew(self, run):
         with run.renew_lock:

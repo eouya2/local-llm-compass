@@ -181,10 +181,12 @@ def _job_factory(args):
     settings = JobSettings(**options)
     executor = LocalExecutor(workspace.resolve(), settings)
     profiles = load_profiles()
+    # Stops the server is still owed survive an agent restart (job_worker.JobWorker._pending_stops).
+    state_path = workspace.resolve() / "pending-stops.json"
 
     def create(client, emit, stop, renew_interval):
         return JobWorker(client, executor, settings, emit=emit, stop=stop,
-                         renew_interval=renew_interval, profiles=profiles)
+                         renew_interval=renew_interval, profiles=profiles, state_path=state_path)
 
     return create
 
