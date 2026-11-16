@@ -194,3 +194,68 @@ it('restores the tail of a finished conversation beyond the server page boundary
   expect(within(conversation).getAllByRole('listitem')).toHaveLength(202)
   expect(mock.posts('/api/v1/jobs')).toHaveLength(0)
 })
+
+it.each([
+  ['running', '실행 중'], ['succeeded', '완료'], ['failed', '실패'], ['timed_out', '시간 초과'],
+] as const)('updates the list when the selected job becomes %s', async (status, label) => {
+  const changed: Job = { ...queuedJob, status }
+  const other: Job = { ...succeededJob, job_id: 'job_other' }
+  const mock = mockApi([
+    ...metadata,
+    { method: 'GET', path: '/api/v1/jobs?limit=100', reply: { body: [queuedJob, other] } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: sequence({ body: queuedJob }, { body: changed }) },
+    { method: 'GET', path: /\/jobs\/job_1\/logs\?/, reply: { body: [] } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: { ...succeededResult, status } } },
+  ])
+  renderJob()
+  const list = await screen.findByRole('region', { name: '작업 목록' })
+  await waitFor(() => {
+    const rows = within(list).getAllByRole('button', { name: /qwen3/ })
+    expect(rows).toHaveLength(2)
+    expect(rows[0].textContent).toContain(label)
+    expect(rows[1].textContent).toContain('완료')
+    expect(rows[0].getAttribute('aria-pressed')).toBe('true')
+  })
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(0)
+})
+
+it.each(['job', 'result'] as const)('updates the list after a %s cancel response', async responseKind => {
+  const cancelled: Job = { ...queuedJob, status: 'cancelled', cancel_requested: true }
+  const result: JobResult = { ...succeededResult, status: 'cancelled', execution_validation: 'NOT_TESTED', artifacts: [] }
+  let cancelledOnServer = false
+  mockApi([
+    ...metadata,
+    { method: 'GET', path: '/api/v1/jobs?limit=100', reply: { body: [{ ...queuedJob, status: 'running' }] } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: () => ({ body: cancelledOnServer ? cancelled : { ...queuedJob, status: 'running' } }) },
+    { method: 'GET', path: /\/jobs\/job_1\/logs\?/, reply: { body: [] } },
+    { method: 'POST', path: '/api/v1/jobs/job_1/cancel', reply: () => {
+      cancelledOnServer = true
+      return { body: responseKind === 'job' ? cancelled : result }
+    } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: result } },
+  ])
+  renderJob()
+  fireEvent.click(await screen.findByRole('button', { name: '작업 취소' }))
+  await screen.findByText(/취소됨 · 실행 미검증/)
+  const list = screen.getByRole('region', { name: '작업 목록' })
+  await waitFor(() => expect(within(list).getByRole('button', { name: /qwen3/ }).textContent).toContain('취소됨'))
+})
+
+it('keeps the detail status when an older list snapshot arrives later', async () => {
+  const mock = mockApi(completed.map(handler => handler.path === '/api/v1/jobs?limit=100'
+    ? { ...handler, reply: { body: [queuedJob] } } : handler))
+  const fetch = globalThis.fetch
+  let releaseList!: () => void
+  const listResponse = new Promise<void>(resolve => { releaseList = resolve })
+  vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+    const response = await fetch(...args)
+    if (String(args[0]).endsWith('/jobs?limit=100')) await listResponse
+    return response
+  })
+  renderJob()
+  await screen.findByText(/완료 · 실행 검증 통과/)
+  releaseList()
+  const list = screen.getByRole('region', { name: '작업 목록' })
+  await waitFor(() => expect(within(list).getByRole('button', { name: /qwen3/ }).textContent).toContain('완료'))
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(0)
+})

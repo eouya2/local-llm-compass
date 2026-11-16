@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, api, fetchAllJobs, fetchLogsAfter, isJobId, sleep, timing } from '../api/client'
 import { backendLabels, deviceLabel, formatBytes, formatTime, formatTokensPerSecond, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance, summarizeReport } from '../api/format'
@@ -148,8 +148,11 @@ function RerunPanel({ job, jobFailureCode, recommendation, candidate, onRerun }:
 
 const TERMINAL: JobStatus[] = ['succeeded', 'failed', 'cancelled', 'timed_out']
 
-function JobDetail({ jobId, hostName, onRerun }: { jobId: string; hostName: string; onRerun: (value: Rerun) => void }) {
+function JobDetail({ jobId, hostName, onRerun, onJobChanged }: { jobId: string; hostName: string; onRerun: (value: Rerun) => void; onJobChanged: (job: Job) => void }) {
   const [job, setJob] = useState<Job | null>(null)
+  useEffect(() => {
+    if (job) onJobChanged(job)
+  }, [job, onJobChanged])
   const [result, setResult] = useState<JobResult | null>(null)
   const [logs, setLogs] = useState<LogEntry[]>([])
   const cursor = useRef(0)
@@ -333,6 +336,13 @@ function JobDetail({ jobId, hostName, onRerun }: { jobId: string; hostName: stri
 
 export default function HistoryPage({ onRerun, onBack, selectedJobId = null, onSelect }: { onRerun: (value: Rerun) => void; onBack: () => void; selectedJobId?: string | null; onSelect?: (jobId: string) => void }) {
   const [jobs, setJobs] = useState<Job[] | null>(null)
+  // Detail polling and cancel responses take precedence over the list snapshot,
+  // even when the initial list request finishes after the detail request.
+  const [latestJobs, setLatestJobs] = useState<Record<string, Job>>({})
+  const onJobChanged = useCallback((job: Job) => {
+    setLatestJobs(previous => ({ ...previous, [job.job_id]: job }))
+  }, [])
+  const visibleJobs = jobs?.map(job => latestJobs[job.job_id] ?? job) ?? null
   const [hosts, setHosts] = useState<Map<string, string>>(new Map())
   const [error, setError] = useState<unknown>(null)
   const [hostsError, setHostsError] = useState<unknown>(null)
@@ -356,7 +366,7 @@ export default function HistoryPage({ onRerun, onBack, selectedJobId = null, onS
     return () => controller.abort()
   }, [attempt])
 
-  const job = jobs?.find(item => item.job_id === selected) ?? null
+  const job = visibleJobs?.find(item => item.job_id === selected) ?? null
   return <section className="history-page">
     <p className="page-description">이 소유자가 실행한 작업입니다. 작업을 고르면 설정·결과·성능·오류 해결 방법을 보고, 증적 번들을 내려받거나 같은 설정으로 다시 실행할 수 있습니다.</p>
     <section className="card" aria-label="작업 목록">
@@ -370,7 +380,7 @@ export default function HistoryPage({ onRerun, onBack, selectedJobId = null, onS
       {hostsError !== null && <ErrorNotice error={hostsError} title="PC 이름을 조회하지 못했습니다. 작업 식별값과 상태는 별도로 표시합니다." onRetry={() => setAttempt(value => value + 1)} />}
       {jobs?.length === 0 && <p className="notice">아직 실행한 작업이 없습니다.</p>}
       {jobs && jobs.length > 0 && <>
-        <ul className="history-list">{jobs.map(item => <li key={item.job_id}>
+        <ul className="history-list">{visibleJobs?.map(item => <li key={item.job_id}>
           <button type="button" aria-pressed={item.job_id === selected} onClick={() => selectJob(item.job_id)}>
             <span className="history-model">{item.configuration.model_id}</span>
             <span>{item.configuration.backend} · 문맥 {item.configuration.context_length.toLocaleString('ko-KR')}{item.input?.mode === 'chat' ? ' · 대화' : ''}</span>
@@ -381,7 +391,7 @@ export default function HistoryPage({ onRerun, onBack, selectedJobId = null, onS
         <p className="field-help">서버가 작업 생성 시각을 제공하지 않아 작업 식별값 순서로 표시합니다. 각 작업의 시각은 상세의 로그에 있습니다.</p>
       </>}
     </section>
-    {selected && <JobDetail key={selected} jobId={selected} hostName={job ? hosts.get(job.host_id) ?? job.host_id : '조회한 작업의 PC'} onRerun={onRerun} />}
+    {selected && <JobDetail key={selected} jobId={selected} hostName={job ? hosts.get(job.host_id) ?? job.host_id : '조회한 작업의 PC'} onRerun={onRerun} onJobChanged={onJobChanged} />}
     <div className="wizard-actions"><button type="button" onClick={onBack}>← 진행 중이던 단계로</button></div>
   </section>
 }
