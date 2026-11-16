@@ -34,7 +34,29 @@
       "exit": 1,
       "stderr": "release build refused or failed: release gate failed: report commit 6966b01b72491b7cf36ecb0662261810dce5ce6d is not the source commit; tests ran on a modified worktree; suite agent: not run; suite contract: FAIL; suite backend: not run; suite recommendation: not run; suite web: not run; suite integration: not run"
     },
-    "why_staging": "no commit of this branch has all six suites green (base 6966b01 already fails 6 contract and 4 recommendation tests), so every bundle here is UNVERIFIED_STAGING and installs only with --allow-unverified"
+    "why_staging": "no commit of this branch has all six suites green (base 6966b01 already fails 6 contract and 4 recommendation tests), so every bundle here is UNVERIFIED_STAGING and installs only with --allow-unverified",
+    "refused_with_real_full_run": {
+      "test_command": "scripts/test-local.sh   (all six suites, commit d5e1d06fdba349f8e44ab4ada876f73029ac7909, worktree clean, 2026-11-16T06:00:23Z)",
+      "summary": [
+        "| agent | FAIL | 1 failed, 2530 passed in 49.07s |",
+        "| contract | FAIL | 6 failed, 681 passed, 215 deselected in 24.30s |",
+        "| backend | FAIL | 10 failed, 890 passed, 2 skipped in 83.95s (0:01:23) |",
+        "| recommendation | FAIL | 4 failed, 345 passed, 118 subtests passed in 2.08s |",
+        "| web | PASS | Tests  87 passed (87) |",
+        "| integration | PASS | 36 passed in 1.82s |"
+      ],
+      "build_command": "python3 scripts/release.py build --version 1.0.0-rc.3 --output-dir <tmp>/releases --gate-report test-results/local/summary.md",
+      "exit": 1,
+      "stderr": "release build refused or failed: release gate failed: suite agent: FAIL; suite contract: FAIL; suite backend: FAIL; suite recommendation: FAIL",
+      "output_created": false,
+      "failures_vs_base": {
+        "base": "6966b01 run on the same machine (scripts/test-local.sh backend, agent) in a temporary worktree",
+        "agent": "same 1 failure on base (tests/test_runner_artifacts.py::test_entry_count_and_expanded_size_checks_are_reused); agent/ unchanged on this branch",
+        "contract": "same 6 failures on base (test_live_recommendations x4, test_model_discovery x2); tests/ops 48 passed",
+        "backend": "same 10 failures on base (the 6 above + test_job_dispatch_database x1 + test_recommendations_api_database x3); base 879 passed, this branch 890 (+11 request-correlation tests)",
+        "recommendation": "4 rec08 fixture failures, reported as pre-existing at base by the integration owner"
+      }
+    }
   },
   "bundles": {
     "previous": {
