@@ -410,22 +410,25 @@ def runtime_for_job(connection, job, report):
         expected_model = [change["model"] for change in bindings if change.get("model")]
         model = lease_model(connection, job["configuration"])
         runtime = expected_runtime[0] if len(expected_runtime) == 1 else None
+        if runtime is not None:
+            # A training job bound to a runtime/settings with no measured recipe is that, not a host change.
+            require_training_runtime(job["configuration"], runtime)
         if (not runtime_applies(runtime, report, job["configuration"]["workload"]) or expected_model != [model]
                 or engine(runtime)[0] != job["configuration"]["backend"]
                 or not speculative_still_valid(connection, changes, job["configuration"])):
             raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
-        require_training_runtime(job["configuration"], runtime)
         return runtime
     snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
                          id=job["recommendation_id"]).scalar_one()
     runtime = candidate_runtime(snapshot, job["candidate_id"])
+    if runtime is not None:
+        require_training_runtime(job["configuration"], runtime)
     if not runtime_applies(runtime, report, job["configuration"]["workload"]):
         raise conflict("The candidate's runtime profile does not apply to the host's latest capability report",
                        "RUNTIME_PROFILE_UNAVAILABLE", "/candidate_id")
     if engine(runtime)[0] != job["configuration"]["backend"]:
         raise conflict("The candidate's runtime does not execute the configured backend",
                        "JOB_REFERENCE_MISMATCH", "/configuration")
-    require_training_runtime(job["configuration"], runtime)
     return runtime
 
 

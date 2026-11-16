@@ -45,6 +45,7 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 | `JOB_WORKLOAD_NOT_DISPATCHABLE` | 배정 계약이 없는 workload/backend 조합 |
 | `MODEL_NOT_DISPATCHABLE` | gated이거나 설정 backend의 실제 형식/고정 snapshot manifest와 불일치 |
 | `RUNTIME_PROFILE_UNAVAILABLE` | 최신 report의 플랫폼에 맞는 프로필이 없거나, 구조화 artifact가 없는 계획에서 후보의 런타임이 더 이상 적용되지 않음 |
+| `TRAINING_NOT_MEASURED` | 학습 작업의 런타임·설정이 실측된 고정 recipe(MLX 또는 PyTorch CUDA)가 아님. 예: llama.cpp 런타임에 묶인 LoRA. 호스트 적용 여부(`RUNTIME_PROFILE_UNAVAILABLE`)보다 먼저 검사 |
 | `LOG_ID_REUSED`, `LOG_SEQUENCE_REUSED` | 같은 log_id의 다른 내용, 또는 다른 log_id가 이미 쓴 sequence |
 
 동의·카탈로그·보고서 시간 조건 위반은 기존 재시도와 같은 409 메시지를 사용합니다.
