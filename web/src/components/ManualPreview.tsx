@@ -22,8 +22,8 @@ function gibToBytes(value: string): number | null | undefined {
 type State = { kind: 'idle' } | { kind: 'sending' } | { kind: 'done'; recommendation: Recommendation } | { kind: 'error'; error: unknown }
 
 /** Diagnosis-skip preview: user-reported values, never executable (no plan, consent or job path). */
-export default function ManualPreview() {
-  const [open, setOpen] = useState(false)
+export default function ManualPreview({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen)
   const [os, setOs] = useState('')
   const [architecture, setArchitecture] = useState('')
   const [ram, setRam] = useState('')

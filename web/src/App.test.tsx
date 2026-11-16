@@ -97,3 +97,47 @@ it('단계를 옮기면 제목으로 포커스를 이동하고 진단 전에는 
   expect((screen.getByRole('button', { name: '다음 →' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
+
+it('에이전트 없이 사양 입력 미리보기로 갔다가 PC 연결로 돌아오며, 미리보기에는 계획·동의·실행 경로가 없다', async () => {
+  const preview = { ...readyRecommendation, input: { host_id: null, report_id: null, snapshot_id: 'snap_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: false, min_context_tokens: 2048 } }
+  const mock = mockApi([
+    { method: 'GET', path: '/api/v1/hosts', reply: { body: [] } },
+    { method: 'POST', path: '/api/v1/hardware-snapshots', reply: call => ({ status: 201, body: { snapshot_id: 'snap_1', owner_id: 'owner', executable: false, manual: call.body?.manual } }) },
+    { method: 'POST', path: '/api/v1/recommendations', reply: { status: 201, body: preview } },
+  ])
+  render(<App />)
+  fireEvent.change(screen.getByLabelText('PC 이름'), { target: { value: '작업용 PC' } })
+  fireEvent.click(await screen.findByRole('button', { name: '에이전트 없이 사양 입력으로 미리보기' }))
+  expect(screen.getByRole('heading', { name: '사양 입력 미리보기' })).toBeTruthy()
+  expect(window.location.search).toBe('?view=preview')
+  // The form is open at once; the wizard (and its 다음 →) is out of reach.
+  fireEvent.change(screen.getByLabelText('운영체제'), { target: { value: 'linux' } })
+  fireEvent.change(screen.getByLabelText('CPU 아키텍처'), { target: { value: 'x86_64' } })
+  fireEvent.change(screen.getByLabelText('총 RAM (GiB)'), { target: { value: '16' } })
+  expect(screen.queryByRole('button', { name: '다음 →' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '미리보기 추천 보기' }))
+  const result = await screen.findByRole('region', { name: '미리보기 추천 결과' })
+  expect(mock.posts('/api/v1/hardware-snapshots')[0].body).toEqual({ manual: { os: 'linux', architecture: 'x86_64', ram_total_bytes: 16 * 2 ** 30, gpu_name: null, provenance: 'user_report' } })
+  expect(mock.posts('/api/v1/recommendations')[0].body).toMatchObject({ snapshot_id: 'snap_1' })
+  expect(mock.posts('/api/v1/recommendations')[0].body).not.toHaveProperty('host_id')
+  expect(result.textContent).toContain('미리보기 후보는 설치·실행할 수 없습니다')
+  expect(screen.queryByRole('button', { name: /설치 계획|선택|동의|실행|진단|다음/ })).toBeNull()
+  expect(mock.calls.filter(c => /installation-plans|consents|\/jobs|diagnostics|install-command/.test(c.path))).toEqual([])
+
+  fireEvent.click(screen.getByRole('button', { name: '← PC 연결로 돌아가기' }))
+  expect(screen.getByRole('heading', { name: '이 PC를 연결해 주세요' })).toBeTruthy()
+  expect(window.location.search).toBe('')
+  expect((screen.getByLabelText('PC 이름') as HTMLInputElement).value).toBe('작업용 PC')
+  // The main flow still needs a connected agent before diagnosis, plans, consent or execution.
+  expect((screen.getByRole('button', { name: '다음 →' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.queryByRole('region', { name: '미리보기 추천 결과' })).toBeNull()
+})
+
+it('에이전트가 연결된 PC를 고르면 미리보기 대신 기본 여정을 안내한다', async () => {
+  mockApi([{ method: 'GET', path: '/api/v1/hosts', reply: { body: [onlineHost] } }])
+  render(<App />)
+  expect(await screen.findByRole('button', { name: '에이전트 없이 사양 입력으로 미리보기' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '내 맥 사용' }))
+  expect(screen.queryByRole('button', { name: '에이전트 없이 사양 입력으로 미리보기' })).toBeNull()
+  expect((screen.getByRole('button', { name: '다음 →' }) as HTMLButtonElement).disabled).toBe(false)
+})

@@ -8,6 +8,8 @@ type Props = {
   host: Host | null
   onConnected: (host: Host) => void
   onNext: () => void
+  /** Agent-less manual-spec preview; never leads to diagnosis, plan, consent or execution. */
+  onPreview?: () => void
 }
 
 const connectionLabels: Record<Host['connection'], string> = { online: '연결됨', offline: '연결 끊김', never_connected: '연결 전' }
@@ -89,7 +91,7 @@ function InstallSteps({ install, issuing, onRenew }: { install: InstallCommand; 
   </section>
 }
 
-export default function ConnectPage({ host, onConnected, onNext }: Props) {
+export default function ConnectPage({ host, onConnected, onNext, onPreview }: Props) {
   const [hosts, setHosts] = useState<Host[] | null>(null)
   const [listError, setListError] = useState<unknown>(null)
   const [listVersion, setListVersion] = useState(0)
@@ -217,6 +219,10 @@ export default function ConnectPage({ host, onConnected, onNext }: Props) {
       {waitError instanceof PollTimeout && <p className="field-help">설치 명령의 출력이나 에이전트 로그(<code>{AGENT_LOG}</code>)를 확인해 주세요. 명령이 만료되었다면 새 명령을 만들어 다시 실행합니다.</p>}
     </ErrorNotice>}
     {connected && <p className="notice connected-notice" role="status">✓ {connected.name} 연결됨 · 에이전트가 이 PC에서 실행 중입니다.</p>}
+    {onPreview && !connected && <section className="card" aria-label="에이전트 없이 미리보기">
+      <p className="field-help">아직 에이전트를 설치하기 어렵다면 사양을 직접 입력해 추천을 미리 볼 수 있습니다. 미리보기는 설치·실행할 수 없습니다.</p>
+      <div className="button-group"><button type="button" className="cancel-button" onClick={onPreview}>에이전트 없이 사양 입력으로 미리보기</button></div>
+    </section>}
 
     <div className="wizard-actions"><span className="status-text">{connected ? '다음 단계에서 하드웨어를 진단합니다.' : '에이전트가 연결되면 다음 단계로 진행할 수 있습니다.'}</span><button type="button" className="confirm-button" disabled={!connected} onClick={onNext}>다음 →</button></div>
   </section>

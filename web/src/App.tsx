@@ -7,6 +7,7 @@ import type { StoredRecommendation } from './pages/RecommendationPage'
 import ReviewPage from './pages/ReviewPage'
 import PlanPage from './pages/PlanPage'
 import JobPage from './pages/JobPage'
+import ManualPreview from './components/ManualPreview'
 import GuidePage from './pages/GuidePage'
 import HistoryPage from './pages/HistoryPage'
 import type { Rerun } from './pages/HistoryPage'
@@ -24,7 +25,7 @@ const last = steps.length - 1
 
 function App() {
   const [initialRoute] = useState(() => new URLSearchParams(window.location.search))
-  const [view, setView] = useState<'flow' | 'guide' | 'history'>(() => isJobId(initialRoute.get('job')) ? 'history' : initialRoute.get('view') === 'guide' ? 'guide' : initialRoute.get('view') === 'history' ? 'history' : 'flow')
+  const [view, setView] = useState<'flow' | 'guide' | 'history' | 'preview'>(() => isJobId(initialRoute.get('job')) ? 'history' : initialRoute.get('view') === 'guide' ? 'guide' : initialRoute.get('view') === 'history' ? 'history' : initialRoute.get('view') === 'preview' ? 'preview' : 'flow')
   const [selectedJob, setSelectedJob] = useState<string | null>(() => { const value = initialRoute.get('job'); return isJobId(value) ? value : null })
   const [page, setPage] = useState<number>(STEP.connect)
   const title = useRef<HTMLHeadingElement>(null)
@@ -80,9 +81,9 @@ function App() {
     <a className="skip-link" href="#flow-title">본문으로 건너뛰기</a>
     <header className="topbar"><a className="brand" href="#flow-title" onClick={() => setView('flow')}>Local LLM Compass</a><nav className="app-nav" aria-label="주 메뉴"><button type="button" aria-current={view === 'flow' ? 'page' : undefined} onClick={() => setView('flow')}>기본 여정</button><button type="button" aria-current={view === 'guide' ? 'page' : undefined} onClick={() => setView('guide')}>가이드</button><button type="button" aria-current={view === 'history' ? 'page' : undefined} onClick={() => setView('history')}>작업 이력</button></nav>{host && <span className="topbar-host">{host.name} · {host.connection === 'online' ? '연결됨' : '연결 확인 필요'}</span>}</header>
     <div className="workspace-layout"><aside className="sidebar"><p className="sidebar-label">나의 실행 환경</p><nav aria-label="진행 단계"><ol className="step-list">{steps.map((step, index) => <li key={step} aria-current={index === page ? 'step' : undefined}><span className="step-number" aria-hidden="true">{index < page ? '✓' : String(index + 1).padStart(2, '0')}</span><span>{step}</span><span className="sr-only">{index === page ? '현재 단계' : index < page ? '이전 단계' : '이후 단계'}</span></li>)}</ol></nav></aside>
-      <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>{view === 'guide' ? '가이드' : view === 'history' ? '작업 이력' : pageTitles[page]}</h1>{view === 'flow' && <span className="step-count">{page + 1} / {steps.length}</span>}</div></header>
+      <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>{view === 'guide' ? '가이드' : view === 'history' ? '작업 이력' : view === 'preview' ? '사양 입력 미리보기' : pageTitles[page]}</h1>{view === 'flow' && <span className="step-count">{page + 1} / {steps.length}</span>}</div></header>
         <div className={`flow-body flow-step-${page}`} role={view === 'flow' ? 'main' : undefined} hidden={view !== 'flow'}>
-          {page === STEP.connect && <ConnectPage host={host} onConnected={connected} onNext={next} />}
+          {page === STEP.connect && <ConnectPage host={host} onConnected={connected} onNext={next} onPreview={() => setView('preview')} />}
           {page === STEP.hardware && host && <HardwarePage hostId={host.host_id} diagnosis={diagnosis} onDiagnosed={diagnosed} onBack={back} onNext={next} />}
           {page === STEP.experience && <ChoiceStep name="experience" title="로컬 모델을 사용해 보셨나요?" description="익숙한 정도를 알려주세요. 잘 모르셔도 괜찮습니다." value={preferences.experience} onChange={value => setPreferences({ ...preferences, experience: value as Preferences['experience'] })} onBack={back} onNext={next} options={[
             { value: 'beginner', title: '처음 사용', description: '모델 실행과 학습이 아직 낯설어요.' },
@@ -110,6 +111,12 @@ function App() {
         </div>
         {view === 'guide' && <main className="flow-body"><GuidePage candidate={candidate} report={diagnosis?.report ?? null} plan={approval?.plan ?? null} onBack={() => setView('flow')} /></main>}
         {view === 'history' && <main className="flow-body"><HistoryPage selectedJobId={selectedJob} onSelect={setSelectedJob} onRerun={rerun} onBack={() => setView('flow')} /></main>}
+        {/* Agent-less preview: user-reported specs only, no diagnosis, plan, consent or execution path. */}
+        {view === 'preview' && <main className="flow-body"><section aria-label="에이전트 없이 미리보기">
+          <p className="page-description">입력한 사양은 사용자 보고값이며 관측값이 아닙니다. 설치·실행은 에이전트를 연결하고 하드웨어 진단을 마친 뒤 기본 여정에서만 할 수 있습니다.</p>
+          <ManualPreview initiallyOpen />
+          <div className="wizard-actions"><button type="button" onClick={() => setView('flow')}>← PC 연결로 돌아가기</button></div>
+        </section></main>}
       </div>
     </div>
   </div>
