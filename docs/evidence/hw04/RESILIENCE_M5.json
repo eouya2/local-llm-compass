@@ -12,7 +12,11 @@
   },
   "stack": {
     "compose_project": "fd-resilience (isolated, loopback web port, torn down with --volumes after capture)",
-    "runner_lifecycle_policy": {"enrollment_ttl_seconds": 600, "access_ttl_seconds": 3600, "offline_after_seconds": 20},
+    "runner_lifecycle_policy": {
+      "enrollment_ttl_seconds": 600,
+      "access_ttl_seconds": 3600,
+      "offline_after_seconds": 20
+    },
     "lease_ttl_seconds": 20,
     "lease_sweep_interval_seconds": 5,
     "agent": "python -m compass_agent service --config <owner-only 0600 file>, Python 3.13.13, heartbeat_interval 5 s, reconnect backoff 1..60 s",
@@ -25,17 +29,58 @@
     "host_connection_before": "online",
     "host_status_during_outage_http": 502,
     "agent_events": [
-      {"observed_at": "2026-11-16T05:29:37.630908Z", "state": "reconnecting", "reason": "timeout", "http_status": null},
-      {"observed_at": "2026-11-16T05:29:38.689751Z", "state": "reconnecting", "reason": "unexpected_status", "http_status": 502},
-      {"observed_at": "2026-11-16T05:29:40.700895Z", "state": "reconnecting", "reason": "unexpected_status", "http_status": 502},
-      {"observed_at": "2026-11-16T05:29:44.710302Z", "state": "reconnecting", "reason": "unexpected_status", "http_status": 502},
-      {"observed_at": "2026-11-16T05:29:52.720794Z", "state": "reconnecting", "reason": "unexpected_status", "http_status": 502},
-      {"observed_at": "2026-11-16T05:30:08.781047Z", "state": "connected", "reason": "reconnected", "http_status": null}
+      {
+        "observed_at": "2026-11-16T05:29:37.630908Z",
+        "state": "reconnecting",
+        "reason": "timeout",
+        "http_status": null
+      },
+      {
+        "observed_at": "2026-11-16T05:29:38.689751Z",
+        "state": "reconnecting",
+        "reason": "unexpected_status",
+        "http_status": 502
+      },
+      {
+        "observed_at": "2026-11-16T05:29:40.700895Z",
+        "state": "reconnecting",
+        "reason": "unexpected_status",
+        "http_status": 502
+      },
+      {
+        "observed_at": "2026-11-16T05:29:44.710302Z",
+        "state": "reconnecting",
+        "reason": "unexpected_status",
+        "http_status": 502
+      },
+      {
+        "observed_at": "2026-11-16T05:29:52.720794Z",
+        "state": "reconnecting",
+        "reason": "unexpected_status",
+        "http_status": 502
+      },
+      {
+        "observed_at": "2026-11-16T05:30:08.781047Z",
+        "state": "connected",
+        "reason": "reconnected",
+        "http_status": null
+      }
     ],
-    "backoff_observed_seconds": [1, 2, 4, 8, 16],
+    "backoff_observed_seconds": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
     "host_connection_after": "online (GET /api/v1/hosts/{host_id} at 2026-11-16T05:30:10Z)",
     "same_agent_process": true,
-    "credentials_for_runner_after": {"access": 1, "enrollment": 1, "enrollment_consumed": 1, "revoked": 0},
+    "credentials_for_runner_after": {
+      "access": 1,
+      "enrollment": 1,
+      "enrollment_consumed": 1,
+      "revoked": 0
+    },
     "re_enrollment": false
   },
   "lease_expiry_late_stop_confirmation": {
@@ -50,27 +95,56 @@
     },
     "agent_paused_at": "2026-11-16T05:31:46Z",
     "lease_expires_at": "2026-11-16T05:32:05.860208Z",
-    "server_sweep": {"audit": "job.timed_out", "at": "2026-11-16T05:32:08.527399Z", "lease_released_at": "2026-11-16T05:32:08.526517Z"},
+    "server_sweep": {
+      "audit": "job.timed_out",
+      "at": "2026-11-16T05:32:08.527399Z",
+      "lease_released_at": "2026-11-16T05:32:08.526517Z"
+    },
     "while_paused": {
       "job_status": "timed_out",
-      "result": {"status": "timed_out", "execution_validation": "NOT_TESTED", "failure_code": "LEASE_EXPIRED"},
+      "result": {
+        "status": "timed_out",
+        "execution_validation": "NOT_TESTED",
+        "failure_code": "LEASE_EXPIRED"
+      },
       "stopped_at": null,
       "owner_retry": "HTTP 409 Retry requires a stopped, retryable job",
       "llama_server_child_state": "alive (ps stat Ss) while the agent was paused"
     },
     "agent_resumed_at": "2026-11-16T05:32:18Z",
     "agent_job_events": [
-      {"observed_at": "2026-11-16T05:30:45.262013Z", "state": "claimed"},
-      {"observed_at": "2026-11-16T05:32:19.124563Z", "state": "lease_lost"},
-      {"observed_at": "2026-11-16T05:32:19.124605Z", "state": "stop_pending"},
-      {"observed_at": "2026-11-16T05:32:19.173471Z", "state": "stop_confirmed"}
+      {
+        "observed_at": "2026-11-16T05:30:45.262013Z",
+        "state": "claimed"
+      },
+      {
+        "observed_at": "2026-11-16T05:32:19.124563Z",
+        "state": "lease_lost"
+      },
+      {
+        "observed_at": "2026-11-16T05:32:19.124605Z",
+        "state": "stop_pending"
+      },
+      {
+        "observed_at": "2026-11-16T05:32:19.173471Z",
+        "state": "stop_confirmed"
+      }
     ],
     "llama_server_child_after_resume": "gone (process group stopped and reaped before the confirmation)",
     "server_after_confirmation": {
       "job_status": "timed_out",
       "stopped_at": "2026-11-16T05:32:19.169188Z",
-      "result_unchanged": {"status": "timed_out", "execution_validation": "NOT_TESTED", "failure_code": "LEASE_EXPIRED"},
-      "audit_actions": ["job.created", "job.claimed", "job.timed_out", "job.stop_confirmed_late"],
+      "result_unchanged": {
+        "status": "timed_out",
+        "execution_validation": "NOT_TESTED",
+        "failure_code": "LEASE_EXPIRED"
+      },
+      "audit_actions": [
+        "job.created",
+        "job.claimed",
+        "job.timed_out",
+        "job.stop_confirmed_late"
+      ],
       "job_logs_uploaded": 0
     },
     "owner_retry": {
@@ -79,7 +153,11 @@
       "retry_of_job_id": "job_c2e6d106d7cd4cba89c859af256c0b21",
       "claimed_at": "2026-11-16T05:32:29.070386Z",
       "finished_at": "2026-11-16T05:33:32.639677Z",
-      "result": {"status": "succeeded", "execution_validation": "PASSED", "failure_code": null},
+      "result": {
+        "status": "succeeded",
+        "execution_validation": "PASSED",
+        "failure_code": null
+      },
       "logs": [
         "GPU offload: device MTL0, 29/29 layers",
         "Performance: backend=metal device=MTL0 offloaded_layers=29/29 prompt_tokens=39 prompt_tokens_per_second=1235.90 generated_tokens=56 generation_tokens_per_second=257.11 load_ms=unknown prompt_format=chat_template thinking=not_applicable speculative=none",
@@ -94,5 +172,59 @@
     "agent restart with a pending confirmation (pending stops are memory-only; not persisted)",
     "launchd/systemd managed service mode, HTTPS deployment",
     "NVIDIA/CUDA or any non-Apple hardware"
-  ]
+  ],
+  "unplanned_network_outage_gb10": {
+    "what_happened": "unplanned: the server host lost network/DNS while a server-leased CUDA LoRA job ran on the DGX Spark GB10 agent; the SSH reverse tunnel carrying agent traffic dropped for about 47 minutes",
+    "agent": "linux-arm64 product agent in process (service) mode, connected through the tunnel",
+    "job": {
+      "workload": "lora",
+      "backend": "cuda",
+      "model": "qwen3-0-6b-cuda-training",
+      "stage_when_lost": "loading weights during the first CUDA JIT compile (progress 50)"
+    },
+    "timeline_utc": [
+      {
+        "at": "2026-11-16T06:23:48Z",
+        "event": "CUDA training child started"
+      },
+      {
+        "at": "2026-11-16T06:27:15Z",
+        "event": "agent: lease_lost then stop_pending (lease renewal could not reach the server)"
+      },
+      {
+        "at": "2026-11-16T06:27:15Z",
+        "event": "agent manifest: state stopped, cleanup_confirmed true (process group stopped)"
+      },
+      {
+        "at": "2026-11-16T06:27:46Z",
+        "event": "agent removed runtime, wheels, model and staging; manifest and logs kept (156 KiB)"
+      },
+      {
+        "at": "during outage",
+        "event": "server: job timed_out, failure LEASE_EXPIRED, validation NOT_TESTED, no artifacts; host offline"
+      },
+      {
+        "at": "during outage",
+        "event": "agent: reconnecting with transport_disconnected every 60 s (backoff cap), same credential, no reinstall"
+      },
+      {
+        "at": "2026-11-16T07:14:52Z",
+        "event": "tunnel restored (approximate, from the forward request time)"
+      },
+      {
+        "at": "2026-11-16T07:15:13Z",
+        "event": "agent: connected (reconnected), host online 21.2 s after the tunnel came back"
+      },
+      {
+        "at": "2026-11-16T07:15:13Z",
+        "event": "agent: stop_confirmed sent for the expired job"
+      }
+    ],
+    "owner_retry_checks": {
+      "without_consent_id": "HTTP 400 INVALID_REQUEST /consent_id REQUIRED",
+      "with_original_consent": "HTTP 409 Job needs current consent and active catalog inputs (the plan and its consent expired at 06:45Z)",
+      "next_step_taken": "fresh owner flow on the same host: diagnosis, recommendation, new plan, consent, job (see CUDA_TRAINING_SPARK_JOB.json)"
+    },
+    "jit_cache_note": "the persistent CUDA JIT cache stayed empty: the killed child never exited cleanly, so the driver did not flush compiled kernels; the next job paid the full JIT cost again"
+  }
 }
