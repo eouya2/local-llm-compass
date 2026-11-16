@@ -24,6 +24,10 @@ CUDA 프로필 v1의 불변 recipe는 마지막 8개 layer의 `q_proj`/`v_proj`,
 
 실제 제품 학습 실측이 없으면 이 경로는 `training_not_measured`다. Spark의 과거 네이티브 실험([LoRA](../docs/evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [QLoRA](../docs/evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json))은 aarch64/GB10·다른 Torch image의 기록이며 x86_64·aarch64 어느 제품 bundle의 학습 증거도 아니다. RTX의 추론 성공·tok/s·Spark 공유 메모리·RSS도 CUDA 학습 전용 VRAM 증거가 아니다.
 
+**aarch64 제품 bundle 실측(2026-11-16):** DGX Spark GB10(driver 615.71.09, native host, 공유 시스템 메모리)에서 `tools/measure_cuda_training_product.py`로 위 aarch64 프로필의 LoRA(bf16)·QLoRA(NF4)를 실행해 둘 다 성공했고 새 base 재로딩도 확인했다. LoRA는 120회 반복 3.5초, 검증 손실 4.43→0.12, PyTorch 할당 예약 peak 1.75 GB + 프로세스 RSS 6.0 GB, QLoRA는 5.4초, 4.62→0.21, 1.88 GB + 5.74 GB였다(키워드 적중 0/8→8/8). 기록: [LoRA](../docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json), [QLoRA](../docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json). 이 측정이 `nvidia-spark` 학습 후보의 근거이며 같은 GB10·드라이버·pool 총량에서만 재사용한다. x86_64 외장 GPU 프로필은 여전히 실측이 없다.
+
+고정 PyTorch 2.9.1+cu130 wheel에는 GB10(compute capability 12.1)용 cubin이 없어(sm_120까지와 compute_120 PTX) 드라이버가 첫 사용 때 PTX를 JIT 컴파일한다. 실측에서 모델 로드마다 약 2.5분, 첫 작업 준비가 약 10분이었다. agent는 JIT 캐시를 작업별 HOME이 아니라 `<작업 공간>/cuda-jit-cache/<bundle checksum>`(소유자 전용, 최대 4 GiB)에 두어 같은 bundle의 다음 작업이 재사용하게 한다. 캐시는 고정 PTX에서 드라이버가 만든 코드만 담는다.
+
 ### CUDA 측정 근거 등록
 
 대상 CUDA 장비에서 `tools/measure_cuda_training_product.py`로 실제 설치·학습·평가·새 base reload를 완료한 `cuda-training-measurement-v1` JSON만 사용한다. 이 도구는 `--yes`와 예상 다운로드 바이트를 확인하는 **명시적 로컬 측정 승인**을 사용하며 가짜 서버 lease·동의를 만들지 않는다. 결과의 `server_consent_verified:false`는 서버 plan/consent/job E2E를 검증하지 않았음을 뜻한다. 로컬 자원 실측과 제품 E2E 검증을 구분한다. 수동으로 성공 상태를 채운 파일은 실제 증거가 아니다. 측정 환경이 없는 개발 Mac에서는 실장비 검증을 완료했다고 표시하지 않는다.
