@@ -379,8 +379,15 @@ def install(bundle, project, env_file, *, backup_dir=None, allow_unverified=Fals
             raise ops.OpsError(f"project {project} already has data; pass --backup-dir to back it up and upgrade")
         previous = backup_tool.service_images(compose).get("api", {}).get("version")
         compose("up", "-d", "--wait", ops.DB_SERVICE)
-        backup = backup_tool.create_backup(compose, backup_dir)
-    load_images(bundle, manifest)
+        # The api stays stopped from the backup until the new version starts: no write can land
+        # between them (a rollback restores exactly the pre-upgrade state).
+        backup = backup_tool.create_backup(compose, backup_dir, restart_api=False)
+    try:
+        load_images(bundle, manifest)
+    except ops.OpsError:
+        if backup is not None:
+            compose("start", "api")  # Still the previous version's container.
+        raise
     try:
         compose("up", "-d", "--no-build", "--remove-orphans", "--wait", "--wait-timeout", "300")
     except ops.OpsError as error:

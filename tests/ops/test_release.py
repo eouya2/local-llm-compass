@@ -140,6 +140,7 @@ def make_bundle(tmp_path, gate_status="PASSED"):
     (bundle / "images/api.tar").write_bytes(b"image")
     (bundle / "compose.yml").write_text("services: {}\n")
     manifest = {"schema_version": release.SCHEMA, "version": "1.0.0", "release_gate": {"status": gate_status},
+                "source": {"commit": COMMIT}, "database": {"alembic_head": "0013_x"},
                 "images": {"api": {"tag": "local-llm-compass-api:1.0.0", "id": "sha256:1", "file": "images/api.tar"}},
                 "agent_packages": {"targets": {"macos-arm64": [{"path": "macos-arm64/dep.whl",
                                                                 "checksum": ops.sha256_file(wheel)}]}}}
@@ -216,6 +217,27 @@ def test_install_refuses_an_image_whose_loaded_id_differs(tmp_path, monkeypatch)
     with pytest.raises(ops.OpsError, match="loaded api image id sha256:2 != manifest sha256:1"):
         release.install(make_bundle(tmp_path), "demo", tmp_path / "env")
     assert target.calls == []
+
+
+def upgrade_target(monkeypatch, loaded_id):
+    target = FakeCompose(running=("db", "api"), volumes={"postgres_data": "demo_postgres_data"})
+    monkeypatch.setattr(ops, "Compose", lambda *args: target)
+    monkeypatch.setattr(ops, "run", lambda argv, **kwargs: loaded_id if "inspect" in argv else "")
+    return target
+
+
+def test_upgrade_starts_nothing_between_the_backup_and_the_new_version(tmp_path, volumes, monkeypatch):
+    target = upgrade_target(monkeypatch, "sha256:1\n")
+    result = release.install(make_bundle(tmp_path), "demo", tmp_path / "env", backup_dir=tmp_path / "backups")
+    assert target.commands() == ["up", "stop", "pg_dump", "up"]  # db up, backup, then the new stack
+    assert result["upgraded_from"] == "1.0.0" and result["backup"].startswith(str(tmp_path / "backups"))
+
+
+def test_upgrade_restarts_the_previous_api_when_images_do_not_load(tmp_path, volumes, monkeypatch):
+    target = upgrade_target(monkeypatch, "sha256:2\n")
+    with pytest.raises(ops.OpsError, match="loaded api image id"):
+        release.install(make_bundle(tmp_path), "demo", tmp_path / "env", backup_dir=tmp_path / "backups")
+    assert target.commands() == ["up", "stop", "pg_dump", "start"] and target.running("api")
 
 
 def test_release_notes_list_new_migrations_and_untested_platforms():

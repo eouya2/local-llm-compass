@@ -141,5 +141,5 @@ INF-08의 배포 절차는 테스트 5종과 별개이며 [RELEASE.ko.md](RELEAS
 - 번들: web/api 이미지(`docker save`)와 image id, api가 배포하는 agent wheel, 이미지를 쓰는 `compose.yml`, `.env.example`·설정, 운영 스크립트, release note, `release-manifest.json`(version·tag·source commit·image id·파일 checksum·alembic head·CPU 필수/Apple·NVIDIA 조건부/NOT_TESTED 플랫폼 표), `SHA256SUMS`.
 - `install`(깨끗한 설치·백업 후 업데이트)과 `rollback`(이전 번들 + 업데이트 전 백업)은 checksum이나 image id가 다르면 아무것도 바꾸지 않고 거부합니다.
 - `.github/workflows/release.yml`은 수동 실행 전용입니다. `bundle` job이 6개 suite gate → build → verify → 러너에서 깨끗한 설치 → 번들을 workflow artifact로 올립니다. GitHub release를 만드는 `publish` job은 입력 `publish: true`와 보호된 `release` environment 승인이 있어야 실행되며 그 job에만 `contents: write`를 줍니다. registry push는 하지 않습니다.
-- 결제 한도 때문에 이 workflow는 아직 실행하지 않았습니다. 같은 명령의 로컬 실행 기록(깨끗한 설치, 0.9.0 → 1.0.0-rc.2 업데이트, 롤백, 업데이트 실패 후 롤백, checksum 거부)은 [RELEASE_RC_M5.json](evidence/inf/RELEASE_RC_M5.json)입니다.
+- 결제 한도 때문에 이 workflow는 아직 실행하지 않았습니다. 같은 명령의 로컬 실행 기록(gate PASSED인 1.0.0-rc.5의 깨끗한 설치, 0.9.0 → rc.5 업데이트와 migration `0013_artifact_uploads`, MLX LoRA 어댑터의 백업·복구, 롤백, checksum 거부, 이전 rc.2의 업데이트 실패 후 롤백)은 [RELEASE_RC_M5.json](evidence/inf/RELEASE_RC_M5.json)입니다.
 - 운영 도구(`scripts/backup.py`, `restore.py`, `release.py`, `compose_ops.py`)의 단위 테스트 `tests/ops/`는 contract suite(`scripts/test-local.sh contract`, `backend-contract.yml`)에서 Docker 없이 실행합니다.
