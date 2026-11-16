@@ -1,0 +1,409 @@
+{
+  "schema_version": "cuda-training-product-job-evidence-v1",
+  "recorded_at": "2026-11-16",
+  "what": "server-leased product training jobs on an NVIDIA DGX Spark GB10 agent: owner flow diagnosis -> recommendation -> plan -> consent -> lease -> offline runtime install -> CUDA LoRA/QLoRA -> adapter upload -> owner download",
+  "environment": {
+    "gpu": "NVIDIA GB10",
+    "driver": "615.71.09",
+    "os": "Ubuntu 24.04 linux aarch64, native host",
+    "memory": "shared system pool, total 121.6 GiB",
+    "runtime_profile": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64",
+    "model": "qwen3-0-6b-cuda-training (Qwen/Qwen3-0.6B @ c1899de289a04d12100db370d81485cdf75e47ca)",
+    "dataset": "compass-ko-sample-v1",
+    "agent": "linux-arm64 agent installed and upgraded through the product installer, process (service) mode",
+    "server": "compose stack on the Mac, reached by the agent through an SSH reverse tunnel to its loopback",
+    "client": "tools/demo_flow.py run --backend cuda --yes (owner API, real plan/consent/job)"
+  },
+  "interrupted_first_attempt": "lost its lease during an unplanned network outage; see docs/evidence/hw04/RESILIENCE_M5.json unplanned_network_outage_gb10",
+  "runs": [
+    {
+      "label": "lora_1",
+      "note": "first full product run, empty JIT cache",
+      "workload": "lora",
+      "status": "succeeded",
+      "execution_validation": "PASSED",
+      "failure_code": null,
+      "recommendation": {
+        "rank": 1,
+        "backend": "cuda",
+        "model": "qwen3-0-6b-cuda-training",
+        "precision": "bf16",
+        "context": 512,
+        "estimated_memory_gib": 9.0,
+        "evidence": "memory measured",
+        "runtime": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64"
+      },
+      "plan_downloads_mib": {
+        "runtime_packages": 2821,
+        "model": 1445
+      },
+      "timeline_utc": {
+        "claimed": "07:16:35",
+        "artifacts_ready": "07:16:37",
+        "offline_install_done_training_started": "07:17:36",
+        "succeeded": "07:23:49"
+      },
+      "durations_seconds": {
+        "artifacts": 2,
+        "offline_install": 59,
+        "training_child_including_jit": 373,
+        "claim_to_result": 434
+      },
+      "note_artifacts": "runtime wheels and model were already in the agent cache from the interrupted attempt, so this job downloaded nothing",
+      "jit_cache": "cold (empty): the child compiled PTX for sm_121 during both model loads; afterwards the persistent cache held 603 MB",
+      "training_metrics": {
+        "iters": 120,
+        "seconds": 3.6122553519671783,
+        "seconds_per_iter": 0.03010212793305982,
+        "lora_rank": 8,
+        "max_seq_length": 512,
+        "validation_loss_before": 4.428788612661495,
+        "validation_loss_after": 0.11641814094592279,
+        "keyword_hits_before": 0,
+        "keyword_hits_after": 8,
+        "peak_memory_bytes": 1753219072,
+        "peak_rss_bytes": 6010232832,
+        "adapter_bytes": 1321517,
+        "evaluation_scope": "training_facts_memorization"
+      },
+      "adapters_stored_on_server": [
+        {
+          "file_name": "adapter_config.json",
+          "bytes": 1239,
+          "checksum": "sha256:deaff702bcfa789fd8e1e06bdd4837e6fdfd70d35da9941cd5a77db7b6a39297"
+        },
+        {
+          "file_name": "README.md",
+          "bytes": 5350,
+          "checksum": "sha256:c939f26e8e37a028896276d31f0ba0deae44e47174d77922b00c0baddd3ecdc0"
+        },
+        {
+          "file_name": "adapter_model.safetensors",
+          "bytes": 1314928,
+          "checksum": "sha256:96d0db57aa64087d920883c64c457914635132b9e7f8bc382eb9dd7370de4d4e"
+        }
+      ],
+      "adapters_downloaded": {
+        "README.md": {
+          "bytes": 5350,
+          "sha256": "sha256:c939f26e8e37a028896276d31f0ba0deae44e47174d77922b00c0baddd3ecdc0"
+        },
+        "adapter_config.json": {
+          "bytes": 1239,
+          "sha256": "sha256:deaff702bcfa789fd8e1e06bdd4837e6fdfd70d35da9941cd5a77db7b6a39297"
+        },
+        "adapter_model.safetensors": {
+          "bytes": 1314928,
+          "sha256": "sha256:96d0db57aa64087d920883c64c457914635132b9e7f8bc382eb9dd7370de4d4e"
+        }
+      },
+      "downloads_match_server_checksums": true,
+      "agent": "product installer build at the start of the session (mmap loader, adapter metadata with local paths)",
+      "weight_load_seconds": [
+        159,
+        163
+      ]
+    },
+    {
+      "label": "qlora_1",
+      "note": "NF4, JIT cache from lora_1",
+      "workload": "qlora",
+      "status": "succeeded",
+      "execution_validation": "PASSED",
+      "failure_code": null,
+      "recommendation": {
+        "rank": 1,
+        "backend": "cuda",
+        "model": "qwen3-0-6b-cuda-training",
+        "precision": "nf4",
+        "context": 512,
+        "estimated_memory_gib": 9.0,
+        "evidence": "memory measured",
+        "runtime": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64"
+      },
+      "timeline_utc": {
+        "claimed": "07:24:39",
+        "artifacts_ready": "07:24:42",
+        "offline_install_done_training_started": "07:25:41",
+        "succeeded": "07:29:22"
+      },
+      "durations_seconds": {
+        "artifacts": 3,
+        "offline_install": 59,
+        "training_child_including_jit": 220,
+        "claim_to_result": 283
+      },
+      "jit_cache": "warm from the LoRA job (603 MB); grew to 835 MB with the NF4 kernels",
+      "training_metrics": {
+        "iters": 120,
+        "seconds": 9.160783650004305,
+        "seconds_per_iter": 0.07633986375003587,
+        "lora_rank": 8,
+        "max_seq_length": 512,
+        "validation_loss_before": 4.621699933266308,
+        "validation_loss_after": 0.21341071608170836,
+        "keyword_hits_before": 0,
+        "keyword_hits_after": 8,
+        "peak_memory_bytes": 1876951040,
+        "peak_rss_bytes": 5736079360,
+        "adapter_bytes": 1321517,
+        "evaluation_scope": "training_facts_memorization"
+      },
+      "adapters_stored_on_server": [
+        {
+          "file_name": "adapter_model.safetensors",
+          "bytes": 1314928,
+          "checksum": "sha256:72ba367345f8157853bef03ca759d9bb574ff8ce3355a14544e44b16f74f31bf"
+        },
+        {
+          "file_name": "adapter_config.json",
+          "bytes": 1239,
+          "checksum": "sha256:7e064befa1aff15e7f35e205e550637fc4eb9aba00e5254c3642be4b21cb356f"
+        },
+        {
+          "file_name": "README.md",
+          "bytes": 5350,
+          "checksum": "sha256:20fc101b87c8e90caea56213f22c42d677bc00ab523552b663b1531bd04c6e35"
+        }
+      ],
+      "adapters_downloaded": {
+        "README.md": {
+          "bytes": 5350,
+          "sha256": "sha256:20fc101b87c8e90caea56213f22c42d677bc00ab523552b663b1531bd04c6e35"
+        },
+        "adapter_config.json": {
+          "bytes": 1239,
+          "sha256": "sha256:7e064befa1aff15e7f35e205e550637fc4eb9aba00e5254c3642be4b21cb356f"
+        },
+        "adapter_model.safetensors": {
+          "bytes": 1314928,
+          "sha256": "sha256:72ba367345f8157853bef03ca759d9bb574ff8ce3355a14544e44b16f74f31bf"
+        }
+      },
+      "downloads_match_server_checksums": true,
+      "agent": "product installer build at the start of the session (mmap loader, adapter metadata with local paths)"
+    },
+    {
+      "label": "lora_3_portable_metadata",
+      "workload": "lora",
+      "agent": "upgraded in place through the product installer (process mode) to the build that strips local paths from adapter metadata",
+      "status": "succeeded",
+      "execution_validation": "PASSED",
+      "failure_code": null,
+      "timeline_utc": {
+        "claimed": "07:31:30",
+        "artifacts_ready": "07:31:33",
+        "offline_install_done_training_started": "07:32:33",
+        "succeeded": "07:38:33"
+      },
+      "durations_seconds": {
+        "artifacts": 3,
+        "offline_install": 60,
+        "training_child": 359,
+        "claim_to_result": 423
+      },
+      "weight_load_seconds": [
+        169,
+        163
+      ],
+      "training_metrics": {
+        "iters": 120,
+        "seconds": 3.40770543506369,
+        "seconds_per_iter": 0.028397545292197415,
+        "lora_rank": 8,
+        "max_seq_length": 512,
+        "validation_loss_before": 4.428788612661495,
+        "validation_loss_after": 0.11641814094592279,
+        "keyword_hits_before": 0,
+        "keyword_hits_after": 8,
+        "peak_memory_bytes": 1753219072,
+        "peak_rss_bytes": 5924392960,
+        "adapter_bytes": 1316085,
+        "evaluation_scope": "training_facts_memorization"
+      },
+      "adapters_stored_on_server": [
+        {
+          "file_name": "adapter_model.safetensors",
+          "bytes": 1314928,
+          "checksum": "sha256:96d0db57aa64087d920883c64c457914635132b9e7f8bc382eb9dd7370de4d4e"
+        },
+        {
+          "file_name": "adapter_config.json",
+          "bytes": 1157,
+          "checksum": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088"
+        }
+      ],
+      "adapters_downloaded": {
+        "adapter_config.json": {
+          "bytes": 1157,
+          "sha256": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088"
+        },
+        "adapter_model.safetensors": {
+          "bytes": 1314928,
+          "sha256": "sha256:96d0db57aa64087d920883c64c457914635132b9e7f8bc382eb9dd7370de4d4e"
+        }
+      },
+      "adapter_metadata": {
+        "files": [
+          "adapter_config.json",
+          "adapter_model.safetensors"
+        ],
+        "base_model_name_or_path": "Qwen/Qwen3-0.6B",
+        "local_paths": 0
+      },
+      "downloads_match_server_checksums": true
+    },
+    {
+      "label": "lora_4_no_mmap",
+      "workload": "lora",
+      "agent": "upgraded in place through the product installer to the build that loads the base checkpoint without mmap",
+      "status": "succeeded",
+      "execution_validation": "PASSED",
+      "failure_code": null,
+      "timeline_utc": {
+        "claimed": "07:57:45",
+        "artifacts_ready": "07:57:48",
+        "offline_install_done_training_started": "07:58:47",
+        "succeeded": "07:59:13"
+      },
+      "durations_seconds": {
+        "artifacts": 3,
+        "offline_install": 59,
+        "training_child": 25,
+        "claim_to_result": 88
+      },
+      "weight_load_seconds": [
+        "<1",
+        "<1"
+      ],
+      "training_metrics": {
+        "iters": 120,
+        "seconds": 3.3636934739770368,
+        "seconds_per_iter": 0.02803077894980864,
+        "lora_rank": 8,
+        "max_seq_length": 512,
+        "validation_loss_before": 4.428788612661495,
+        "validation_loss_after": 0.11641814094592279,
+        "keyword_hits_before": 0,
+        "keyword_hits_after": 8,
+        "peak_memory_bytes": 1753219072,
+        "peak_rss_bytes": 7084982272,
+        "adapter_bytes": 1316085,
+        "evaluation_scope": "training_facts_memorization"
+      },
+      "adapters_stored_on_server": [
+        {
+          "file_name": "adapter_config.json",
+          "bytes": 1157,
+          "checksum": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088"
+        },
+        {
+          "file_name": "adapter_model.safetensors",
+          "bytes": 1314928,
+          "checksum": "sha256:96d0db57aa64087d920883c64c457914635132b9e7f8bc382eb9dd7370de4d4e"
+        }
+      ],
+      "adapters_downloaded": {
+        "adapter_config.json": {
+          "bytes": 1157,
+          "sha256": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088"
+        },
+        "adapter_model.safetensors": {
+          "bytes": 1314928,
+          "sha256": "sha256:96d0db57aa64087d920883c64c457914635132b9e7f8bc382eb9dd7370de4d4e"
+        }
+      },
+      "downloads_match_server_checksums": true
+    },
+    {
+      "label": "lora_5_no_mmap_cold_jit",
+      "workload": "lora",
+      "agent": "same build as the previous run; the agent JIT cache directory was moved aside first (cold)",
+      "status": "succeeded",
+      "execution_validation": "PASSED",
+      "failure_code": null,
+      "timeline_utc": {
+        "claimed": "08:06:31",
+        "artifacts_ready": "08:06:34",
+        "offline_install_done_training_started": "08:07:33",
+        "succeeded": "08:08:22"
+      },
+      "durations_seconds": {
+        "artifacts": 3,
+        "offline_install": 59,
+        "training_child": 48,
+        "claim_to_result": 111
+      },
+      "jit_cache_after_run_mb": 626,
+      "training_metrics": {
+        "iters": 120,
+        "seconds": 3.5426954039139673,
+        "seconds_per_iter": 0.029522461699283062,
+        "lora_rank": 8,
+        "max_seq_length": 512,
+        "validation_loss_before": 4.428788612661495,
+        "validation_loss_after": 0.11641814094592279,
+        "keyword_hits_before": 0,
+        "keyword_hits_after": 8,
+        "peak_memory_bytes": 1753219072,
+        "peak_rss_bytes": 7203516416,
+        "adapter_bytes": 1316085,
+        "evaluation_scope": "training_facts_memorization"
+      },
+      "adapters_stored_on_server": [
+        {
+          "file_name": "adapter_config.json",
+          "bytes": 1157,
+          "checksum": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088"
+        },
+        {
+          "file_name": "adapter_model.safetensors",
+          "bytes": 1314928,
+          "checksum": "sha256:96d0db57aa64087d920883c64c457914635132b9e7f8bc382eb9dd7370de4d4e"
+        }
+      ],
+      "adapters_downloaded": {
+        "adapter_config.json": {
+          "bytes": 1157,
+          "sha256": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088"
+        },
+        "adapter_model.safetensors": {
+          "bytes": 1314928,
+          "sha256": "sha256:96d0db57aa64087d920883c64c457914635132b9e7f8bc382eb9dd7370de4d4e"
+        }
+      },
+      "downloads_match_server_checksums": true
+    }
+  ],
+  "findings": [
+    {
+      "finding": "uploaded adapters carried local paths",
+      "detail": "PEFT adapter_config.json base_model_name_or_path and the generated README.md named the staged base under the agent user home (MLX adapter_config.json likewise); both reached the server and downloads",
+      "fix": "training children record the base repo and dataset id and drop the PEFT card; fail closed with adapter_metadata_not_portable",
+      "verified": "lora_3 and later: files adapter_config.json + adapter_model.safetensors only, base_model_name_or_path Qwen/Qwen3-0.6B, no absolute path; MLX verified separately through the browser journey"
+    },
+    {
+      "finding": "each base load stalled about 2.5 minutes",
+      "detail": "not JIT: the first host->device copy from a memory-mapped safetensors region took 64-82 s per mapping on GB10 (297 MiB tensor: anonymous memory 0.05 s, mmap 81.6 s; whole-file read 0.32 s); a load with mmap 118.7/164.6 s, without 1.3/0.8 s",
+      "fix": "load the checkpoint with transformers disable_mmap",
+      "effect": "LoRA claim-to-result 423 s -> 88 s; process peak RSS +1.08 GB",
+      "follow_up": "measurement re-run with the fixed child (CUDA_TRAINING_SPARK_PRODUCT_LORA/QLORA.json) and nvidia-spark budgets raised: LoRA 9.0 -> 10.0 GiB, QLoRA 9.0 -> 9.5 GiB"
+    },
+    {
+      "finding": "JIT cache benefit",
+      "detail": "same product LoRA job with the persistent JIT cache moved aside: training child 48 s (cold) vs 25 s (lora_4, warm)"
+    }
+  ],
+  "determinism": "LoRA adapter_model.safetensors is byte-identical across lora_1, lora_3, lora_4 and lora_5 (same seed, data, settings); only adapter metadata changed",
+  "recommendation_at_run_time": "rank 1 cuda qwen3-0-6b-cuda-training, ctx 512, memory measured; lora_1..lora_5 ran before the re-measurement and showed 9.0 GiB",
+  "not_covered": [
+    "x86_64 discrete NVIDIA GPU training (no hardware)",
+    "browser UI on this host (owner API client used)",
+    "systemd user service on this host (process mode)"
+  ],
+  "recommendation_after_remeasure": {
+    "lora": "rank 1 cuda qwen3-0-6b-cuda-training bf16 ctx 512, est. memory 10.0 GiB, memory measured",
+    "qlora": "rank 1 cuda qwen3-0-6b-cuda-training nf4 ctx 512, est. memory 9.5 GiB, memory measured",
+    "checked": "live owner flow on the rebuilt stack; stopped at consent without --yes"
+  }
+}

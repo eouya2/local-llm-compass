@@ -105,9 +105,9 @@ class CudaTrainingRunner(MlxTrainingRunner):
     def _jit_cache(self):
         """Driver JIT cache shared by jobs of this exact runtime bundle, outside every job directory.
 
-        The pinned PyTorch wheels carry no cubins for GPUs newer than their last listed architecture
-        (GB10 is sm_121, the wheel stops at sm_120 + compute_120 PTX), so the driver compiles PTX at
-        first use. Inside the per-job HOME that ~10 minute compile was thrown away after every job.
+        The pinned PyTorch wheels stop at sm_120 + compute_120 PTX and GB10 is sm_121, so the driver
+        JIT-compiles part of the code at first use. Inside the per-job HOME that work was thrown away
+        after every job; kept here, a GB10 LoRA training child took 25 s instead of 48 s.
         The cache holds only driver-derived code for this bundle's pinned PTX.
         """
         path = self.workspace / "cuda-jit-cache" / self.spec["bundle_checksum"].removeprefix("sha256:")

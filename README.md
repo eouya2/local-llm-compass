@@ -150,7 +150,7 @@ HW-04의 첫 경로로 [명시적 로컬 CPU 실행기](agent/README.ko.md#hw-04
 | 설치·사용자 서비스 | 실제: macOS launchd, Linux `systemd --user`(arm64 컨테이너), DGX Spark 설치·같은 버전 갱신 | [OS 서비스 기록](docs/evidence/inf/OS_USER_SERVICE_INSTALL.json) |
 | 재연결·복구 | 실제: API 중단 후 재등록 없는 자동 재접속, lease 만료 → 중지 확인 → 재시도 성공, 전체 컨테이너 재생성 후 결과·어댑터 동일과 Mac·Spark 에이전트 자동 재접속, 계획에 없던 실제 네트워크 단절(GB10 학습 중 약 47분) 후 같은 자격 증명으로 자동 재접속·지연 중지 확인 | [복구 기록](docs/evidence/hw04/RESILIENCE_M5.json), [재생성 기록](docs/evidence/inf/RECREATE_RECONNECT_M5.json) |
 | 학습(Apple) | 실제: M5 Max MLX LoRA·QLoRA 제품 작업, 어댑터 서버 저장·다운로드 SHA-256 일치 | [학습 작업](docs/evidence/hw04/TRAINING_JOB_M5.json), [어댑터](docs/evidence/hw04/ADAPTER_DOWNLOAD_M5.json) |
-| 학습(NVIDIA GB10) | 실제: DGX Spark에서 제품 CUDA 실행기로 LoRA(bf16)·QLoRA(NF4), 전후 평가·새 base 재로딩 | [LoRA](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json), [QLoRA](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json) |
+| 학습(NVIDIA GB10) | 실제: DGX Spark에서 서버 lease 제품 작업으로 진단 → 추천 → 동의 → CUDA LoRA(bf16)·QLoRA(NF4) → 어댑터 업로드·다운로드 SHA-256 일치, 전후 평가·새 base 재로딩. 작업 중 찾은 mmap 로드 지연(작업 423초 → 88초)과 어댑터의 로컬 경로 노출을 고치고 다시 실측 | [제품 작업](docs/evidence/hw04/CUDA_TRAINING_SPARK_JOB.json), [LoRA 실측](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json), [QLoRA 실측](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json) |
 | 추천 정확도 | 실측 결과 재연(오프라인): 실측·외삽·적합 경로의 메모리 판정 오허용 0건, 다른 장비군 차용 2건 | [정확도 평가](docs/evidence/hw05/RECOMMENDATION_ACCURACY.json) |
 | 운영·릴리스 | 실제: DB 중단·에이전트 오프라인·디스크 부족·산출물 손상 런북, 백업 → 새 볼륨 복구, 릴리스 번들 설치·업그레이드·롤백 | [운영](docs/evidence/inf/OPERATIONS_RUNBOOK_M5.json), [릴리스](docs/evidence/inf/RELEASE_RC_M5.json) |
 | 수동 사양 미리보기 | 실제 스택: 스냅샷 생성·조회, 실행 불가 미리보기 추천, 계획 생성 거부 | [미리보기 기록](docs/evidence/snapshot/MANUAL_PREVIEW_COMPOSE.json) |
