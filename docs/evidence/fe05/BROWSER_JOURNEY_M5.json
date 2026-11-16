@@ -261,5 +261,33 @@
     "Safari/WebKit and Firefox engines",
     "screen-reader output (only accessible names and focus order were checked)",
     "QLoRA and chat mode through the browser (covered by API/E2E evidence elsewhere)"
-  ]
+  ],
+  "final_build_rerun": {
+    "source_commit": "8cef4df",
+    "workload": "inference",
+    "agent": "already connected PC chosen in the page",
+    "recommendation": {
+      "model": "qwen3-0-6b-mlx",
+      "seconds": 9.4,
+      "evidence": "메모리 실측\n속도 실측\n품질 실측"
+    },
+    "job": {
+      "status": "완료 · 실행 검증 통과",
+      "seconds_until_result": 22.6
+    },
+    "evidence_bundle": {
+      "schema": "evidence-bundle-v2",
+      "checksum": "sha256:2681108c1b7c1337769076a5a17f61ecb2d67b1b6da5f5d942bf511d9ecfb6d9"
+    },
+    "keyboard": {
+      "focus_on_load": "작업 이력 heading",
+      "after_title": {
+        "tag": "INPUT",
+        "label": "기존 작업 식별값"
+      },
+      "reverse_reaches": "가이드"
+    },
+    "layout_issues_total": 0,
+    "guide_viewport_check": "guide page at 1366px and 390px with the failure-code list expanded: no page overflow; mobile uses the stacked list"
+  }
 }
