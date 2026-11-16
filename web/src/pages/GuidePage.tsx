@@ -1,5 +1,6 @@
 import type { Candidate, HardwareReport, Plan } from '../api/types'
 import Guide from '../components/Guide'
+import { PublishingStatus } from '../components/GuideRevision'
 import { FAILURES, guideAnchor } from '../guide/content'
 
 type Props = { candidate: Candidate | null; report: HardwareReport | null; plan: Plan | null; onBack: () => void }
@@ -27,6 +28,11 @@ export default function GuidePage({ candidate, report, plan, onBack }: Props) {
       : <section className="card"><h2>설정별 안내</h2><p>기본 여정에서 후보를 선택하면 해당 후보·진단·동의한 계획을 기준으로 맞춤 안내가 표시됩니다. 기존 작업의 안내는 작업 이력의 상세에서 확인할 수 있습니다.</p>
         <details><summary>실패 코드별 해결 방법</summary><dl className="guide-terms">{FAILURES.map(entry => <div key={entry.code} id={guideAnchor(entry.code)}><dt>{entry.code} · {entry.title}</dt><dd>{entry.cause}<br />조치: {entry.action}</dd></div>)}</dl></details>
       </section>}
+    <section className="card" aria-label="가이드 발행 정보">
+      <h2>가이드 발행 정보</h2>
+      <p>각 안내에는 revision·발행일·상태·적용 조건(OS·runner/backend·모델 revision·설정 버전)과 실측(verified)·추정(estimated)·미검증(NOT_TESTED)·지원 안 함(unsupported) 표기가 붙습니다. 하드웨어 재현 검수와 추천 용어 검수는 해당 역할이 직접 기록하기 전까지 대기(pending)로 표시합니다.</p>
+      <PublishingStatus />
+    </section>
     <div className="wizard-actions"><button type="button" onClick={onBack}>← 진행 중이던 단계로</button></div>
   </section>
 }
