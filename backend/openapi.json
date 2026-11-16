@@ -21399,7 +21399,10 @@
             "then": {
               "properties": {
                 "profile_id": {
-                  "const": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+                  "enum": [
+                    "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64",
+                    "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+                  ]
                 },
                 "version": {
                   "const": "2.9.1+cu130"
@@ -21429,9 +21432,14 @@
                           ]
                         },
                         "execution_contexts": {
-                          "const": [
-                            "native_host",
-                            "wsl"
+                          "enum": [
+                            [
+                              "native_host",
+                              "wsl"
+                            ],
+                            [
+                              "native_host"
+                            ]
                           ]
                         },
                         "min_driver_version": {

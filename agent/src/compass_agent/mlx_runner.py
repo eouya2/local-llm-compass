@@ -217,7 +217,8 @@ def stage_mlx(spec, runtime_path, wheel_paths, model_paths, job_dir, draft_paths
         if is_cuda_training_request(spec):
             from .artifact_files import verify_linux_native_closure
 
-            verify_linux_native_closure(native_measurements, spec["python_environment"]["python_version"])
+            verify_linux_native_closure(native_measurements, spec["python_environment"]["python_version"],
+                                        runtime["architecture"])
         measurements["wheels"] = {"count": len(staged_wheels),
                                   "checks": sorted({check for item in checks for check in item})}
         identities, methods, model_read = _stage_files(model_dir, model_paths, files)

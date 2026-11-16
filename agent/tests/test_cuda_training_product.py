@@ -10,11 +10,12 @@ import pytest
 from compass_agent import runner_contract
 from compass_agent.cuda_training import CudaTrainingRunner, cleanup_cuda_training_run
 from compass_agent.cuda_training_contract import (
-    CUDA_REQUEST_KINDS, LOCAL_CUDA_TRAINING_REQUEST, PROFILE_ID, build_cuda_training_request,
+    CUDA_REQUEST_KINDS, LOCAL_CUDA_TRAINING_REQUEST, build_cuda_training_request,
     is_cuda_training_request, request_schema, runtime_bundle_checksum, wheel_identity,
 )
 from compass_agent.job_worker import JobRefused, JobSettings, JobWorker, authorize, lease_runtime, load_profiles
 from compass_agent.mlx_contract import model_checksum
+from compass_agent.plan_contracts.cuda_training_contract import PROFILE_AARCH64, PROFILE_X86_64, PROFILES
 from compass_agent.planning_validation import PlanError
 from compass_agent.runner_contract import validate_request
 from test_training import dataset_bytes
@@ -22,8 +23,8 @@ from test_training import dataset_bytes
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def lease():
-    profile = next(item for item in load_profiles() if item["id"] == PROFILE_ID)
+def lease(profile_id=PROFILE_X86_64):
+    profile = next(item for item in load_profiles() if item["id"] == profile_id)
     repo, revision = "Qwen/Qwen3-0.6B", "c1899de289a04d12100db370d81485cdf75e47ca"
     # Deliberately synthetic bytes: no framework or GPU execution is asserted here.
     files = [{"path": name, "source": f"https://huggingface.co/{repo}/resolve/{revision}/{name}",
@@ -45,25 +46,63 @@ def lease():
         "job": {"configuration": configuration, "dataset": dataset, "input": None}}
 
 
-def request(monkeypatch):
-    monkeypatch.setattr(runner_contract, "native_platform", lambda: ("linux", "x86_64"))
-    return authorize(lease(), load_profiles(), ("linux", "x86_64"), JobSettings())
+def request(monkeypatch, profile_id=PROFILE_X86_64):
+    platform = ("linux", PROFILES[profile_id]["architecture"])
+    monkeypatch.setattr(runner_contract, "native_platform", lambda: platform)
+    return authorize(lease(profile_id), load_profiles(), platform, JobSettings())
 
 
-def test_cuda_profile_request_uses_pytorch_not_mlx(monkeypatch):
-    spec, digest = request(monkeypatch)
+@pytest.mark.parametrize("profile_id", [PROFILE_X86_64, PROFILE_AARCH64])
+def test_cuda_profile_request_uses_pytorch_not_mlx(monkeypatch, profile_id):
+    architecture = PROFILES[profile_id]["architecture"]
+    spec, digest = request(monkeypatch, profile_id)
     assert is_cuda_training_request(spec)
+    assert spec["profile_id"] == profile_id
     assert "mlx" not in spec["schema_version"] and "mlx" not in spec["adapter"]
     assert spec["build"]["runtime"] == "pytorch"
     assert spec["runtime_environment"]["entrypoint"] == "python/bin/python3.13"
-    assert spec["python_environment"]["platform_tag"] == "manylinux_2_28_x86_64"
+    assert spec["python_environment"]["platform_tag"] == "manylinux_2_28_" + architecture
+    assert spec["runtime_artifact"]["architecture"] == architecture
+    assert all(item["architecture"] == architecture and item["source"].endswith(("any.whl", architecture + ".whl"))
+               for item in spec["runtime_extras"])
+    # WSL exists only for x86_64; aarch64 (DGX Spark) is native host only.
+    assert spec["accelerator"]["execution_contexts"] == (
+        ["native_host", "wsl"] if architecture == "x86_64" else ["native_host"])
     assert validate_request(spec) == digest
-    assert spec["bundle_checksum"] == runtime_bundle_checksum(lease()["runtime"])
+    assert spec["bundle_checksum"] == runtime_bundle_checksum(lease(profile_id)["runtime"])
 
 
-@pytest.mark.parametrize("change", ["rank", "quantization", "seed", "profile", "wheel", "dataset", "mlx", "prompt"])
-def test_cuda_recipe_and_all_runtime_pins_are_strict(monkeypatch, change):
-    spec, _ = request(monkeypatch)
+def test_profile_bundles_are_distinct_and_x86_64_identity_is_unchanged():
+    x86, arm = (runtime_bundle_checksum(lease(item)["runtime"]) for item in (PROFILE_X86_64, PROFILE_AARCH64))
+    # The x86_64 identity predates the aarch64 profile; generalizing must not re-pin it.
+    assert x86 == "sha256:e19eb3e6e5c10f8ed932480a2abd920dc8cd810434c416dc3b112e0f22fb65ca"
+    assert arm != x86
+    with pytest.raises(KeyError):
+        runtime_bundle_checksum(lease()["runtime"] | {"profile_id": "pytorch-unapproved"})
+
+
+@pytest.mark.parametrize("profile_id", [PROFILE_X86_64, PROFILE_AARCH64])
+def test_request_built_for_another_architecture_is_refused(monkeypatch, profile_id):
+    other = "x86_64" if PROFILES[profile_id]["architecture"] == "aarch64" else "aarch64"
+    value = lease(profile_id)
+    spec = build_cuda_training_request(value["runtime"], value["model"], request(monkeypatch, profile_id)[0]["training"],
+        512, ("linux", other), JobSettings(), "bf16", request_kind=LOCAL_CUDA_TRAINING_REQUEST)
+    with pytest.raises(PlanError, match="runtime_bundle_mismatch"):
+        validate_request(spec)
+
+
+def test_runtime_of_one_profile_cannot_claim_the_other_profile_id():
+    runtime = lease(PROFILE_X86_64)["runtime"] | {"profile_id": PROFILE_AARCH64}
+    with pytest.raises(PlanError, match="invalid_python_runtime"):
+        build_cuda_training_request(runtime, lease()["model"], {}, 512, ("linux", "aarch64"), JobSettings(), "bf16")
+
+
+@pytest.mark.parametrize("profile_id", [PROFILE_X86_64, PROFILE_AARCH64])
+@pytest.mark.parametrize("change", ["rank", "quantization", "seed", "profile", "cross_profile", "wheel",
+                                    "cross_wheel", "dataset", "mlx", "prompt", "wsl"])
+def test_cuda_recipe_and_all_runtime_pins_are_strict(monkeypatch, change, profile_id):
+    spec, _ = request(monkeypatch, profile_id)
+    other = PROFILE_AARCH64 if profile_id == PROFILE_X86_64 else PROFILE_X86_64
     if change == "rank":
         spec["training"]["lora_rank"] = 16
     elif change == "quantization":
@@ -72,8 +111,19 @@ def test_cuda_recipe_and_all_runtime_pins_are_strict(monkeypatch, change):
         spec["parameters"]["seed"] = 2
     elif change == "profile":
         spec["profile_id"] = "other"
+    elif change == "cross_profile":
+        spec["profile_id"] = other
     elif change == "wheel":
         spec["runtime_extras"][0]["checksum"] = "sha256:" + "f" * 64
+    elif change == "cross_wheel":
+        # Swap in the other architecture's exact pinned torch wheel.
+        pinned = next(item for item in lease(other)["runtime"]["extra_artifacts"]
+                      if wheel_identity(item["source"])[0] == "torch")
+        target = next(item for item in spec["runtime_extras"] if item["name"] == "torch")
+        target.update({key: pinned[key] for key in ("source", "checksum", "download_bytes", "installed_bytes")})
+    elif change == "wsl":
+        spec["accelerator"]["execution_contexts"] = (
+            ["native_host"] if profile_id == PROFILE_X86_64 else ["native_host", "wsl"])
     elif change == "dataset":
         spec["training"]["dataset"]["checksum"] = "sha256:" + "f" * 64
     elif change == "mlx":
@@ -91,6 +141,8 @@ def test_runtime_bundle_identity_includes_every_wheel_and_recipe():
         value = copy.deepcopy(runtime)
         if mutation == "extra_artifacts":
             value[mutation][0]["checksum"] = "sha256:" + "b" * 64
+        elif mutation == "profile_id":
+            value[mutation] = PROFILE_AARCH64  # same bytes under the other profile's projection rules
         elif mutation == "accelerator":
             value[mutation]["min_driver_version"] = "999.0"
         else:
@@ -229,25 +281,29 @@ def test_local_measurement_request_is_not_a_server_lease(monkeypatch, tmp_path):
         validate_request(changed)
 
 
-def test_cuda_schema_artifacts_have_strict_linux_x86_64_constants():
+def test_cuda_schema_artifacts_admit_only_the_two_linux_profile_architectures():
     for kind in CUDA_REQUEST_KINDS:
         schema = request_schema(kind)
         properties = schema["properties"]
+        assert properties["profile_id"] == {"enum": sorted([PROFILE_AARCH64, PROFILE_X86_64])}
         for artifact in (properties["runtime_artifact"], properties["runtime_extras"]["items"]):
             rules = artifact["allOf"][1]["properties"]
             assert rules["os"] == {"const": "linux"}
-            assert rules["architecture"] == {"const": "x86_64"}
+            assert rules["architecture"] == {"enum": ["aarch64", "x86_64"]}
 
 
-@pytest.mark.parametrize("artifact,key,value", [
-    ("runtime_artifact", "os", "macos"), ("runtime_artifact", "architecture", "aarch64"),
-    ("wheel", "os", "macos"), ("wheel", "architecture", "aarch64"),
+@pytest.mark.parametrize("artifact,key,value,code", [
+    ("runtime_artifact", "os", "macos", "invalid_runner_request"),
+    ("runtime_artifact", "architecture", "aarch64", "runtime_bundle_mismatch"),
+    ("runtime_artifact", "architecture", "riscv64", "invalid_runner_request"),
+    ("wheel", "os", "macos", "invalid_runner_request"),
+    ("wheel", "architecture", "aarch64", "runtime_bundle_mismatch"),
 ])
-def test_cuda_request_rejects_non_linux_artifact_platforms(monkeypatch, artifact, key, value):
+def test_cuda_request_rejects_non_profile_artifact_platforms(monkeypatch, artifact, key, value, code):
     spec, _ = request(monkeypatch)
     target = spec["runtime_extras"][0] if artifact == "wheel" else spec[artifact]
     target[key] = value
-    with pytest.raises(PlanError, match="invalid_runner_request"):
+    with pytest.raises(PlanError, match=code):
         validate_request(spec)
 
 
@@ -258,10 +314,17 @@ def test_cuda_request_and_bundle_bind_the_fixed_runtime_projection(monkeypatch):
     assert spec["runtime_projection"] == bundle.RUNTIME_PROJECTION
     runtime = lease()["runtime"]
     original = runtime_bundle_checksum(runtime)
-    changed_rules = copy.deepcopy(bundle.CUDA_TRAINING_WHEEL_RUNPATH_REWRITES)
-    changed_rules["bitsandbytes/libbitsandbytes_cuda130.so"]["replacement"] = "$ORIGIN/other"
-    monkeypatch.setattr(bundle, "CUDA_TRAINING_WHEEL_RUNPATH_REWRITES", changed_rules)
+    arm = lease(PROFILE_AARCH64)["runtime"]
+    arm_original = runtime_bundle_checksum(arm)
+    changed_rules = copy.deepcopy(bundle.PROFILES)
+    changed_rules[PROFILE_X86_64]["wheel_runpath_rewrites"]["bitsandbytes/libbitsandbytes_cuda130.so"][
+        "replacement"] = "$ORIGIN/other"
+    monkeypatch.setattr(bundle, "PROFILES", changed_rules)
     assert runtime_bundle_checksum(runtime) != original
+    # One profile's projection rules never move the other profile's identity.
+    assert runtime_bundle_checksum(arm) == arm_original
+    changed_rules[PROFILE_AARCH64]["wheel_tag_exceptions"] = {}
+    assert runtime_bundle_checksum(arm) != arm_original
     spec["runtime_projection"] = "unapproved-projection"
     with pytest.raises(PlanError, match="invalid_runner_request"):
         validate_request(spec)

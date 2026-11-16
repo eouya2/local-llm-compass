@@ -47,6 +47,8 @@ catalog = load_catalog("contracts/rec06/catalog.json")
 
 Linux x86_64/WSL2 NVIDIA의 LoRA·QLoRA 제품 경로는 고정 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64` recipe, safetensors snapshot과 `config-v1` 학습 설정으로 연결한 개발 경로입니다. 해당 네 행의 구현 상태는 `development_only`, 실행 검증은 계속 `NOT_TESTED`입니다. 동일한 전체 runtime bundle·모델·데이터셋·설정·외장 GPU에 묶인 실제 학습 측정이 있어야 후보로 허용하며, RTX의 추론 측정이나 Spark 공유 메모리 학습 결과로 대체하지 않습니다. 버전·바이트 pin은 상위 검토용 소스 commit과 구분해 [학습 안내](../backend/TRAINING.ko.md)와 [실제 wheel receipt](../docs/evidence/hw04/CUDA_LINUX_WHEEL_RECEIPT.json)를 따릅니다.
 
+DGX Spark(`nvidia-spark`)의 LoRA·QLoRA 행은 고정 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64` recipe에 연결한 개발 경로로 `support:"conditional"`, `implementation:"development_only"`이며 실행 검증은 `NOT_TESTED`다. 같은 GB10 host(CPU·GPU·driver·공유 시스템 pool)에서 전체 bundle·모델·데이터셋·설정에 묶인 통합 메모리 학습 실측(allocator 예약 peak + 프로세스 peak RSS)이 있을 때만 후보가 된다. Spark 추론 결과나 x86_64 외장 GPU 학습 결과는 이 행을 승인하지 않는다.
+
 플랫폼 ID는 조회용 profile이며 HW-01 원본 enum이나 보고서 ID가 아니다.
 BE/HW가 소유권을 검사한 보고서에서 OS/architecture/execution_context,
 runtime backend, GPU vendor/device_kind와 runtime→device→pool 관계를 대조해야 한다.

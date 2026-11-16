@@ -3,6 +3,9 @@
 Uses the product's strict snapshot/recipe validation, pinned HTTPS cache, offline
 wheel preparation and CUDA runner under an explicitly approved LOCAL measurement.
 Requires this checkout's installed agent (-e ./agent), not a manually installed GPU framework. No driver/system package changes.
+The profile follows this machine's architecture: Linux x86_64 (native/WSL) records the
+discrete device's dedicated VRAM; Linux aarch64 (DGX Spark GB10, native only) records the
+unified system-memory pool that HW-01 links to both the CPU and the GPU.
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ from compass_agent.cli import write_report
 from compass_agent.collect import collect
 from compass_agent.cuda_training import CudaTrainingRunner
 from compass_agent.cuda_training_contract import (
-    LOCAL_CUDA_TRAINING_REQUEST, PROFILE_ID, build_cuda_training_request, runtime_bundle_checksum,
+    LOCAL_CUDA_TRAINING_REQUEST, architecture_profile, build_cuda_training_request, runtime_bundle_checksum,
 )
 from compass_agent.job_worker import JobSettings, LocalExecutor, lease_runtime, load_profiles
 from compass_agent.mlx_contract import model_checksum
@@ -68,17 +71,19 @@ def dataset_grant(directory):
     return dataset, grant
 
 
-def hardware_platform(report, evidence):
-    system = report["system"]
-    platform = {key: observed(system[key], str) for key in ("os", "architecture", "execution_context")}
-    if (platform["os"], platform["architecture"]) != ("linux", "x86_64") or platform["execution_context"] not in {"native_host", "wsl"}:
-        raise PlanError("measurement_platform_unsupported")
-    platform["cpu_model"] = observed(report["cpu"]["model"], str)
+CONTEXTS = {"x86_64": {"native_host", "wsl"}, "aarch64": {"native_host"}}
+UNIFIED_MEMORY_METRIC = "pytorch_cuda_max_memory_reserved_plus_process_peak_rss"
+
+
+def _nvidia_devices(report, evidence):
+    return [device for device in report["gpu_inventory"]["devices"]
+            if device.get("vendor", {}).get("value") == "nvidia"
+            and device.get("model", {}).get("value") == evidence["device"]]
+
+
+def _discrete(report, evidence):
     matches = []
-    for device in report["gpu_inventory"]["devices"]:
-        if (device.get("vendor", {}).get("value") != "nvidia"
-                or device.get("model", {}).get("value") != evidence["device"]):
-            continue
+    for device in _nvidia_devices(report, evidence):
         pools = [pool for pool in report["memory"]["pools"]
                  if pool["id"] in device["memory_pool_ids"] and pool["kind"] == "dedicated_vram"]
         for pool in pools:
@@ -91,21 +96,54 @@ def hardware_platform(report, evidence):
     kind = device.get("device_kind", {})
     if kind.get("status") == "observed" and kind.get("value") != "discrete":
         raise PlanError("measurement_discrete_vram_not_observed")
+    return device, {"device_kind": "discrete", "dedicated_vram_total_bytes": total}
+
+
+def _unified(report, evidence):
+    """The one execution-environment shared_system pool HW-01 links to the CPU and this GPU.
+
+    GB10 has no framebuffer (NVML memory queries are unsupported), so the CUDA device's own
+    total is not a VRAM size and is never compared; device_kind may be unknown, never discrete.
+    """
+    cpu_pools = set(report["cpu"]["memory_pool_ids"])
+    matches = []
+    for device in _nvidia_devices(report, evidence):
+        matches += [(device, pool) for pool in report["memory"]["pools"]
+                    if pool["id"] in device["memory_pool_ids"] and pool["id"] in cpu_pools
+                    and pool["kind"] == "shared_system" and pool["scope"] == "execution_environment"]
+    if len(matches) != 1:
+        raise PlanError("measurement_unified_memory_not_observed")
+    device, pool = matches[0]
+    kind = device.get("device_kind", {})
+    if kind.get("status") == "observed" and kind.get("value") == "discrete":
+        raise PlanError("measurement_unified_memory_not_observed")
+    return device, {"memory_pool_kind": "shared_system",
+                    "shared_memory_total_bytes": observed(pool["total_bytes"], int)}
+
+
+def hardware_platform(report, evidence, architecture):
+    system = report["system"]
+    platform = {key: observed(system[key], str) for key in ("os", "architecture", "execution_context")}
+    if ((platform["os"], platform["architecture"]) != ("linux", architecture)
+            or platform["execution_context"] not in CONTEXTS[architecture]):
+        raise PlanError("measurement_platform_unsupported")
+    platform["cpu_model"] = observed(report["cpu"]["model"], str)
+    device, memory = (_unified if architecture == "aarch64" else _discrete)(report, evidence)
     if observed(device["driver_version"], str) != evidence["driver_version"]:
         raise PlanError("measurement_driver_changed")
     platform.update(gpu_model=observed(device["model"], str), driver_version=observed(device["driver_version"], str),
-        device_kind="discrete", dedicated_vram_total_bytes=total,
-        compute_capability=".".join(map(str, evidence["compute_capability"])))
+        **memory, compute_capability=".".join(map(str, evidence["compute_capability"])))
     return platform
 
 
 def measure(args):
     os.umask(0o077)
     platform = native_platform()
-    if platform != ("linux", "x86_64"):
+    if platform[0] != "linux" or platform[1] not in CONTEXTS:
         raise PlanError("measurement_platform_unsupported")
+    profile_id = architecture_profile(platform[1])
     profiles = load_profiles()
-    profile = next((item for item in profiles if item["id"] == PROFILE_ID), None)
+    profile = next((item for item in profiles if item["id"] == profile_id), None)
     if profile is None:
         raise PlanError("invalid_cuda_training_profile")
     runtime = lease_runtime(profile)
@@ -163,18 +201,19 @@ def measure(args):
         manifest = runner.wait()
         if manifest["state"] != "succeeded":
             raise PlanError(manifest.get("error") or manifest["state"])
-        # Collect fresh host facts and tie discrete VRAM to the CUDA process's actual device.
+        # Collect fresh host facts and tie the memory topology to the CUDA process's actual device.
         report = collect()
-        measured_platform = hardware_platform(report, manifest["evidence"])
+        measured_platform = hardware_platform(report, manifest["evidence"], platform[1])
         from compass_agent.normalize import now
         measurement = {"schema_version": "cuda-training-measurement-v1", "collected_at": now(),
-            "runtime": {"profile_id": PROFILE_ID, "bundle_checksum": runtime_bundle_checksum(runtime)},
+            "runtime": {"profile_id": profile_id, "bundle_checksum": runtime_bundle_checksum(runtime)},
             "model": {key: model[key] for key in ("model_id", "revision", "checksum")},
             "dataset": {key: dataset[key] for key in ("dataset_id", "revision", "checksum")},
             "platform": measured_platform, "configuration": configuration,
             "training_metrics": manifest["training"], "artifacts": runner.adapter_artifacts(),
             "status": "succeeded", "adapter_reload_verified": True, "server_consent_verified": False,
-            "memory_metric": manifest["evidence"]["memory_metric"]}
+            "memory_metric": (UNIFIED_MEMORY_METRIC if "shared_memory_total_bytes" in measured_platform
+                              else manifest["evidence"]["memory_metric"])}
         # Preserve the actual checked/reloaded adapters before disposable job cleanup.
         destination = args.output.with_name(args.output.stem + "-adapters")
         if destination.exists() or args.output.exists():
@@ -219,8 +258,9 @@ def main():
         print(json.dumps({"status": "failed", "error": getattr(error, "code", "measurement_input_or_io_failed")}), file=sys.stderr)
         return 1
     print(json.dumps({"status": result["status"], "workload": args.workload,
-                      "memory_metric": result["memory_metric"],
-                      "peak_cuda_bytes": result["training_metrics"]["peak_memory_bytes"]}))
+                      "profile_id": result["runtime"]["profile_id"], "memory_metric": result["memory_metric"],
+                      "peak_cuda_bytes": result["training_metrics"]["peak_memory_bytes"],
+                      "peak_rss_bytes": result["training_metrics"]["peak_rss_bytes"]}))
     return 0
 
 
