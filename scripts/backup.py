@@ -50,7 +50,9 @@ def private_file(path):
     return open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
 
 
-def create_backup(compose, output_root, now=None):
+def create_backup(compose, output_root, now=None, restart_api=True):
+    """restart_api=False leaves a stopped api stopped after a successful backup (upgrades), so nothing
+    is written between the backup and the new version; a failed backup always restarts it."""
     if not compose.running(ops.DB_SERVICE):
         raise ops.OpsError("db service is not running; start it with `docker compose up -d --wait db`")
     now = now or datetime.now(timezone.utc)
@@ -61,6 +63,7 @@ def create_backup(compose, output_root, now=None):
     image = compose.service_image(ops.DB_SERVICE)
     stopped_api = compose.running("api")
     volumes = []
+    done = False
     try:
         if stopped_api:
             compose("stop", "api")
@@ -77,8 +80,9 @@ def create_backup(compose, output_root, now=None):
             with private_file(destination / relative) as stream:
                 ops.helper(image, volume, "tar -C /data -cf - .", stdout=stream)
             volumes.append({"name": logical, "file": relative, "files": listing})
+        done = True
     finally:
-        if stopped_api:
+        if stopped_api and (restart_api or not done):
             compose("start", "api")
     files = {path.relative_to(destination).as_posix(): ops.file_entry(path)
              for path in sorted(destination.rglob("*")) if path.is_file()}

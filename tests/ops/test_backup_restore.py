@@ -49,6 +49,17 @@ def test_backup_restarts_api_when_the_dump_fails(tmp_path, volumes):
     assert compose.running("api")
 
 
+@pytest.mark.parametrize("fail,running_after", [(None, False), ("pg_dump", True)])
+def test_backup_for_an_upgrade_keeps_the_writer_stopped_unless_it_failed(tmp_path, volumes, fail, running_after):
+    compose = FakeCompose()
+    compose.fail = fail
+    try:
+        backup.create_backup(compose, tmp_path, now=NOW, restart_api=False)
+    except ops.OpsError:
+        assert fail
+    assert compose.running("api") is running_after
+
+
 def test_backup_refuses_a_stopped_database(tmp_path, volumes):
     with pytest.raises(ops.OpsError, match="db service is not running"):
         backup.create_backup(FakeCompose(running=("api",)), tmp_path, now=NOW)
