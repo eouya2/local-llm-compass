@@ -1,7 +1,8 @@
 # REC-01 지원 행렬 초안 v0.1
 
+추론 메모리 계산식, CPU/unified/discrete pool 구분 및 실제 연결 전제는 [REC-02.md](REC-02.md)를 참고한다.
 규칙 기반 선택 함수와 고정 fixture, 실제 adapter 인계 조건은 [REC-08.md](REC-08.md)를 참고한다.
-REC-08 전체 회귀를 포함하려면 `python -m pytest tests -q`로 실행한다.
+REC-02·REC-08 회귀를 포함한 전체 검사는 `python -m pytest tests -q`로 실행한다.
 
 플랫폼별 소스·라이선스·runner 계약 초안과 남은 연동 조건은 [REC-06.md](REC-06.md)를 참고한다.
 
