@@ -4,7 +4,7 @@
 
 ## 시연 장비와 실측 기대값
 
-전제: #77–#81이 모두 병합된 스택이다(MLX 런타임, llama.cpp 추측 디코딩, 대화 모드, 추천 입력 `9f2003f`).
+전제: 최종 통합 브랜치(`integration/final-delivery`)의 스택이다(MLX 런타임, llama.cpp 추측 디코딩, 대화 모드, 한 명령 설치, LoRA/QLoRA 학습과 어댑터 다운로드, Spark GB10 CUDA 학습 실측 반영).
 
 | 장비 | 감지 | 추천 1순위 (quality) | 실측 (HW-05, `docs/evidence/hw05/MODEL_MATRIX.ko.md`) |
 | --- | --- | --- | --- |
@@ -31,26 +31,19 @@ docker compose up -d --build --wait
 - 추천 입력은 `config/rec08-cpu-inputs.demo.json`을 쓴다(HW-05 실측에서 생성).
 - 브라우저 주소: `http://127.0.0.1:18080`
 
-## 2. 각 장비에서 agent 실행
+## 2. 각 장비에서 agent 설치(한 명령)
 
-웹의 **"이 PC 연결"**에서 PC를 등록하면 일회용 secret과 명령이 한 번 표시된다.
-- 서버와 **같은 장비(M5)**: 표시된 명령을 그대로 실행한다.
-- **원격 장비(Spark, WSL2)**: 서버 포트가 loopback 전용이므로 원격 장비 쪽 같은 포트로 reverse tunnel을 연다.
+웹의 **"이 PC 연결"**에서 PC를 등록하고 설치 범위에 동의하면 OS별 명령(또는 `.command`/`.sh` 파일)과 10분짜리 일회용 설치 코드가 나온다. 명령을 터미널에 붙여 넣고, 숨김 입력창에 코드를 입력한다. 독립 Python·agent를 사용자 폴더에 설치하고 사용자 서비스(macOS launchd, Linux `systemd --user`)로 실행한다. 수동 pip 설치·관리자 권한은 필요 없다. 화면이 연결을 자동으로 확인한다.
+
+- **원격 장비(Spark, WSL2)**: 서버 포트가 loopback 전용이므로 먼저 원격 장비 쪽 같은 포트로 reverse tunnel을 연 뒤, 원격 장비 터미널에서 같은 명령을 실행한다.
 
 ```bash
 # M5에서 (원격 장비의 127.0.0.1:18080 → M5의 웹)
 ssh -N -o ExitOnForwardFailure=yes -R 127.0.0.1:18080:127.0.0.1:18080 <spark|wsl>
 ```
 
-```bash
-# 원격 장비에서 (임시 폴더, 시스템 변경 없음)
-python3 -m venv /tmp/llmc-venv && /tmp/llmc-venv/bin/pip install './agent[plan]'
-/tmp/llmc-venv/bin/python -m compass_agent connect --server-url http://127.0.0.1:18080 \
-  --allow-insecure-loopback --host-id <host> --runner-id <runner> --heartbeat-interval 5 \
-  --enrollment-secret-stdin --job-workspace <빈 개인 폴더>    # secret은 stdin으로
-```
-
-- secret은 **10분 안에** 사용해야 한다.
+- 연결 중 heartbeat가 자격 증명을 갱신하고, 서버·네트워크가 잠시 끊겨도 서비스가 스스로 다시 연결한다.
+- 에이전트를 설치하기 전이라면 **에이전트 없이 사양 입력으로 미리보기**로 OS·RAM만 입력해 실행 불가 미리보기 추천을 보여 줄 수 있다.
 - GPU 감지에는 Fastfetch가 필요 없다(nvidia-smi, DRM, system_profiler).
 
 ## 3. 웹에서 시연
@@ -65,6 +58,14 @@ python3 -m venv /tmp/llmc-venv && /tmp/llmc-venv/bin/pip install './agent[plan]'
 - 추천 후보 중 이 PC에서 이미 실행해 본 조합(같은 모델·실행 엔진·문맥 길이)에는 **"이 PC 실측 N tok/s"**가 붙는다. 리허설에서 한 번 실행해 두면 데모 때 바로 보인다. 추천 순서에는 영향을 주지 않는다.
 
 비교용으로 같은 장비에서 CPU 후보를 골라 실행하면 속도 차이를 보여 줄 수 있다.
+
+### LoRA/QLoRA 학습
+
+작업 유형에서 **LoRA 학습** 또는 **QLoRA 학습**을 고르면 추천 화면에 학습 데이터셋(`compass-ko-sample-v1`, CC0)이 나온다. 추천은 그 장비에서 실측된 학습 설정만 후보로 낸다.
+- M5: MLX 0.6B LoRA(8bit)·1.7B/4B/8B QLoRA(4bit). 0.6B LoRA는 1분 안팎에 끝난다.
+- Spark(GB10): PyTorch CUDA 0.6B LoRA(bf16)·QLoRA(NF4). **첫 학습은 GPU 커널 JIT 컴파일 때문에 10분 이상 걸린다**(GB10용 커널이 PyTorch 빌드에 없음). 리허설에서 한 번 실행하면 이후 작업은 캐시를 재사용한다.
+- 결과 화면에서 학습 전후 키워드 적중률·검증 손실, 같은 프롬프트의 전후 답변, 메모리·시간을 보여 준다. 이 평가는 학습 사실 암기 확인이며 일반 성능 향상이 아니다.
+- **작업 이력**에서 어댑터 파일(`adapters.safetensors`, `adapter_config.json`)을 내려받고 SHA-256을 확인할 수 있다. 증적 번들(v2)에는 재현 정보가 들어 있다.
 
 ### 대화 모드
 
@@ -105,6 +106,7 @@ WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority qualit
 
 ## 알려진 한계
 - **Windows 네이티브 실행기 없음:** WSL2에서 실행한다. WSL2의 AMD/Intel GPU는 사용하지 않는다(REC-06).
-- **NVIDIA 외장 GPU 메모리 근거:** Spark CUDA 버퍼에서 빌려 와서 신뢰도가 `low`다. RTX 4080 실측은 #62에서 진행한다.
+- **NVIDIA 외장 GPU(x86_64·WSL2) 학습:** 장비가 없어 실측하지 않았다(`NOT_TESTED`). 추천도 그 조합의 학습 후보를 내지 않는다. 외장 GPU 추론 메모리 근거는 RTX 4080 실측 범위로만 쓴다.
+- **Spark 학습 메모리 근거:** GB10 실측(PyTorch 할당 예약 + 프로세스 RSS, 통합 메모리)이며 같은 GB10·드라이버·메모리 총량에서만 재사용한다.
 - **작은 모델의 품질:** 0.6B 같은 작은 모델은 답변 품질이 낮다(정답률 0.42). 시연에는 quality 우선 결과(14B/4B)를 쓴다.
 - **품질 점수의 해상도:** 표본 400문항이라 4B와 8B, 8B와 14B는 95% 신뢰구간이 겹친다. 한국어 정답률은 모든 모델에서 영어보다 5.5–14점 낮다.

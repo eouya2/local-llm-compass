@@ -1,0 +1,21 @@
+{
+  "schema_version": "recreate-reconnect-proof-v1",
+  "recorded_at": "2026-11-16T06:00:00Z",
+  "stack": "docker compose web+api+postgres (final integration build), `down` then `up --wait` keeping named volumes (postgres_data, run_artifacts)",
+  "agents": [
+    "macOS arm64 agent installed by the product installer (process service mode)",
+    "DGX Spark linux-aarch64 agent installed by the product installer through a reverse tunnel (process service mode)"
+  ],
+  "result": {
+    "recreate_seconds": 17.5,
+    "jobs_compared": [
+      "browser inference job (MLX)",
+      "browser LoRA job (MLX)"
+    ],
+    "job_and_result_json_identical_after_recreate": true,
+    "adapter_download_after_recreate_sha256_matches": true,
+    "agents_online_again_without_reinstall_or_reenrollment": true,
+    "seconds_until_both_online": 17.7
+  },
+  "scope": "Server outage of the whole stack while agents were idle; the outage during a running job is covered by RESILIENCE_M5.json."
+}

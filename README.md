@@ -140,6 +140,22 @@ HW-04의 첫 경로로 [명시적 로컬 CPU 실행기](agent/README.ko.md#hw-04
 - **한국어 맞춤 가이드:** 선택한 OS·실행기·모델·설정에 맞춘 설치·실행·결과 해석·오류 해결 안내와 실패 코드별 조치를 제공합니다. 각 콘텐츠는 revision·발행일·철회 사유·적용 조건·검증 수준(verified/estimated/NOT_TESTED/unsupported)을 기록하며, 하드웨어·추천 역할의 사람 검수는 기록 전까지 `pending`으로 표시합니다([발행 절차](docs/GUIDE_PUBLISHING.ko.md)).
 - **작업 복구:** lease가 만료된 작업은 실행하던 agent가 프로세스 정리를 확인한 뒤 서버에 중지를 알리고(`stop-confirmation`), 그 다음에야 재시도할 수 있습니다. 운영 중 장애 대응·백업/복구·릴리스 절차는 [운영 안내](docs/OPERATIONS.ko.md)·[릴리스 안내](docs/RELEASE.ko.md)를 따릅니다.
 
+### 최종 검증 현황
+
+2026-11-16 최종 통합 브랜치 기준입니다. "실제"는 실기기·실제 스택에서 실행한 결과이고, fixture·모의 응답은 따로 표시합니다.
+
+| 영역 | 확인한 범위 | 근거 |
+| --- | --- | --- |
+| 전체 사용자 여정(브라우저) | 실제: 컨테이너 Chromium으로 PC 등록 → 설치 코드로 실제 설치 → 진단 → 추천 → 동의 → MLX 추론(빈 캐시에서 모델 다운로드)·LoRA → 이력·증적 v2·어댑터 다운로드, 데스크톱·모바일 레이아웃·키보드 초점 | [브라우저 기록](docs/evidence/fe05/BROWSER_JOURNEY_M5.json) |
+| 설치·사용자 서비스 | 실제: macOS launchd, Linux `systemd --user`(arm64 컨테이너), DGX Spark 설치·같은 버전 갱신 | [OS 서비스 기록](docs/evidence/inf/OS_USER_SERVICE_INSTALL.json) |
+| 재연결·복구 | 실제: API 중단 후 재등록 없는 자동 재접속, lease 만료 → 중지 확인 → 재시도 성공, 전체 컨테이너 재생성 후 결과·어댑터 동일과 Mac·Spark 에이전트 자동 재접속 | [복구 기록](docs/evidence/hw04/RESILIENCE_M5.json), [재생성 기록](docs/evidence/inf/RECREATE_RECONNECT_M5.json) |
+| 학습(Apple) | 실제: M5 Max MLX LoRA·QLoRA 제품 작업, 어댑터 서버 저장·다운로드 SHA-256 일치 | [학습 작업](docs/evidence/hw04/TRAINING_JOB_M5.json), [어댑터](docs/evidence/hw04/ADAPTER_DOWNLOAD_M5.json) |
+| 학습(NVIDIA GB10) | 실제: DGX Spark에서 제품 CUDA 실행기로 LoRA(bf16)·QLoRA(NF4), 전후 평가·새 base 재로딩 | [LoRA](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json), [QLoRA](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json) |
+| 추천 정확도 | 실측 결과 재연(오프라인): 실측·외삽·적합 경로의 메모리 판정 오허용 0건, 다른 장비군 차용 2건 | [정확도 평가](docs/evidence/hw05/RECOMMENDATION_ACCURACY.json) |
+| 운영·릴리스 | 실제: DB 중단·에이전트 오프라인·디스크 부족·산출물 손상 런북, 백업 → 새 볼륨 복구, 릴리스 번들 설치·업그레이드·롤백 | [운영](docs/evidence/inf/OPERATIONS_RUNBOOK_M5.json), [릴리스](docs/evidence/inf/RELEASE_RC_M5.json) |
+| 수동 사양 미리보기 | 실제 스택: 스냅샷 생성·조회, 실행 불가 미리보기 추천, 계획 생성 거부 | [미리보기 기록](docs/evidence/snapshot/MANUAL_PREVIEW_COMPOSE.json) |
+
+**검증하지 못한 범위:** x86_64 NVIDIA 외장 GPU의 CUDA 학습(장비 없음, `NOT_TESTED`), AMD GPU 가속, Windows 네이티브 실행, Safari·Firefox 브라우저, 하드웨어·추천 역할의 사람 검수 기록, GitHub Actions 실행 기록(결제 제한).
 
 ### 팀 간에 주고받을 공통 데이터
 
@@ -166,7 +182,7 @@ M1에서 이 데이터의 필수 필드·버전·오류 형식·고정 예제와
 | CPU | 호스트 llama.cpp + GGUF 소형 모델 | 첫 실제 학습 대상에서 제외; 작업별 가능성 판단은 제공 | 최소 필수 실제 실행 경로. 대상 OS·아키텍처를 M1에서 정하고 실측 기록 |
 | Apple Silicon | macOS 네이티브 MLX-LM | MLX-LM의 LoRA / 양자화 모델 LoRA | 장비·모델 지원 조합을 확보하면 검증. Docker VM 감지를 Mac GPU 증거로 쓰지 않음 |
 | 일반 NVIDIA dGPU | Linux 우선, WSL2 별도 검증; worker의 llama.cpp CUDA 백엔드 | PyTorch + Transformers + PEFT, QLoRA에는 bitsandbytes 추가 | 전용 VRAM을 host RAM과 분리하고 단일 GPU의 드라이버·컨테이너 접근·각 작업을 검증. 네이티브 Windows 실행은 첫 범위 밖 |
-| NVIDIA DGX Spark 등 ARM64 SoC | ARM64 패키지와 실제 OS/runtime가 맞을 때 조건부 추론 | 실제 호환 조합을 확보한 작업만 조건부 검증 | CPU/GPU 공유 memory pool을 중복 합산하지 않고 공식 사양·실측 가용량을 분리 |
+| NVIDIA DGX Spark 등 ARM64 SoC | ARM64 llama.cpp CUDA 추론(GB10 실측) | 고정 aarch64 PyTorch CUDA LoRA·NF4 QLoRA(GB10 실측) | CPU/GPU 공유 memory pool을 중복 합산하지 않고, 학습 예산은 PyTorch 할당 예약 + 프로세스 RSS로 같은 GB10·드라이버·pool 총량에서만 재사용 |
 | AMD integrated/APU | 정확한 GPU/gfx target·OS·driver에 맞는 ROCm/HIP 또는 Vulkan 경로를 조건부 평가 | backend와 모델 형식이 실제로 지원되는 조합만 검증 | CPU와의 공유 memory 관계를 확인하고, WSL guest 관측값을 host 공유 메모리로 확대 해석하지 않음 |
 | AMD discrete GPU | 전용 VRAM 기반 ROCm/HIP 또는 Vulkan 경로를 조건부 평가 | 제품·OS·driver·framework가 맞는 작업만 검증 | 모든 AMD GPU의 추론·학습 지원을 일괄 주장하지 않고 실제 조합별 `NOT_TESTED`/결과를 기록 |
 
@@ -249,7 +265,7 @@ CPU는 GPU가 없는 사용자의 필수 기본 경로이고 Apple, 일반 NVIDI
 | [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) / [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | NVIDIA/AMD 메모리 API·driver 보강 구현 | Spark의 NVML driver/메모리 API 오류와 WSL의 AMD SMI 부재 처리 실측; GPU 메모리 조회 성공은 미검증 |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | 필수 CPU 추론 adapter, CUDA 추론 경로 | 연동 코드, 고정 버전·라이선스, 소형 모델 실행 로그 |
 | [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | M5 Max 4종 학습 재측정 및 제품 LoRA·QLoRA 작업 성공, 전후 응답·adapter checksum 기록 |
-| [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | 별도 네이티브 CUDA LoRA / NF4 QLoRA 검증 | Spark 학습·adapter 저장·새 base 재로딩 성공; 제품 CUDA dispatch는 미연결 |
+| [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | 제품 CUDA LoRA / NF4 QLoRA 실행기 | DGX Spark GB10에서 제품 실행기로 LoRA·QLoRA 학습·adapter 저장·새 base 재로딩 성공([LoRA](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json)·[QLoRA](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json)); x86_64 외장 GPU는 미실측 |
 | [huggingface_hub](https://github.com/huggingface/huggingface_hub) | Hugging Face 모델 찾기: 신뢰 게시자 검색·파일 메타데이터·GGUF/safetensors 헤더 Range 읽기 (`backend/model_discovery.py`) | 2.4.x·Apache-2.0 기록, 기록한 HF 응답 기반 테스트, huggingface.co 실제 검색과 curated 10개 재현 |
 
 최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch·psutil의 공통 진단은 연동·실측 증거를 남겼으며 llama.cpp CPU 추론은 별도 실행 목표입니다. Metal은 OS API여서 오픈소스 도입 건수로 세지 않고, `nvidia-ml-py` 공개 래퍼와 드라이버의 NVML도 구분합니다. 목록·dependency 선언만으로 충족 처리하지 않으며 **수업 미사용 여부는 팀 확인이 필요**합니다. 버전·라이선스·실측과 후속 후보는 [오픈소스 기록](docs/OPEN_SOURCE.ko.md)을 참조하세요.
@@ -307,12 +323,12 @@ Issue·PR 템플릿은 준비되어 있습니다. Projects 칸반은 **Todo → 
 | main/develop 계층적 Branch | 팀원별 feature → develop → main 실제 PR·병합 이력 | main/develop에 초기 계획 반영, 팀원별 기능 PR·릴리스 이력 후속 |
 | PR 리뷰 | 타인의 리뷰·수정·승인 기록 | 기준·템플릿 준비, 팀원 초대·실제 리뷰 후속 |
 | 서로 다른 3종 컨테이너 | web/api/PostgreSQL 실제 기동과 healthcheck | 격리된 Compose 프로젝트의 3종 컨테이너 준비 및 실제 agent 작업 성공 |
-| 컨테이너 통신 | UI→API→DB 저장·조회 및 내부 연결 증거 | DOM 컴포넌트 검사와 실제 nginx→API→DB·native agent 학습 검증; 브라우저 시각 검증은 미실행 |
-| 볼륨 | 데이터 저장→볼륨 유지한 down/up→동일 데이터 조회 | [3종 컨테이너 재생성 후 두 학습 결과·채팅 결과·메시지 전체 JSON 일치](docs/evidence/hw05/RESULT_PERSISTENCE_M5.json) |
-| 수업 외 오픈소스 1개 이상 | 수업 미사용 확인·실제 연동·버전/라이선스·실행 로그 | 후보·활용 계획 준비, 확인·연동 후속 |
-| Actions 테스트 Workflow 5개 이상 | 각각 실제 테스트 run URL·성공·실패 검출·복구 기록 | 파일 5개 준비, 실제 테스트·실행 증적 없음 |
+| 컨테이너 통신 | UI→API→DB 저장·조회 및 내부 연결 증거 | 실제 브라우저(컨테이너 Chromium)로 PC 등록→설치→진단→추천→동의→MLX 추론·LoRA→이력·증적·어댑터 다운로드까지 nginx→API→DB 경로 검증([기록](docs/evidence/fe05/BROWSER_JOURNEY_M5.json)) |
+| 볼륨 | 데이터 저장→볼륨 유지한 down/up→동일 데이터 조회 | [3종 컨테이너 재생성 후 두 학습 결과·채팅 결과·메시지 전체 JSON 일치](docs/evidence/hw05/RESULT_PERSISTENCE_M5.json), 백업→새 볼륨 복구 검증([운영 기록](docs/evidence/inf/OPERATIONS_RUNBOOK_M5.json)) |
+| 수업 외 오픈소스 1개 이상 | 수업 미사용 확인·실제 연동·버전/라이선스·실행 로그 | Fastfetch·psutil·llama.cpp·MLX-LM·PEFT·bitsandbytes·huggingface_hub를 실제 기능에 연동하고 실측(6절); 수업 미사용 여부는 팀 확인 필요 |
+| Actions 테스트 Workflow 5개 이상 | 각각 실제 테스트 run URL·성공·실패 검출·복구 기록 | 테스트 Workflow 6개와 수동 릴리스 Workflow 준비. 계정 결제 제한으로 자동 실행을 꺼 두었고, 같은 명령을 `scripts/test-local.sh`로 실행해 결과를 PR에 첨부([CI 안내](docs/CI.ko.md)). Actions run 증적은 결제 문제 해결 후 |
 
-현재는 **평가 항목을 개발할 계획과 협업 기반이 갖춰진 상태**이며 항목 전체를 달성한 상태는 아닙니다. [평가 시연 순서와 증적 양식](docs/ASSESSMENT.ko.md)을 사용합니다. 서버 강제 보호와 Projects 미설정은 별도 제약으로 기록하고 실제 PR 리뷰·통합 테스트를 생략하는 근거로 삼지 않습니다.
+제품 기능과 실기기 검증 범위는 [최종 검증 현황](#최종-검증-현황)에 정리했습니다. 남은 평가 항목은 팀원별 PR·리뷰 이력, 오픈소스 수업 미사용 확인, Actions run 증적처럼 사람·계정 조건이 필요한 것입니다. [평가 시연 순서와 증적 양식](docs/ASSESSMENT.ko.md)을 사용합니다.
 
 ## 10. 개발 순서와 문서 지도
 
