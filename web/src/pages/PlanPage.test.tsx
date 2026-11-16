@@ -85,3 +85,44 @@ it('동의 기록 실패를 보여 준다', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('Plan version or digest is stale')
   expect(onConsented).not.toHaveBeenCalled()
 })
+
+it('설치 가이드를 열어도 같은 계획과 동의를 재사용하고 추가 요청을 만들지 않는다', async () => {
+  const mock = mockApi([
+    { method: 'POST', path: '/api/v1/installation-plans/generate', reply: { status: 201, body: plan } },
+    { method: 'POST', path: '/api/v1/installation-plans/plan_1/consents', reply: { status: 201, body: consent } },
+  ])
+  const onConsented = renderPlan()
+  const summary = await screen.findByText('설치 계획 맞춤 가이드')
+  const details = summary.closest('details')!
+  expect(details.open).toBe(false)
+  fireEvent.click(summary)
+  expect(details.open).toBe(true)
+  const guide = within(details).getByRole('article', { name: '맞춤 가이드' })
+  expect(guide.textContent).toContain('776 MiB')
+  expect(guide.textContent).toContain('추정치 · 실측값 아님')
+  expect(guide.textContent).toContain('이 후보가 이 PC에서 아직 검증 실행되지 않았다는 뜻')
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  fireEvent.click(summary)
+  fireEvent.click(summary)
+  expect(mock.posts('/api/v1/installation-plans/generate')).toHaveLength(1)
+  expect(mock.posts('/api/v1/installation-plans/plan_1/consents')).toHaveLength(0)
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(screen.getByRole('button', { name: '동의하고 계속' }))
+  await waitFor(() => expect(onConsented).toHaveBeenCalledWith(plan, consent))
+  expect(mock.posts('/api/v1/installation-plans/plan_1/consents')[0].body).toEqual({ plan_version: plan.version, plan_digest: plan.digest })
+})
+
+it('계획 용량이 unknown이면 가이드에서도 0으로 표시하지 않는다', async () => {
+  mockApi([{ method: 'POST', path: '/api/v1/installation-plans/generate', reply: { body: {
+    ...plan, changes: plan.changes.map(change => ({ ...change, download_bytes: null })),
+  } } }])
+  renderPlan()
+  fireEvent.click(await screen.findByText('설치 계획 맞춤 가이드'))
+  const install = screen.getByRole('region', { name: '설치되는 것' })
+  expect(install.textContent).toContain('확인되지 않음')
+  expect(install.textContent).not.toContain('0 bytes')
+  const section = screen.getByRole('region', { name: '설치 계획' })
+  expect(section.textContent).toContain('총 다운로드 용량확인되지 않음')
+  expect(section.textContent).not.toContain('총 다운로드 용량0')
+})

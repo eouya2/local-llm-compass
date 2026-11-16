@@ -447,3 +447,44 @@ it('실패 코드와 초안 작업의 수락률을 실제 결과·로그에서 �
   expect(result.textContent).toContain('42.9% (67/156 토큰)')
   expect(result.textContent).toContain('GPU_OFFLOAD_INCOMPLETE')
 })
+
+it.each([
+  ['succeeded', null, 'PASSED'],
+  ['failed', 'GPU_OFFLOAD_INCOMPLETE', 'FAILED'],
+  ['failed', 'UNRECOGNIZED_FAILURE', 'NOT_TESTED'],
+] as const)('결과 가이드가 %s / %s 결과를 설명하며 실행을 추가 생성하지 않는다', async (status, code, executionValidation) => {
+  const mock = mockApi([
+    { method: 'POST', path: '/api/v1/jobs', reply: { status: 201, body: queuedJob } },
+    { method: 'GET', path: '/api/v1/jobs/job_1', reply: { body: { ...queuedJob, status } } },
+    { method: 'GET', path: /\/logs/, reply: { body: [] } },
+    { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: {
+      ...succeededResult, status, failure_code: code, execution_validation: executionValidation,
+    } } },
+  ])
+  renderJob()
+  expect(screen.queryByText('실행 결과·오류 해결 가이드')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  const summary = await screen.findByText('실행 결과·오류 해결 가이드')
+  const details = summary.closest('details')!
+  expect(details.open).toBe(code !== null)
+  const result = screen.getByRole('region', { name: '실행 결과' })
+  expect(result.textContent).toContain(executionValidation === 'PASSED' ? '실행 검증 통과' : executionValidation === 'FAILED' ? '실행 검증 실패' : '실행 미검증')
+  if (code === 'GPU_OFFLOAD_INCOMPLETE') {
+    const help = within(result).getByRole('note', { name: `오류 ${code} 해결` })
+    expect(help.textContent).toContain('원인:')
+    expect(help.textContent).toContain('조치:')
+    const link = within(help).getByRole('link')
+    const target = document.getElementById(link.getAttribute('href')!.slice(1))!
+    expect(details.contains(target)).toBe(true)
+    expect(target.getAttribute('aria-current')).toBe('true')
+  } else if (code) {
+    const help = within(result).getByRole('note')
+    expect(help.textContent).toContain('가이드에 없는 실패 코드')
+    expect(within(help).queryByRole('link')).toBeNull()
+  }
+  if (details.open) fireEvent.click(summary)
+  fireEvent.click(summary)
+  expect(within(details).getByRole('article', { name: '맞춤 가이드' }).textContent).toContain('추정치 · 실측값 아님')
+  expect(mock.posts('/api/v1/jobs')).toHaveLength(1)
+  expect(mock.posts(/installation-plans|consents/)).toHaveLength(0)
+})

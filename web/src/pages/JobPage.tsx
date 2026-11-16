@@ -3,8 +3,9 @@ import { api, ApiError, fetchLogsAfter, poll, prepareJobCreation, timing } from 
 import type { JobCreationRequest } from '../api/client'
 import { needsFreshReport } from '../api/errors'
 import { backendLabels, deviceLabel, formatBytes, formatTime, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance } from '../api/format'
-import type { Candidate, Consent, Host, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
+import type { Candidate, Consent, HardwareReport, Host, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
 import ChatPanel from '../components/ChatPanel'
+import Guide, { FailureHelp } from '../components/Guide'
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
 import { GenerationSettings } from '../components/ModelEvidence'
@@ -12,6 +13,7 @@ import TrainingResults from '../components/TrainingResults'
 
 type Props = {
   hostId: string
+  report?: HardwareReport | null
   recommendation: Recommendation
   candidate: Candidate
   plan: Plan
@@ -41,7 +43,7 @@ function Metric({ label, value, unit }: { label: string; value: string | undefin
   return <div className="job-metric"><span>{label}</span><strong>{known ? value : '확인되지 않음'}{known && unit ? <small> {unit}</small> : null}</strong></div>
 }
 
-export default function JobPage({ hostId, recommendation, candidate, plan, consent, onChangeCandidate, onRediagnose, onCreated }: Props) {
+export default function JobPage({ hostId, report = null, recommendation, candidate, plan, consent, onChangeCandidate, onRediagnose, onCreated }: Props) {
   const replyLimit = Math.min(1024, Math.floor(candidate.configuration.context_length / 4))
   const [mode, setMode] = useState<JobMode>('single')
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT)
@@ -284,6 +286,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
     {result && <section className="card" aria-label="실행 결과">
       <h3>{chat ? 4 : 3}. 실행 결과</h3>
       <div className="info-row"><span>결과</span><strong className={result.status === 'succeeded' ? 'connection-online' : 'unknown'}>{statusLabels[result.status]} · {validation[result.execution_validation]}{result.failure_code ? ` · ${result.failure_code}` : ''}</strong></div>
+      {result.failure_code && <FailureHelp code={result.failure_code} idPrefix={`job-${result.job_id}-`} />}
       {training && <TrainingResults result={result} />}
       {!training && <>
       {(!chat || performance) && <div className="job-metrics" aria-label="성능">
@@ -307,6 +310,12 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       </>}
       </>}
     </section>}
+
+    {result && <details className="card guide-details" open={result.failure_code !== null}>
+      <summary>실행 결과·오류 해결 가이드</summary>
+      <Guide configuration={candidate.configuration} candidate={candidate} plan={plan} report={report}
+        failureCode={result.failure_code} idPrefix={`job-${result.job_id}-`} />
+    </details>}
 
     <div className="wizard-actions"><button type="button" disabled={active} onClick={onChangeCandidate}>← 다른 후보 선택</button><span className="status-text">{result ? '같은 동의로 다시 실행할 수 있습니다.' : ''}</span></div>
   </section>

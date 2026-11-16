@@ -3,12 +3,14 @@ import type { ReactNode } from 'react'
 import { api } from '../api/client'
 import { needsFreshReport } from '../api/errors'
 import { backendLabels, deviceLabel, formatBytes, formatTime, modelFiles, pythonWheels } from '../api/format'
-import type { Candidate, Consent, Plan, PlanChange, Recommendation } from '../api/types'
+import type { Candidate, Consent, HardwareReport, Plan, PlanChange, Recommendation } from '../api/types'
+import Guide from '../components/Guide'
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
 
 type Props = {
   hostId: string
+  report?: HardwareReport | null
   recommendation: Recommendation
   candidate: Candidate
   onConsented: (plan: Plan, consent: Consent) => void
@@ -50,7 +52,7 @@ function Change({ change }: { change: PlanChange }) {
   </div>
 }
 
-export default function PlanPage({ hostId, recommendation, candidate, onConsented, onRediagnose, onBack }: Props) {
+export default function PlanPage({ hostId, report = null, recommendation, candidate, onConsented, onRediagnose, onBack }: Props) {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [planError, setPlanError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
@@ -78,7 +80,8 @@ export default function PlanPage({ hostId, recommendation, candidate, onConsente
     }
   }
 
-  const total = plan?.changes.reduce((sum, change) => sum + (change.download_bytes ?? 0), 0) ?? 0
+  const total = plan && plan.changes.every(change => change.download_bytes !== null)
+    ? plan.changes.reduce((sum, change) => sum + (change.download_bytes ?? 0), 0) : null
   const { configuration } = candidate
   return <section className="plan-page">
     <p className="page-description">이 PC에 내려받아 설치할 항목입니다. 내용을 확인하고 동의하면 다음 단계에서 작업을 실행할 수 있습니다.</p>
@@ -110,6 +113,12 @@ export default function PlanPage({ hostId, recommendation, candidate, onConsente
         <p className="notice">파일은 에이전트의 작업 폴더에만 내려받으며, 고정된 주소와 SHA-256 checksum이 일치할 때만 사용합니다. 시스템 설정은 바꾸지 않습니다.</p>
       </>}
     </section>
+
+    {plan && <details className="card guide-details">
+      <summary>설치 계획 맞춤 가이드</summary>
+      <p className="field-help">아래 안내는 위에 표시한 동일한 설치 계획을 설명합니다. 안내를 여는 것만으로 새 계획이나 동의를 만들지 않습니다.</p>
+      <Guide configuration={configuration} candidate={candidate} plan={plan} report={report} failureCode={null} idPrefix="plan-" />
+    </details>}
 
     <section className="card">
       <h3>3. 설치 및 실행 동의</h3>

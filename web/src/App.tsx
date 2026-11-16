@@ -103,9 +103,9 @@ function App() {
           {page === STEP.recommendation && host && diagnosis && <RecommendationPage hostId={host.host_id} reportId={diagnosis.reportId} report={diagnosis.report} preferences={preferences} recommendation={recommendation}
             onRecommendation={setRecommendation} onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={choose} onCatalogChanged={() => resetFrom(false)}
             onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}
-          {page === STEP.plan && host && recommendation && candidate && <PlanPage key={candidate.candidate_id} hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
+          {page === STEP.plan && host && recommendation && candidate && <PlanPage key={candidate.candidate_id} hostId={host.host_id} report={diagnosis?.report ?? null} recommendation={recommendation.value} candidate={candidate}
             onConsented={(plan, consent) => { setApproval({ plan, consent }); setPage(STEP.job) }} onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}
-          {page === STEP.job && host && recommendation && candidate && approval && <JobPage hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
+          {page === STEP.job && host && recommendation && candidate && approval && <JobPage hostId={host.host_id} report={diagnosis?.report ?? null} recommendation={recommendation.value} candidate={candidate}
             plan={approval.plan} consent={approval.consent} onCreated={setSelectedJob} onChangeCandidate={() => setPage(STEP.recommendation)} onRediagnose={() => setPage(STEP.hardware)} />}
         </div>
         {view === 'guide' && <main className="flow-body"><GuidePage candidate={candidate} report={diagnosis?.report ?? null} plan={approval?.plan ?? null} onBack={() => setView('flow')} /></main>}

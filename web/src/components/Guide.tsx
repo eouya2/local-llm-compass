@@ -13,6 +13,7 @@ type Props = {
   report: HardwareReport | null
   // The failure code of the job this guide is shown for; its troubleshooting entry is highlighted.
   failureCode: string | null
+  idPrefix?: string
 }
 
 const confidence = { low: '낮음', medium: '보통', high: '높음', unknown: '미확인' }
@@ -23,18 +24,19 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** One failure code's cause and remedy, linked to its entry in the guide's troubleshooting table. */
-export function FailureHelp({ code }: { code: string }) {
+export function FailureHelp({ code, idPrefix = '' }: { code: string; idPrefix?: string }) {
   const entry = failureEntry(code)
   return <div className="notice error-notice" role="note" aria-label={`오류 ${code} 해결`}>
     <strong>{code}{entry ? ` · ${entry.title}` : ''}</strong>
     {entry ? <><p>원인: {entry.cause}</p><p>조치: {entry.action}</p></> : <p>가이드에 없는 실패 코드입니다. 작업 로그의 오류 줄을 확인해 주세요.</p>}
-    <a href={`#${guideAnchor(code)}`}>가이드의 오류 해결 항목으로 이동</a>
+    {entry && <a href={`#${idPrefix}${guideAnchor(code)}`}>가이드의 오류 해결 항목으로 이동</a>}
   </div>
 }
 
 // Built only from the candidate, plan and host report it is given plus the reviewed content in
 // guide/content.ts (each claim there names its repository source).
-export default function Guide({ configuration, candidate, plan, report, failureCode }: Props) {
+export default function Guide({ configuration, candidate, plan, report, failureCode, idPrefix = '' }: Props) {
+  const anchor = (id: string) => idPrefix + id
   const runtime = candidate?.runtime ?? null
   const backend = runtime?.backend ?? null
   const mlx = backend === 'mlx' || configuration.backend === 'mlx'
@@ -56,17 +58,17 @@ export default function Guide({ configuration, candidate, plan, report, failureC
 
   return <article className="guide" aria-label="맞춤 가이드">
     <nav className="guide-toc" aria-label="가이드 목차"><ol>
-      <li><a href="#guide-summary">이 설정 한눈에 보기</a></li>
-      <li><a href="#guide-terms">이 설정이 무엇인지</a></li>
-      <li><a href="#guide-install">설치되는 것</a></li>
-      <li><a href="#guide-run">실행 방법</a></li>
-      <li><a href="#guide-results">결과 보는 법</a></li>
-      <li><a href="#guide-errors">오류 해결</a></li>
-      <li><a href="#guide-verification">검증 여부</a></li>
+      <li><a href={`#${anchor('guide-summary')}`}>이 설정 한눈에 보기</a></li>
+      <li><a href={`#${anchor('guide-terms')}`}>이 설정이 무엇인지</a></li>
+      <li><a href={`#${anchor('guide-install')}`}>설치되는 것</a></li>
+      <li><a href={`#${anchor('guide-run')}`}>실행 방법</a></li>
+      <li><a href={`#${anchor('guide-results')}`}>결과 보는 법</a></li>
+      <li><a href={`#${anchor('guide-errors')}`}>오류 해결</a></li>
+      <li><a href={`#${anchor('guide-verification')}`}>검증 여부</a></li>
     </ol></nav>
 
-    <section className="guide-section" aria-labelledby="guide-summary">
-      <h3 id="guide-summary">이 설정 한눈에 보기</h3>
+    <section className="guide-section" aria-labelledby={anchor('guide-summary')}>
+      <h3 id={anchor('guide-summary')}>이 설정 한눈에 보기</h3>
       <Row label="운영체제">{summary?.system ?? '확인되지 않음'}</Row>
       <Row label="실행 장치">{runtime ? <><RuntimeBadge runtime={runtime} /> {deviceLabel(runtime)}</> : '확인되지 않음'}</Row>
       {runtime && <Row label="런타임 프로필">{runtime.profile_id}</Row>}
@@ -88,8 +90,8 @@ export default function Guide({ configuration, candidate, plan, report, failureC
       </>}
     </section>
 
-    <section className="guide-section" aria-labelledby="guide-terms">
-      <h3 id="guide-terms">이 설정이 무엇인지</h3>
+    <section className="guide-section" aria-labelledby={anchor('guide-terms')}>
+      <h3 id={anchor('guide-terms')}>이 설정이 무엇인지</h3>
       <dl className="guide-terms">
         <dt>양자화 (Quantization)</dt>
         <dd>모델 숫자의 정밀도를 낮춰 파일 크기와 메모리 사용량을 줄이는 방법입니다. 이 설정은 <strong>{configuration.quantization ?? '양자화하지 않은'}</strong> 모델 파일을 씁니다. 추천 품질은 실측·외부 벤치마크·모델 카드 등 표시된 출처와 조건을 함께 확인하세요.</dd>
@@ -110,8 +112,8 @@ export default function Guide({ configuration, candidate, plan, report, failureC
       </dl>
     </section>
 
-    <section className="guide-section" aria-labelledby="guide-install">
-      <h3 id="guide-install">설치되는 것</h3>
+    <section className="guide-section" aria-labelledby={anchor('guide-install')}>
+      <h3 id={anchor('guide-install')}>설치되는 것</h3>
       {!plan && <p className="field-help">설치 계획을 아직 받지 못해 다운로드 크기를 표시할 수 없습니다. 설치 계획 단계에서 같은 항목을 확인할 수 있습니다.</p>}
       {packageChange?.runtime && (() => {
         const wheels = pythonWheels(packageChange.runtime)
@@ -128,8 +130,8 @@ export default function Guide({ configuration, candidate, plan, report, failureC
       </ul>
     </section>
 
-    <section className="guide-section" aria-labelledby="guide-run">
-      <h3 id="guide-run">실행 방법</h3>
+    <section className="guide-section" aria-labelledby={anchor('guide-run')}>
+      <h3 id={anchor('guide-run')}>실행 방법</h3>
       <ol className="guide-list">
         <li>이 PC에서 에이전트를 <code>--job-workspace &lt;빈 개인 폴더&gt;</code>와 함께 연결해 둡니다(PC 연결 단계에 표시된 명령). 작업 폴더를 지정하지 않으면 에이전트는 작업을 가져가지 않습니다.</li>
         <li>설치 계획을 확인하고 동의합니다. 동의는 30분 동안 유효하며, 이미 시작한 작업은 그 뒤에도 끊기지 않습니다.</li>
@@ -143,8 +145,8 @@ WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority qualit
   --prompt "한국의 수도는 어디야?" --message "그곳에서 가 볼 만한 곳 하나만 추천해줘."`}</pre>
     </section>
 
-    <section className="guide-section" aria-labelledby="guide-results">
-      <h3 id="guide-results">결과 보는 법</h3>
+    <section className="guide-section" aria-labelledby={anchor('guide-results')}>
+      <h3 id={anchor('guide-results')}>결과 보는 법</h3>
       <dl className="guide-terms">
         {training && <><dt>학습 결과</dt><dd>작업 상세에서 실제 보고된 학습 시간·메모리·전후 손실·평가 출력·어댑터 checksum을 확인합니다. 보고되지 않은 수치는 성공으로 대체하지 않습니다. 샘플 평가는 학습 사실 암기 범위이며 일반 능력 향상을 보장하지 않습니다.</dd></>}
         <dt>생성 속도 (tok/s)</dt>
@@ -162,20 +164,20 @@ WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority qualit
       </dl>
     </section>
 
-    <section className="guide-section" aria-labelledby="guide-errors">
-      <h3 id="guide-errors">오류 해결</h3>
+    <section className="guide-section" aria-labelledby={anchor('guide-errors')}>
+      <h3 id={anchor('guide-errors')}>오류 해결</h3>
       <p className="field-help">작업 결과의 실패 코드는 에이전트와 서버가 정해 둔 값만 쓰며, 원문 오류나 로컬 경로는 보내지 않습니다. 자세한 상황은 작업 로그의 오류 줄을 함께 보세요.</p>
       <div className="guide-scroll"><table className="guide-table">
         <caption className="sr-only">실패 코드별 원인과 조치</caption>
         <thead><tr><th scope="col">실패 코드</th><th scope="col">원인</th><th scope="col">조치</th></tr></thead>
-        <tbody>{FAILURES.map(entry => <tr key={entry.code} id={guideAnchor(entry.code)} className={entry.code === failureCode ? 'is-current' : undefined} aria-current={entry.code === failureCode ? 'true' : undefined}>
+        <tbody>{FAILURES.map(entry => <tr key={entry.code} id={anchor(guideAnchor(entry.code))} className={entry.code === failureCode ? 'is-current' : undefined} aria-current={entry.code === failureCode ? 'true' : undefined}>
           <th scope="row"><code>{entry.code}</code><span>{entry.title}</span><small>근거: {entry.source}</small></th><td>{entry.cause}</td><td>{entry.action}</td>
         </tr>)}</tbody>
       </table></div>
     </section>
 
-    <section className="guide-section" aria-labelledby="guide-verification">
-      <h3 id="guide-verification">검증 여부</h3>
+    <section className="guide-section" aria-labelledby={anchor('guide-verification')}>
+      <h3 id={anchor('guide-verification')}>검증 여부</h3>
       <p className={verification?.status === 'verified' ? 'notice connected-notice' : 'notice'}>
         이 설정의 실행 조합: <strong>{training ? '학습 지원은 추천·계획의 실측 gate로 확인 — 아래 표는 추론만 해당' : verification ? `${verification.platform} · ${verification.runtime} — ${verificationLabels[verification.status]}` : '검증 기록에 없는 조합 — 미검증'}</strong>
         {verification && <><br />{verification.scope}</>}
