@@ -114,6 +114,7 @@ footer { color: var(--muted); font-size: 11px; margin-top: 24px; }
  .choice-content > span { font-size: 11px; }
 
  .wizard-actions { position: sticky; bottom: 0; z-index: 2; background: white; margin-top: 28px; padding: 14px 0; }
+ .status-text { white-space: normal; }
  .card { padding: 16px; }
  .info-row { flex-wrap: wrap; }
  .info-row strong { text-align: left; }
