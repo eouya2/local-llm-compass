@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .connection import JOB_ATTEMPTS, ConnectionFailure
+from .connection import JOB_ATTEMPTS, ConnectionFailure, transient
 from .planning_validation import CONTRACTS, PlanError, load_json
 from .mlx_contract import (
     build_mlx_request, check_draft_tokenizer, check_model_files, gguf_repo, is_mlx_request, macos_version, model_repo,
@@ -68,6 +68,10 @@ DEFAULT_IDLE_SECONDS = 600
 # owner's 대화 종료 (cancel) ends the session within seconds, not one heartbeat interval.
 CHAT_POLL_SECONDS = 1.0
 CHAT_RENEW_SECONDS = 5.0
+# A stopped run whose lease expired (or whose result could not be delivered) is confirmed to the
+# server once per session cycle, at most this many times; a 409 (lease not yet expired server-side)
+# or a transient failure uses one round, any other rejection ends the attempt.
+STOP_CONFIRM_ROUNDS = 10
 
 # Runner/acquisition error code -> fixed server failure code. Unlisted codes are
 # reported as RUNNER_START_FAILED, never as raw internal text.
@@ -713,6 +717,8 @@ class _Run:
         self.reasons = set()
         self.runner = None
         self.duration = None
+        # True once no process of this run can still be alive: never launched, or reaped by wait().
+        self.cleaned = False
 
     def next_sequence(self):
         self.sequence += 1
@@ -763,6 +769,9 @@ class JobWorker:
         self._run = None
         self._closing = False
         self.failure = None
+        # job_id -> {"lease_id", "not_before", "rounds"}: stops the server has not recorded yet.
+        self._pending_stops = {}
+        self._confirm_lock = threading.Lock()
 
     @property
     def busy(self):
@@ -809,6 +818,61 @@ class JobWorker:
                 self.failure = failure
         self._abort(run, "session")
         self._stop.set()
+
+    def _lost(self, run):
+        """Nothing is reported on a lost lease or session; a reaped run's stop is still confirmed later."""
+        with run.lock:
+            session = "session" in run.reasons
+        self._emit(job_event(run.job_id, "session_lost" if session else "lease_lost"))
+        if not session:
+            self._queue_stop(run)
+
+    def _queue_stop(self, run):
+        """Record that this run is stopped though the server may hold no stop for it, then confirm it.
+
+        Only a run with no live process qualifies; a rejected credential cannot confirm anything.
+        """
+        if not run.cleaned:
+            self._emit(job_event(run.job_id, "stop_unconfirmed", reason="cleanup_unconfirmed"))
+            return
+        with self._lock:
+            self._pending_stops[run.job_id] = {"lease_id": run.lease_id, "not_before": run.expires_at,
+                                               "rounds": STOP_CONFIRM_ROUNDS}
+        self._emit(job_event(run.job_id, "stop_pending"))
+        self.confirm_stops()
+
+    def confirm_stops(self):
+        """One confirmation round for every pending stop whose lease has expired by the local clock.
+
+        Called by the job thread when a run is lost and by the session after each accepted heartbeat.
+        """
+        with self._confirm_lock:
+            with self._lock:
+                pending = list(self._pending_stops.items())
+            for job_id, entry in pending:
+                if _now() < entry["not_before"]:
+                    continue
+                try:
+                    self._client.confirm_stop(job_id, entry["lease_id"], attempts=self._attempts())
+                except ConnectionFailure as exc:
+                    entry["rounds"] -= 1
+                    ending = exc.code in SESSION_ENDING
+                    if ending or (exc.code != "conflict" and not transient(exc)) or entry["rounds"] <= 0:
+                        with self._lock:
+                            self._pending_stops.pop(job_id, None)
+                        self._emit(job_event(job_id, "stop_unconfirmed", reason=exc.code, http_status=exc.http_status))
+                    if ending:
+                        # The credential is rejected: the owner must reconnect; the session ends.
+                        with self._lock:
+                            if self.failure is None:
+                                self.failure = exc
+                            self._pending_stops.clear()
+                        self._stop.set()
+                        return
+                    continue
+                with self._lock:
+                    self._pending_stops.pop(job_id, None)
+                self._emit(job_event(job_id, "stop_confirmed"))
 
     def _renew(self, run):
         with run.renew_lock:
@@ -872,7 +936,7 @@ class JobWorker:
 
     def _finish(self, run, status, validation, code, entries, artifacts=(), training_metrics=None):
         if run.lost():
-            self._emit(job_event(run.job_id, "session_lost" if "session" in run.reasons else "lease_lost"))
+            self._lost(run)
             return
         if status == "succeeded" and "local" in run.reasons:
             status, validation, code, artifacts = "failed", "NOT_TESTED", "RUNNER_STOPPED", ()
@@ -897,6 +961,9 @@ class JobWorker:
                 self._session_lost(run, exc)
             self._emit(job_event(run.job_id, "result_unreported", reason=exc.code,
                                  http_status=exc.http_status))
+            if exc.code not in SESSION_ENDING:
+                # The lease will expire without a result; the stop itself can still be recorded.
+                self._queue_stop(run)
             return
         self._emit(job_event(run.job_id, status, reason=code))
 
@@ -913,6 +980,8 @@ class JobWorker:
                 spec = digest = None
                 refusal = error.code
             keeper.start()
+            # Nothing is launched before the runner/server below exists.
+            run.cleaned = True
             accepted = self._progress(run, 0, "Agent checks passed; preparing pinned runtime and model"
                                       if refusal is None else "Agent checks refused the job")
             if not accepted:
@@ -921,9 +990,12 @@ class JobWorker:
                 if reasons == {"cancelled"}:
                     # queued -> cancelled is allowed without a running transition.
                     self._finish(run, "cancelled", "NOT_TESTED", None, [])
+                elif reasons & {"session", "lease_lost"}:
+                    self._lost(run)
                 else:
-                    self._emit(job_event(run.job_id, "session_lost" if "session" in reasons else
-                                         "lease_lost" if "lease_lost" in reasons else "start_unconfirmed"))
+                    # Start was not acknowledged; nothing ran, so record the stop once the lease lapses.
+                    self._emit(job_event(run.job_id, "start_unconfirmed"))
+                    self._queue_stop(run)
                 return
             if refusal is not None:
                 self._emit(job_event(run.job_id, "refused", reason=refusal))
@@ -989,6 +1061,7 @@ class JobWorker:
         """Make ``runner`` the job's stop target; a stop recorded before start() means it never launches."""
         with run.lock:
             run.runner = runner
+            run.cleaned = False
             pending = set(run.reasons)
         if pending:
             if "cancelled" in pending:
@@ -1162,8 +1235,10 @@ class JobWorker:
         with run.lock:
             reasons = set(run.reasons)
         state = manifest["state"] if manifest is not None else None
+        # wait() is the process-group cleanup barrier: a manifest means nothing of this run is alive.
+        run.cleaned = server is None or manifest is not None
         if reasons & {"session", "lease_lost"}:
-            self._emit(job_event(run.job_id, "session_lost" if "session" in reasons else "lease_lost"))
+            self._lost(run)
             status = None
         elif "local" in reasons:
             status, validation, code = "failed", "NOT_TESTED", "RUNNER_STOPPED"
@@ -1269,6 +1344,7 @@ class JobWorker:
         with run.lock:
             reasons = set(run.reasons)
         state = manifest["state"] if manifest is not None else None
+        run.cleaned = runner is None or manifest is not None
         artifacts = []
         if reasons & {"session", "lease_lost"}:
             status = None
@@ -1295,7 +1371,7 @@ class JobWorker:
             self._finish(run, status, validation, code, entries, artifacts if status == "succeeded" else (),
                          training_metrics=(manifest.get("training") if manifest and status == "succeeded" else None))
         else:
-            self._emit(job_event(run.job_id, "session_lost" if "session" in reasons else "lease_lost"))
+            self._lost(run)
         if runner is not None and manifest is not None and manifest.get("runtime_retained"):
             try:
                 self._executor.cleanup(runner)

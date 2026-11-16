@@ -13,6 +13,7 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 | `GET /api/v1/jobs/{job_id}/logs` | 소유자가 로그를 sequence 순으로 조회 (`limit` 1~100, `after_sequence`) |
 | `POST /api/v1/jobs/{job_id}/cancel` | 취소 요청을 기록. lease 이력이 없는 queued 작업은 같은 transaction에서 취소 완료 |
 | `POST /api/v1/jobs/{job_id}/result` | 배정된 runner의 종료 보고에 따라 상태·결과·artifact 메타데이터·lease 해제와 중지 시각을 함께 저장 |
+| `POST /api/v1/jobs/{job_id}/stop-confirmation` | lease를 가졌던 runner가 만료·해제된 lease를 들고 실제 중지를 늦게 확인. `timed_out`/`failed`이며 `stopped_at`이 비어 있으면 중지 시각을 기록해 재시도를 허용 |
 | `GET /api/v1/jobs/{job_id}/result` | 소유자가 완료 결과를 조회. 준비 중이면 409 |
 | `POST /api/v1/jobs/{job_id}/retry` | 종료 확인이 있는 재시도 가능 작업을 현재 동의와 입력 조건으로 다시 검증해 같은 `input`의 새 queued 작업 생성 |
 | `POST /api/v1/jobs/{job_id}/chat/messages` | 소유자가 대화 모드 작업에 사용자 메시지 추가 (201 `ChatMessage`) |
@@ -100,10 +101,22 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 
 API lifespan은 `DATABASE_URL`이 설정되면 즉시 한 번, 이후 기본 5초 간격으로 만료된 미해제 lease를 최대 25건씩 처리합니다. `LEASE_SWEEP_INTERVAL_SECONDS`는 유한한 0~`threading.TIMEOUT_MAX` 범위이며 0이면 비활성화합니다. DB 미설정 시 worker를 시작하지 않습니다. DB 오류는 비밀값 없는 고정 오류를 기록하고 다음 주기에 재시도하며, API 종료는 진행 중 transaction과 worker 종료를 기다립니다. 수동 `python -m job_control expire-leases`도 유지합니다. 만료 작업은 `timed_out` 결과와 lease 해제를 저장하되 실제 프로세스 중지 시각은 비워 둡니다. 만료를 중지 증거로 삼아 자동 재배정·재시도하지 않습니다.
 
+## 만료 뒤 중지 확인 (late stop confirmation)
+
+lease가 만료되거나 세션이 끊긴 뒤에도 원래 runner는 자기 프로세스를 멈춥니다. 그 중지를 기록하는 경로가 `POST /api/v1/jobs/{job_id}/stop-confirmation` `{"lease_id"}`(Idempotency-Key 필요, 200 `StopConfirmation` = `{job_id, status, stopped_at}`)입니다. 서버가 받는 근거는 runner의 보고뿐이므로 다음을 모두 요구합니다.
+
+- 인증은 `/events`와 같습니다. 사용자 토큰 403. 작업의 host가 아니거나 lease를 가졌던 runner가 아니면 403, 다른 소유자 404, 이 작업의 lease가 아니면 409입니다. credential이 폐기·만료됐거나 runner가 폐기됐으면 기존 인증 검사에서 401이므로 확인할 수 없습니다. 이 경우 소유자가 다시 연결(새 설치 명령·코드)해도 새 credential은 다른 runner라 예전 lease를 확인할 수 없고, 해당 작업은 재시도할 수 없습니다(새 작업 생성은 가능).
+- lease가 아직 유효하면(미해제·`expires_at` 이전) 409 `JOB_LEASE_ACTIVE`입니다. 유효한 lease의 중지는 기존처럼 `/result`로 보고합니다.
+- 만료됐지만 sweep이 아직 처리하지 않은 lease(queued/running)는 같은 transaction에서 sweep과 같은 만료(`timed_out`, `NOT_TESTED`, `LEASE_EXPIRED`, lease 해제, `job.timed_out` 감사)를 먼저 적용합니다. 잠금 순서는 sweep과 같이 lease → 작업입니다.
+- `stopped_at`이 비어 있는 `timed_out`/`failed` 작업만 `stopped_at=clock_timestamp()`를 기록하고 `job.stop_confirmed_late`를 감사합니다. 결과 행(상태·`failure_code`·검증 값)은 바꾸지 않습니다.
+- 이미 중지가 기록된 작업(이전 확인, 또는 `/result`로 끝난 작업)은 아무것도 바꾸지 않고 현재 `{status, stopped_at}`을 200으로 돌려줍니다. 같은 키 재전송은 저장된 응답을 재생합니다. 해제됐지만 끝나지 않은 작업(예: queued)은 409 `JOB_STOP_NOT_PENDING`입니다.
+
+기록 뒤에는 기존 재시도 규칙(`require_stopped_retry_lineage`)이 그대로 적용되어 소유자 재시도가 202가 됩니다. agent 쪽 전송 조건과 재시도 한도는 [agent README](../agent/README.ko.md)의 "lease 만료 뒤 중지 확인"을 따릅니다. DB 테스트는 `tests/test_stop_confirmation_database.py`입니다.
+
 ## 검증과 남은 경계
 
 - PostgreSQL 테스트: `python -m pytest tests/test_job_control_database.py tests/test_job_dispatch_database.py tests/test_chat_database.py tests/test_host_performance_database.py -q` (일회용 `_test` DB의 `DATABASE_URL` 필요). 프로필 고정·선택 단위 테스트는 `tests/test_runtime_profiles.py`입니다.
 - 추천 생성 API는 [추천·설치 계획 인계](RECOMMENDATIONS.md)의 조건을 따른다. 모델과 런타임은 agent가 취득하고 실행한다.
 - HW-04의 로컬 `timed_out`, `output_limit`, 서버 취소 없이 끝난 `stopped`는 유효한 lease에서 `failed`로 보내는 안을 검토한다. 제안 코드는 각각 `RUNNER_TIMEOUT`, `OUTPUT_LIMIT`, `RUNNER_STOPPED`다. `cancelled`는 서버 취소 요청 후 중지 확인에 사용한다.
 - `execution_validation`은 HW-01과 같은 `PASSED` / `FAILED` / `NOT_TESTED` 값을 사용한다. 요청한 설정과 실제 설정이 다르면 `FAILED`, 검증하지 않은 실행은 `NOT_TESTED`로 보고하는 방향을 HW와 확인한다.
-- 만료·폐기 뒤 실제 중지 확인에는 별도 인증과 해당 실행에 묶인 중지 증거가 필요하다. 현재 결과 API는 유효한 lease만 받으며, 중지 확인 전 재시도는 409다.
+- 만료 뒤 실제 중지 확인은 위 `stop-confirmation`으로 lease를 가졌던 runner의 유효 credential에만 허용한다. 폐기·만료 credential의 중지는 확인할 수 없고 그 작업의 재시도는 409로 남는다. claim 응답이 전송 중 유실되어 runner가 받지 못한 lease는 runner가 작업 ID를 몰라 확인할 수 없다.

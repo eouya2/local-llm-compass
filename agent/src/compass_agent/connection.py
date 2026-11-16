@@ -75,6 +75,13 @@ class ConnectionFailure(Exception):
         super().__init__(self.code)
 
 
+def transient(error):
+    """A failure that says nothing about the credential: timeouts, dropped transports and 5xx replies
+    (a stopped API behind the web proxy answers 502/503/504). The same request may succeed later."""
+    return error.code in _RETRYABLE or (error.code in ("unexpected_status", "invalid_response")
+                                        and error.http_status is not None and 500 <= error.http_status <= 599)
+
+
 def _text(value):
     return isinstance(value, str) and 1 <= len(value) <= 4096 and bool(value.strip())
 
@@ -314,9 +321,11 @@ class AgentClient:
                 raise ConnectionFailure("credential_expired", 200)
             self._expires_at = renewed_expiry
             return payload
-        except ConnectionFailure:
-            # A rejected/uncertain heartbeat is never a connected session.
-            self.close()
+        except ConnectionFailure as error:
+            # A rejected/uncertain heartbeat is never a connected session. Only a transient
+            # transport/5xx failure keeps the credential, so a service may reconnect with it.
+            if not transient(error):
+                self.close()
             raise
 
     def pending_diagnostics(self):
@@ -447,6 +456,24 @@ class AgentClient:
                 or not isinstance(payload["artifacts"], list)):
             raise ConnectionFailure("invalid_response", 200)
         return payload
+
+    def confirm_stop(self, job_id, lease_id, attempts=JOB_ATTEMPTS):
+        """Report that this runner stopped the job after losing ``lease_id``; returns the stop record.
+
+        The server accepts it only from this runner's live credential, only once the lease has
+        expired or been released; the reply is {job_id, status, stopped_at (aware UTC)}.
+        """
+        self._job_ids(job_id, lease_id)
+        payload = self._replayable("/api/v1/jobs/" + job_id + "/stop-confirmation", {"lease_id": lease_id}, attempts)
+        try:
+            if (not isinstance(payload, dict) or payload.keys() != {"job_id", "status", "stopped_at"}
+                    or payload["job_id"] != job_id
+                    or payload["status"] not in ("succeeded", "failed", "cancelled", "timed_out")):
+                raise ValueError
+            stopped_at = _expiry(payload["stopped_at"])
+        except (ValueError, TypeError, OverflowError):
+            raise ConnectionFailure("invalid_response", 200) from None
+        return {"job_id": job_id, "status": payload["status"], "stopped_at": stopped_at}
 
     def fetch_dataset_file(self, job_id, lease_id, name, max_bytes):
         """Bounded authenticated raw dataset download, without redirects or retries."""

@@ -10,6 +10,10 @@ from types import SimpleNamespace
 
 from .connection import AgentClient, ConnectionFailure
 
+# Transient failures (timeouts, dropped transports, 5xx) are retried 1, 2, 4 ... 60 s apart while the
+# saved credential is unexpired; the service never re-enrolls on its own.
+RECONNECT_BACKOFF = (1.0, 60.0)
+
 
 def private(path):
     info = path.lstat()
@@ -69,7 +73,7 @@ def run(config_path, *, enroll=False):
         previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
         return run_session(client, None, value["heartbeat_interval"], diagnose=lambda: collect("fastfetch", 10),
                            emit=lambda event: print(json.dumps(event), flush=True), jobs=jobs, stop=stop, resume=True,
-                           credential_updated=checkpoint_credential)
+                           credential_updated=checkpoint_credential, reconnect=RECONNECT_BACKOFF)
     except ConnectionFailure as error:
         print("Agent service stopped: " + error.code + "; owner must reconnect after expiry.", file=sys.stderr)
         return 2

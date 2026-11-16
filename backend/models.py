@@ -938,6 +938,17 @@ class JobRenewal(Contract):
     lease_id: ID
 
 
+class StopConfirmationCreate(Contract):
+    lease_id: ID = Field(description="The released or expired lease this runner held when it stopped the run")
+
+
+class StopConfirmation(Contract):
+    job_id: ID
+    status: Literal["succeeded", "failed", "cancelled", "timed_out"]
+    stopped_at: str = Field(json_schema_extra={"format": "date-time"},
+                            description="Server time the stop was recorded; retry requires it")
+
+
 # Chat content is owner data: never written to logs, events or audit text.
 ChatText = Annotated[str, StringConstraints(min_length=1, max_length=8000, pattern=r"^\s*[^\s\x00][^\x00]*$")]
 ReplyText = Annotated[str, StringConstraints(max_length=32000, pattern=r"^[^\x00]*$")]
