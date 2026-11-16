@@ -32,10 +32,13 @@ REC-07 runner와 키의 backend는 `cpu-native`=cpu, `metal-native`=metal, `mlx-
 
 ## 현재 기록 (2026-11-16)
 
-- 철회 3건: `failure.JOB_WORKLOAD_UNSUPPORTED@r1`(학습 경로 추가로 "추론만" 설명이 틀림), `failure.JOB_BACKEND_UNSUPPORTED@r1`(PyTorch 엔진 추가), `failure.LEASE_EXPIRED@r1`(중지 미확인 작업을 같은 설정으로 다시 실행하라는 조치가 안전하지 않음). 셋 다 `a39c739`에서 발행되어 `4d3ff87`에서 r2로 대체됐다.
+- 철회 34건(모두 대체 revision으로 연결).
+  - `a39c739` → `4d3ff87` 3건: `failure.JOB_WORKLOAD_UNSUPPORTED@r1`(학습 경로 추가로 "추론만" 설명이 틀림), `failure.JOB_BACKEND_UNSUPPORTED@r1`(PyTorch 엔진 추가), `failure.LEASE_EXPIRED@r1`(중지 미확인 작업을 같은 설정으로 다시 실행하라는 조치가 안전하지 않음).
+  - DGX Spark GB10 제품 런타임 CUDA LoRA·QLoRA 실측(`95d796e`, 2026-11-16)으로 31건: `config.{lora,qlora}.cuda@r1`("NVIDIA 학습 실측 없음·Spark 제품 경로 거절"), `config.{lora,qlora}.{cpu,metal,vulkan}@r1`(다음 행동의 "CUDA 학습 후보는 아직 미검증"), `section.summary@r1`(학습 안내의 "NVIDIA 학습 실측은 아직 0건"), `failure.TRAINING_NOT_MEASURED@r1`(같은 0건 문장), `failure.RUNTIME_WHEEL_PLATFORM_MISMATCH@r1`("x86_64만" 설명, wheel 검사가 aarch64도 받음), 그리고 CUDA 학습·학습 공통 실패 코드 20건(`CUDA_*` 7, CUDA 런타임 `RUNTIME_*` 8, `MODEL_PRECISION_UNSUPPORTED`, `DATASET_*` 2, `TRAINING_NON_FINITE`, `ADAPTER_RELOAD_FAILED`)의 적용 조건에 Linux aarch64(GB10)가 빠져 있던 r1.
 - 검수 승인 0건. 모든 revision의 하드웨어·추천 검수는 `pending`이다.
 - 자동 재현 확인(2026-11-16, Apple M5 Max, `docs/evidence/fe06/GUIDE_REPRODUCTION.json`): `tools/demo_flow.py`·에이전트 `connect`의 `--help`(문서의 플래그·기본값 확인), 일회용 Compose 스택 `fd-guide-publish`에서 `register` → 에이전트 `connect --job-workspace` → `run --priority speed --backend metal --model qwen3-0-6b --max-tokens 64 --yes`가 성공(PASSED, `GPU offload: device MTL0, 29/29 layers`)했고 작업 폴더가 `cache/`·`jobs/<작업>/`(manifest·prompt·로그만) 구조임을 확인했다. 가이드 예시의 `--priority quality`(14B 후보, 약 9 GB 다운로드)와 MLX·CUDA·학습·대화 모드·실패 코드는 이 확인에 포함되지 않는다. `section.run`·`section.install`·`section.results`·`config.inference.metal`에 연결돼 있다.
-- `config.lora.cuda`·`config.qlora.cuda`는 제품 작업 경로의 NVIDIA 학습 실측이 없어 `NOT_TESTED`, Spark(aarch64) 제품 경로는 `unsupported`다. `config.inference.cuda`는 Spark GB10만 `verified`, x86_64·WSL2는 `NOT_TESTED`다.
+- `config.lora.cuda`·`config.qlora.cuda`(r2): Linux aarch64 · NVIDIA GB10(DGX Spark, 드라이버 615.71.09, CUDA 13, 네이티브 호스트)에서 제품 런타임 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64`로 LoRA bf16·QLoRA NF4 성공·어댑터 재로드 검증 → `verified`(근거 `docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json`·`_QLORA.json`, 로컬 측정 도구 범위이며 서버 lease 제품 작업 증적은 아직 연결하지 않음). Linux x86_64·WSL2 외장 NVIDIA GPU 학습은 장비가 없어 `NOT_TESTED`다. GB10 첫 작업은 sm_121 PTX JIT 컴파일로 약 10분 더 걸린다는 안내를 포함한다.
+- `config.inference.cuda`는 Spark GB10만 `verified`, x86_64·WSL2는 `NOT_TESTED`다.
 
 ## 검사
 
