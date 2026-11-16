@@ -30,7 +30,8 @@
 .rec-execute button { min-width: 84px; }
 .rec-alternatives { padding: 28px 0 20px; }
 .rec-alternatives h3 { margin-bottom: 12px; }
-.comparison-scroll { overflow-x: auto; }
+/* position: relative keeps absolutely positioned sr-only text inside the scroller (it widened the page). */
+.comparison-scroll { overflow-x: auto; position: relative; }
 .rec-alternatives table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
 .rec-alternatives th { font-weight: 500; }
 .rec-alternatives thead th { color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--border); padding: 10px 12px; }

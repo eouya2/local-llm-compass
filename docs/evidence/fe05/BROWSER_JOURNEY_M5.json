@@ -289,5 +289,38 @@
     },
     "layout_issues_total": 0,
     "guide_viewport_check": "guide page at 1366px and 390px with the failure-code list expanded: no page overflow; mobile uses the stacked list"
+  },
+  "cross_browser": {
+    "how": "Playwright 1.65.2 in a Linux container against the real stack (relay keeps the nginx Host/Origin checks); every <details> expanded before measuring",
+    "engines": {
+      "chromium": "159.0.8154.6",
+      "firefox": "159.0",
+      "webkit": "27.2"
+    },
+    "widths": [
+      1366,
+      390
+    ],
+    "views": {
+      "connect": "host list",
+      "preview": "agent-less manual spec form -> preview recommendation (linux x86_64, 16 GiB)",
+      "job": "history with a real succeeded MLX job selected",
+      "guide": "guide page with the failure-code list open"
+    },
+    "result": "no page overflow and no element outside the viewport except inside a horizontal scroller, all 24 engine/width/view combinations",
+    "bugs_found_and_fixed": [
+      {
+        "where": "preview recommendation and other comparison tables at 390 px (Chromium, WebKit; Firefox unaffected)",
+        "cause": "absolutely positioned sr-only header text escaped .comparison-scroll (not a containing block) and widened the page by ~95 px",
+        "fix": ".comparison-scroll and .guide-scroll get position: relative"
+      },
+      {
+        "where": "job detail with its guide sections expanded at 390 px (all engines)",
+        "cause": "the guide grid column grew to the failure-code table width (856-888 px), page overflow 535 px",
+        "fix": ".guide grid-template-columns: minmax(0, 1fr); the tables scroll inside .guide-scroll"
+      }
+    ],
+    "webkit_console_note": "WebKit logs one CSP 'Refused to apply a stylesheet' per Playwright screenshot; page loads without screenshots log none and the page has only its own stylesheet link",
+    "not_covered": "Safari on macOS/iOS itself (WebKit engine build only), the full install-to-training journey in Firefox/WebKit (run in Chromium)"
   }
 }
