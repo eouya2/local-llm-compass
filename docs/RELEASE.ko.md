@@ -36,7 +36,7 @@ python3 scripts/release.py build --version 1.0.0 --output-dir releases \
 
 상태는 소스에 commit된 증적 파일로 정합니다. 필수 플랫폼(CPU)에 증적이 없으면 `build`가 거부하고, 조건부 플랫폼은 증적이 없으면 `NOT_TESTED`가 됩니다.
 
-| id | 지원 | 상태(1.0.0-rc.2) | 측정 장비 | 미검증 |
+| id | 지원 | 상태(1.0.0-rc.5) | 측정 장비 | 미검증 |
 | --- | --- | --- | --- | --- |
 | cpu-inference | 필수 | VERIFIED | Apple M5 Max(macOS arm64), Ryzen 7 8745HS(WSL2 x86_64) | - |
 | apple-mlx-inference / apple-metal-inference / apple-mlx-training | 조건부: Apple Silicon | MEASURED | Apple M5 Max | - |
@@ -67,7 +67,8 @@ python3 $OLD/scripts/release.py rollback --bundle $OLD --backup backups/<project
 ```
 
 - 업데이트가 실패하면(예: migration 오류로 api unhealthy) `install`이 실패 원인과 위의 rollback 명령을 출력합니다.
-- 롤백은 업데이트 직전 백업 시점으로 돌아갑니다. **업데이트 뒤 만든 데이터는 롤백에 포함되지 않습니다.**
+- 업데이트 때 api는 백업을 시작할 때 멈춘 뒤 새 버전이 뜰 때까지 다시 켜지지 않습니다. 그래서 백업과 업데이트 사이에 기록이 끼어들지 않고, 롤백이 업데이트 직전 상태를 그대로 되돌립니다(이미지 load가 실패하면 이전 api를 다시 시작).
+- 롤백은 업데이트 직전 백업 시점으로 돌아갑니다. **업데이트 뒤 만든 데이터는 롤백에 포함되지 않습니다.** 새 버전이 만든 `run_artifacts` 볼륨은 롤백이 지우지 않고 남겨 둡니다.
 - 업데이트·롤백 동안 api가 멈추므로 connect 모드 agent는 종료됩니다. 끝난 뒤 다시 연결합니다([OPERATIONS.ko.md](OPERATIONS.ko.md) 3.2).
 - 백업·복구 세부는 [OPERATIONS.ko.md](OPERATIONS.ko.md) 3.5를 따릅니다.
 
@@ -82,15 +83,30 @@ python3 $OLD/scripts/release.py rollback --bundle $OLD --backup backups/<project
 
 ## 5. 검증 기록 (2026-11-16, Apple M5 Max)
 
-이전 버전 `0.9.0` = commit `4d3ff87`(임시 `git worktree`), 후보 `1.0.0-rc.2` = commit `50c79cc`. 이 브랜치의 어떤 commit도 6개 suite가 모두 통과하지 않으므로(기준 `6966b01`부터 contract 6건·recommendation 4건 실패) 두 번들 모두 `UNVERIFIED_STAGING`이며 `--allow-unverified`로 설치했습니다.
+### 최종 코드: 0.9.0 → 1.0.0-rc.5
+
+이전 버전 `0.9.0` = commit `4d3ff87`(임시 `git worktree`, gate 없음 → `UNVERIFIED_STAGING`). 후보 `1.0.0-rc.5` = commit `63bc374`(`integration/final-delivery` `f7d2e26` + 아래 수정). 6개 suite가 같은 commit·수정 없는 worktree에서 모두 통과해 **release gate PASSED**이며 `--allow-unverified` 없이 설치했습니다. 원시 기록: [RELEASE_RC_M5.json](evidence/inf/RELEASE_RC_M5.json) `final_run_rc5`.
+
+| 확인 | 결과 |
+| --- | --- |
+| gate | `f7d2e26`, `63bc374` 각각 agent 2697 · contract 743(+ops 52) · backend 975 · recommendation 366 · web 125 · integration 36 통과 |
+| checksum 거부 | `images/api.tar` 1바이트 변경 → `install` 거부, 볼륨 생성 없음. agent wheel 1바이트 변경 → `verify` 거부 |
+| 깨끗한 설치 | 이미지 저장소에서 지운 뒤 번들 tar로 설치 17.8초. ready 200, alembic `0013_artifact_uploads`, 볼륨 `postgres_data`·`run_artifacts`, image id = manifest, api가 배포하는 agent 파일 36/36 = 번들 |
+| 업데이트 0.9.0 → rc.5 | 0.9.0에서 CPU 작업 2건, 0.9.0 agent를 연결한 채 `install --backup-dir` 14.9초. migration `0012 → 0013_artifact_uploads` 적용, DB 차이는 `alembic_version`과 새 빈 테이블 `artifact_uploads`뿐(나머지 28개 테이블 221행 내용 지문 동일). 로그 API 응답 동일, 결과 API는 새 버전이 산출물마다 더한 `stored`·`file_name` 외에는 동일 |
+| MLX LoRA → 어댑터 보관 | 업데이트 뒤 번들 wheel로 설치한 agent(connect 모드)로 qwen3-0-6b-mlx LoRA 실행 37.1초, PASSED(검증 loss 4.87 → 0.036). 어댑터 2개가 `run_artifacts`에 저장되고 내려받은 sha256 = 결과 checksum |
+| 백업 → 새 프로젝트 복구 | `backup.py` 2.5초(29개 테이블 280행 + `run_artifacts` 2파일), `restore.py` 19.0초 검증 통과. 복구한 프로젝트에서 내려받은 어댑터 sha256이 원본과 같고 작업 3건의 결과·로그 응답 동일. 복구한 파일은 uid 10001·0600 |
+| 롤백 | `rollback` 15.4초. api 이미지 0.9.0, DB가 업데이트 전 백업과 차이 0, 결과·로그 동일, 업데이트 뒤 학습 작업은 404, `run_artifacts` 볼륨과 어댑터는 그대로 남음 |
+
+`1.0.0-rc.4`(`f7d2e26`)에서도 같은 흐름이 통과했지만, 업데이트 뒤 DB를 업데이트 전 백업과 비교하자 `credentials`·`runners`·`idempotency_records`가 달랐습니다. `backup.py`가 dump 뒤 이전 api를 다시 켰고, 연결된 0.9.0 agent가 새 버전으로 바뀌기 전에 heartbeat를 두 번 보냈기 때문입니다. 그 사이 기록은 롤백할 백업에 없으므로 `install`이 백업부터 새 버전 시작까지 api를 멈춰 두도록 고쳤습니다(`63bc374`, 단위 테스트 추가). rc.5에서는 차이가 migration만 남았습니다.
+
+### 이전 기록: 0.9.0 → 1.0.0-rc.2 (스키마 변경 없음)
+
+후보 `1.0.0-rc.2` = commit `50c79cc`. 당시 기준 commit부터 실패하던 테스트 때문에 `UNVERIFIED_STAGING`.
 
 | 확인 | 결과 |
 | --- | --- |
 | gate | summary 없이 `build` → 거부. 실패 summary(다른 commit, 수정된 worktree, contract FAIL, 나머지 suite 미실행)로 `build` → 이유 8가지와 함께 거부 |
-| checksum 거부 | `images/api.tar` 1바이트 변경 → `install` 거부, 볼륨 생성 없음. agent wheel 1바이트 변경 → `verify` 거부. 업데이트 중 `images/web.tar` 변경 → 거부, 실행 중인 0.9.0 유지(ready 200), 백업도 만들지 않음 |
-| 깨끗한 설치 | 이미지 저장소에서 지운 뒤 번들 tar로 설치 19.6초. ready 200, 실행 중 image id = manifest, api가 배포하는 agent 파일 36/36 = 번들 |
-| 업데이트 0.9.0 → rc.2 | 0.9.0에서 CPU 작업 2건 실행 → `install --backup-dir` 20.8초. 업데이트 뒤 결과·로그 API 응답 sha256 동일, DB 28개 테이블 217행의 행 수·내용 지문이 업데이트 전 백업과 차이 0 |
-| 롤백 | rc.2에서 작업 1건 더 실행 → `rollback` 16.5초. api 이미지 0.9.0, DB가 백업과 차이 0, 결과·로그 동일, 업데이트 뒤 작업은 404 |
+| checksum 거부 | 업데이트 중 `images/web.tar` 변경 → 거부, 실행 중인 0.9.0 유지(ready 200), 백업도 만들지 않음 |
 | 업데이트 실패 → 롤백 | 버리는 commit에 실패하는 migration `0013_rc_failure_probe`를 넣은 번들: api unhealthy로 `install` 실패(12.3초, rollback 명령 출력). DB는 `0012`에 그대로(트랜잭션 DDL, probe 테이블 없음). `rollback` 16.9초 뒤 DB·결과·대체 `run_artifacts` 파일 모두 일치 |
 | 재현성 | 같은 commit을 캐시 사용/`--no-cache`로 두 번 빌드: 53개 파일 중 agent wheel 전부와 설정·스크립트 등 50개가 바이트 단위로 같음. web/api image id와 이미지 tar는 다름 |
 
@@ -100,5 +116,6 @@ python3 $OLD/scripts/release.py rollback --bundle $OLD --backup backups/<project
 
 - 번들은 서명하지 않습니다. checksum은 손상·교체를 감지하지만 출처를 증명하지 않습니다.
 - web/api 이미지는 비트 단위로 재현되지 않습니다. 번들이 싣고 있는 image id로 고정·검증합니다.
-- 두 버전이 같은 alembic head(`0012_credential_renewal`)여서 실제 스키마 변경이 있는 업데이트는 실패 probe 외에는 검증하지 않았습니다. 새 migration이 들어오면 이 절차를 다시 실행합니다.
+- 실패하는 migration에서의 롤백은 rc.2 기반 probe로만 확인했습니다. 실제 `0013_artifact_uploads` 업데이트·롤백은 rc.5에서 성공 경로로 확인했습니다.
+- 설치 agent는 connect 모드로 번들 wheel을 직접 설치해 실행했습니다. launchd/systemd 서비스 모드는 이 절차에서 실행하지 않았습니다.
 - 무중단 업데이트, 외부 production 배포, Linux/Windows 호스트 설치, NVIDIA 장비에서의 번들 설치는 검증하지 않았습니다.
