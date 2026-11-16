@@ -750,7 +750,10 @@ def test_stop_still_owed_when_the_agent_stops_is_confirmed_after_restart(backend
     backend.ttl = 0.3
     backend.add(make_job())
     executor = FakeExecutor(tmp_path, behavior="hang", on_wait=lambda runner: setattr(backend, "lease_conflict", True))
-    pending = lambda event: event.get("schema_version") == "agent-job-v1" and event["state"] == "stop_pending"
+
+    def pending(event):
+        return event.get("schema_version") == "agent-job-v1" and event["state"] == "stop_pending"
+
     # The process exits right after the stop is queued, before its lease has expired by the local clock.
     code, events = session(backend, executor, until=pending, state_path=state)
     assert code == 0 and job_events(events)[-2:] == [("lease_lost", None), ("stop_pending", None)]

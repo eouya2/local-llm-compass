@@ -920,7 +920,7 @@ class JobWorker:
             data = json.dumps({job_id: {"lease_id": entry["lease_id"], "not_before": entry["not_before"].isoformat(),
                                         "rounds": entry["rounds"]} for job_id, entry in self._pending_stops.items()})
             temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                 stream.write(data)
                 stream.flush()
