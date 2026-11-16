@@ -199,7 +199,8 @@ def test_outage_keeps_measured_catalog_and_never_partially_registers(monkeypatch
 def test_chat_context_prefers_16k_then_8k_then_honest_shorter(monkeypatch, supported, expected, notice):
     record = {"model_id": "fixture", "revision": SHA}
     monkeypatch.setattr(api, "active_models", lambda conn: [record])
-    monkeypatch.setattr(api, "select_runtimes", lambda report: [{"runtime": {}}])
+    monkeypatch.setattr(api, "select_runtimes", lambda report, workload: [{"runtime": {}}] if workload == "inference"
+                        else pytest.fail("inference recommendation must select inference runtimes"))
     collection = live.Collection([], {"fixture": [metric()]}, [], {"status": "disabled"})
     calls = []
     def run(**kwargs):
@@ -236,7 +237,8 @@ def test_fastest_measured_engine_overrides_mlx_preference_not_unrelated_setups()
 def test_no_figures_excludes_models_without_running_an_estimator(monkeypatch):
     record = {"model_id": "fixture", "revision": SHA}
     monkeypatch.setattr(api, "active_models", lambda conn: [record])
-    monkeypatch.setattr(api, "select_runtimes", lambda report: [{"runtime": {}}])
+    monkeypatch.setattr(api, "select_runtimes", lambda report, workload: [{"runtime": {}}] if workload == "inference"
+                        else pytest.fail("inference recommendation must select inference runtimes"))
     collection = live.Collection([], {}, [], {"status": "disabled"})
     monkeypatch.setattr(api, "recommendation_engine", lambda: pytest.fail("no figures must not qualify"))
     monkeypatch.setattr(api.c, "execute", lambda *args, **kwargs: None)

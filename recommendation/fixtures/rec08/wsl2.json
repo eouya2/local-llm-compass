@@ -3,7 +3,7 @@
   "request": {
     "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "algorithm_revision": "9ff59d33b81d5e380fb38cbbd1137f7992603cb8abe2b4b2cd199adeb9a66833",
+    "algorithm_revision": "16b26faed66400f3f0dfe0733b074daf15a5acc8949d3293174bf00d6d07512f",
     "report_id": "fixture-wsl2",
     "placeholder": true,
     "runtime_id": "cpu-fixture",
@@ -67,13 +67,15 @@
           "bytes": 1073741824,
           "confidence": "low",
           "reference": "fixture://rec08/memory",
-          "estimated": false
+          "estimated": false,
+          "basis": null
         },
         "quality_rank": 2,
         "speed_rank": 1,
         "speed": null,
         "quality": null,
         "install_items": 1,
+        "calculator": null,
         "candidate_id": "rec08-04b5aa983dbb67dba0e6b0e2739c45e34e9c61893556d9def7736785c9848b5c",
         "model": {
           "model_id": "synthetic-model-1",
@@ -114,13 +116,15 @@
           "bytes": 2147483648,
           "confidence": "low",
           "reference": "fixture://rec08/memory",
-          "estimated": false
+          "estimated": false,
+          "basis": null
         },
         "quality_rank": 1,
         "speed_rank": 2,
         "speed": null,
         "quality": null,
         "install_items": 1,
+        "calculator": null,
         "candidate_id": "rec08-b7c704b3cab3d49ca1cd1b72c5a1fa7489c18240d7897ab95b573730d5704819",
         "model": {
           "model_id": "synthetic-model-2",
@@ -178,7 +182,7 @@
   "response": {
     "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "algorithm_revision": "9ff59d33b81d5e380fb38cbbd1137f7992603cb8abe2b4b2cd199adeb9a66833",
+    "algorithm_revision": "16b26faed66400f3f0dfe0733b074daf15a5acc8949d3293174bf00d6d07512f",
     "report_id": "fixture-wsl2",
     "placeholder": true,
     "status": "ready",
@@ -239,12 +243,12 @@
   },
   "trace": {
     "algorithm_version": "rec-08-v1",
-    "algorithm_revision": "9ff59d33b81d5e380fb38cbbd1137f7992603cb8abe2b4b2cd199adeb9a66833",
+    "algorithm_revision": "16b26faed66400f3f0dfe0733b074daf15a5acc8949d3293174bf00d6d07512f",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "catalog_fingerprint": "639195d1f91d24cb1393d9c4efcc90bb744f5124d6cb4946ce2d07c44719f336",
-    "platform_fingerprint": "446e72c255bf47ef3b2db755d769b708c8ef59bb69e564abc3516f4bc8084c28",
+    "catalog_fingerprint": "de296dd1b9f1c67f7695e3f9b2c6ee3b002c28c12be589e2fb1ef57a4aff13ce",
+    "platform_fingerprint": "df4c3ca694b497a0f60bfa569efef00302e097e0bc82d3b7347e4043a957c94f",
     "evidence_as_of": "2026-11-13",
-    "request_fingerprint": "17d0a7580831e8cafef18db39782e607341283d053f30427d00dc3c992603304",
+    "request_fingerprint": "1e07c9f66d3e6c7a7ce023f118316292c4cf580336bd853ffe91672c582446b4",
     "budget_bytes": 16106127360,
     "ranking_policy": "memory",
     "selected_id": "rec08-04b5aa983dbb67dba0e6b0e2739c45e34e9c61893556d9def7736785c9848b5c",

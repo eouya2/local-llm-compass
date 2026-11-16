@@ -87,16 +87,22 @@ def test_discovered_models_get_estimated_candidates_and_measured_ones_keep_their
     backends = {"mlx-native": "mlx", "metal-native": "metal", "cuda-worker": "cuda", "cpu-native": "cpu"}
     for choice, item, evidence in rows:
         if choice["model_id"] in {QWEN["model_id"], GEMMA["model_id"], LLAMA_MLX["model_id"]}:
-            assert evidence == {"memory": "estimated", "speed": "estimated", "quality": "estimated"}
+            assert evidence == {"memory": "estimated", "memory_basis": "fitted", "speed": "estimated",
+                                "quality": "estimated"}
             assert choice["confidence"] == "low" and item["memory"]["estimated"]
             assert item["speed"]["estimated"] and item["quality"]["estimated"]
             assert any("추정식의 추정값" in reason for reason in choice["reasons"])
             # Same comparison group as the measured candidates of the target: one ranking.
             continue
-        assert evidence == {"memory": "measured", "speed": "measured", "quality": "measured"}
-        assert not any("추정값입니다." in reason and "메모리" in reason for reason in choice["reasons"])
         key = (choice["model_id"], item["platform_id"], backends[choice["runner"]], choice["context_tokens"])
         option = options[key]
+        basis = option["memory_basis"]
+        # Only a direct measurement at this context on this machine class reads as measured.
+        assert evidence == {"memory": "measured" if basis == "measured" else "estimated", "memory_basis": basis,
+                            "speed": "measured", "quality": "measured"}
+        assert item["memory"]["basis"] == basis and item["memory"]["estimated"] == (basis != "measured")
+        memory_reasons = [reason for reason in choice["reasons"] if "추정값입니다." in reason and "메모리" in reason]
+        assert memory_reasons == ([] if basis == "measured" else [selector.BASIS_REASONS[basis]])
         assert (choice["estimated_memory_bytes"], item["speed"]["tokens_per_second"], item["quality"]["score"]) == (
             option["memory_bytes"], option["speed"]["tokens_per_second"], option["quality"]["score"])
     for target in decision["rec08"]["targets"]:
@@ -136,7 +142,7 @@ def test_estimates_follow_the_published_fits(selector):
     assert decision["rec08"]["targets"][-1]["trace"]["ranking_policy"] == "measured_quality"
     assert any("실측·추정 정답률 순" in reason for reason in choice["reasons"])
     assert any("크기별 추세로 계산한 추정값" in reason for reason in choice["reasons"])
-    assert evidence == {"memory": "estimated", "speed": "estimated", "quality": "estimated"}
+    assert evidence == {"memory": "estimated", "memory_basis": "fitted", "speed": "estimated", "quality": "estimated"}
 
 
 def test_no_speed_estimate_where_the_platform_has_no_measured_speed(selector):
@@ -158,14 +164,14 @@ def test_measured_options_win_and_records_without_architecture_or_inputs_estimat
     plain = {key: value for key, value in GEMMA.items() if key != "architecture"}
     decision = run(selector, gpu_reports.amd_igpu_wsl(), "speed", models=curated + [plain])
     rows = candidates(decision)
-    assert all(evidence["memory"] == "measured" for _, _, evidence in rows)
+    assert all(evidence["memory_basis"] != "fitted" for _, _, evidence in rows)
     assert GEMMA["model_id"] not in {choice["model_id"] for choice, _, _ in rows}
     inputs = json.loads(INPUTS.read_text(encoding="utf-8"))
     del inputs["estimators"]
     path = tmp_path / "inputs.json"
     path.write_text(json.dumps(inputs), encoding="utf-8")
     decision = run(selector, gpu_reports.amd_igpu_wsl(), "speed", inputs=path)
-    assert all(evidence["memory"] == "measured" for _, _, evidence in candidates(decision))
+    assert all(evidence["memory_basis"] != "fitted" for _, _, evidence in candidates(decision))
     # A record the option contract rejects (here: a non-https source) is left out, not a 503.
     broken = GEMMA | {"hf": None, "source": "ftp://example.invalid/model.gguf"}
     decision = run(selector, gpu_reports.amd_igpu_wsl(), "speed", models=CURATED + [broken])

@@ -148,9 +148,14 @@ export type ObservedPerformance = {
   measured_at: string
 }
 // Where a candidate's memory, speed and quality figures come from (C8): measured on our hardware
-// (REC08 evidence) or estimated from parameters + quantization; null = the field has no value.
+// (REC08 evidence) or estimated; null = the field has no value. memory_basis says how memory was
+// obtained: measured at this context, extrapolated from a shorter measured context, borrowed from
+// another machine class, or fitted from parameters + quantization (absent on older servers).
 export type EvidenceKind = 'measured' | 'estimated'
-export type CandidateEvidence = { memory: EvidenceKind | null; speed: EvidenceKind | null; quality: EvidenceKind | null }
+export type MemoryBasis = 'measured' | 'extrapolated' | 'borrowed' | 'fitted'
+export type CandidateEvidence = {
+  memory: EvidenceKind | null; memory_basis?: MemoryBasis | null; speed: EvidenceKind | null; quality: EvidenceKind | null
+}
 export type MetricSource = 'measured' | 'leaderboard' | 'model_card'
 export type PerformanceMetric = { benchmark: string; value: number; source: MetricSource; url: string; comparison_group: string }
 export type GenerationDefaults = {

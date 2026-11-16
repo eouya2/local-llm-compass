@@ -45,6 +45,61 @@ ESTIMATE_REASONS = {
     "measured_speed": "이 모델의 생성 속도(tok/s)는 실측이 아니라 같은 비교군 실측으로 맞춘 추정값입니다.",
     "measured_quality": "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
 }
+# Memory provenance other than a fitted estimator (MemoryEstimate.basis); "fitted" uses ESTIMATE_REASONS.
+BASIS_REASONS = {
+    "extrapolated": "이 문맥 길이의 메모리는 실측이 아니라 같은 장비 계열의 더 짧은 문맥 실측에 KV 캐시 증가분을 더한 외삽 추정값입니다.",
+    "borrowed": "이 메모리는 이 장비 계열의 실측이 아니라 다른 장비 계열 실측에서 가져온 추정값입니다.",
+}
+# Calculator policy: an analytical figure further than this from the option's budget is reported.
+CALCULATOR_TOLERANCE = 0.25
+CALCULATOR_EVALUATED = frozenset({"fits", "does_not_fit"})
+CALCULATOR_EXCLUDED = "분석 계산기가 추정 메모리 후보의 필요량이 예산을 넘는다고 계산해 해당 후보를 제외했습니다."
+CALCULATOR_UNEVALUATED = {
+    "needs_information": "필요한 입력 정보가 부족해",
+    "unsupported": "지원 범위 밖이라",
+    "invalid_request": "요청과 근거 식별자가 맞지 않아",
+    "not_applicable": "이 실행 경로에 계산 계약이 없어",
+    "fits": "대상 메모리 풀 수치를 내지 않아",
+    "does_not_fit": "대상 메모리 풀 수치를 내지 않아",
+}
+
+
+def calculator_policy(item, budget):
+    """Trace entry (+ Korean reason) for the option's analytical calculator outcome, or None without one.
+
+    Measured budgets are never replaced or excluded by an analytical figure. A non-measured budget
+    (extrapolated, borrowed, fitted) is excluded when the evaluated target-pool figure exceeds the
+    selection budget. A figure further than CALCULATOR_TOLERANCE from the option's budget is reported
+    either way. A calculator that did not evaluate never contributes a number.
+    """
+    check = item.calculator
+    if check is None or item.memory is None:
+        return None
+    basis, memory = item.memory.provenance(), item.memory.bytes
+    entry = {"calculator": check.calculator, "status": check.status, "required_bytes": check.required_bytes,
+             "selection_memory_bytes": memory, "memory_basis": basis, "tolerance": CALCULATOR_TOLERANCE}
+    required = check.required_bytes
+    if required is None:
+        reason = None if basis == "measured" else (
+            f"분석 계산기는 {CALCULATOR_UNEVALUATED[check.status]} 이 추정 메모리를 교차검증하지 못했습니다. "
+            "계산기 수치는 만들지 않았습니다.")
+        return entry | {"gap": None, "effect": "none", "reason": reason}
+    gap = (required - memory) / memory
+    label = "실측" if basis == "measured" else "추정"
+    if basis != "measured" and required > budget:
+        effect, reason = "excluded", (f"분석 계산기 추정 {required} bytes가 예산 {budget} bytes를 넘어 "
+                                      "이 추정 메모리 후보를 제외했습니다.")
+    elif abs(gap) > CALCULATOR_TOLERANCE:
+        effect = "disagreement"
+        reason = (f"분석 계산기 추정 {required} bytes가 {label} 예산 {memory} bytes와 {100 * gap:+.1f}% 차이 납니다"
+                  f"(허용 ±{CALCULATOR_TOLERANCE:.0%}). " + (
+                      "실측 예산을 그대로 사용합니다." if basis == "measured"
+                      else f"계산기 추정도 예산 {budget} bytes 이내입니다."))
+    else:
+        effect = "agreement"
+        reason = (f"분석 계산기 추정 {required} bytes가 {label} 예산 {memory} bytes와 "
+                  f"허용 오차 ±{CALCULATOR_TOLERANCE:.0%} 이내로 일치합니다.")
+    return entry | {"gap": round(gap, 4), "effect": effect, "reason": reason}
 
 
 class Target(Contract):
@@ -81,8 +136,34 @@ class MemoryEstimate(Contract):
     bytes: Bytes
     confidence: Literal["low", "medium", "high"]
     reference: Text
-    # From a fitted estimator (no measurement of this model on this platform), not from a measurement.
+    # True when memory is not a direct measurement of this model at this context on this machine class.
     estimated: bool = False
+    # measured | extrapolated | borrowed | fitted; None = legacy (estimated ⇒ fitted, else measured).
+    basis: Literal["measured", "extrapolated", "borrowed", "fitted"] | None = None
+
+    @model_validator(mode="after")
+    def consistent_basis(self):
+        if self.basis is not None and self.estimated != (self.basis != "measured"):
+            raise ValueError("only a measured memory basis is not estimated")
+        return self
+
+    def provenance(self) -> str:
+        return self.basis or ("fitted" if self.estimated else "measured")
+
+
+class CalculatorCheck(Contract):
+    """REC-02/03/04 analytical outcome for this exact option (calculator_trace). required_bytes is the
+    target pool's figure, only ever present when the calculator evaluated it (fits/does_not_fit)."""
+    calculator: Text
+    status: Literal["fits", "does_not_fit", "needs_information", "unsupported", "invalid_request",
+                    "not_applicable"]
+    required_bytes: Bytes | None = None
+
+    @model_validator(mode="after")
+    def numbers_only_when_evaluated(self):
+        if self.required_bytes is not None and self.status not in CALCULATOR_EVALUATED:
+            raise ValueError("a calculator figure exists only when the calculator evaluated the option")
+        return self
 
 
 class SpeedMeasurement(Contract):
@@ -126,6 +207,7 @@ class Option(Contract):
     speed: SpeedMeasurement | None = None
     quality: QualityMeasurement | None = None
     install_items: Bytes
+    calculator: CalculatorCheck | None = None
 
     @model_validator(mode="after")
     def workload_settings(self):
@@ -166,7 +248,7 @@ def expand_candidates(model: ModelIdentity, options: list[Option]) -> list[Candi
         identity = {"model": model.model_dump(mode="json", include={"model_id", "revision", "license"}),
                     "option": option.model_dump(mode="json", exclude={
                         "memory", "quality_rank", "speed_rank", "speed", "quality", "install_items",
-                        "platform_conditions"})}
+                        "platform_conditions", "calculator"})}
         identifier = "rec08-" + _digest(identity)
         candidate = Candidate(**option.model_dump(), candidate_id=identifier, model=model)
         if identifier in result and result[identifier] != candidate:
@@ -324,6 +406,9 @@ def recommend_with_trace(request: Request, catalog: CatalogSnapshot,
             unknown.append("estimated_memory_bytes")
         elif item.memory.bytes > budget:
             excluded.append("memory_exceeds_budget")
+        calculator = calculator_policy(item, budget)
+        if calculator and calculator["effect"] == "excluded":
+            excluded.append("calculator_exceeds_budget")
         evidence = sorted({e.reference for e in catalog.evidence if e.cell == item.cell()
                            and e.collected <= catalog.evidence_as_of <= e.expires})
         disposition = "excluded" if excluded else "unknown" if unknown else "eligible"
@@ -339,6 +424,8 @@ def recommend_with_trace(request: Request, catalog: CatalogSnapshot,
                  "platform_conditions": {k: sorted(v) for k, v in sorted(item.platform_conditions.items())},
                  "reported_execution_validation": item.execution_validation.value,
                  "score": None}
+        if calculator:
+            entry["calculator"] = calculator
         trace["candidates"].append(entry)
         if disposition == "eligible":
             eligible.append(item)
@@ -347,8 +434,10 @@ def recommend_with_trace(request: Request, catalog: CatalogSnapshot,
     if not eligible:
         if unknown_fields:
             return missing(unknown_fields)
-        return finish(NoCandidates(**context, status="no_candidates", reasons=[
-            "현재 후보는 작업·대상·문맥·지원 또는 메모리 제약을 충족하지 않습니다."]))
+        reasons = ["현재 후보는 작업·대상·문맥·지원 또는 메모리 제약을 충족하지 않습니다."]
+        if any("calculator_exceeds_budget" in entry["rules"] for entry in trace["candidates"]):
+            reasons.append(CALCULATOR_EXCLUDED)
+        return finish(NoCandidates(**context, status="no_candidates", reasons=reasons))
 
     def measured(field):
         """True when every eligible candidate carries the measurement in one comparison group."""
@@ -388,8 +477,14 @@ def recommend_with_trace(request: Request, catalog: CatalogSnapshot,
         reasons = ["작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
                    f"추정 메모리 {item.memory.bytes} bytes가 예산 {budget} bytes 이내입니다.",
                    "설치·모델 실행은 검증하지 않았습니다."]
-        if item.memory.estimated:
+        basis = item.memory.provenance()
+        if basis == "fitted":
             reasons.append(ESTIMATE_REASONS["memory"])
+        elif basis != "measured":
+            reasons.append(BASIS_REASONS[basis])
+        calculator = calculator_policy(item, budget)
+        if calculator and calculator["reason"]:
+            reasons.append(calculator["reason"])
         ranking_reason = (MIXED_RANKING_REASONS if mixed else RANKING_REASONS).get(policy)
         if ranking_reason:
             reasons.append(ranking_reason)

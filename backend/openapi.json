@@ -15762,7 +15762,7 @@
       },
       "CandidateEvidence": {
         "additionalProperties": false,
-        "description": "Where each ranked value of this candidate comes from (C8): an HW-05 measurement of this model on\nthis platform/runtime, or a fitted estimator (a model nobody measured here, e.g. from Hugging Face).",
+        "description": "Where each ranked value of this candidate comes from (C8): an HW-05 measurement of this model on\nthis platform/runtime, or an estimate (memory: context extrapolation, another machine class's value or\na fitted estimator, a model nobody measured here, e.g. from Hugging Face).",
         "properties": {
           "memory": {
             "enum": [
@@ -15771,6 +15771,25 @@
             ],
             "title": "Memory",
             "type": "string"
+          },
+          "memory_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "measured",
+                  "extrapolated",
+                  "borrowed",
+                  "fitted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Memory provenance: measured at this context on this machine class, extrapolated from a smaller measured context, borrowed from another machine class, or fitted; null on recommendations stored before it was recorded",
+            "title": "Memory Basis"
           },
           "speed": {
             "anyOf": [

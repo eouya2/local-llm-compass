@@ -217,7 +217,7 @@ def test_real_rec08_persists_choice_and_runs_backend_dispatch_flow(backend, monk
     assert candidate["configuration"]["model_id"] == item.model
     assert candidate["execution_validation"] == "NOT_TESTED"
     # C8: a measured option without speed/quality evidence.
-    assert candidate["evidence"] == {"memory": "measured", "speed": None, "quality": None}
+    assert candidate["evidence"] == {"memory": "measured", "memory_basis": "measured", "speed": None, "quality": None}
     rec_id = recommendation["recommendation_id"]
     assert call(backend, "GET", f"/recommendations/{rec_id}").json() == recommendation
     assert call(backend, "GET", f"/recommendations/{rec_id}", token="bob").status_code == 404
@@ -289,6 +289,13 @@ def test_live_collection_does_not_lock_runner_and_rechecks_before_atomic_write(b
     monkeypatch.setattr(api.live, "collect", collect)
     monkeypatch.setattr(api, "recommendation_engine", lambda: (decide, REV))
     key = uuid4().hex
+    # Heartbeats renew the caller's stored access credential, so the runner authenticates with a real
+    # `lc_runner_` token (the fixture's synthetic principal has none to renew).
+    access = "lc_runner_" + uuid4().hex + "A" * 11
+    with backend.engine.begin() as connection:
+        sql(connection, """INSERT INTO credentials(id,runner_id,purpose,secret_hash,created_at,expires_at)
+          VALUES (:id,:runner,'access',:digest,clock_timestamp(),clock_timestamp()+interval '1 hour')""",
+            id=uuid4().hex, runner=item.runner, digest=api.c.secret_digest(access))
     with backend.engine.connect() as connection:
         before = sql(connection, "SELECT count(*) FROM recommendations WHERE host_id=:host",
                      host=item.host).scalar_one()
@@ -300,7 +307,7 @@ def test_live_collection_does_not_lock_runner_and_rechecks_before_atomic_write(b
                           token=item.runner, params={"status": "queued"})
             assert queued.status_code == 200, queued.text
             heartbeat = call(backend, "POST", f"/runners/{item.runner}/heartbeat",
-                             {"version": "0.1.0"}, token=item.runner)
+                             {"version": "0.1.0"}, token=access)
             assert heartbeat.status_code == 200, heartbeat.text
             assert not future.done()  # both calls finished while collection is still blocked
             with backend.engine.connect() as connection:

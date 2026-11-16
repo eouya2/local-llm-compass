@@ -446,11 +446,15 @@ def test_curated_records_carry_architecture_reproducing_kv_bytes_per_token():
         arch = record["architecture"]
         assert record["origin"] == "curated" and record["hf"] is None and record["files"] is None
         assert arch["family"] == "qwen3" and arch["context_length"] == 40960
-        assert 2 * arch["layers"] * arch["kv_heads"] * arch["head_dim"] * 2 == kv_bytes[model_id.removesuffix("-mlx")]
+        base = model_id.removesuffix("-mlx").removesuffix("-cuda-training")
+        assert 2 * arch["layers"] * arch["kv_heads"] * arch["head_dim"] * 2 == kv_bytes[base]
         assert arch["bits_per_weight"] == round(record["size_bytes"] * 8 / arch["parameters"], 4)
     # Same stored tensors in both formats except the tied 0.6B/1.7B MLX embeddings (no separate lm_head).
     for size in ("4b", "8b", "14b"):
         assert DEMO[f"qwen3-{size}"]["architecture"]["parameters"] == DEMO[f"qwen3-{size}-mlx"]["architecture"]["parameters"]
+    # The bf16 safetensors training snapshot stores the same tensors (incl. lm_head) as the GGUF file.
+    assert DEMO["qwen3-0-6b-cuda-training"]["architecture"] | {"bits_per_weight": None} == \
+        DEMO["qwen3-0-6b"]["architecture"] | {"bits_per_weight": None}
 
 
 def test_migration_backfills_exactly_the_demo_architectures():
@@ -460,8 +464,11 @@ def test_migration_backfills_exactly_the_demo_architectures():
     spec.loader.exec_module(migration)
     backfill = {model_id: (revision, checksum, migration.curated_architecture(parameters, layers, bits))
                 for model_id, revision, checksum, parameters, layers, bits in migration.CURATED}
+    # 0008 is immutable history: it backfills the curated rows that existed before it. Curated records
+    # added later (the CUDA training snapshot) are seeded with their architecture by catalog_seed instead.
+    assert set(DEMO) - set(backfill) == {"qwen3-0-6b-cuda-training"}
     assert backfill == {model_id: (record["revision"], record["checksum"], record["architecture"])
-                        for model_id, record in DEMO.items()}
+                        for model_id, record in DEMO.items() if model_id in backfill}
 
 
 def test_discovered_records_need_source_metadata_and_only_mlx_carries_files():
