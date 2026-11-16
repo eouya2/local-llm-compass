@@ -330,8 +330,11 @@ def _execute(request, plan, versions):
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
+    # Read the checkpoint into ordinary memory: on GB10 unified memory the first host->device copy from a
+    # memory-mapped safetensors region took ~64-82 s per mapping (each load opens new ones), ~165 s a load;
+    # without mmap a load took ~1 s.
     options = {"local_files_only": True, "trust_remote_code": False, "dtype": torch.bfloat16,
-               "device_map": {"": 0}, "attn_implementation": "sdpa"}
+               "device_map": {"": 0}, "attn_implementation": "sdpa", "disable_mmap": True}
     if plan["workload"] == "qlora":
         options["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True,
             bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,

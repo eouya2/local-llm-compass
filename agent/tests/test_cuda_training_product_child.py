@@ -449,8 +449,8 @@ def test_orchestration_measures_peak_through_fresh_reload_and_compares_exact_tok
 
     def load_base(path, **options):
         assert path == request_data["model"]
-        expected = {"local_files_only": True, "trust_remote_code": False,
-                    "dtype": "bf16", "device_map": {"": 0}, "attn_implementation": "sdpa"}
+        expected = {"local_files_only": True, "trust_remote_code": False, "dtype": "bf16",
+                    "device_map": {"": 0}, "attn_implementation": "sdpa", "disable_mmap": True}
         if workload == "qlora":
             expected["quantization_config"] = quantization
         assert options == expected
