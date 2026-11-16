@@ -339,8 +339,10 @@ def build_export(source, commit, epoch, version, output_dir, *, gate_report=None
         "publish": {"status": "NOT_PUBLISHED",
                     "reason": "local staging only; tagging, registry push and GitHub release need explicit release permission"},
         "known_limitations": [NOT_SIGNED,
-                              "이미지 id는 이 빌더의 결과입니다. 다른 빌더에서의 비트 단위 재현성은 검증하지 않았습니다.",
-                              "온라인 무중단 업데이트는 지원하지 않습니다. 업데이트·롤백 중 api가 잠시 멈춥니다.",
+                              "agent wheel과 설정 파일은 같은 commit에서 다시 빌드하면 바이트 단위로 같습니다(SOURCE_DATE_EPOCH). "
+                              "web/api 이미지 id는 빌드마다 달라질 수 있어 이 번들의 id로 고정·검증합니다.",
+                              "온라인 무중단 업데이트는 지원하지 않습니다. 업데이트·롤백 중 api가 잠시 멈추고, "
+                              "connect 모드 agent는 이때 종료되므로 다시 등록해 실행합니다.",
                               "에이전트 모델 캐시는 백업하지 않습니다. checksum으로 다시 내려받습니다."]
                              + [f"{row['id']}: {item} NOT_TESTED" for row in platforms for item in row["not_tested"]],
     }

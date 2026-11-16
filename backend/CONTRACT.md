@@ -33,7 +33,7 @@ BE-03 브랜치의 catalog 구현/실DB 테스트와 인증 공급자 미연결 
 - 모델·데이터셋은 ID+revision별 immutable metadata다. 동일 조합의 다른 metadata는 409. 새 등록은 active=true, 비활성화는 active=false로 전환한다. 반복 비활성화는 현재 결과를 반환한다. 새 추천/작업에는 활성 항목만 허용하며, 과거 snapshot과 정확한 revision 조회는 보존한다.
 - 400 입력 형식·schema·교차 필드 오류, 401 인증 실패, 403 역할/scope 불허, 404 없음/타인 소유, 409 상태·중복 키·동의·lease 충돌.
 - catalog·capability·runner lifecycle의 DB/암호화 key 이용 불가는 원문을 노출하지 않는 503/UNAVAILABLE이다.
-- 모든 응답에 서버 생성 UUID `X-Request-ID`. 오류 본문 `request_id`와 같아야 한다. 클라이언트 헤더로 덮어쓰지 않는다.
+- 모든 응답에 서버 생성 UUID `X-Request-ID`. 오류 본문 `request_id`와 같아야 한다. 클라이언트 헤더로 덮어쓰지 않는다: web(nginx)이 클라이언트 값을 버리고 자기 `$request_id`를 api에 넘기며, api는 그 값이 UUID 형식일 때만 UUID로 정규화해 쓰고 아니면 새로 만든다. 같은 ID가 nginx 접근 로그(`rid=`), api 접근 로그(JSON 한 줄, query string 없음·토큰/홈 경로 마스킹)와 `audit_events.request_id`에 남는다(INF-06, `docs/OPERATIONS.ko.md`).
 - 오류 details는 JSON Pointer field와 안정된 code(REQUIRED/INVALID_VALUE/CONFLICT)만 반환한다. 원문 데이터·토큰·경로·스택은 반환하지 않는다.
 - 목록은 limit 1..100(기본 50), after_id 이후 ID 오름차순. 빈 배열로 마지막 페이지 표시. 소유권 필터를 먼저 적용한다. 카탈로그 목록은 active 항목의 (ID, revision) 순 opaque cursor와 X-Next-Cursor를 사용한다. cursor는 사용자/필터에 묶고 마지막 페이지에서는 헤더를 생략한다. 로그는 after_sequence 이후 순서대로 조회한다.
 

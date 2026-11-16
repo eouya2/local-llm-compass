@@ -1,0 +1,444 @@
+{
+  "schema_version": "inf06-operations-runbook-v1",
+  "issue": "INF-06",
+  "recorded_at": "2026-11-16T05:26:00Z/2026-11-16T05:40:00Z",
+  "revision": {
+    "code_commit": "62484742d7a12de0951f897bb728927a813d6e1a",
+    "branch": "feature/fd-ops-release",
+    "base": "6966b01"
+  },
+  "machine": {
+    "cpu_model": "Apple M5 Max",
+    "os": "macOS 27.2",
+    "architecture": "arm64",
+    "docker_engine": "29.8.1",
+    "docker_compose": "5.1.2",
+    "host_python": "Python 3.15.0"
+  },
+  "stack": {
+    "compose_project": "fd-ops-release",
+    "compose_file": "compose.yml of the code commit, built locally",
+    "web": "127.0.0.1:<free loopback port>",
+    "agent": "python -m compass_agent connect from agent/ of the same commit, on the same Mac, --job-workspace <tmp>/ws, heartbeat 5 s",
+    "runner_lifecycle_policy": "default (enrollment 600 s, access 3600 s, offline_after 60 s)",
+    "job": "CPU llama.cpp b12110, qwen3-0-6b Q8_0 (804753632 bytes), max_tokens 32"
+  },
+  "measurement_kind": "real reproduction on this machine; durations are single wall-clock observations, not averages",
+  "privacy": "secrets, enrollment codes, the user name, host name and absolute temp/home paths are replaced (<tmp>, [USER], [HOST], lc_*_[REDACTED]); request IDs, job/host ids and timestamps are raw",
+  "scenarios": {
+    "correlation": {
+      "captured_at": "2026-11-16T05:29:43Z",
+      "job_id": "job_23c660b32e67489192135add73f6b14d",
+      "web_nginx_line": "172.25.0.1 [16/Nov/2026:05:26:57 +0000] \"POST /api/v1/jobs HTTP/1.1\" 202 781 0.038 \"Python-urllib/3.15\" rid=8841987fe9f77b503d45ac4e0c81b400",
+      "api_access_line": {
+        "event": "http_request",
+        "request_id": "8841987f-e9f7-7b50-3d45-ac4e0c81b400",
+        "method": "POST",
+        "path": "/api/v1/jobs",
+        "status": 202,
+        "duration_ms": 37.7
+      },
+      "audit_events": [
+        {
+          "action": "job.created",
+          "request_id": "8841987f-e9f7-7b50-3d45-ac4e0c81b400",
+          "recorded_at": "2026-11-16 05:26:57.016318+00"
+        },
+        {
+          "action": "job.claimed",
+          "request_id": "0b687ea5-e426-712b-13e7-a666456b38d8",
+          "recorded_at": "2026-11-16 05:26:57.979323+00"
+        },
+        {
+          "action": "job.stop_confirmed",
+          "request_id": "c7e3a445-cb90-e97d-e156-04899232c83d",
+          "recorded_at": "2026-11-16 05:29:02.874359+00"
+        }
+      ],
+      "job_events": [
+        {
+          "sequence": "1",
+          "status": "running",
+          "progress": "0",
+          "recorded_at": "2026-11-16 05:26:58.018815+00"
+        },
+        {
+          "sequence": "2",
+          "status": "running",
+          "progress": "20",
+          "recorded_at": "2026-11-16 05:27:19.237289+00"
+        },
+        {
+          "sequence": "3",
+          "status": "running",
+          "progress": "40",
+          "recorded_at": "2026-11-16 05:28:57.223405+00"
+        },
+        {
+          "sequence": "4",
+          "status": "running",
+          "progress": "50",
+          "recorded_at": "2026-11-16 05:28:57.769527+00"
+        },
+        {
+          "sequence": "5",
+          "status": "succeeded",
+          "progress": "",
+          "recorded_at": "2026-11-16 05:29:02.871504+00"
+        }
+      ],
+      "agent_claim_nginx_line": "172.25.0.1 [16/Nov/2026:05:26:57 +0000] \"POST /api/v1/runners/runner_e2d371c6bdae4d47b261cf94c707dfb0/jobs/claim HTTP/1.1\" 200 1946 0.042 \"-\" rid=0b687ea5e426712b13e7a666456b38d8",
+      "agent_claim_api_line": {
+        "event": "http_request",
+        "request_id": "0b687ea5-e426-712b-13e7-a666456b38d8",
+        "method": "POST",
+        "path": "/api/v1/runners/runner_e2d371c6bdae4d47b261cf94c707dfb0/jobs/claim",
+        "status": 200,
+        "duration_ms": 41.4
+      },
+      "api_requests_for_job_path": 96,
+      "agent_event_posts_logged": 4,
+      "masking_scan_all_service_logs": {
+        "lines": 481,
+        "found": {
+          "local_owner_token": false,
+          "db_password": false,
+          "catalog_key": false,
+          "enrollment_secret": false,
+          "home_path": false,
+          "lc_credentials": false,
+          "query_string": true
+        },
+        "note": "query_string=True is one nginx error-log [warn] line (client body buffered to temp file) whose request line carries ?response=receipt; credentials are never accepted in query strings (installer refuses them)."
+      },
+      "masking_scan_job_logs": {
+        "rows": 4,
+        "home_path": false,
+        "workspace_path": false
+      },
+      "commands": [
+        "docker compose -p fd-ops-release logs web | grep rid=<32 hex>",
+        "docker compose -p fd-ops-release logs api | grep <uuid>",
+        "psql: SELECT action,request_id FROM audit_events WHERE resource_id='<job_id>'",
+        "psql: SELECT sequence,status,progress FROM job_events WHERE job_id='<job_id>'"
+      ]
+    },
+    "artifact_corruption": {
+      "injected_at": "2026-11-16T05:29:55Z",
+      "injection": "one byte at offset 400000000 of the cached model file <workspace>/cache/<key>/model.gguf XOR 0xFF (size unchanged)",
+      "model": "qwen3-0-6b@afe8ad35 (804753632 bytes)",
+      "detection_job": "job_131592d4431c4923bb9efceb0f643820",
+      "detection_result": {
+        "status": "failed",
+        "execution_validation": "NOT_TESTED",
+        "failure_code": "ARTIFACT_VERIFICATION_FAILED"
+      },
+      "detection_seconds_total_flow": 14.3,
+      "recovery_command": "rm -rf <workspace>/cache/<key>   (only the damaged entry; agent re-downloads and re-verifies on the next job)",
+      "recovery_job": "job_bf034e1050bf4be8988f905f63803b52",
+      "recovery_result": {
+        "status": "succeeded",
+        "execution_validation": "PASSED"
+      },
+      "recovery_seconds_total_flow_including_767MiB_refetch": 47.3,
+      "refetched_model_sha256": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+      "commands": [
+        "python: open(<workspace>/cache/<key>/model.gguf, \"r+b\"); flip one byte at offset 400000000",
+        "python3 tools/demo_flow.py run --host-id <host> --model qwen3-0-6b --backend cpu --yes --max-tokens 32",
+        "rm -rf <workspace>/cache/<key>",
+        "python3 tools/demo_flow.py run ... (same)"
+      ]
+    },
+    "db_down": {
+      "started_at": "2026-11-16T05:31:15Z",
+      "stop_db": {
+        "command": "docker compose -p fd-ops-release stop db",
+        "exit": 0
+      },
+      "during_outage": [
+        {
+          "request": "GET /health",
+          "status": 200,
+          "body": "{\"status\":\"ok\",\"mode\":\"contract-draft\"}",
+          "x_request_id_present": true
+        },
+        {
+          "request": "GET /health/ready",
+          "status": 503,
+          "body": "{\"status\":\"not_ready\"}",
+          "x_request_id_present": true
+        },
+        {
+          "request": "GET /api/v1/hosts",
+          "status": 503,
+          "body": "{\"code\":\"UNAVAILABLE\",\"message\":\"Backend database is unavailable\",\"request_id\":\"35f648bf-44d9-a95f-8a28-57bbc077f946\",\"details\":[]}",
+          "x_request_id_present": true
+        }
+      ],
+      "agent_during_outage": {
+        "last_lines": [
+          {
+            "schema_version": "agent-connection-v1",
+            "observed_at": "2026-11-16T05:31:14.103220Z",
+            "state": "connected",
+            "reason": null,
+            "http_status": null,
+            "server_offline_confirmed": false,
+            "execution_authorized": false
+          },
+          {
+            "schema_version": "agent-connection-v1",
+            "observed_at": "2026-11-16T05:31:19.177411Z",
+            "state": "connection_failed",
+            "reason": "unavailable",
+            "http_status": 503,
+            "server_offline_confirmed": false,
+            "execution_authorized": false
+          }
+        ],
+        "process": "connect-mode agent exited with code 0 after the first 503 heartbeat"
+      },
+      "start_db": {
+        "command": "docker compose -p fd-ops-release start db",
+        "exit": 0
+      },
+      "ready_after_db_start_seconds": 0.7,
+      "outage_seconds": 34.9,
+      "after_recovery": {
+        "GET /api/v1/hosts": 200,
+        "host_connection": "online"
+      },
+      "ps_after": [
+        "api Up 5 minutes (healthy)",
+        "db Up Less than a second (health: starting)",
+        "web Up 5 minutes (healthy)"
+      ],
+      "api_log_during_outage": "api logged the fixed line \"Lease expiry sweep failed; retrying on next interval\" every 5 s (no connection string or DB diagnostics)",
+      "commands": [
+        "docker compose -p fd-ops-release --env-file <tmp>/ops.env stop db",
+        "curl -i http://127.0.0.1:<port>/health/ready  (and /health, /api/v1/hosts)",
+        "docker compose -p fd-ops-release --env-file <tmp>/ops.env start db",
+        "poll /health/ready every 0.5 s until 200"
+      ]
+    },
+    "disk_full": {
+      "injected_at": "2026-11-16T05:36:32Z",
+      "injection": "hdiutil create -size 64m -fs APFS diskfull.dmg; hdiutil attach -nobrowse -mountpoint <workspace>/jobs diskfull.dmg (jobs/ on a 64 MiB volume, cache/ on the main disk with the verified model)",
+      "df_jobs_kib": {
+        "size": 65496,
+        "used": 804,
+        "available": 64692
+      },
+      "detection_job": "job_aa908cc82210468d91a1daf85f3007ea",
+      "detection_result": {
+        "status": "failed",
+        "execution_validation": "NOT_TESTED",
+        "failure_code": "INSUFFICIENT_WORKSPACE"
+      },
+      "detection_seconds_total_flow": 13.9,
+      "nothing_written_to_small_volume": "jobs/ on the image was empty when detached (refused before any copy)",
+      "recovery": "hdiutil detach <workspace>/jobs; jobs/ back on the main disk (free space > model size + max(1 GiB, 10%)); image file deleted",
+      "recovery_job": "job_04a27feff3e040178597c3ae10c8efb2",
+      "recovery_result": "succeeded",
+      "recovery_seconds_total_flow": 26.3,
+      "commands": [
+        "mv <workspace>/jobs <workspace>/jobs.before; mkdir -m 700 <workspace>/jobs",
+        "hdiutil create -size 64m -fs APFS -volname fdopsfull -quiet diskfull.dmg",
+        "hdiutil attach -nobrowse -mountpoint <workspace>/jobs diskfull.dmg; chmod 700 <workspace>/jobs",
+        "restart the agent (new enrollment) and run python3 tools/demo_flow.py run ... --model qwen3-0-6b --backend cpu",
+        "hdiutil detach <workspace>/jobs; rmdir <workspace>/jobs; mv <workspace>/jobs.before <workspace>/jobs; rm diskfull.dmg",
+        "python3 tools/demo_flow.py run ... (same)"
+      ]
+    },
+    "agent_offline": {
+      "policy_offline_after_seconds": 60,
+      "recovery": {
+        "action": "POST /api/v1/hosts/{host}/runners (new enrollment) + restart agent with the same --job-workspace",
+        "connection_after_restart": "online",
+        "at": "2026-11-16T05:32:32Z"
+      },
+      "sigterm_run": {
+        "killed_at": "2026-11-16T05:35:12Z",
+        "signal": "SIGTERM to the agent process",
+        "transitions": [
+          {
+            "at": "2026-11-16T05:35:13Z",
+            "connection": "online"
+          },
+          {
+            "at": "2026-11-16T05:36:08Z",
+            "connection": "offline"
+          }
+        ],
+        "offline_after_kill_seconds": 55.9,
+        "agent_last_lines": [
+          {
+            "schema_version": "agent-connection-v1",
+            "observed_at": "2026-11-16T05:35:08.818567Z",
+            "state": "connected",
+            "reason": null,
+            "http_status": null,
+            "server_offline_confirmed": false,
+            "execution_authorized": false
+          },
+          {
+            "schema_version": "agent-connection-v1",
+            "observed_at": "2026-11-16T05:35:12.970547Z",
+            "state": "closed",
+            "reason": "interrupted",
+            "http_status": null,
+            "server_offline_confirmed": false,
+            "execution_authorized": false
+          }
+        ]
+      },
+      "commands": [
+        "kill -TERM <agent pid>",
+        "poll GET /api/v1/hosts/{host_id} every 1 s",
+        "POST /api/v1/hosts/{host_id}/runners (new one-time enrollment) and restart `python -m compass_agent connect ... --job-workspace <same workspace>`"
+      ],
+      "first_observation": "the DB-down run also took the agent offline: it exited on its first 503 heartbeat (2026-11-16T05:31:19Z); the host turned offline at 05:32:14Z, 60 s after its last successful heartbeat (05:31:14Z)",
+      "transitions_after_db_outage": [
+        {
+          "at": "2026-11-16T05:32:00Z",
+          "connection": "online"
+        },
+        {
+          "at": "2026-11-16T05:32:14Z",
+          "connection": "offline"
+        }
+      ]
+    },
+    "backup_restore": {
+      "backup": {
+        "command": "python3 scripts/backup.py --project fd-ops-release --compose-file compose.yml --env-file <tmp>/ops.env --output-dir <tmp>/backups",
+        "exit": 0,
+        "seconds": 3.1,
+        "files": {
+          "postgres.dump": {
+            "bytes": 1581628,
+            "sha256": "sha256:84910f7eadf2644c2912559fcc201f9d1e2d3c52a26e6945d7671cd6f1828e1c"
+          },
+          "volumes/run_artifacts.tar": {
+            "bytes": 3003904,
+            "sha256": "sha256:230f9a4eedac4d0e324fd2856076019741bd2ab2b429aa4a8075db991d9dd574"
+          }
+        },
+        "alembic_revision": "0012_credential_renewal",
+        "tables": 28,
+        "rows": 629,
+        "volumes": [
+          {
+            "name": "run_artifacts",
+            "files": {
+              "job_x/adapter.safetensors": "sha256:d3660cc80effbf79fb8b3fd4342f03e3c09c708a4de0a904fdc012a53dc9e93b",
+              "job_x/manifest.json": "sha256:6a021504b02dc18c0b6bf8dfebdbdca579f0ab4d75eccb09ceeae89880a007ad"
+            }
+          }
+        ],
+        "stand_in": "run_artifacts is a labelled stand-in volume created for this run (docker volume create with compose labels, 3 MB random adapter + manifest) because this branch has no run_artifacts service volume yet",
+        "side_effect": "api stopped for the dump; the connected agent (connect mode) received 502 on its next heartbeat and exited — restart agents after a backup"
+      },
+      "tampered_backup": {
+        "injection": "copy of the backup with one byte of postgres.dump flipped",
+        "exit": 1,
+        "stderr": "restore refused or failed: backup checksum verification failed: postgres.dump: checksum mismatch",
+        "project_volumes_created": []
+      },
+      "restore": {
+        "command": "python3 scripts/restore.py --backup <tmp>/backups/fd-ops-release-20261116T053730Z --project fd-ops-release-restore --env-file <tmp>/restore.env",
+        "exit": 0,
+        "seconds": 37.4,
+        "summary": {
+          "backup": "fd-ops-release-20261116T053730Z",
+          "project": "fd-ops-release-restore",
+          "alembic_revision": "0012_credential_renewal",
+          "tables": 28,
+          "rows": 629,
+          "volumes": [
+            "run_artifacts"
+          ],
+          "replaced_existing": false,
+          "verified": true,
+          "started": true
+        },
+        "env_note": "restore.env: new DB_PASSWORD and WEB_PORT, same LOCAL_OWNER_TOKEN and CATALOG_DATA_KEY as the source"
+      },
+      "restore_into_non_empty_refused": {
+        "exit": 1,
+        "stderr": "restore refused or failed: target is not empty (api is running; database has 28 tables; volume run_artifacts is not empty); pass --force to replace it"
+      },
+      "api_result_comparison": [
+        {
+          "job": "job_23c660b32e67489192135add73f6b14d",
+          "status": "succeeded",
+          "result_http": [
+            200,
+            200
+          ],
+          "result_sha256_source": "f528ecc89dcfcfe88c19efbe2dafef5769e4bb4e8f061a482361db1764b4eaa1",
+          "result_sha256_restored": "f528ecc89dcfcfe88c19efbe2dafef5769e4bb4e8f061a482361db1764b4eaa1",
+          "logs_equal": true
+        },
+        {
+          "job": "job_131592d4431c4923bb9efceb0f643820",
+          "status": "failed",
+          "result_http": [
+            200,
+            200
+          ],
+          "result_sha256_source": "c0fbcf4536e5d07536b73332c39aa05a7af74c4aea4833a2ccdd28d37270e9b3",
+          "result_sha256_restored": "c0fbcf4536e5d07536b73332c39aa05a7af74c4aea4833a2ccdd28d37270e9b3",
+          "logs_equal": true
+        },
+        {
+          "job": "job_bf034e1050bf4be8988f905f63803b52",
+          "status": "succeeded",
+          "result_http": [
+            200,
+            200
+          ],
+          "result_sha256_source": "49309ae26c92ab2e152108fa80a5de371ced76d49d1d3f80a80466b4fe078618",
+          "result_sha256_restored": "49309ae26c92ab2e152108fa80a5de371ced76d49d1d3f80a80466b4fe078618",
+          "logs_equal": true
+        },
+        {
+          "job": "job_aa908cc82210468d91a1daf85f3007ea",
+          "status": "failed",
+          "result_http": [
+            200,
+            200
+          ],
+          "result_sha256_source": "fe4ecfe8a942ccd3177813f1da90b1e02e19793f1fe920baf325a0fd708a2fc7",
+          "result_sha256_restored": "fe4ecfe8a942ccd3177813f1da90b1e02e19793f1fe920baf325a0fd708a2fc7",
+          "logs_equal": true
+        },
+        {
+          "job": "job_04a27feff3e040178597c3ae10c8efb2",
+          "status": "succeeded",
+          "result_http": [
+            200,
+            200
+          ],
+          "result_sha256_source": "ed66aca8469a539a9bbdc90c7601dec32509b455f1caf8b899b2e24f579f7c24",
+          "result_sha256_restored": "ed66aca8469a539a9bbdc90c7601dec32509b455f1caf8b899b2e24f579f7c24",
+          "logs_equal": true
+        }
+      ]
+    }
+  },
+  "cleanup": {
+    "compose_projects_removed": [
+      "fd-ops-release",
+      "fd-ops-release-restore"
+    ],
+    "command": "docker compose -p <project> down --volumes --remove-orphans --rmi local; docker volume rm <stand-in run_artifacts volumes>; hdiutil detach + rm diskfull.dmg",
+    "remaining": "none: no fd-ops-release container, volume or attached disk image after the run"
+  },
+  "not_verified": [
+    "installed user-service agents (service mode) across a DB outage or backup: only connect mode was observed",
+    "ARTIFACT_INSUFFICIENT_STORAGE (whole workspace on a small volume) was not reproduced; only jobs/ on a small volume (INSUFFICIENT_WORKSPACE)",
+    "a real run_artifacts service volume (this branch has none; a labelled stand-in volume was used)",
+    "Linux/Windows hosts, NVIDIA GPUs"
+  ]
+}

@@ -5,6 +5,8 @@ tokens are answered with 501, so user endpoints are only checked for not being
 rejected as unauthenticated.
 """
 import socket
+import subprocess
+import uuid
 
 import pytest
 
@@ -42,6 +44,21 @@ def test_health_and_readiness_through_proxy(client):
     assert health.status_code == 200 and health.json()["status"] == "ok"
     ready = client.get("/health/ready")
     assert ready.status_code == 200 and ready.json() == {"status": "ready"}
+
+
+def test_request_id_is_set_by_proxy_and_logged_by_web_and_api(client):
+    """nginx replaces any client X-Request-ID with its own; api and both access logs carry it."""
+    supplied = "00000000-0000-4000-8000-000000000001"
+    response = client.get("/api/v1/hosts/host_unknown_for_request_id", headers={"X-Request-ID": supplied})
+    request_id = response.headers["x-request-id"]
+    assert request_id != supplied
+    assert str(uuid.UUID(request_id)) == request_id
+    assert response.json()["request_id"] == request_id
+    logs = subprocess.run(["docker", "compose", "logs", "--no-color", "web", "api"], capture_output=True,
+                          text=True, check=True, timeout=60).stdout
+    assert f"rid={request_id.replace('-', '')}" in logs
+    assert f'"request_id": "{request_id}"' in logs
+    assert supplied not in logs
 
 
 @pytest.mark.parametrize("host", ["evil.example", "evil.example:8080", "localhost:9999", "127.0.0.1", "localhost.evil.example:8080"])
