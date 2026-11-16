@@ -23,7 +23,8 @@ import zipfile
 import zlib
 
 from .artifact_files import (
-    _ChargedReader, _Inventory, _TarInfo, _check_cuda_training_python, _cuda_training_python_excluded_member,
+    _DEFAULT_ENTRY_LIMIT, _ChargedReader, _Inventory, _TarInfo, _check_cuda_training_python,
+    _cuda_training_python_excluded_member,
     _measure_member, _safe_name, inspect_file_artifact,
     _cuda_training_terminfo_link, _cuda_training_terminfo_member,
 )
@@ -155,7 +156,8 @@ def _directories(root, name):
             raise PlanError("archive_path_collision")
 
 
-def _extract(snapshot, root, artifact, budget, *, archive_entry_limit=4096, cuda_training_python=False):
+def _extract(snapshot, root, artifact, budget, *, archive_entry_limit=_DEFAULT_ENTRY_LIMIT,
+             cuda_training_python=False):
     """Extract into ``root`` (which may already hold another archive); return file directories.
 
     A member that would replace anything already present is ``archive_path_collision``.
@@ -164,7 +166,7 @@ def _extract(snapshot, root, artifact, budget, *, archive_entry_limit=4096, cuda
     # Reuse its inventory rules as a second boundary on destination creation.
     if cuda_training_python:
         _check_cuda_training_python(artifact)
-    inventory = _Inventory(entry_limit=archive_entry_limit)
+    inventory = _Inventory(archive_entry_limit)
 
     def member(name, directory, size, handle=None):
         add = (inventory.add_discarded_terminfo
@@ -172,7 +174,7 @@ def _extract(snapshot, root, artifact, budget, *, archive_entry_limit=4096, cuda
         name = add(name, directory, size)
         if inventory.total > artifact["installed_bytes"]:
             raise PlanError("artifact_installed_size_mismatch")
-        if cuda_training_python and _cuda_training_python_excluded_member(name):
+        if cuda_training_python and _cuda_training_python_excluded_member(artifact, name):
             if not directory:
                 _measure_member(handle, size, budget)
                 inventory.files[name] = False
@@ -251,8 +253,10 @@ def _extract(snapshot, root, artifact, budget, *, archive_entry_limit=4096, cuda
     # inventory rejects aliases as parents, cycles, and non-file destinations.
     for name, target in inventory.links.items():
         if cuda_training_python and (
-                _cuda_training_python_excluded_member(name) or _cuda_training_python_excluded_member(target)):
-            if _cuda_training_python_excluded_member(name) != _cuda_training_python_excluded_member(target):
+                _cuda_training_python_excluded_member(artifact, name)
+                or _cuda_training_python_excluded_member(artifact, target)):
+            if (_cuda_training_python_excluded_member(artifact, name)
+                    != _cuda_training_python_excluded_member(artifact, target)):
                 raise PlanError("invalid_cuda_training_python_projection")
             continue
         if os.path.lexists(root / name):

@@ -13,7 +13,10 @@ import pytest
 
 from compass_agent.artifact_files import inspect_file_artifact, verify_linux_native_closure
 from compass_agent.artifact_io import ReadBudget
+from compass_agent.plan_contracts.cuda_training_contract import PROFILE_AARCH64, PROFILE_X86_64, PROFILES
 from compass_agent.planning_validation import PlanError
+
+LINUX = {arch: {"os": "linux", "architecture": arch} for arch in ("x86_64", "aarch64")}
 
 
 def digest(data):
@@ -315,8 +318,8 @@ def test_model_config_json_must_be_strict_object(tmp_path, body, code):
 
 
 def wheel_fixture(tmp_path, *, dependencies=(), python=">=3.10", changes=None, omit=(), record_change=None,
-                  tag=None, target_os="macos", compression=zipfile.ZIP_DEFLATED):
-    tag = tag or ("cp313-cp313-manylinux_2_28_x86_64" if target_os == "linux" else "py3-none-any")
+                  tag=None, target_os="macos", compression=zipfile.ZIP_DEFLATED, architecture="x86_64"):
+    tag = tag or (f"cp313-cp313-manylinux_2_28_{architecture}" if target_os == "linux" else "py3-none-any")
     root = "synthetic-1.0.dist-info/"
     metadata = "Metadata-Version: 2.1\nName: synthetic\nVersion: 1.0\nRequires-Python: " + python + "\n"
     metadata += "".join("Requires-Dist: " + item + "\n" for item in dependencies)
@@ -341,12 +344,12 @@ def wheel_fixture(tmp_path, *, dependencies=(), python=">=3.10", changes=None, o
         for name, body in files.items():
             archive.writestr(name, body)
     artifact = artifact_for(path, format="wheel", os=target_os,
-                            architecture="x86_64" if target_os == "linux" else "aarch64",
+                            architecture=architecture if target_os == "linux" else "aarch64",
                             installed=sum(map(len, files.values())))
     environment = {"kind": "python_wheels", "python_version": "3.13.1", "abi": "cp313",
                    "platform_tag": "macosx_15_0_arm64", "dependencies_complete": True}
     if target_os == "linux":
-        environment["platform_tag"] = "manylinux_2_28_x86_64"
+        environment["platform_tag"] = "manylinux_2_28_" + architecture
     return artifact, path, environment
 
 
@@ -499,7 +502,7 @@ def test_report_does_not_claim_json_inspection_without_json_members(tmp_path):
     assert "model_weight_map_verified" not in result["checks"]
 
 
-def dynamic_elf(*, needed=(), soname=None, rpath=None, runpath=None, glibc=None):
+def dynamic_elf(*, needed=(), soname=None, rpath=None, runpath=None, glibc=None, architecture="x86_64"):
     """Small ELF64 with one mapped string table and a dynamic segment."""
     strings = bytearray(b"\0")
     dynamic = []
@@ -513,7 +516,7 @@ def dynamic_elf(*, needed=(), soname=None, rpath=None, runpath=None, glibc=None)
     string_offset = 64 + 2 * 56
     dynamic_offset = string_offset + len(strings)
     dynamic.extend([(5, 0x1000 + string_offset), (10, len(strings)), (0, 0)])
-    data = bytearray(elf())
+    data = bytearray(elf(architecture))
     struct.pack_into("<Q", data, 32, 64)
     struct.pack_into("<HH", data, 54, 56, 2)
     length = dynamic_offset + 16 * len(dynamic)
@@ -554,11 +557,11 @@ def test_linux_native_torch_nvidia_and_bundled_libgomp_closure(tmp_path):
     artifact, path, environment = wheel_fixture(
         tmp_path, target_os="linux", tag="cp313-cp313-linux_x86_64", changes=files)
     facts = inspect(artifact, path, environment=environment)
-    assert verify_linux_native_closure([facts], "3.13.1") == ["linux_native_dependency_closure_verified"]
+    assert verify_linux_native_closure([facts], "3.13.1", "x86_64") == ["linux_native_dependency_closure_verified"]
     facts["native_libraries"] = [item for item in facts["native_libraries"]
                                  if not item["path"].endswith("/libgomp.so.1")]
     with pytest.raises(PlanError, match="native_dependency_missing"):
-        verify_linux_native_closure([facts], "3.13.1")
+        verify_linux_native_closure([facts], "3.13.1", "x86_64")
 
 
 @pytest.mark.parametrize("rpath", ["/usr/lib", "$ORIGIN:/tmp", "$LIB", "$ORIGIN/../../../../../../outside"])
@@ -567,7 +570,7 @@ def test_linux_native_library_paths_cannot_escape(tmp_path, rpath):
         tmp_path, target_os="linux", changes={"synthetic/native.so": dynamic_elf(rpath=rpath)})
     with pytest.raises(PlanError, match="unsafe_native_library_path"):
         facts = inspect(artifact, path, environment=environment)
-        verify_linux_native_closure([facts], "3.13.1")
+        verify_linux_native_closure([facts], "3.13.1", "x86_64")
 
 
 @pytest.mark.parametrize("binary,code", [
@@ -592,7 +595,7 @@ def test_linux_native_runtime_streamed_archive_and_alias(tmp_path):
         runtime_environment={"kind": "prebuilt_archive", "entrypoint": "python/bin/python3"},
         artifacts=[artifact], budget=ReadBudget(), linux_native=True)
     assert len(facts["native_libraries"]) == 3
-    verify_linux_native_closure([facts], "3.13.1")
+    verify_linux_native_closure([facts], "3.13.1", "x86_64")
 
 
 def test_linux_native_origin_resolution_and_fixed_bitsandbytes_selection(tmp_path):
@@ -605,11 +608,11 @@ def test_linux_native_origin_resolution_and_fixed_bitsandbytes_selection(tmp_pat
     }
     artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", changes=files)
     facts = inspect(artifact, path, environment=environment)
-    checks = verify_linux_native_closure([facts], "3.13.1")
+    checks = verify_linux_native_closure([facts], "3.13.1", "x86_64")
     assert "bitsandbytes_unused_cuda_variants_excluded" in checks
     facts["native_libraries"][-1]["needed"] = ["libunexpected.so"]
     with pytest.raises(PlanError, match="native_dependency_missing"):
-        verify_linux_native_closure([facts], "3.13.1")
+        verify_linux_native_closure([facts], "3.13.1", "x86_64")
 
 
 def test_linux_native_needed_must_not_be_absolute(tmp_path):
@@ -656,7 +659,7 @@ def test_linux_native_variant_exclusion_is_not_permissive(tmp_path, name):
         tmp_path, target_os="linux", changes={name: dynamic_elf(needed=["libunprovided.so"])})
     facts = inspect(artifact, path, environment=environment)
     with pytest.raises(PlanError, match="native_dependency_missing"):
-        verify_linux_native_closure([facts], "3.13.1")
+        verify_linux_native_closure([facts], "3.13.1", "x86_64")
 
 
 def test_linux_native_malformed_program_table_is_rejected(tmp_path):
@@ -715,11 +718,11 @@ def test_python_standalone_origin_relative_needed_resolves_inside_runtime(tmp_pa
     facts = inspect_file_artifact(artifact, path, model_layout=None,
         runtime_environment={"kind": "prebuilt_archive", "entrypoint": "python/bin/python3"},
         artifacts=[artifact], budget=ReadBudget(), linux_native=True)
-    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([facts], "3.13.18")
+    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([facts], "3.13.18", "x86_64")
     facts["native_libraries"] = [item for item in facts["native_libraries"]
                                 if not item["path"].endswith("/libpython3.13.so.1.0")]
     with pytest.raises(PlanError, match="native_dependency_missing"):
-        verify_linux_native_closure([facts], "3.13.18")
+        verify_linux_native_closure([facts], "3.13.18", "x86_64")
 
 
 @pytest.mark.parametrize("needed,code", [
@@ -734,7 +737,7 @@ def test_native_origin_needed_never_escapes_or_uses_unknown_variables(tmp_path, 
         changes={"synthetic/native.so": dynamic_elf(needed=[needed])})
     with pytest.raises(PlanError, match=code):
         facts = inspect(artifact, path, environment=environment)
-        verify_linux_native_closure([facts], "3.13.18")
+        verify_linux_native_closure([facts], "3.13.18", "x86_64")
 
 
 def test_native_soname_remains_a_bare_identity(tmp_path):
@@ -746,34 +749,46 @@ def test_native_soname_remains_a_bare_identity(tmp_path):
 def test_cuda_python_projection_identity_is_exact():
     from compass_agent.artifact_files import _check_cuda_training_python
     from compass_agent.job_worker import lease_runtime, load_profiles
-    from compass_agent.cuda_training_contract import PROFILE_ID
 
-    runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == PROFILE_ID))
-    artifact = {**runtime, "name": "cpython", "version": "3.13.18", "role": "runtime", "format": "archive",
-                "os": "linux", "architecture": "x86_64"}
-    _check_cuda_training_python(artifact)
-    for key in ("checksum", "source", "name", "version", "role", "format", "os", "architecture",
-                "download_bytes", "installed_bytes"):
-        changed = {**artifact, key: "not-the-pinned-archive"}
+    artifacts = {}
+    for profile_id in (PROFILE_X86_64, PROFILE_AARCH64):
+        runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == profile_id))
+        artifact = {**runtime, "name": "cpython", "version": "3.13.18", "role": "runtime", "format": "archive",
+                    **LINUX[PROFILES[profile_id]["architecture"]]}
+        _check_cuda_training_python(artifact)
+        artifacts[profile_id] = artifact
+        for key in ("checksum", "source", "name", "version", "role", "format", "os", "architecture",
+                    "download_bytes", "installed_bytes"):
+            changed = {**artifact, key: "not-the-pinned-archive"}
+            with pytest.raises(PlanError, match="invalid_cuda_training_python_projection"):
+                _check_cuda_training_python(changed)
+    # Each architecture admits only its own pinned CPython bytes, never the other profile's.
+    for profile_id, other in ((PROFILE_X86_64, "aarch64"), (PROFILE_AARCH64, "x86_64")):
         with pytest.raises(PlanError, match="invalid_cuda_training_python_projection"):
-            _check_cuda_training_python(changed)
+            _check_cuda_training_python({**artifacts[profile_id], "architecture": other})
 
 
-def test_cuda_python_projection_excludes_only_proven_gui_paths():
+@pytest.mark.parametrize("architecture,other", [("x86_64", "aarch64"), ("aarch64", "x86_64")])
+def test_cuda_python_projection_excludes_only_proven_gui_paths(architecture, other):
     from compass_agent.artifact_files import _cuda_training_python_excluded_member
 
+    target = LINUX[architecture]
     for path in ("python/lib/libtcl9.0.so", "python/lib/libtcl9tk9.0.so",
                  "python/lib/itcl4.3.8/libtcl9itcl4.3.8.so",
                  "python/lib/thread3.0.6/libtcl9thread3.0.6.so",
-                 "python/lib/python3.13/lib-dynload/_tkinter.cpython-313-x86_64-linux-gnu.so",
+                 f"python/lib/python3.13/lib-dynload/_tkinter.cpython-313-{architecture}-linux-gnu.so",
                  "python/lib/tcl9.0/init.tcl", "python/lib/tcl9/pkgIndex.tcl",
                  "python/lib/tk9.0/tk.tcl", "python/lib/python3.13/tkinter/__init__.py"):
-        assert _cuda_training_python_excluded_member(path)
-    assert _cuda_training_python_excluded_member("python/share/terminfo/t/tkterm")
+        assert _cuda_training_python_excluded_member(target, path)
+    assert _cuda_training_python_excluded_member(target, "python/share/terminfo/t/tkterm")
     for path in ("python/lib/python3.13/idlelib/Icons/tk.gif",
                  "python/lib/tcl9.0-other/keep", "python/lib/python3.13/tkinter-extra/keep",
-                 "python/lib/python3.13/lib-dynload/_ssl.cpython-313-x86_64-linux-gnu.so"):
-        assert not _cuda_training_python_excluded_member(path)
+                 f"python/lib/python3.13/lib-dynload/_ssl.cpython-313-{architecture}-linux-gnu.so",
+                 # Another architecture's extension name is not this archive's proven GUI member.
+                 f"python/lib/python3.13/lib-dynload/_tkinter.cpython-313-{other}-linux-gnu.so"):
+        assert not _cuda_training_python_excluded_member(target, path)
+    with pytest.raises(PlanError, match="invalid_cuda_training_python_projection"):
+        _cuda_training_python_excluded_member({"os": "macos", "architecture": architecture}, "python/lib/tk9.0/x")
 
 
 def test_cuda_python_projection_validates_all_bytes_without_materializing_gui(tmp_path, monkeypatch):
@@ -805,10 +820,10 @@ def test_cuda_python_projection_validates_all_bytes_without_materializing_gui(tm
         inspect_file_artifact(artifact, path, budget=ReadBudget(), **kwargs)
     facts = inspect_file_artifact(artifact, path, budget=ReadBudget(), cuda_training_python=True, **kwargs)
     assert facts["file_count"] == len(files)
-    excluded = {name for name in files if artifact_files._cuda_training_python_excluded_member(name)}
+    excluded = {name for name in files if artifact_files._cuda_training_python_excluded_member(artifact, name)}
     assert facts["runtime_projection"]["excluded_payload_bytes"] == sum(len(files[name]) for name in excluded)
     assert facts["runtime_projection"]["excluded_file_count"] == len(excluded)
-    verify_linux_native_closure([facts], "3.13.18")
+    verify_linux_native_closure([facts], "3.13.18", "x86_64")
     root = tmp_path / "projected"
     root.mkdir(mode=0o700)
     runner_artifacts._extract(path, root, artifact, ReadBudget(), cuda_training_python=True)
@@ -828,18 +843,27 @@ def test_cuda_python_projection_validates_all_bytes_without_materializing_gui(tm
 
 def test_cuda_wheel_projection_requires_an_exact_registered_wheel():
     from compass_agent.artifact_files import _check_cuda_training_wheel
-    from compass_agent.cuda_training_contract import PROFILE_ID, wheel_identity
+    from compass_agent.cuda_training_contract import wheel_identity
     from compass_agent.job_worker import lease_runtime, load_profiles
 
-    runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == PROFILE_ID))
-    pinned = next(item for item in runtime["extra_artifacts"] if wheel_identity(item["source"])[0] == "bitsandbytes")
-    name, version, _ = wheel_identity(pinned["source"])
-    artifact = {**pinned, "name": name, "version": version, "role": "dependency",
-                "format": "wheel", "os": "linux", "architecture": "x86_64"}
-    _check_cuda_training_wheel(artifact)
-    for key in ("source", "checksum", "download_bytes", "installed_bytes", "name", "version", "format", "os"):
+    for profile_id in (PROFILE_X86_64, PROFILE_AARCH64):
+        architecture = PROFILES[profile_id]["architecture"]
+        runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == profile_id))
+        pinned = next(item for item in runtime["extra_artifacts"]
+                      if wheel_identity(item["source"])[0] == "bitsandbytes")
+        assert pinned["source"].endswith(f"_{architecture}.whl")
+        name, version, _ = wheel_identity(pinned["source"])
+        artifact = {**pinned, "name": name, "version": version, "role": "dependency",
+                    "format": "wheel", **LINUX[architecture]}
+        _check_cuda_training_wheel(artifact)
+        for key in ("source", "checksum", "download_bytes", "installed_bytes", "name", "version", "format", "os",
+                    "architecture"):
+            with pytest.raises(PlanError, match="invalid_cuda_training_wheel_projection"):
+                _check_cuda_training_wheel({**artifact, key: "not-a-pinned-wheel"})
+        # The same pinned wheel presented as the other architecture is not in that profile's closure.
+        other = "x86_64" if architecture == "aarch64" else "aarch64"
         with pytest.raises(PlanError, match="invalid_cuda_training_wheel_projection"):
-            _check_cuda_training_wheel({**artifact, key: "not-a-pinned-wheel"})
+            _check_cuda_training_wheel({**artifact, "architecture": other})
 
 
 def test_cuda_source_wheel_projection_preserves_record_and_original_bytes(tmp_path, monkeypatch):
@@ -856,7 +880,7 @@ def test_cuda_source_wheel_projection_preserves_record_and_original_bytes(tmp_pa
     # Synthetic mechanics only; real projection pin admission is checked separately.
     monkeypatch.setattr(artifact_files, "_check_cuda_training_wheel", lambda value: None)
     monkeypatch.setattr(artifact_files, "_cuda_training_wheel_excluded_member",
-        lambda artifact, member: member in artifact_files.CUDA_TRAINING_WHEEL_EXCLUDED_PATHS)
+        lambda artifact, member: member in PROFILES[PROFILE_X86_64]["excluded_wheel_paths"])
     with pytest.raises(PlanError):
         inspect(artifact, path, environment=environment)
     facts = inspect_file_artifact(artifact, path, model_layout=None, runtime_environment=environment,
@@ -867,7 +891,7 @@ def test_cuda_source_wheel_projection_preserves_record_and_original_bytes(tmp_pa
     assert facts["runtime_projection"]["runpath_rewrite_count"] == 1
     assert [entry["path"] for entry in facts["native_libraries"]] == ["wheel/" + selected]
     assert facts["native_libraries"][0]["runpath"] == ["$ORIGIN"]
-    verify_linux_native_closure([facts], "3.13.18")
+    verify_linux_native_closure([facts], "3.13.18", "x86_64")
 
 
 @pytest.mark.parametrize("member,runpath", [
@@ -899,10 +923,9 @@ def test_cuda_projection_never_excludes_an_unknown_native_variant(tmp_path, monk
 
 def test_cusparselt_only_has_an_unchanged_empty_cwd_metadata_view(tmp_path, monkeypatch):
     from compass_agent import artifact_files
-    from compass_agent.plan_contracts.cuda_training_contract import CUDA_TRAINING_WHEEL_RUNPATH_REWRITES
 
     member = "nvidia/cusparselt/lib/libcusparseLt.so.0"
-    assert member not in CUDA_TRAINING_WHEEL_RUNPATH_REWRITES
+    assert all(member not in rules["wheel_runpath_rewrites"] for rules in PROFILES.values())
     artifact, path, environment = wheel_fixture(tmp_path, target_os="linux",
         changes={member: dynamic_elf(needed=["libc.so.6"], runpath="$ORIGIN:")})
     original = path.read_bytes()
@@ -919,9 +942,8 @@ def test_cusparselt_only_has_an_unchanged_empty_cwd_metadata_view(tmp_path, monk
 
 def test_fixed_python_projection_omits_only_the_six_proven_distlib_launchers(tmp_path, monkeypatch):
     from compass_agent import artifact_files, runner_artifacts
-    from compass_agent.plan_contracts.cuda_training_contract import CUDA_TRAINING_PYTHON_EXCLUDED_PATHS
 
-    launchers = [name for name in CUDA_TRAINING_PYTHON_EXCLUDED_PATHS if name.endswith(".exe")]
+    launchers = [name for name in PROFILES[PROFILE_X86_64]["excluded_paths"] if name.endswith(".exe")]
     assert len(launchers) == 6
     files = {"python/bin/python3.13": dynamic_elf()}
     files.update({name: b"MZ" + b"\0" * 62 for name in launchers})
@@ -951,10 +973,10 @@ def test_fixed_python_projection_omits_only_the_six_proven_distlib_launchers(tmp
 
 def test_setuptools_launcher_projection_requires_exact_pinned_source_and_owner():
     from compass_agent.artifact_files import _check_cuda_training_wheel, _cuda_training_wheel_excluded_member
-    from compass_agent.cuda_training_contract import PROFILE_ID, wheel_identity
+    from compass_agent.cuda_training_contract import wheel_identity
     from compass_agent.job_worker import lease_runtime, load_profiles
 
-    runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == PROFILE_ID))
+    runtime = lease_runtime(next(item for item in load_profiles() if item["id"] == PROFILE_X86_64))
     pinned = next(item for item in runtime["extra_artifacts"] if wheel_identity(item["source"])[0] == "setuptools")
     artifact = {**pinned, "name": "setuptools", "version": "84.2.1", "role": "dependency",
                 "format": "wheel", "os": "linux", "architecture": "x86_64"}
@@ -1118,14 +1140,14 @@ def test_torch_parent_rpaths_resolve_within_the_actual_private_runtime(tmp_path)
     }
     artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", changes=files)
     facts = inspect(artifact, path, environment=environment)
-    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([facts], "3.13.18")
+    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([facts], "3.13.18", "x86_64")
     assert all(entry["path"].startswith("wheel/") for entry in facts["native_libraries"])
     provider = next(entry for entry in facts["native_libraries"]
                     if entry["path"] == "wheel/torch/lib/libtorch_python.so")
     installed_alias = {**provider,
         "path": "runtime/python/lib/python3.13/site-packages/torch/lib/libtorch_python.so"}
     with pytest.raises(PlanError, match="native_library_collision"):
-        verify_linux_native_closure([facts, {"native_libraries": [installed_alias]}], "3.13.18")
+        verify_linux_native_closure([facts, {"native_libraries": [installed_alias]}], "3.13.18", "x86_64")
 
 
 def test_native_parent_needed_can_use_a_verified_private_runtime_library(tmp_path):
@@ -1140,7 +1162,7 @@ def test_native_parent_needed_can_use_a_verified_private_runtime_library(tmp_pat
     runtime_facts = inspect_file_artifact(runtime, runtime_path, model_layout=None, runtime_environment={
         "kind": "prebuilt_archive", "entrypoint": "python/bin/python3.13"},
         artifacts=[runtime], budget=ReadBudget(), linux_native=True)
-    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([wheel, runtime_facts], "3.13.18")
+    assert "linux_native_dependency_closure_verified" in verify_linux_native_closure([wheel, runtime_facts], "3.13.18", "x86_64")
 
 
 def test_torch_rpath_still_cannot_escape_the_actual_runtime_root(tmp_path):
@@ -1150,10 +1172,152 @@ def test_torch_rpath_still_cannot_escape_the_actual_runtime_root(tmp_path):
     })
     facts = inspect(artifact, path, environment=environment)
     with pytest.raises(PlanError, match="unsafe_native_library_path"):
-        verify_linux_native_closure([facts], "3.13.18")
+        verify_linux_native_closure([facts], "3.13.18", "x86_64")
 
 
 @pytest.mark.parametrize("version", ["3.13.18/../../outside", "3.013.18", "3.13.1000", "9.13.18", None])
 def test_native_physical_layout_rejects_unbounded_or_invalid_python_versions(version):
     with pytest.raises(PlanError, match="invalid_python_runtime"):
-        verify_linux_native_closure([], version)
+        verify_linux_native_closure([], version, "x86_64")
+
+
+@pytest.mark.parametrize("tag", [
+    "cp313-cp313-linux_aarch64", "cp313-cp313-manylinux_2_28_aarch64", "cp313-cp313-manylinux_2_17_aarch64",
+    "cp39-abi3-manylinux2014_aarch64", "py3-none-any",
+])
+def test_aarch64_linux_wheel_compatible_target_tags(tmp_path, tag):
+    artifact, path, environment = wheel_fixture(tmp_path, tag=tag, target_os="linux", architecture="aarch64")
+    assert "linux_native_metadata_verified" in inspect(artifact, path, environment=environment)["checks"]
+
+
+@pytest.mark.parametrize("tag", [
+    "cp313-cp313-manylinux_2_28_x86_64", "cp313-cp313-manylinux_2_29_aarch64",
+    # glibc 2.16 predates every aarch64 manylinux floor; manylinux2010 never existed for aarch64.
+    "cp313-cp313-manylinux_2_16_aarch64", "cp313-cp313-manylinux2010_aarch64",
+    "cp313-cp313-musllinux_1_2_aarch64", "cp313-cp313-linux_x86_64",
+])
+def test_aarch64_linux_wheel_incompatible_target_tags(tmp_path, tag):
+    artifact, path, environment = wheel_fixture(tmp_path, tag=tag, target_os="linux", architecture="aarch64")
+    rejected("wheel_platform_mismatch", artifact, path, environment=environment)
+
+
+def interpreter_elf(architecture, interpreter):
+    """ELF64 executable with only a PT_INTERP segment naming ``interpreter``."""
+    loader = interpreter.encode() + b"\0"
+    data = bytearray(elf(architecture))
+    struct.pack_into("<Q", data, 32, 64)
+    struct.pack_into("<HH", data, 54, 56, 1)
+    data.extend(struct.pack("<IIQQQQQQ", 3, 4, 64 + 56, 64 + 56, 0, len(loader), len(loader), 1))
+    return bytes(data + loader)
+
+
+@pytest.mark.parametrize("architecture,loader,code", [
+    ("aarch64", "/lib/ld-linux-aarch64.so.1", None),
+    ("aarch64", "/lib64/ld-linux-x86-64.so.2", "unsupported_native_dependency"),
+    ("x86_64", "/lib64/ld-linux-x86-64.so.2", None),
+    ("x86_64", "/lib/ld-linux-aarch64.so.1", "unsupported_native_dependency"),
+])
+def test_native_executable_interpreter_is_the_target_architecture_loader(tmp_path, architecture, loader, code):
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", architecture=architecture,
+        changes={"torch/bin/tool": interpreter_elf(architecture, loader)})
+    if code is None:
+        assert "linux_native_metadata_verified" in inspect(artifact, path, environment=environment)["checks"]
+    else:
+        rejected(code, artifact, path, environment=environment)
+
+
+def test_aarch64_wheel_rejects_x86_64_elf_members(tmp_path):
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", architecture="aarch64",
+        changes={"synthetic/native.so": dynamic_elf(needed=["libc.so.6"])})
+    rejected("binary_platform_mismatch", artifact, path, environment=environment)
+
+
+@pytest.mark.parametrize("architecture,other", [("aarch64", "x86_64"), ("x86_64", "aarch64")])
+def test_native_closure_system_loader_follows_the_target_architecture(architecture, other):
+    loaders = {"x86_64": "ld-linux-x86-64.so.2", "aarch64": "ld-linux-aarch64.so.1"}
+    facts = {"native_libraries": [{"path": "wheel/torch/lib/libtorch.so", "needed": [loaders[architecture]],
+                                   "soname": None, "rpath": [], "runpath": []}]}
+    assert verify_linux_native_closure([facts], "3.13.18", architecture) == [
+        "linux_native_dependency_closure_verified"]
+    with pytest.raises(PlanError, match="native_dependency_missing"):
+        verify_linux_native_closure([facts], "3.13.18", other)
+    with pytest.raises(PlanError, match="unsupported_binary_platform"):
+        verify_linux_native_closure([facts], "3.13.18", "riscv64")
+
+
+def test_aarch64_bitsandbytes_sbsa_runpath_slot_is_the_only_admitted_rewrite(tmp_path, monkeypatch):
+    from compass_agent import artifact_files
+
+    selected = "bitsandbytes/libbitsandbytes_cuda130.so"
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_wheel", lambda value: None)
+    for architecture, runpath, accepted in (
+            ("aarch64", "/usr/local/cuda-13.0/targets/sbsa-linux/lib", True),
+            ("aarch64", "/usr/local/cuda-13.0/targets/x86_64-linux/lib", False),
+            ("x86_64", "/usr/local/cuda-13.0/targets/sbsa-linux/lib", False)):
+        folder = tmp_path / f"{architecture}-{accepted}"
+        folder.mkdir()
+        artifact, path, environment = wheel_fixture(folder, target_os="linux", architecture=architecture,
+            changes={selected: dynamic_elf(needed=["libc.so.6"], runpath=runpath, architecture=architecture)})
+        original = path.read_bytes()
+        kwargs = {"model_layout": None, "runtime_environment": environment, "artifacts": [artifact],
+                  "budget": ReadBudget(), "cuda_training_wheels": True}
+        if not accepted:
+            with pytest.raises(PlanError, match="unsafe_native_library_path"):
+                inspect_file_artifact(artifact, path, **kwargs)
+            continue
+        facts = inspect_file_artifact(artifact, path, **kwargs)
+        assert path.read_bytes() == original
+        assert facts["runtime_projection"]["runpath_rewrite_count"] == 1
+        assert facts["native_libraries"][0]["runpath"] == ["$ORIGIN"]
+        verify_linux_native_closure([facts], "3.13.18", "aarch64")
+
+
+def test_wheel_member_exclusions_are_scoped_to_the_artifact_architecture():
+    from compass_agent.artifact_files import _cuda_training_wheel_excluded_member
+
+    owner = {"name": "bitsandbytes", "version": "0.50.2"}
+    x86, arm = {**owner, **LINUX["x86_64"]}, {**owner, **LINUX["aarch64"]}
+    assert _cuda_training_wheel_excluded_member(x86, "bitsandbytes/libbitsandbytes_cuda118.so")
+    assert _cuda_training_wheel_excluded_member(arm, "bitsandbytes/libbitsandbytes_cuda118.so")
+    # The aarch64 wheel has no ROCm/XPU variants; that x86_64 rule is never borrowed.
+    assert _cuda_training_wheel_excluded_member(x86, "bitsandbytes/libbitsandbytes_rocm64.so")
+    assert not _cuda_training_wheel_excluded_member(arm, "bitsandbytes/libbitsandbytes_rocm64.so")
+    assert not _cuda_training_wheel_excluded_member(arm, "bitsandbytes/libbitsandbytes_cuda130.so")
+    with pytest.raises(PlanError, match="invalid_cuda_training_wheel_projection"):
+        _cuda_training_wheel_excluded_member({**owner, "os": "linux", "architecture": "riscv64"},
+                                             "bitsandbytes/libbitsandbytes_cuda118.so")
+
+
+def test_nonstandard_declared_wheel_tag_is_admitted_only_for_the_exact_pinned_profile_wheel(tmp_path, monkeypatch):
+    from compass_agent import artifact_files
+
+    tag = "py3-none-manylinux2014_aarch64"
+    declared = b"Wheel-Version: 1.0\nGenerator: synthetic\nRoot-Is-Purelib: false\nTag: py3-none-manylinux2014_sbsa\n\n"
+    artifact, path, environment = wheel_fixture(tmp_path, target_os="linux", architecture="aarch64", tag=tag,
+                                                changes={"synthetic-1.0.dist-info/WHEEL": declared})
+    monkeypatch.setattr(artifact_files, "_check_cuda_training_wheel", lambda value: None)
+    kwargs = {"model_layout": None, "runtime_environment": environment, "artifacts": [artifact],
+              "budget": ReadBudget()}
+    # Without the CUDA profile gate, and with the gate but no pinned exception, the mismatch is refused.
+    rejected("wheel_tag_mismatch", artifact, path, environment=environment)
+    with pytest.raises(PlanError, match="wheel_tag_mismatch"):
+        inspect_file_artifact(artifact, path, cuda_training_wheels=True, **kwargs)
+    exception = {"checksum": artifact["checksum"], "declared_tags": ("py3-none-manylinux2014_sbsa",)}
+    monkeypatch.setitem(PROFILES[PROFILE_AARCH64], "wheel_tag_exceptions", {path.name: exception})
+    facts = inspect_file_artifact(artifact, path, cuda_training_wheels=True, **kwargs)
+    assert "wheel_metadata_verified" in facts["checks"]
+    # Bound to the exact bytes and to that profile: another checksum or architecture is refused.
+    monkeypatch.setitem(PROFILES[PROFILE_AARCH64], "wheel_tag_exceptions",
+                        {path.name: exception | {"checksum": "sha256:" + "0" * 64}})
+    with pytest.raises(PlanError, match="wheel_tag_mismatch"):
+        inspect_file_artifact(artifact, path, cuda_training_wheels=True, **kwargs)
+
+
+def test_pinned_aarch64_cusparselt_exception_is_the_profile_wheel():
+    from compass_agent.job_worker import load_profiles
+
+    [(name, exception)] = PROFILES[PROFILE_AARCH64]["wheel_tag_exceptions"].items()
+    profile = next(item for item in load_profiles() if item["id"] == PROFILE_AARCH64)
+    pinned = next(item for item in profile["extra_artifacts"] if item["source"].endswith("/" + name))
+    assert pinned["checksum"] == exception["checksum"]
+    assert "wheel_tag_exceptions" not in PROFILES[PROFILE_X86_64]

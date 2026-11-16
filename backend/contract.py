@@ -188,13 +188,13 @@ def openapi_contract():
     schemas["LeaseRuntime"]["allOf"] = [{
         "if": {"properties": {"name": {"const": "pytorch"}}},
         "then": {"properties": {
-            "profile_id": {"const": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"},
+            "profile_id": {"enum": sorted(m.CUDA_TRAINING_PROFILE_CONTEXTS)},
             "version": {"const": "2.9.1+cu130"}, "backend": {"const": "cuda"},
             "entrypoint": {"const": "python/bin/python3.13"},
             "accelerator": {"allOf": [{"$ref": "#/components/schemas/LeaseAccelerator"},
                 {"properties": {"backend": {"const": "cuda"}, "device": {"const": "CUDA0"},
                                 "vendors": {"const": ["nvidia"]},
-                                "execution_contexts": {"const": ["native_host", "wsl"]},
+                                "execution_contexts": {"enum": list(m.CUDA_TRAINING_PROFILE_CONTEXTS.values())},
                                 "min_driver_version": {"const": "580.65.06"}}}]},
             "extra_artifacts": {"type": "array", "minItems": 1, "maxItems": 64,
                 "items": {"allOf": [{"$ref": "#/components/schemas/LeaseExtraArtifact"},

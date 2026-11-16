@@ -36,7 +36,9 @@ def test_runtime_families_coexist_without_cuda_backend_collision():
     assert training[0]["device_id"] == inference[0]["device_id"]
     assert runtime_profiles.engine(training[0]["runtime"]) == ("pytorch", "safetensors-snapshot")
     assert runtime_profiles.select_runtimes(gpu_reports.nvidia_dgpu("580.65.05"), "lora") == []
-    assert runtime_profiles.select_runtimes(gpu_reports.gb10(), "qlora") == []
+    spark = runtime_profiles.select_runtimes(gpu_reports.gb10(), "qlora")
+    assert [item["runtime"]["profile_id"] for item in spark] == [cuda.PROFILE_AARCH64]
+    assert runtime_profiles.select_runtimes(gpu_reports.gb10(driver="580.65.05"), "lora") == []
     assert runtime_profiles.select_runtimes(gpu_reports.nvidia_dgpu("610.88", context="vm"), "lora") == []
 
 
@@ -89,7 +91,7 @@ def test_bundle_identity_includes_every_wheel_installed_bytes_and_recipe():
     runtime = fixtures.runtime(gpu_reports.nvidia_dgpu("610.88"))
     original = cuda.runtime_bundle_checksum(runtime)
     for key, value in (("checksum", "sha256:" + "0" * 64), ("installed_bytes", runtime["installed_bytes"] + 1),
-                       ("profile_id", runtime["profile_id"] + "-different-recipe")):
+                       ("profile_id", cuda.PROFILE_AARCH64)):
         assert cuda.runtime_bundle_checksum(runtime | {key: value}) != original
     changed = copy.deepcopy(runtime)
     changed["extra_artifacts"][0]["checksum"] = "sha256:" + "f" * 64

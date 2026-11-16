@@ -512,6 +512,7 @@ def test_orchestration_measures_peak_through_fresh_reload_and_compares_exact_tok
         result = child._execute(request_data, request_data["training"], child.VERSIONS)
         assert result["metrics"]["peak_memory_bytes"] == 8192
         assert result["evidence"]["peak_reserved_bytes"] == 8192
+        assert result["evidence"]["profile_id"] == "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
         assert result["evidence"]["peak_allocated_bytes"] == 4096
         assert result["evidence"]["adapter_reload_exact_greedy_match"] is True
         assert result["evidence"]["adapter_reload_token_ids"] == [[1, 2]]
@@ -528,3 +529,18 @@ def test_orchestration_measures_peak_through_fresh_reload_and_compares_exact_tok
     assert lora_options == [{"r": 8, "lora_alpha": 16, "lora_dropout": 0.0, "bias": "none",
                             "task_type": "CAUSAL_LM", "target_modules": ["q_proj", "v_proj"],
                             "layers_to_transform": list(range(20, 28))}]
+
+
+@pytest.mark.parametrize("system,machine,error", [
+    ("Linux", "aarch64", "cuda_device_unavailable"), ("Linux", "arm64", "cuda_device_unavailable"),
+    ("Linux", "AMD64", "cuda_device_unavailable"), ("Linux", "armv7l", "unsupported_cuda_platform"),
+    ("Linux", "riscv64", "unsupported_cuda_platform"), ("Darwin", "arm64", "unsupported_cuda_platform")])
+def test_platform_gate_admits_exactly_the_two_profile_architectures(request_data, monkeypatch, system, machine, error):
+    monkeypatch.setattr(child.platform, "system", lambda: system)
+    monkeypatch.setattr(child.platform, "machine", lambda: machine)
+    monkeypatch.setattr(child, "driver_version", lambda: "615.71.09")
+    cuda = SimpleNamespace(is_available=lambda: False)
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
+        __version__=child.VERSIONS["torch"], version=SimpleNamespace(cuda="13.0"), cuda=cuda))
+    with pytest.raises(child.TrainingError, match=f"^{error}$"):
+        child._execute(request_data, request_data["training"], child.VERSIONS)

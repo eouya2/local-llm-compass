@@ -782,6 +782,13 @@ class LeaseExtraArtifact(Contract):
         return self
 
 
+# Fixed PyTorch CUDA training profiles and the execution contexts each one admits.
+CUDA_TRAINING_PROFILE_CONTEXTS = {
+    "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64": ["native_host", "wsl"],
+    "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64": ["native_host"],
+}
+
+
 class LeaseRuntime(Contract):
     """Copied verbatim from the fixed runtime profile chosen for the candidate (CPU, GPU or MLX)."""
     profile_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,127}$")]
@@ -810,11 +817,11 @@ class LeaseRuntime(Contract):
             raise ValueError("runtime backend and accelerator disagree")
         python = self.name in {"mlx-lm", "pytorch"}
         if self.name == "pytorch":
-            if (self.profile_id != "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+            if (self.profile_id not in CUDA_TRAINING_PROFILE_CONTEXTS
                     or self.backend != "cuda" or self.version != "2.9.1+cu130"
                     or self.accelerator.device != "CUDA0"
                     or self.accelerator.vendors != ["nvidia"]
-                    or self.accelerator.execution_contexts != ["native_host", "wsl"]
+                    or self.accelerator.execution_contexts != CUDA_TRAINING_PROFILE_CONTEXTS[self.profile_id]
                     or self.accelerator.min_driver_version != "580.65.06"
                     or self.entrypoint != "python/bin/python3.13" or not self.extra_artifacts):
                 raise ValueError("pytorch requires the fixed CUDA training v1 profile")

@@ -24,7 +24,9 @@ from starlette.exceptions import HTTPException
 from contract import ROOT
 from model_manifests import draft_problem
 import models as m
-from cuda_training import DevicePlatform, Measurement, matches_host, memory_budget, runtime_bundle_checksum
+from cuda_training import (
+    DevicePlatform, Measurement, matches_host, memory_budget, memory_need, platform_id, runtime_bundle_checksum,
+)
 from runtime_profiles import engine, select_runtimes
 
 Reference = Annotated[str, Field(pattern=r"^https://[^\s]+$")]
@@ -135,8 +137,8 @@ class InputOption(m.Contract):
                     or config.workload != self.training.workload
                     or config.context_length != self.context_tokens or config.batch_size != self.batch_size
                     or self.cpu_model != measured.platform.cpu_model
-                    or self.platform_id != ("nvidia-wsl" if measured.platform.execution_context == "wsl" else "nvidia-linux")
-                    or self.memory_bytes != memory_budget(measured.training_metrics.peak_memory_bytes)
+                    or self.platform_id != platform_id(measured)
+                    or self.memory_bytes != memory_budget(memory_need(measured))
                     or self.training.seconds_per_iter != measured.training_metrics.seconds_per_iter
                     or self.collected != measured.collected_at.date()
                     or self.expires < self.collected):

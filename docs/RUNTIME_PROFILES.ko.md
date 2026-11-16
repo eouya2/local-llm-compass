@@ -23,6 +23,7 @@
 | `llama-cpp-b12110-vulkan-linux-x86-64` | linux / x86_64 | vulkan | amd, intel | native_host | — | `llama-b12110-bin-ubuntu-vulkan-x64.tar.gz` |
 | `llama-cpp-b12110-vulkan-linux-aarch64` | linux / aarch64 | vulkan | amd, intel | native_host | — | `llama-b12110-bin-ubuntu-vulkan-arm64.tar.gz` |
 | `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64` | linux / x86_64 | cuda (`pytorch`) | nvidia | native_host, wsl | 580.65.06 | standalone CPython + 고정 PyTorch cu130 wheel closure |
+| `pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64` | linux / aarch64 | cuda (`pytorch`) | nvidia | native_host | 580.65.06 | standalone CPython(aarch64) + 고정 PyTorch cu130 aarch64 wheel closure |
 
 네이티브 Windows는 범위 밖이라 프로필이 없습니다. Windows 사용자는 WSL2에서 agent를 실행하며, HW-01에서 `system.os = linux`, `execution_context = wsl`이므로 Linux x86_64 CPU 프로필과 CUDA x86_64 프로필(WSL 허용)에 해당합니다. Vulkan 프로필은 WSL을 허용하지 않습니다.
 
@@ -137,7 +138,7 @@ PYTHONUTF8=1 PYTHONPATH=agent/src python -m pytest agent/tests/test_runtime_prof
 
 ## CUDA 학습 제품 프로필 v1
 
-고정 ID는 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64`, runtime은 `kind=python-wheels`, `name=pytorch`, `backend=cuda`, `version=2.9.1+cu130`입니다. Linux x86_64의 native host 또는 WSL에서 NVIDIA driver **580.65.06 이상**, 관측 compute capability **8.0 이상**을 요구합니다. Linux aarch64/Spark의 기존 이미지, 네이티브 Windows, 컨테이너를 이 프로필로 대체하지 않습니다.
+고정 ID는 아키텍처마다 하나입니다. `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64`(Linux x86_64 native host 또는 WSL, 외장 GPU)와 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64`(Linux aarch64 native host, DGX Spark GB10 같은 통합/공유 시스템 메모리 GPU)입니다. 둘 다 runtime은 `kind=python-wheels`, `name=pytorch`, `backend=cuda`, `version=2.9.1+cu130`, 같은 recipe v1이며 NVIDIA driver **580.65.06 이상**, 관측 compute capability **8.0 이상**을 요구합니다. 두 프로필은 CPython·wheel closure·projection 규칙·bundle checksum이 각각 독립이며 한쪽의 실측·규칙을 다른 쪽에 쓰지 않습니다. aarch64에는 WSL이 없으므로 native host만 허용합니다. Spark의 기존 NGC 이미지 실험, 네이티브 Windows, 컨테이너를 이 프로필로 대체하지 않습니다.
 
 OS 기본 ABI는 glibc 2.28 이상과 `libstdc++.so.6`, `libgcc_s.so.1`, `libz.so.1`입니다. 호스트 패키지를 자동 설치하지 않습니다. MPI·RDMA/GPUDirect Storage는 지원 범위가 아닙니다.
 
@@ -156,7 +157,20 @@ PyTorch 자체 라이선스는 **BSD-3-Clause**입니다([v2.9.1 LICENSE](https:
 
 CPython archive SHA-256은 `50c774f6674740739f791c05a9177ed03e2fe02abebda9bca3512eb7309b37cc`, 공식 cu130 Torch cp313 wheel SHA-256은 `bdec3d5e26a472d292ec48d9d56e3feda86f3e60744cb49c92603502ba34d331`입니다. Torch wheel은 12,232 entries이며 가장 큰 단일 member는 547,757,673 bytes입니다. 각 파일의 실제 URL·SHA-256·크기는 고정 표를 따릅니다. Linux amd64 marker 환경에서 받은 전체 closure와 공개 배포 metadata로 pin을 확인했으며, 비압축 payload는 배포물 내부 일반 파일의 합계이지 pip 설치 후 총 디스크 사용량이나 GPU 메모리 요구량이 아닙니다.
 
+#### aarch64 프로필 receipt
+
+| 배포물 | 개수 / entries | 다운로드 bytes | 비압축 일반 파일 payload bytes |
+| --- | --- | --- | --- |
+| CPython 3.13.18 Linux aarch64 archive | 1개 / 4,563 entries | 59,041,869 | 185,158,266 |
+| 전체 wheel closure | 58개 | 2,898,682,568 | 4,653,039,033 |
+
+CPython archive SHA-256은 release `SHA256SUMS`의 `d25a65036d5e149db902fa52ad65878d0c00e9301360ec197832f99063087e9e`, cu130 Torch cp313 `manylinux_2_28_aarch64` wheel은 공식 index의 `32b47b951a9f4e8dc7e132bc2e2f60ac6dd236c5786c07320185bc5062ce5b92`입니다. 실제 `linux/arm64` Python 3.13 컨테이너의 `pip install --dry-run --report`로 cp313 aarch64 closure를 해석했고(순수 Python 배포물은 x86_64 closure와 같은 버전으로 고정), 받은 모든 파일을 PyPI JSON API의 SHA-256/크기와 대조했습니다([receipt](evidence/hw04/CUDA_LINUX_AARCH64_WHEEL_RECEIPT.json)). 배포물 이름·버전 58개는 x86_64와 같고 플랫폼 파일만 다릅니다.
+
+NVIDIA가 공개한 `nvidia_cusparselt_cu13-0.8.0` aarch64 wheel은 파일명 tag가 `py3-none-manylinux2014_aarch64`인데 내부 `WHEEL`은 비표준 `py3-none-manylinux2014_sbsa`를 선언합니다. 설치기는 파일명 tag로 선택하므로, 이 **정확한 SHA-256의 wheel에 한해** 선언된 tag 집합을 profile 규칙(`wheel_tag_exceptions`)으로 허용하고 대상 호환성은 파일명 tag로 검사합니다. 바이트는 수정하지 않으며 이 예외도 bundle checksum에 결합됩니다.
+
 [실제 Linux 소프트웨어 검증](evidence/hw04/CUDA_LINUX_SOFTWARE_PROOF.json)은 Apple arm64 호스트의 에뮬레이션된 Linux amd64 컨테이너에서 수행했습니다. 네트워크를 차단한 상태로 위 고정 배포물 전체를 제품 검사·추출·projection 함수로 준비하고, 작은 합성 Qwen3 CPU 구성의 파라미터 업데이트·어댑터 저장·새 base 재로딩 시 logits 일치를 확인했습니다. **NVIDIA 장치 실행, 실제 Qwen3-0.6B 학습, QLoRA/NF4 커널, GPU 자원 실측 및 서버 plan/consent/job E2E 검증은 아닙니다.** 이 JSON을 CUDA 학습 measurement로 등록하지 않습니다.
+
+[aarch64 소프트웨어 검증](evidence/hw04/CUDA_LINUX_AARCH64_SOFTWARE_PROOF.json)은 Apple arm64 호스트의 네이티브(에뮬레이션 아님) `linux/arm64` 컨테이너에서 `--network none`으로 수행했습니다. 실제 제품 `CudaTrainingRunner.start()`가 고정 CPython·58개 wheel·고정 Qwen3-0.6B 파일을 검사·추출하고 native closure 확인, `--require-hashes` offline pip 설치, 설치본 projection, 데이터셋 staging까지 끝냈습니다. 이어 제품 child는 모델·데이터 pin과 고정 framework 버전을 확인한 뒤 NVIDIA driver(NVML) 경계에서 `cuda_driver_unavailable`로 멈췄습니다(CPU fallback 없음). 같은 projected interpreter·runner 환경·empty cwd에서 합성 tiny Qwen3 CPU LoRA forward/backward, adapter 저장, 새 base reload logits 일치를 확인했습니다. 고정 torch의 compile 대상은 `sm_80 sm_90 sm_100 sm_110 sm_120 compute_120`이며 GB10(CC 12.1) 전용 SASS는 없습니다. 실제 GB10에서의 실행 가능 여부는 장비 측정으로만 확인합니다. **GPU 실행·NF4 커널·통합 메모리 실측·서버 E2E 검증이 아닙니다.**
 
 ### 불변 단일 GPU runtime projection
 
@@ -191,6 +205,15 @@ offline pip 후, 첫 framework import 전에 MIT/BSD 배포물인 다음 **두 D
 | `nvidia/cusparselt/lib/libcusparseLt.so.0` | `$ORIGIN:` | **바이트 변경 없음**; 아래의 고정 empty-cwd 정책에 한정한 metadata view `$ORIGIN` |
 | `functorch/_C.cpython-313-x86_64-linux-gnu.so` | `$ORIGIN/../torch/lib:/lib/intel64:/lib/intel64_win:/lib/win-x64:/usr/local/cuda/lib64` | `$ORIGIN/../torch/lib` |
 
+aarch64 프로필은 실제 aarch64 ELF metadata를 같은 product reader로 검사해 정한 별도 규칙을 씁니다. interpreter는 `/lib/ld-linux-aarch64.so.1`, ELF machine은 183입니다. 제외는 bitsandbytes CUDA 118/121/124/126/128/132 변형(aarch64 wheel에는 ROCm/XPU 변형이 없음), 같은 NVSHMEM transport 7개, `libcufile_rdma.so.1`, setuptools launcher 8개, CPython GUI(`_tkinter.cpython-313-aarch64-linux-gnu.so` 포함)입니다. RUNPATH는 다음 **세 슬롯만** 재작성합니다.
+
+| aarch64 설치본 member | 원본 RUNPATH | projection |
+| --- | --- | --- |
+| `bitsandbytes/libbitsandbytes_cuda130.so` (MIT) | `/usr/local/cuda-13.0/targets/sbsa-linux/lib` | `$ORIGIN` |
+| `functorch/_C.cpython-313-aarch64-linux-gnu.so` (BSD-3) | `$ORIGIN/../torch/lib:/usr/local/cuda/lib64:/usr/local/lib` | `$ORIGIN/../torch/lib` |
+| `torch/bin/torch_shm_manager` (BSD-3) | `$ORIGIN/../lib:/usr/local/lib` | `$ORIGIN/../lib` |
+| `nvidia/cusparselt/lib/libcusparseLt.so.0` | `$ORIGIN:` | **바이트 변경 없음**; x86_64와 같은 empty-cwd metadata view |
+
 NVIDIA SDK 라이선스에 따라 cuSPARSELt 바이너리는 수정하지 않습니다. 해당 정확한 원본 파일의 trailing-empty
 RUNPATH만 `private-empty-owner-0500-v1` 정책과 함께 해석합니다. projection이 만든 private `empty-cwd`는 소유자만
 접근 가능한 `0500` 빈 디렉터리이며 framework child 시작 직전에 소유권·권한·빈 상태·비-symlink 경로를 검증합니다.
@@ -210,10 +233,12 @@ cuSPARSELt metadata 규칙·cwd 정책을 공통 `runtime_bundle_checksum`에 �
 - `tools/measure_cuda_training_product.py --yes`는 정확한 최대 다운로드 bytes를 안내한 뒤 실행하는 **로컬 측정**입니다. `local-cuda-training-measurement-run-v1` / `scope=local_measurement` / `authorization=explicit_local_measurement_approval`을 사용하며 서버 lease를 구성하지 않습니다. 측정 JSON의 `server_consent_verified=false`는 자원 실측과 서버 plan·동의·제품 job E2E 증거를 구분합니다. 실제 서버 작업만 `agent-job-cuda-training-run-v1` / `agent_checked_server_lease` 경로를 사용합니다.
 - CUDA `TrainingMetrics.peak_memory_bytes`는 전체 load/train/eval/save/reload 구간의 **Torch allocator reserved peak**인 `torch.cuda.max_memory_reserved()`입니다. `memory_metric=pytorch_cuda_max_memory_reserved`로 명시하고 allocated/reserved 두 값은 별도 evidence에 보존합니다. 이 값은 비-Torch CUDA 할당·다른 process를 포함한 전체 장치 VRAM peak가 아니며, 20%/512 MiB admission headroom도 물리 peak 실측이 아닌 정책입니다.
 
-**이 제품 프로필의 GPU 학습 실측은 아직 없습니다.** `verified`는 빈 배열입니다. llama.cpp CUDA 추론이나 다른 PyTorch 버전의 성공을 이 프로필의 학습 속도·메모리·품질 수치로 전용하지 않습니다.
+- aarch64(통합 메모리) 프로필의 측정 JSON은 `memory_metric=pytorch_cuda_max_memory_reserved_plus_process_peak_rss`입니다. allocator 예약 peak와 학습 프로세스 RSS high-water가 같은 시스템 메모리에서 나오므로 둘을 더한 값에 같은 20%/512 MiB 정책 여유를 적용합니다. 드라이버가 같은 페이지를 RSS에 매핑하면 이중 계산될 수 있어 과소가 아닌 보수적 상한입니다.
+
+**두 제품 프로필 모두 GPU 학습 실측은 아직 없습니다.** `verified`는 빈 배열입니다. llama.cpp CUDA 추론이나 다른 PyTorch 버전의 성공을 이 프로필의 학습 속도·메모리·품질 수치로 전용하지 않습니다.
 
 ### 기존 Spark 개발 실험과의 경계
 
-기존 [LoRA 기록](evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [NF4 기록](evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json), [runtime metadata](evidence/hw04/CUDA_TRAINING_SPARK_RUNTIME.json)는 로컬 이미지 `sha256:af419b805f5a73ed14de1ca7ce9a18f85d9bbf7ab2c60e3b87600088f4f6fab5`의 개발 실험입니다. 당시 PyTorch는 `2.14.0a0+b2c75dd062.nv26.9.68203377`, Python은 `3.12.3`, GPU는 GB10(CC 12.1)이었으며, 제품의 Linux x86_64 PyTorch `2.9.1+cu130` wheel closure와 다릅니다.
+기존 [LoRA 기록](evidence/hw04/CUDA_TRAINING_SPARK_LORA.json), [NF4 기록](evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json), [runtime metadata](evidence/hw04/CUDA_TRAINING_SPARK_RUNTIME.json)는 로컬 이미지 `sha256:af419b805f5a73ed14de1ca7ce9a18f85d9bbf7ab2c60e3b87600088f4f6fab5`의 개발 실험입니다. 당시 PyTorch는 `2.14.0a0+b2c75dd062.nv26.9.68203377`, Python은 `3.12.3`, GPU는 GB10(CC 12.1)이었으며, 제품의 Linux x86_64/aarch64 PyTorch `2.9.1+cu130` wheel closure와 다릅니다. 이 기록은 새 aarch64 제품 프로필의 실측으로도 쓰지 않습니다.
 
 그 실험은 64회, rank 8, 마지막 8개 layer의 `q_proj/v_proj`, batch 1, sequence 128, learning rate 0.0005, **seed 17**, CC0 dataset revision `85575f5ada9a2f39228c577641218eac27426e4c`를 사용했습니다. 제품 recipe v1의 seed 1이나 새 dataset revision으로 소급해 표기하지 않습니다. 학습 loop 시간은 모델 다운로드·로딩·전후 생성·재로딩 시간을 포함하지 않으며, 기존 기록은 제품 동의/lease/취소/result 업로드의 종단 간 성공이나 독립 일반화 평가의 증거가 아닙니다.

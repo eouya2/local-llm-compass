@@ -75,6 +75,9 @@ Scoped receipts never become generic estimators or training options.
 The repeated CLI pair --cuda-training-measurement/--cuda-training-reference is equivalent.
 CUDA training binds the complete Python/wheel/recipe bundle, not only runtime_checksum
 (the legacy main archive hash), and uses its own exact configuration/device evidence.
+A discrete (x86_64) run becomes an nvidia-linux/nvidia-wsl option sized from the allocator
+reservation; a unified-memory (aarch64 GB10) run becomes an nvidia-spark option sized from the
+reservation plus the training process's peak RSS, both drawn from the one shared pool.
 """
 import argparse
 import datetime as dt
@@ -309,7 +312,7 @@ def cuda_training_options(spec, root, profiles, catalog, rows):
         return []
     # The backend validator is the admission contract too, not an independent approximation.
     sys.path.insert(0, str(ROOT / "backend"))
-    from cuda_training import Measurement, memory_budget, runtime_bundle_checksum
+    from cuda_training import Measurement, memory_budget, memory_need, platform_id, runtime_bundle_checksum
     from model_manifests import dispatchable
     from recommendation_adapter import InputOption
     from runtime_profiles import lease_runtime
@@ -328,17 +331,16 @@ def cuda_training_options(spec, root, profiles, catalog, rows):
         if record is None or record["quantization"] != "bf16" or not dispatchable(record):
             raise ValueError(f"{path}: CUDA training base snapshot does not match the pinned catalog")
         config, metrics = measurement.configuration, measurement.training_metrics
-        platform_id = "nvidia-wsl" if measurement.platform.execution_context == "wsl" else "nvidia-linux"
-        row = rows[platform_id + "-" + config.workload]
+        row = rows[platform_id(measurement) + "-" + config.workload]
         collected = measurement.collected_at.date()
         option = {
             "model_id": record["model_id"], "model_revision": record["revision"],
             "model_checksum": record["checksum"], "runtime_checksum": runtime["checksum"],
             "runtime_bundle_checksum": measurement.runtime.bundle_checksum,
             "cuda_training_measurement": measurement.model_dump(mode="json"),
-            "platform_id": platform_id, "backend": "cuda", "cpu_model": measurement.platform.cpu_model,
+            "platform_id": platform_id(measurement), "backend": "cuda", "cpu_model": measurement.platform.cpu_model,
             "context_tokens": config.context_length, "max_context_tokens": config.context_length,
-            "batch_size": config.batch_size, "memory_bytes": memory_budget(metrics.peak_memory_bytes),
+            "batch_size": config.batch_size, "memory_bytes": memory_budget(memory_need(measurement)),
             "memory_confidence": "medium", "memory_reference": reference, "support_reference": reference,
             "collected": collected.isoformat(),
             "expires": (collected + dt.timedelta(days=spec["valid_days"])).isoformat(),

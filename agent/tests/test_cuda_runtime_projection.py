@@ -4,12 +4,16 @@ import hashlib
 import io
 import os
 import struct
+import sys
 import zipfile
 
 import pytest
 
 from compass_agent import cuda_runtime_projection as projection
+from compass_agent.plan_contracts.cuda_training_contract import CUDA_TRAINING_CWD_POLICY, PROFILES
 from compass_agent.planning_validation import PlanError
+
+MACHINE = 62  # ELF e_machine of the active profile (set by the ``profile`` fixture)
 
 
 def digest(data):
@@ -29,7 +33,7 @@ def elf(*, runpath=None, tag=29, needed=None):
     size = dynamic_offset + 16 * len(dynamic)
     header = bytearray(64)
     header[:7] = b"\x7fELF\x02\x01\x01"
-    struct.pack_into("<HHI", header, 16, 3, 62, 1)
+    struct.pack_into("<HHI", header, 16, 3, MACHINE, 1)
     struct.pack_into("<Q", header, 32, 64)
     struct.pack_into("<H", header, 52, 64)
     struct.pack_into("<HH", header, 54, 56, 2)
@@ -41,24 +45,35 @@ def elf(*, runpath=None, tag=29, needed=None):
     return bytes(header)
 
 
+@pytest.fixture(params=sorted(PROFILES))
+def profile(request, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "MACHINE", PROFILES[request.param]["elf_machine"])
+    return request.param
+
+
 @pytest.fixture
-def installed(tmp_path, monkeypatch):
+def rules(profile):
+    return PROFILES[profile]
+
+
+@pytest.fixture
+def installed(tmp_path, monkeypatch, profile, rules):
     # One synthetic owner substitutes request/ownership routing; byte pins, ELF
     # parsing and closure validation remain the production implementations.
     calls = []
     monkeypatch.setattr(projection, "validate_request", lambda spec: calls.append(spec))
     monkeypatch.setattr(projection, "_cuda_training_wheel_excluded_member",
-                        lambda artifact, member: member in projection.CUDA_TRAINING_WHEEL_EXCLUDED_PATHS)
+                        lambda artifact, member: member in rules["excluded_wheel_paths"])
     root = tmp_path / "runtime"
     root.mkdir(mode=0o700)
     site = root / "python/lib/python3.13/site-packages"
     site.mkdir(parents=True)
     files = {name: elf(runpath="/unused/vendor/lib")
-             for name in projection.CUDA_TRAINING_WHEEL_EXCLUDED_PATHS}
+             for name in rules["excluded_wheel_paths"]}
     files.update({name: elf(runpath=recipe["original"])
-                  for name, recipe in projection.CUDA_TRAINING_WHEEL_RUNPATH_REWRITES.items()})
+                  for name, recipe in rules["wheel_runpath_rewrites"].items()})
     files.update({name: elf(runpath=recipe["original"])
-                  for name, recipe in projection.CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS.items()})
+                  for name, recipe in rules["unchanged_wheel_cwd_normalizations"].items()})
     files["synthetic.dist-info/licenses/LICENSE"] = b"Synthetic source-license notice."
     files["safe/provider.so"] = elf(needed="libc.so.6", runpath="$ORIGIN")
     files["synthetic.dist-info/RECORD"] = b"original provenance,not rewritten\n"
@@ -78,8 +93,8 @@ def installed(tmp_path, monkeypatch):
         raw = wheel.read_bytes()
         artifact = {"id": "synthetic", "checksum": digest(raw), "download_bytes": len(raw),
                     "installed_bytes": sum(map(len, files.values())) + len(runtime.read_bytes()),
-                    "os": "linux", "architecture": "x86_64"}
-        return {"schema_version": "local-cuda-training-measurement-run-v1",
+                    "os": "linux", "architecture": rules["architecture"]}
+        return {"schema_version": "local-cuda-training-measurement-run-v1", "profile_id": profile,
                 "runtime_projection": projection.RUNTIME_PROJECTION,
                 "runtime_extras": [artifact], "runtime_artifact": artifact,
                 "python_environment": {"python_version": "3.13.18"}}
@@ -93,7 +108,7 @@ def snapshot(root):
             for path in root.rglob("*") if path.is_file() and not path.is_symlink()}
 
 
-def test_exact_projection_preserves_originals_and_revalidates_every_elf(installed, monkeypatch):
+def test_exact_projection_preserves_originals_and_revalidates_every_elf(installed, monkeypatch, rules):
     root, site, wheel, files, spec, _, calls = installed
     original_wheel = wheel.read_bytes()
     inspected = []
@@ -109,17 +124,17 @@ def test_exact_projection_preserves_originals_and_revalidates_every_elf(installe
     assert calls == [spec]
     assert wheel.read_bytes() == original_wheel
     assert facts["id"] == projection.RUNTIME_PROJECTION
-    assert len(facts["pruned"]) == len(projection.CUDA_TRAINING_WHEEL_EXCLUDED_PATHS)
+    assert len(facts["pruned"]) == len(rules["excluded_wheel_paths"])
     assert len(inspected) == 2 * (
-        len(projection.CUDA_TRAINING_WHEEL_RUNPATH_REWRITES)
-        + len(projection.CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS) + 2)
+        len(rules["wheel_runpath_rewrites"])
+        + len(rules["unchanged_wheel_cwd_normalizations"]) + 2)
     assert "linux_native_dependency_closure_verified" in facts["checks"]
     assert "stale" in facts["record_provenance"]
-    for name in projection.CUDA_TRAINING_WHEEL_EXCLUDED_PATHS:
+    for name in rules["excluded_wheel_paths"]:
         assert not (site / name).exists()
-    for name, recipe in projection.CUDA_TRAINING_WHEEL_RUNPATH_REWRITES.items():
+    for name, recipe in rules["wheel_runpath_rewrites"].items():
         old, new = files[name], (site / name).read_bytes()
-        offset, original, replacement = projection._slot(io.BytesIO(old), len(old), name)
+        offset, original, replacement = projection._slot(io.BytesIO(old), len(old), name, rules)
         assert new == old[:offset] + replacement + old[offset + len(original):]
         assert len(new) == len(old)
         assert recipe["replacement"].encode() + b"\0" in new
@@ -128,7 +143,7 @@ def test_exact_projection_preserves_originals_and_revalidates_every_elf(installe
         assert record["after"]["checksum"] == digest(new)
         assert record["source_license"]["original_notice_members"]
         assert record["modification_notice"]
-    for name in projection.CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS:
+    for name in rules["unchanged_wheel_cwd_normalizations"]:
         assert (site / name).read_bytes() == files[name]
         record = next(item for item in facts["files"] if item["path"] == name)
         assert record["before"] == record["after"]
@@ -137,7 +152,7 @@ def test_exact_projection_preserves_originals_and_revalidates_every_elf(installe
     assert cwd == root / "empty-cwd"
     assert cwd.stat().st_mode & 0o777 == 0o500
     assert not list(cwd.iterdir())
-    assert facts["cwd_policy"]["id"] == projection.CUDA_TRAINING_CWD_POLICY
+    assert facts["cwd_policy"]["id"] == CUDA_TRAINING_CWD_POLICY
     assert (site / "synthetic.dist-info/RECORD").read_bytes() == files["synthetic.dist-info/RECORD"]
     with pytest.raises(PlanError) as missing:
         projection.project_installed_cuda_runtime(spec, root, [wheel])
@@ -145,9 +160,9 @@ def test_exact_projection_preserves_originals_and_revalidates_every_elf(installe
 
 
 @pytest.mark.parametrize("kind", ["empty", "absolute", "unknown", "already_projected", "rpath", "both_tags"])
-def test_unexpected_rewrite_metadata_never_mutates(installed, kind):
+def test_unexpected_rewrite_metadata_never_mutates(installed, kind, rules):
     root, _, wheel, _, _, populate, _ = installed
-    name, recipe = next(iter(projection.CUDA_TRAINING_WHEEL_RUNPATH_REWRITES.items()))
+    name, recipe = next(iter(rules["wheel_runpath_rewrites"].items()))
     text = {"empty": "", "absolute": "/unexpected/lib", "unknown": "$ORIGIN/unknown",
             "already_projected": recipe["replacement"]}.get(kind, recipe["original"])
     data = elf(runpath=text, tag=15 if kind == "rpath" else 29)
@@ -165,9 +180,9 @@ def test_unexpected_rewrite_metadata_never_mutates(installed, kind):
 
 
 @pytest.mark.parametrize("fault", ["program_offset", "program_count", "dynamic_size", "string_size", "string_index", "unterminated"])
-def test_elf_table_bounds_fail_before_mutation(installed, fault):
+def test_elf_table_bounds_fail_before_mutation(installed, fault, rules):
     root, _, wheel, _, _, populate, _ = installed
-    name, recipe = next(iter(projection.CUDA_TRAINING_WHEEL_RUNPATH_REWRITES.items()))
+    name, recipe = next(iter(rules["wheel_runpath_rewrites"].items()))
     data = bytearray(elf(runpath=recipe["original"]))
     dynamic = struct.unpack_from("<Q", data, 64 + 56 + 8)[0]
     if fault == "program_offset":
@@ -190,14 +205,14 @@ def test_elf_table_bounds_fail_before_mutation(installed, fault):
 
 
 @pytest.mark.parametrize("fault", ["modified", "prune_modified", "wheel_pin", "missing_wheel", "unknown_elf", "unsafe_selected", "missing_dependency"])
-def test_all_candidates_prevalidated_before_any_mutation(installed, fault):
+def test_all_candidates_prevalidated_before_any_mutation(installed, fault, rules):
     root, site, wheel, _, spec, populate, _ = installed
     if fault in {"unsafe_selected", "missing_dependency"}:
         spec = populate({"safe/provider.so": elf(runpath="/unsafe" if fault == "unsafe_selected" else "$ORIGIN",
                                                   needed="missing.so" if fault == "missing_dependency" else None)})
     elif fault in {"modified", "prune_modified"}:
-        name = (next(iter(projection.CUDA_TRAINING_WHEEL_RUNPATH_REWRITES)) if fault == "modified"
-                else projection.CUDA_TRAINING_WHEEL_EXCLUDED_PATHS[0])
+        name = (next(iter(rules["wheel_runpath_rewrites"])) if fault == "modified"
+                else rules["excluded_wheel_paths"][0])
         with (site / name).open("ab") as handle:
             handle.write(b"changed")
     elif fault == "wheel_pin":
@@ -212,9 +227,9 @@ def test_all_candidates_prevalidated_before_any_mutation(installed, fault):
 
 
 @pytest.mark.parametrize("fault", ["root_mode", "root_link", "directory_link", "file_link", "hardlink"])
-def test_private_runtime_and_escape_rejection(installed, tmp_path, fault):
+def test_private_runtime_and_escape_rejection(installed, tmp_path, fault, rules):
     root, site, wheel, _, spec, _, _ = installed
-    name = next(iter(projection.CUDA_TRAINING_WHEEL_RUNPATH_REWRITES))
+    name = next(iter(rules["wheel_runpath_rewrites"]))
     victim = site / name
     if fault == "root_mode":
         root.chmod(0o755)
@@ -236,7 +251,7 @@ def test_private_runtime_and_escape_rejection(installed, tmp_path, fault):
     with pytest.raises(PlanError):
         projection.project_installed_cuda_runtime(spec, root, [wheel])
     assert wheel.read_bytes() == source
-    assert all((site / item).exists() for item in projection.CUDA_TRAINING_WHEEL_EXCLUDED_PATHS)
+    assert all((site / item).exists() for item in rules["excluded_wheel_paths"])
 
 
 @pytest.mark.parametrize("kind", ["cancel", "deadline"])
@@ -332,9 +347,9 @@ def test_existing_empty_cwd_is_validated_and_not_scanned_as_runtime(installed):
 
 
 @pytest.mark.parametrize("runpath", ["$ORIGIN", "/unsafe", "$ORIGIN::", ""])
-def test_cusparselt_requires_exact_original_slot_without_mutation(installed, runpath):
+def test_cusparselt_requires_exact_original_slot_without_mutation(installed, runpath, rules):
     root, _, wheel, _, _, populate, _ = installed
-    member = next(iter(projection.CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS))
+    member = next(iter(rules["unchanged_wheel_cwd_normalizations"]))
     spec = populate({member: elf(runpath=runpath)})
     before, source = snapshot(root), wheel.read_bytes()
     with pytest.raises(PlanError):
@@ -355,9 +370,9 @@ def test_missing_source_license_notice_prevents_modification(installed):
     assert not (root / "empty-cwd").exists()
 
 
-def test_cusparselt_is_never_opened_for_binary_modification(installed, monkeypatch):
+def test_cusparselt_is_never_opened_for_binary_modification(installed, monkeypatch, rules):
     root, site, wheel, _, spec, _, _ = installed
-    protected = {str(site / member) for member in projection.CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS}
+    protected = {str(site / member) for member in rules["unchanged_wheel_cwd_normalizations"]}
     original_open = os.open
     opened = []
 

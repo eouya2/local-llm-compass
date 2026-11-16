@@ -1,0 +1,162 @@
+{
+ "schema_version": "cuda-linux-software-proof-v1",
+ "platform": {
+  "os": "Linux",
+  "architecture": "aarch64",
+  "python": "3.13.18",
+  "execution": "linux/arm64 container, native on Apple arm64 (no emulation); no NVIDIA GPU or driver"
+ },
+ "profile_id": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64",
+ "bundle_checksum": "sha256:d709b3a057728d2bc2fa8e376d77bea954cba0f5399c2bef8e326701e2f5ac01",
+ "request": {
+  "schema_version": "local-cuda-training-measurement-run-v1",
+  "scope": "local_measurement",
+  "workload": "lora",
+  "digest_validated": true,
+  "platform_tag": "manylinux_2_28_aarch64"
+ },
+ "versions": {
+  "torch": "2.9.1+cu130",
+  "transformers": "5.17.0",
+  "peft": "0.21.2",
+  "bitsandbytes": "0.50.2",
+  "accelerate": "1.15.0",
+  "safetensors": "0.8.0",
+  "tokenizers": "0.23.2"
+ },
+ "torch_cuda_version": "13.0",
+ "compiled_cuda_arch_flags": "sm_80 sm_90 sm_100 sm_110 sm_120 compute_120",
+ "cuda_available": false,
+ "network": "container --network none; offline local pinned files only",
+ "artifact_validation": {
+  "python_sha256": "sha256:d25a65036d5e149db902fa52ad65878d0c00e9301360ec197832f99063087e9e",
+  "wheels": 58,
+  "runtime_checks": [
+   "artifact_sha256_verified",
+   "artifact_download_size_verified",
+   "archive_inventory_safe",
+   "artifact_installed_size_verified",
+   "cuda_training_python_fixed_projection_verified",
+   "linux_native_metadata_verified",
+   "same_directory_file_symlinks_verified",
+   "runtime_binary_platform_header_verified"
+  ],
+  "runtime_projection": {
+   "id": "cuda-training-runtime-projection-v1",
+   "excluded_file_count": 2049,
+   "excluded_payload_bytes": 12780562,
+   "excluded_symlink_count": 1038,
+   "discarded_terminfo_entry_count": 2871,
+   "runpath_rewrite_count": 0,
+   "unchanged_cwd_normalization_count": 0
+  },
+  "wheel_checks": [
+   "archive_inventory_safe",
+   "artifact_download_size_verified",
+   "artifact_installed_size_verified",
+   "artifact_sha256_verified",
+   "cuda_training_wheel_projection_verified",
+   "linux_native_metadata_verified",
+   "wheel_closure_verified",
+   "wheel_metadata_verified",
+   "wheel_record_verified"
+  ],
+  "model_checks": [
+   "model_file_sha256_verified",
+   "model_file_size_verified",
+   "model_manifest_checksum_verified"
+  ],
+  "source": "Actual product CudaTrainingRunner.start(): stage_mlx inspect_file_artifact/_extract, verify_linux_native_closure, offline --require-hashes pip install, project_installed_cuda_runtime",
+  "installed_projection": {
+   "id": "cuda-training-runtime-projection-v1",
+   "checks": [
+    "source_wheel_sha256_and_size_verified",
+    "installed_original_bytes_verified",
+    "installed_elf_metadata_revalidated_with_exact_empty_cwd_policy",
+    "linux_native_dependency_closure_verified"
+   ],
+   "pruned_files": 22,
+   "runtime_elf_files": 4,
+   "cwd_policy": {
+    "id": "private-empty-owner-0500-v1",
+    "path": "empty-cwd",
+    "owner_only": true,
+    "mode": "0500",
+    "empty": true
+   },
+   "record_provenance": "original_wheel_RECORD_preserved; rewritten_files_are_derivatives_and_original_RECORD_hashes_are_stale; unchanged_binary_RECORD_provenance_preserved",
+   "projected_files": [
+    {
+     "path": "bitsandbytes/libbitsandbytes_cuda130.so",
+     "operation": "DT_RUNPATH_slot_rewrite",
+     "before": {
+      "checksum": "sha256:53a2e1d33383dbe883ab4523fe60a6de2f138d75bc53052f0d92295e002579c4",
+      "size_bytes": 4103864
+     },
+     "after": {
+      "checksum": "sha256:8ab5a835e574b3e02c863f2bef053924ff7056158fb9ee28df6c618f6d73d154",
+      "size_bytes": 4103864
+     },
+     "modified_component_spdx": "MIT"
+    },
+    {
+     "path": "functorch/_C.cpython-313-aarch64-linux-gnu.so",
+     "operation": "DT_RUNPATH_slot_rewrite",
+     "before": {
+      "checksum": "sha256:f54e968eccf99a47c7be661579af759d541ecc2757240f26af17f67ced17b99c",
+      "size_bytes": 307016
+     },
+     "after": {
+      "checksum": "sha256:2bce94e5b2cd081f71c32378b8cebb021544fad29cd0a776920e088244c3ba44",
+      "size_bytes": 307016
+     },
+     "modified_component_spdx": "BSD-3-Clause"
+    },
+    {
+     "path": "nvidia/cusparselt/lib/libcusparseLt.so.0",
+     "operation": "unchanged_binary_empty_cwd_policy",
+     "before": {
+      "checksum": "sha256:20de6b36cbbf5753b26826eec753a2005608e14cbc3bfdd4681138098be86941",
+      "size_bytes": 273881681
+     },
+     "after": {
+      "checksum": "sha256:20de6b36cbbf5753b26826eec753a2005608e14cbc3bfdd4681138098be86941",
+      "size_bytes": 273881681
+     },
+     "modified_component_spdx": null
+    },
+    {
+     "path": "torch/bin/torch_shm_manager",
+     "operation": "DT_RUNPATH_slot_rewrite",
+     "before": {
+      "checksum": "sha256:293c82ed28538dd98b61c530b4b69f30d1d9da3d5202a9944c15f89d21c7d764",
+      "size_bytes": 219080
+     },
+     "after": {
+      "checksum": "sha256:a3711f1c8fab52779c3acb127178861ea31a95ba3a7aab89cc6b8c54d7b30ffc",
+      "size_bytes": 219080
+     },
+     "modified_component_spdx": "BSD-3-Clause"
+    }
+   ],
+   "unchanged_elf_files": 102
+  },
+  "staging_install_projection_seconds": 63.5
+ },
+ "product_child": {
+  "state": "failed",
+  "error": "cuda_driver_unavailable",
+  "result_error": "cuda_driver_unavailable",
+  "meaning": "Child validated model/dataset pins and pinned framework versions, then stopped at the NVIDIA driver (NVML) boundary as designed; no CPU fallback."
+ },
+ "software_checks": {
+  "torch_cpu_forward_backward": true,
+  "peft_trainable_parameters_updated": true,
+  "safetensors_adapter_saved": true,
+  "fresh_base_adapter_reload_logits_match": true,
+  "bitsandbytes_import": true
+ },
+ "scope": "Actual pinned linux-aarch64 software bundle staged, installed and projected by product code in a linux/arm64 container, plus a synthetic tiny Qwen3 CPU LoRA forward/backward and adapter save/reload. This is NOT an NVIDIA GPU run: no CUDA device, NF4/QLoRA kernels, unified-memory measurement, production model training, model quality or product consent/job E2E was exercised.",
+ "recorded_at": "2026-11-16",
+ "reproduction": "docker run --rm --platform linux/arm64 --network none, python:3.13-slim host interpreter for product code only; pinned CPython 3.13.18 aarch64 archive + 58 pinned wheels + pinned Qwen/Qwen3-0.6B snapshot files mounted read-only"
+}

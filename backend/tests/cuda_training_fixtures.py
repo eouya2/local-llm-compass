@@ -4,7 +4,8 @@ import json
 
 from catalog_seed import load_demo_models
 from contract import ROOT
-from cuda_training import memory_budget, runtime_bundle_checksum
+import cuda_training
+from cuda_training import memory_budget, memory_need, runtime_bundle_checksum
 from runtime_profiles import select_runtimes
 
 SOURCE = "https://example.com/test-only/synthetic-cuda-training"
@@ -23,7 +24,16 @@ def measurement(report, dataset, workload="qlora"):
     model = record()
     selected = runtime(report, workload)
     device = report["gpu_inventory"]["devices"][0]
-    pool = next(item for item in report["memory"]["pools"] if item["kind"] == "dedicated_vram")
+    pool = next(item for item in report["memory"]["pools"] if item["id"] in device["memory_pool_ids"])
+    unified = pool["kind"] == "shared_system"
+    common = {"os": "linux", "architecture": report["system"]["architecture"]["value"],
+              "execution_context": report["system"]["execution_context"]["value"],
+              "cpu_model": report["cpu"]["model"]["value"], "gpu_model": device["model"]["value"],
+              "driver_version": device["driver_version"]["value"]}
+    platform = common | ({"memory_pool_kind": "shared_system", "shared_memory_total_bytes": pool["total_bytes"]["value"],
+                          "compute_capability": "12.1"} if unified else
+                         {"device_kind": "discrete", "dedicated_vram_total_bytes": pool["total_bytes"]["value"],
+                          "compute_capability": "8.9"})
     configuration = {
         "schema_version": "config-v1", "backend": "pytorch", "backend_version": selected["version"],
         "model_id": model["model_id"], "model_revision": model["revision"], "workload": workload,
@@ -32,15 +42,11 @@ def measurement(report, dataset, workload="qlora"):
                      "iters": 120, "max_seq_length": 512}}
     return {
         "schema_version": "cuda-training-measurement-v1", "collected_at": report["created_at"],
-        "memory_metric": "pytorch_cuda_max_memory_reserved",
+        "memory_metric": cuda_training.UNIFIED_METRIC if unified else cuda_training.DISCRETE_METRIC,
         "runtime": {"profile_id": selected["profile_id"], "bundle_checksum": runtime_bundle_checksum(selected)},
         "model": {"model_id": model["model_id"], "revision": model["revision"], "checksum": model["checksum"]},
         "dataset": {key: dataset[key] for key in ("dataset_id", "revision", "checksum")},
-        "platform": {"os": "linux", "architecture": "x86_64",
-                     "execution_context": report["system"]["execution_context"]["value"],
-                     "cpu_model": report["cpu"]["model"]["value"], "gpu_model": device["model"]["value"],
-                     "driver_version": device["driver_version"]["value"], "device_kind": "discrete",
-                     "dedicated_vram_total_bytes": pool["total_bytes"]["value"], "compute_capability": "8.9"},
+        "platform": platform,
         "configuration": configuration,
         "training_metrics": copy.deepcopy(EXAMPLES["TrainingMetrics"]) | {"workload": workload},
         "artifacts": [{"path": "adapter_config.json", "checksum": "sha256:" + "a" * 64, "size_bytes": 3},
@@ -55,7 +61,8 @@ def option(report, dataset, workload="qlora"):
     measured = measurement(report, dataset, workload)
     selected = runtime(report, workload)
     config = measured["configuration"]
-    platform_id = "nvidia-wsl" if measured["platform"]["execution_context"] == "wsl" else "nvidia-linux"
+    validated = cuda_training.Measurement.model_validate_json(json.dumps(measured))
+    platform_id = cuda_training.platform_id(validated)
     row = next(item for item in load_catalog(ROOT.parent / "recommendation/contracts/rec06/catalog.json").rows
                if item.id == platform_id + "-" + workload)
     return {
@@ -64,7 +71,7 @@ def option(report, dataset, workload="qlora"):
         "runtime_bundle_checksum": measured["runtime"]["bundle_checksum"], "cuda_training_measurement": measured,
         "platform_id": platform_id, "backend": "cuda", "cpu_model": measured["platform"]["cpu_model"],
         "context_tokens": 512, "max_context_tokens": 512, "batch_size": 2,
-        "memory_bytes": memory_budget(measured["training_metrics"]["peak_memory_bytes"]),
+        "memory_bytes": memory_budget(memory_need(validated)),
         "memory_confidence": "medium", "memory_reference": SOURCE, "support_reference": SOURCE,
         "collected": measured["collected_at"][:10], "expires": "2099-12-31",
         "platform_conditions": {condition: [SOURCE] for condition in row.conditions},

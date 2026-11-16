@@ -16,6 +16,7 @@ TABLE = ROOT / "contracts/runtime-profiles.json"
 SCHEMA = ROOT / "contracts/runtime-profiles.schema.json"
 CPU_INDEX, METAL_INDEX, CUDA_INDEX, MLX_INDEX = 2, 3, 5, 9
 TRAINING_PROFILE_ID = "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+AARCH64_TRAINING_PROFILE_ID = "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64"
 
 
 def table():
@@ -188,7 +189,7 @@ def test_gpu_profiles_cover_the_planned_platforms():
         "llama-cpp-b12110-metal-macos-aarch64", "llama-cpp-b12110-cuda13-linux-aarch64",
         "llama-cpp-b12110-cuda13-linux-x86-64", "llama-cpp-b12110-cuda12-linux-x86-64",
         "llama-cpp-b12110-vulkan-linux-x86-64", "llama-cpp-b12110-vulkan-linux-aarch64",
-        "mlx-lm-0-32-2-macos-aarch64", TRAINING_PROFILE_ID}
+        "mlx-lm-0-32-2-macos-aarch64", TRAINING_PROFILE_ID, AARCH64_TRAINING_PROFILE_ID}
     metal = gpu["llama-cpp-b12110-metal-macos-aarch64"]
     cpu = table()["profiles"][0]
     assert metal["artifact"] == cpu["artifact"]  # one macOS build serves CPU and Metal
@@ -199,8 +200,8 @@ def test_gpu_profiles_cover_the_planned_platforms():
             assert all("/cudart-llama-b12110-bin-" in item["source"] for item in profile["extra_artifacts"])
 
 
-def training_profile():
-    return next(p for p in table()["profiles"] if p["id"] == TRAINING_PROFILE_ID)
+def training_profile(profile_id=TRAINING_PROFILE_ID):
+    return next(p for p in table()["profiles"] if p["id"] == profile_id)
 
 
 def test_packaged_runtime_table_is_byte_identical():
@@ -230,6 +231,45 @@ def test_training_profile_has_fixed_identity_and_wheel_roles():
     llama_cuda = table()["profiles"][CUDA_INDEX]
     assert llama_cuda["runtime"]["backend"] == profile["runtime"]["backend"]
     assert llama_cuda["runtime"]["name"] != profile["runtime"]["name"]
+
+
+def test_aarch64_training_profile_is_the_same_recipe_with_its_own_closure():
+    x86, arm = training_profile(), training_profile(AARCH64_TRAINING_PROFILE_ID)
+    assert arm["runtime"] == x86["runtime"] and arm["license"] == x86["license"]
+    assert arm["platform"] == {"os": "linux", "architecture": "aarch64"}
+    assert arm["accelerator"] == {**x86["accelerator"], "execution_contexts": ["native_host"]}
+    assert arm["artifact"]["source"].endswith("-aarch64-unknown-linux-gnu-install_only.tar.gz")
+    assert arm["artifact"]["checksum"] == (
+        "sha256:d25a65036d5e149db902fa52ad65878d0c00e9301360ec197832f99063087e9e")
+    assert len(arm["extra_artifacts"]) == 58
+    assert sum(item["download_bytes"] for item in arm["extra_artifacts"]) == 2_898_682_568
+    assert sum(item["installed_bytes"] for item in arm["extra_artifacts"]) == 4_653_039_033
+    # Same distributions and versions; only platform-specific files differ, never an x86_64 wheel.
+    def names(profile):
+        return sorted(item["source"].rsplit("/", 1)[-1].split("-")[:2] for item in profile["extra_artifacts"])
+    assert names(arm) == names(x86)
+    assert not any("x86_64" in item["source"] for item in arm["extra_artifacts"])
+    assert not set(item["checksum"] for item in arm["extra_artifacts"] if not item["source"].endswith("any.whl")) & set(
+        item["checksum"] for item in x86["extra_artifacts"])
+    assert arm["verified"] == []
+
+
+@pytest.mark.parametrize("change", ["x86_python", "x86_torch", "wsl", "platform"])
+def test_schema_never_mixes_the_two_training_profiles(change):
+    x86, profile = training_profile(), deepcopy(training_profile(AARCH64_TRAINING_PROFILE_ID))
+    if change == "x86_python":
+        profile["artifact"] = x86["artifact"]
+    elif change == "x86_torch":
+        index = next(i for i, item in enumerate(profile["extra_artifacts"]) if "/torch-2.9.1" in item["source"])
+        profile["extra_artifacts"][index] = next(item for item in x86["extra_artifacts"]
+                                                 if "/torch-2.9.1" in item["source"])
+    elif change == "wsl":
+        profile["accelerator"]["execution_contexts"] = ["native_host", "wsl"]
+    else:
+        profile["platform"]["architecture"] = "x86_64"
+    assert schema_errors({"schema_version": "runtime-profiles-v2", "profiles": [deepcopy(training_profile(
+        AARCH64_TRAINING_PROFILE_ID))]}) == []
+    assert schema_errors({"schema_version": "runtime-profiles-v2", "profiles": [profile]})
 
 
 @pytest.mark.parametrize("path, value", [

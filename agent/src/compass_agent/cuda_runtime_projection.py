@@ -12,14 +12,8 @@ from .artifact_files import (
     _cuda_training_wheel_excluded_member, _elf_metadata, _safe_name, verify_linux_native_closure,
 )
 from .artifact_io import ReadBudget, hash_stream, open_regular
-from .cuda_training_contract import is_cuda_training_request
-from .plan_contracts.cuda_training_contract import (
-    CUDA_TRAINING_CWD_POLICY,
-    CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS,
-    CUDA_TRAINING_WHEEL_EXCLUDED_PATHS,
-    CUDA_TRAINING_WHEEL_RUNPATH_REWRITES,
-    RUNTIME_PROJECTION,
-)
+from .cuda_training_contract import is_cuda_training_request, profile_rules
+from .plan_contracts.cuda_training_contract import CUDA_TRAINING_CWD_POLICY, RUNTIME_PROJECTION
 from .planning_validation import PlanError
 from .runner_contract import validate_request
 
@@ -75,10 +69,10 @@ def verify_cuda_training_cwd(runtime_root):
     return cwd
 
 
-def _slot(stream, size, member):
+def _slot(stream, size, member, rules):
     """Validate an exact immutable RUNPATH slot, including read-only cwd policy."""
-    recipe = (CUDA_TRAINING_WHEEL_RUNPATH_REWRITES.get(member)
-              or CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS[member])
+    recipe = (rules["wheel_runpath_rewrites"].get(member)
+              or rules["unchanged_wheel_cwd_normalizations"][member])
 
     def read_at(offset, count):
         if offset < 0 or count < 0 or count > _TABLE_LIMIT or offset + count > size:
@@ -91,7 +85,7 @@ def _slot(stream, size, member):
 
     header = read_at(0, 64)
     if (header[:7] != b"\x7fELF\x02\x01\x01"
-            or struct.unpack_from("<H", header, 18)[0] != 62):
+            or struct.unpack_from("<H", header, 18)[0] != rules["elf_machine"]):
         _fail()
     offset = struct.unpack_from("<Q", header, 32)[0]
     width, count = struct.unpack_from("<HH", header, 54)
@@ -149,9 +143,9 @@ def _slot(stream, size, member):
     return position, original, replacement.ljust(len(original), b"\0")
 
 
-def _installed_metadata(stream, size, artifact, member):
-    if member in CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS:
-        _slot(stream, size, member)
+def _installed_metadata(stream, size, artifact, member, rules):
+    if member in rules["unchanged_wheel_cwd_normalizations"]:
+        _slot(stream, size, member, rules)
         return _elf_metadata(stream, size, artifact, None, cuda_training_cwd_member=member)
     return _elf_metadata(stream, size, artifact, None)
 
@@ -272,6 +266,9 @@ def project_installed_cuda_runtime(spec, runtime_root, wheel_paths, *, stop_requ
     validate_request(spec)
     if not is_cuda_training_request(spec) or spec.get("runtime_projection") != RUNTIME_PROJECTION:
         _fail()
+    rules = profile_rules(spec["profile_id"])
+    excluded_paths, rewrites = rules["excluded_wheel_paths"], rules["wheel_runpath_rewrites"]
+    normalizations = rules["unchanged_wheel_cwd_normalizations"]
     root = _private_root(runtime_root)
     version = spec["python_environment"]["python_version"]
     site = _contained(root, "python/lib/python" + ".".join(version.split(".")[:2]) + "/site-packages")
@@ -327,25 +324,23 @@ def project_installed_cuda_runtime(spec, runtime_root, wheel_paths, *, stop_requ
                             notice = _measure(_CheckedStream(stream, check), member.file_size)
                         license_notices[artifact["id"]].append({"path": name, **notice})
                     installed = _installed_member(name) if magic == b"\x7fELF" else name
-                    if (installed in CUDA_TRAINING_WHEEL_EXCLUDED_PATHS
+                    if (installed in excluded_paths
                             and not _cuda_training_wheel_excluded_member(artifact, installed)):
                         _fail()
-                    if magic != b"\x7fELF" and installed not in CUDA_TRAINING_WHEEL_EXCLUDED_PATHS:
+                    if magic != b"\x7fELF" and installed not in excluded_paths:
                         continue
                     if installed in expected:
                         _fail()
                     with archive.open(member) as stream:
                         measured = _measure(_CheckedStream(stream, check), member.file_size)
                     expected[installed] = (artifact, measured)
-    required = (set(CUDA_TRAINING_WHEEL_EXCLUDED_PATHS)
-                | set(CUDA_TRAINING_WHEEL_RUNPATH_REWRITES)
-                | set(CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS))
+    required = set(excluded_paths) | set(rewrites) | set(normalizations)
     if not required.issubset(expected):
         _fail()
     runtime_entries = _inventory(root, site, expected, checked_open, check)
     plans, native = [], []
     for member, (artifact, original) in sorted(expected.items()):
-        if (member in CUDA_TRAINING_WHEEL_RUNPATH_REWRITES
+        if (member in rewrites
                 and not license_notices[artifact["id"]]):
             _fail()
         path = _contained(site, member)
@@ -356,12 +351,12 @@ def project_installed_cuda_runtime(spec, runtime_root, wheel_paths, *, stop_requ
             before = _measure(stream, info.st_size)
             if before != original:
                 _fail()
-            prune = member in CUDA_TRAINING_WHEEL_EXCLUDED_PATHS
-            patch = _slot(stream, info.st_size, member) if member in CUDA_TRAINING_WHEEL_RUNPATH_REWRITES else None
+            prune = member in excluded_paths
+            patch = _slot(stream, info.st_size, member, rules) if member in rewrites else None
             after = None
             if not prune:
                 overlay = _ProjectedStream(stream, patch)
-                metadata = _installed_metadata(overlay, info.st_size, artifact, member)
+                metadata = _installed_metadata(overlay, info.st_size, artifact, member, rules)
                 native.append({"path": "wheel/" + member, **metadata})
                 after = _measure(overlay, info.st_size)
         plans.append((path, member, before, after, patch, prune))
@@ -371,7 +366,7 @@ def project_installed_cuda_runtime(spec, runtime_root, wheel_paths, *, stop_requ
             native.append({"path": name, **_elf_metadata(stream, path.stat().st_size, spec["runtime_artifact"], None)})
             before = _measure(stream, path.stat().st_size)
             runtime_records.append({"path": name, "before": before, "after": before})
-    verify_linux_native_closure([{"native_libraries": native}], version)
+    verify_linux_native_closure([{"native_libraries": native}], version, rules["architecture"])
     check()
     cwd = root / "empty-cwd"
     if not cwd.exists() and not cwd.is_symlink():
@@ -411,7 +406,7 @@ def project_installed_cuda_runtime(spec, runtime_root, wheel_paths, *, stop_requ
                 _fail()
             artifact = expected[member][0]
             revalidated.append({"path": "wheel/" + member,
-                                **_installed_metadata(stream, after["size_bytes"], artifact, member)})
+                                **_installed_metadata(stream, after["size_bytes"], artifact, member, rules)})
         if patch:
             record["operation"] = "DT_RUNPATH_slot_rewrite"
             record["source_license"] = {
@@ -423,7 +418,7 @@ def project_installed_cuda_runtime(spec, runtime_root, wheel_paths, *, stop_requ
             record["modification_notice"] = (
                 "Private installed derivative: only the bound DT_RUNPATH string slot "
                 "is shortened and NUL-padded; original source wheel and license notices are unchanged.")
-        elif member in CUDA_TRAINING_WHEEL_CWD_NORMALIZATIONS:
+        elif member in normalizations:
             record["operation"] = "unchanged_binary_empty_cwd_policy"
             record["cwd_policy"] = CUDA_TRAINING_CWD_POLICY
         records.append(record)
@@ -433,7 +428,7 @@ def project_installed_cuda_runtime(spec, runtime_root, wheel_paths, *, stop_requ
                 _fail()
             revalidated.append({"path": name, **_elf_metadata(
                 stream, record["before"]["size_bytes"], spec["runtime_artifact"], None)})
-    checks = verify_linux_native_closure([{"native_libraries": revalidated}], version)
+    checks = verify_linux_native_closure([{"native_libraries": revalidated}], version, rules["architecture"])
     check()
     verify_cuda_training_cwd(root)
     return {"id": RUNTIME_PROJECTION, "sources": sources, "files": records, "pruned": pruned,

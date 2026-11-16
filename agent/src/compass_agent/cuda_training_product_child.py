@@ -20,7 +20,10 @@ import resource
 import sys
 import time
 
-PROFILE_ID = "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+# One fixed profile per Linux architecture: x86_64 discrete GPUs, aarch64 unified-memory (GB10).
+PROFILE_IDS = {"x86_64": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64",
+               "aarch64": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64"}
+MACHINES = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
 MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
 DATASET_REVISION = "8b8c774e0110466b88b4af04fe79f179c06ca612"
 VERSIONS = {"torch": "2.9.1+cu130", "transformers": "5.17.0", "peft": "0.21.2",
@@ -263,7 +266,8 @@ def _bnb_native_library(native):
 
 
 def _execute(request, plan, versions):
-    if platform.system() != "Linux" or platform.machine().lower() not in ("x86_64", "amd64"):
+    machine = MACHINES.get(platform.machine().lower())
+    if platform.system() != "Linux" or machine not in PROFILE_IDS:
         raise TrainingError("unsupported_cuda_platform")
     driver = driver_version()
     import torch
@@ -435,7 +439,7 @@ def _execute(request, plan, versions):
                        "before": first, "after": last} for item, first, last in zip(evals, before, after)],
         evaluation_scope="training_facts_memorization")
     return {"metrics": metrics, "artifacts": artifacts, "evidence": {
-        "profile_id": PROFILE_ID, "versions": versions, "cuda": torch.version.cuda,
+        "profile_id": PROFILE_IDS[machine], "versions": versions, "cuda": torch.version.cuda,
         "driver_version": driver, "device": properties.name, "device_index": 0,
         "total_memory_bytes": int(properties.total_memory), "compute_capability": list(capability),
         "base_precision": "bf16" if plan["workload"] == "lora" else "nf4-double-quant-bf16-compute",
