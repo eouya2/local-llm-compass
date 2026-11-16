@@ -168,10 +168,7 @@
   },
   "scopes_not_tested": [
     "revoked or expired credential trying to confirm a stop (covered by PostgreSQL tests only)",
-    "API outage longer than the lease TTL during a running job (covered by agent fixture tests only)",
-    "agent restart with a pending confirmation (pending stops are memory-only; not persisted)",
-    "launchd/systemd managed service mode, HTTPS deployment",
-    "NVIDIA/CUDA or any non-Apple hardware"
+    "HTTPS deployment"
   ],
   "unplanned_network_outage_gb10": {
     "what_happened": "unplanned: the server host lost network/DNS while a server-leased CUDA LoRA job ran on the DGX Spark GB10 agent; the SSH reverse tunnel carrying agent traffic dropped for about 47 minutes",
@@ -226,5 +223,90 @@
       "next_step_taken": "fresh owner flow on the same host: diagnosis, recommendation, new plan, consent, job (see CUDA_TRAINING_SPARK_JOB.json)"
     },
     "jit_cache_note": "the persistent CUDA JIT cache stayed empty: the killed child never exited cleanly, so the driver did not flush compiled kernels; the next job paid the full JIT cost again"
-  }
+  },
+  "agent_restart_with_pending_stop": {
+    "source_commit": "3884f31",
+    "procedure": "Apple M5 Max, product installer (process mode, temporary HOME), real owner flow MLX chat job (qwen3-0-6b-mlx, idle timeout 300 s); after the first reply the agent process was paused (SIGSTOP) until the server expired the lease, the api container was stopped so the late confirmation could not be delivered, the agent was resumed, then stopped (SIGTERM) and restarted with the same command after the api came back",
+    "timeline_utc": [
+      {
+        "at": "11:02:57",
+        "event": "job job_960e17aa06074c76b6453bb01ffa2281 running; demo client killed so it cannot end the chat"
+      },
+      {
+        "at": "11:03:10",
+        "event": "first reply; job running"
+      },
+      {
+        "at": "11:03:10",
+        "event": "agent SIGSTOP"
+      },
+      {
+        "at": "11:04:00",
+        "event": "server: timed_out LEASE_EXPIRED after 51 s of pause"
+      },
+      {
+        "at": "11:04:01",
+        "event": "api stopped rc=0"
+      },
+      {
+        "at": "11:04:01",
+        "event": "agent SIGCONT"
+      },
+      {
+        "at": "11:04:05",
+        "event": "pending file exists=True mode=0o600 jobs=['job_960e17aa06074c76b6453bb01ffa2281']"
+      },
+      {
+        "at": "11:04:21",
+        "event": "agent stopped (SIGTERM) after 0.5 s; processes under its HOME: 0; pending file kept=True"
+      },
+      {
+        "at": "11:04:27",
+        "event": "api back rc=0"
+      },
+      {
+        "at": "11:04:27",
+        "event": "before restart: status timed_out, stopped_at None, owner retry -> 409 Retry requires a stopped, retryable job"
+      },
+      {
+        "at": "11:04:27",
+        "event": "agent restarted with the same command (pid 4640)"
+      },
+      {
+        "at": "11:04:28",
+        "event": "agent: stop_confirmed at 11:04:28; pending file exists=False"
+      },
+      {
+        "at": "11:04:28",
+        "event": "server: status timed_out, stopped_at None"
+      },
+      {
+        "at": "11:04:28",
+        "event": "owner retry accepted: job_ff18e361ee354f2897f59bb7b2d54e8b status queued retry_of True"
+      },
+      {
+        "at": "11:05:01",
+        "event": "retry job running, assistant replies 1"
+      },
+      {
+        "at": "11:05:06",
+        "event": "retry job after owner cancel: cancelled"
+      }
+    ],
+    "checks": {
+      "server_after_pause": "timed_out, LEASE_EXPIRED",
+      "pending_file": "<job workspace>/pending-stops.json, mode 0600, one entry, kept across the agent stop",
+      "processes_left_after_agent_stop": 0,
+      "owner_retry_before_restart": "HTTP 409 Retry requires a stopped, retryable job",
+      "after_restart": "stop_confirmed 1 s after start, pending file removed",
+      "owner_retry_after_restart": "HTTP 202, retry_of_job_id set; the retried chat job ran and answered, then was cancelled by the owner"
+    },
+    "note": "the job view does not expose stopped_at; retry acceptance is the server-side proof that it was recorded"
+  },
+  "scopes_tested_later": [
+    "API outage longer than the lease TTL during a running job: real unplanned outage on GB10 (unplanned_network_outage_gb10)",
+    "agent restart with a pending confirmation: agent_restart_with_pending_stop (pending stops now persisted)",
+    "launchd and systemd --user service mode: docs/evidence/inf/OS_USER_SERVICE_INSTALL.json",
+    "NVIDIA GB10: unplanned_network_outage_gb10 and docs/evidence/hw04/CUDA_TRAINING_SPARK_JOB.json"
+  ]
 }
