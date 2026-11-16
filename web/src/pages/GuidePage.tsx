@@ -20,7 +20,7 @@ export default function GuidePage({ candidate, report, plan, onBack }: Props) {
     </section>
     <section className="card" aria-label="학습과 검증 경계">
       <h2>학습과 검증 경계</h2>
-      <p>승인된 설치 계획과 해당 환경의 실측 지원이 없는 학습은 실행할 수 없습니다. NVIDIA 실제 학습 실측은 아직 0건이며, 추론 성공·파일 검사·가짜 실행은 학습 실측을 대신하지 않습니다.</p>
+      <p>승인된 설치 계획과 해당 환경의 실측 지원이 없는 학습은 실행할 수 없습니다. NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)의 고정 제품 런타임 측정뿐이며 Linux x86_64·WSL2 외장 GPU 학습은 미검증입니다. 추론 성공·파일 검사·가짜 실행은 학습 실측을 대신하지 않습니다.</p>
       <p>학습 결과의 손실·시간·메모리·어댑터 checksum과 전후 평가는 작업 상세에서 확인합니다. 샘플 평가는 학습 사실 암기 범위이며 일반 지능 향상을 보장하지 않습니다.</p>
       <p>작업 상태를 알 수 없거나 중지가 확인되지 않으면 성공이나 안전한 재실행으로 해석하지 마세요. LEASE_EXPIRED·RUNNER_CLEANUP_FAILED는 기존 프로세스의 중지·정리를 확인하기 전 재실행하지 않습니다.</p>
     </section>
