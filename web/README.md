@@ -91,6 +91,30 @@ automatically retries a job whose process stop is unconfirmed.
 Run the full stack with Compose from the repository root and open `http://127.0.0.1:$WEB_PORT`.
 `npm run dev` serves the UI alone; it has no API behind it.
 
+## Guide (FE-06)
+
+The guide (`src/components/Guide.tsx`, `src/pages/GuidePage.tsx`) renders reviewed Korean content keyed
+by section (`section.*`), configuration (`config.<inference|lora|qlora>.<cpu|metal|mlx|cuda|vulkan>`,
+from the candidate runtime; REC-07 runners map `cpu-native`/`metal-native`/`mlx-native`/`cuda-worker`
+to cpu/metal/mlx/cuda) and failure code (`failure.<CODE>`). `src/guide/publishing.ts` keeps each key's
+revisions: id, `published`/`withdrawn`, publish date, source commit, withdrawal date/reason/replacement,
+applicability (OS · runner/backend · model revision · `config-v1`), verification claims
+(`verified` | `estimated` | `NOT_TESTED` | `unsupported`, each with scope, source file and evidence
+date), per-role reviews (`hardware`, `recommendation`: `pending` until that role's reviewer records an
+approval) and automated reproduction checks (commands the author ran, never a review). Every revisioned
+item shows a revision line with pending reviews; items with history get a **revision 기록** picker that
+restores an earlier revision on this screen only, a withdrawn revision shows its reason and links to its
+replacement (or the previous published revision), and **현재 revision으로 돌아가기** returns.
+The guide page lists every key in **가이드 발행·검수 현황**. Process: `docs/GUIDE_PUBLISHING.ko.md`.
+
+Guide tests read repository sources (`?raw`/`import.meta.glob`; `vite.config.ts` widens `server.fs.allow`
+to the repository root only under vitest) so drift fails the suite: every failure code in
+`agent/src/compass_agent/job_worker.py` and `backend/job_control.py`, the REC-07 runner literal and
+`recommendation/fixtures/rec07|rec08` outputs, documented `tools/demo_flow.py`/agent flags and every
+cited evidence path. Link/accessibility checks: links are `https://` or point at an existing element,
+controls are focusable and named, ids are unique, heading levels never skip, the table of contents
+follows section order.
+
 ## Checks
 
 ```sh

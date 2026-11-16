@@ -1,0 +1,132 @@
+{
+  "schema_version": "fe06-guide-reproduction-v1",
+  "recorded_at": "2026-11-16",
+  "purpose": "Automated reproduction of commands, flags, paths and versions quoted in the FE-06 guide, run by the guide author. This is NOT a hardware-role or recommendation-role review; those stay pending in web/src/guide/publishing.ts.",
+  "source_revision": "6966b01 (base of feature/fd-guide-publish; guide changes uncommitted at run time)",
+  "machine": {
+    "cpu_model": "Apple M5 Max",
+    "os": "macos",
+    "os_version": "27.2",
+    "architecture": "aarch64",
+    "system_ram_gib": 128
+  },
+  "environment": {
+    "python_for_tools": "Python 3.15.0",
+    "agent_python": "3.13.13 (private temporary venv, pip install './agent[plan]')",
+    "compose_project": "fd-guide-publish",
+    "web_port": 19417,
+    "secrets": "generated into a private temporary .env (0600), never printed",
+    "teardown": "docker compose -p fd-guide-publish down --volumes --remove-orphans; temporary directory removed"
+  },
+  "help_checks": [
+    {
+      "command": "python3 tools/demo_flow.py --help",
+      "exit_code": 0,
+      "flags_present": [
+        "register",
+        "run",
+        "discover",
+        "--base-url"
+      ],
+      "flags_missing": [],
+      "observed": "subcommands register, run, discover; base URL defaults to http://127.0.0.1:$WEB_PORT"
+    },
+    {
+      "command": "python3 tools/demo_flow.py register --help",
+      "exit_code": 0,
+      "flags_present": [
+        "--name",
+        "--secret-file"
+      ],
+      "flags_missing": []
+    },
+    {
+      "command": "python3 tools/demo_flow.py run --help",
+      "exit_code": 0,
+      "flags_present": [
+        "--host-id",
+        "--priority",
+        "--yes",
+        "--chat",
+        "--prompt",
+        "--message",
+        "--workload",
+        "--dataset",
+        "--backend",
+        "--model"
+      ],
+      "flags_missing": []
+    },
+    {
+      "command": "PYTHONPATH=agent/src python3 -m compass_agent connect --help",
+      "exit_code": 0,
+      "flags_present": [
+        "--job-workspace",
+        "--job-timeout",
+        "--job-download-timeout"
+      ],
+      "flags_missing": [],
+      "observed": "--job-timeout \"(1..3600, default: 600)\" present: True; --job-download-timeout mentions 512 KiB/s: True"
+    }
+  ],
+  "stack_checks": [
+    {
+      "command": "WEB_PORT=19417 python3 tools/demo_flow.py register --name fd-guide-repro --secret-file <private temp file>",
+      "exit_code": 0,
+      "observed": [
+        "host and pending agent runner created",
+        "enrollment secret written to an owner-only file (-rw-------), not printed",
+        "printed agent command: llm-compass-agent connect --server-url http://127.0.0.1:19417 --allow-insecure-loopback --host-id <host> --runner-id <runner> --heartbeat-interval 5 --enrollment-secret-stdin --job-workspace <empty private dir> < <secret file>"
+      ]
+    },
+    {
+      "command": "llm-compass-agent connect --server-url http://127.0.0.1:19417 --allow-insecure-loopback --host-id <host> --runner-id <runner> --heartbeat-interval 5 --enrollment-secret-stdin --job-workspace <private temp dir> < <secret file>",
+      "exit_code": null,
+      "observed": [
+        "state connected within 1 s",
+        "served the hardware diagnostic (uploaded)",
+        "claimed and ran the job below"
+      ],
+      "note": "foreground service; stopped after the run"
+    },
+    {
+      "command": "WEB_PORT=19417 python3 tools/demo_flow.py run --host-id <host> --priority speed --backend metal --model qwen3-0-6b --max-tokens 64 --yes",
+      "exit_code": 0,
+      "deviation_from_guide": "The guide shows `run --host-id <host> --priority quality --yes`; --backend metal --model qwen3-0-6b --max-tokens 64 (documented flags) were added to avoid the 14B quality candidate's ~9 GB download.",
+      "wall_seconds": 152.9,
+      "observed": [
+        "system  macos 27.2 aarch64, context native_host",
+        "gpu     gpu-0: Apple M5 Max (vendor apple, driver com.apple.AGXG17X 362.5.1), shared_system pool available 63.0 GiB",
+        "chosen: #3 metal qwen3-0-6b",
+        "- package: llama.cpp b12110, download 16 MiB, backend metal",
+        "- model: qwen3-0-6b afe8ad3577aa22500b3cd1c880f153b3b0e1cae8, download 767 MiB",
+        "consent: given by --yes",
+        "[info] GPU offload: device MTL0, 29/29 layers",
+        "[info] Performance: backend=metal device=MTL0 offloaded_layers=29/29 prompt_tokens=28 prompt_tokens_per_second=1197.96 generated_tokens=33 generation_tokens_per_second=343.12 load_ms=25.23 prompt_format=chat_template thinking=disabled speculative=none",
+        "status succeeded, validation PASSED, failure -"
+      ],
+      "workspace_layout": {
+        "top_level": [
+          "cache",
+          "jobs"
+        ],
+        "cache_entries": 2,
+        "cache_size": "785M",
+        "job_dir_files": [
+          "manifest.json",
+          "prompt.txt",
+          "stdout.log",
+          "stderr.log"
+        ],
+        "job_dir_size": "36K",
+        "matches_guide": "verified runtime/model kept under <workspace>/cache/; per-job folder under <workspace>/jobs/ keeps manifest and logs (prompt included); runtime/model copies removed"
+      }
+    }
+  ],
+  "not_reproduced": [
+    "--priority quality default candidate (large download)",
+    "MLX, CUDA, Vulkan and training paths in this run",
+    "chat mode (--chat/--message)",
+    "failure codes (none triggered)"
+  ]
+}
