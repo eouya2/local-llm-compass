@@ -5,10 +5,32 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import re
 import resource
 import sys
 import time
 from types import SimpleNamespace
+
+
+def _absolute_paths(value):
+    if isinstance(value, dict):
+        return any(_absolute_paths(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_absolute_paths(item) for item in value)
+    return isinstance(value, str) and (value.startswith(("/", "\\", "~")) or bool(re.match(r"[A-Za-z]:[\\/]", value)))
+
+
+def portable_adapter_config(directory, base_model, dataset_id):
+    """mlx-lm saves its training arguments, including this PC's staged model/data/adapter paths, as the
+    adapter config. The uploaded config names the base repo and dataset instead; loading an adapter
+    reads only its LoRA settings."""
+    path = Path(directory) / "adapter_config.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    config.update(model=base_model, data=dataset_id, adapter_path=".")
+    if _absolute_paths(config):
+        raise ValueError("adapter_metadata_not_portable")
+    path.write_text(json.dumps(config, ensure_ascii=False, indent=4) + "\n", encoding="utf-8")
+
 
 
 def run(request):
@@ -76,6 +98,7 @@ def run(request):
         return sum(any(word.casefold() in answer.casefold() for word in item["expect"])
                    for item, answer in zip(evals, outputs))
 
+    portable_adapter_config(request["adapters"], request["base_model"], plan["dataset"]["dataset_id"])
     artifacts = []
     for name in ("adapter_config.json", "adapters.safetensors"):
         path = Path(request["adapters"]) / name

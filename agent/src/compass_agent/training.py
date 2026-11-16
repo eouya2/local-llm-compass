@@ -133,6 +133,7 @@ class MlxTrainingRunner(MlxRunner):
                 return self
             data = download_dataset(self._fetch, self.spec["training"]["dataset"], self.job_dir)
             request = {"training": self.spec["training"], "model": str(staged["model"]),
+                       "base_model": self.spec["model"]["repo"] or self.spec["model"]["name"],
                        "data": str(data), "adapters": str(self.job_dir / "adapters"),
                        "seed": self.spec["parameters"]["seed"], "result": str(self.job_dir / "training.json")}
             _private_text(self.job_dir / "training-request.json", json.dumps(request))

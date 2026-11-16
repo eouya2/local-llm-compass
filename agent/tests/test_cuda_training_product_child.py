@@ -274,6 +274,28 @@ def test_invalid_saved_adapter_is_not_reported_successful(tmp_path, kind, error)
         child.adapter_artifacts(tmp_path)
 
 
+def test_saved_adapter_names_the_pinned_base_and_no_local_path(tmp_path):
+    staged = str(tmp_path / "cuda-training-run-x" / "model")
+    (tmp_path / "adapter_config.json").write_text(json.dumps(
+        {"base_model_name_or_path": staged, "r": 8, "target_modules": ["q_proj", "v_proj"], "revision": None}))
+    (tmp_path / "README.md").write_text(f"---\nbase_model: {staged}\n---\n")
+    (tmp_path / "adapter_model.safetensors").write_bytes(b"adapter-fixture")
+    child.portable_adapter(tmp_path)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["adapter_config.json", "adapter_model.safetensors"]
+    text = (tmp_path / "adapter_config.json").read_text()
+    assert str(tmp_path) not in text
+    assert json.loads(text) == {"base_model_name_or_path": "Qwen/Qwen3-0.6B", "r": 8,
+                                "target_modules": ["q_proj", "v_proj"], "revision": None}
+
+
+@pytest.mark.parametrize("value", ["/home/user/x", "~/x", "C:\\Users\\x", "D:/x"])
+def test_saved_adapter_with_another_local_path_fails_closed(tmp_path, value):
+    (tmp_path / "adapter_config.json").write_text(json.dumps(
+        {"base_model_name_or_path": "/staged/model", "extra": {"nested": [value]}}))
+    with pytest.raises(child.TrainingError, match="^adapter_metadata_not_portable$"):
+        child.portable_adapter(tmp_path)
+
+
 def test_reload_compares_exact_token_ids_not_just_decoded_text():
     child.verify_reload([[1, 2], [3]], [[1, 2], [3]])
     with pytest.raises(child.TrainingError, match="^adapter_reload_output_mismatch$"):

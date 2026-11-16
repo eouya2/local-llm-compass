@@ -90,3 +90,26 @@ def test_train_checksum_cannot_be_rebound_by_a_new_manifest(tmp_path):
     metadata["checksum"] = "sha256:" + "c" * 64
     with pytest.raises(DatasetDownloadFailed):
         download_dataset(lambda name, limit: (200, {}, files[name]), metadata, tmp_path)
+
+
+def test_mlx_adapter_config_leaves_no_local_path_and_keeps_lora_settings(tmp_path):
+    from compass_agent.training_child import portable_adapter_config
+
+    job = tmp_path / "mlx-run-x"
+    lora = {"fine_tune_type": "lora", "num_layers": 8, "lora_parameters": {"rank": 8, "dropout": 0.0, "scale": 20.0},
+            "config": None, "resume_adapter_file": None, "max_seq_length": 512}
+    (tmp_path / "adapter_config.json").write_text(json.dumps(
+        {**lora, "model": str(job / "model"), "data": str(job / "data"), "adapter_path": str(job / "adapters")}))
+    portable_adapter_config(tmp_path, "mlx-community/Qwen3-0.6B-8bit", "compass-ko-sample-v1")
+    text = (tmp_path / "adapter_config.json").read_text()
+    assert str(tmp_path) not in text
+    assert json.loads(text) == {**lora, "model": "mlx-community/Qwen3-0.6B-8bit",
+                                "data": "compass-ko-sample-v1", "adapter_path": "."}
+
+
+def test_mlx_adapter_config_with_another_local_path_fails_closed(tmp_path):
+    from compass_agent.training_child import portable_adapter_config
+
+    (tmp_path / "adapter_config.json").write_text(json.dumps({"model": "/m", "resume_adapter_file": "/x/a.safetensors"}))
+    with pytest.raises(ValueError, match="^adapter_metadata_not_portable$"):
+        portable_adapter_config(tmp_path, "mlx-community/Qwen3-0.6B-8bit", "compass-ko-sample-v1")

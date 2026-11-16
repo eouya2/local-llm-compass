@@ -25,6 +25,7 @@ PROFILE_IDS = {"x86_64": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64",
                "aarch64": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64"}
 MACHINES = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
 MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
+MODEL_REPO = "Qwen/Qwen3-0.6B"  # The contract pins this repo with MODEL_REVISION.
 DATASET_REVISION = "8b8c774e0110466b88b4af04fe79f179c06ca612"
 VERSIONS = {"torch": "2.9.1+cu130", "transformers": "5.17.0", "peft": "0.21.2",
             "bitsandbytes": "0.50.2", "accelerate": "1.15.0", "safetensors": "0.8.0",
@@ -250,6 +251,35 @@ def adapter_artifacts(directory):
     return artifacts
 
 
+def _absolute_paths(value):
+    if isinstance(value, dict):
+        return any(_absolute_paths(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_absolute_paths(item) for item in value)
+    return isinstance(value, str) and (value.startswith(("/", "\\", "~")) or bool(re.match(r"[A-Za-z]:[\\/]", value)))
+
+
+def portable_adapter(directory):
+    """PEFT records the staged base path (under this PC's home) in adapter_config.json and in an
+    auto-generated model card. The uploaded adapter names the pinned base repo instead and carries no
+    local path; the card holds nothing else and is dropped."""
+    directory = Path(directory)
+    card = directory / "README.md"
+    if card.is_symlink() or card.exists() and not card.is_file():
+        raise TrainingError("invalid_adapter_artifact")
+    card.unlink(missing_ok=True)
+    path = directory / "adapter_config.json"
+    if path.is_symlink() or not path.is_file():
+        raise TrainingError("adapter_artifacts_missing")
+    config = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict):
+        raise TrainingError("invalid_adapter_artifact")
+    config["base_model_name_or_path"] = MODEL_REPO
+    if _absolute_paths(config):
+        raise TrainingError("adapter_metadata_not_portable")
+    path.write_text(json.dumps(config, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def verify_reload(after_tokens, reloaded_tokens):
     if after_tokens != reloaded_tokens:
         raise TrainingError("adapter_reload_output_mismatch")
@@ -404,6 +434,7 @@ def _execute(request, plan, versions):
     adapters = Path(request["adapters"])
     adapters.mkdir(mode=0o700, exist_ok=False)
     model.save_pretrained(adapters, safe_serialization=True, save_embedding_layers=False)
+    portable_adapter(adapters)
     artifacts = adapter_artifacts(adapters)
     del model
     gc.collect()
