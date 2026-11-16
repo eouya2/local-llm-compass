@@ -67,8 +67,11 @@ const STACK_WORKSPACE = check('위 작업 뒤 --job-workspace 폴더 확인',
 type Draft = Omit<Revision, 'id' | 'key' | 'number' | 'reviews' | 'withdrawn'> & { withdrawn?: { at: string; reason: string } }
 type Origin = { at: string; commit: string | null }
 const FE06: Origin = { at: '2026-11-16', commit: '37fbcd1' }
-// DGX Spark GB10 product-runtime CUDA LoRA/QLoRA measurement (95d796e); revisions of this change.
-const GB10: Origin = { at: '2026-11-16', commit: null }
+// DGX Spark GB10 product-runtime CUDA LoRA/QLoRA measurement (95d796e), published in db246a6.
+const GB10: Origin = { at: '2026-11-16', commit: 'db246a6' }
+// Server-leased GB10 CUDA training jobs (1404356); revisions of this change.
+const GB10_JOB: Origin = { at: '2026-11-16', commit: null }
+const GB10_JOB_REASON = 'DGX Spark GB10에서 서버가 임대한 제품 학습 작업이 PASSED(CUDA_TRAINING_SPARK_JOB.json)되어 “로컬 측정 도구 범위이며 서버 lease 작업 증적은 아님” 단서가 사실과 달라졌고, 비-mmap 로더 수정 뒤 “첫 작업은 JIT로 약 10분 더 걸림” 설명이 실측(JIT 캐시가 빈 LoRA 작업 111초)과 맞지 않습니다.'
 
 function history(key: string, drafts: Draft[]): Revision[] {
   // drafts are oldest first; ids are `<key>@r<n>`; a withdrawn revision is replaced by the next one.
@@ -166,6 +169,19 @@ function training(workload: 'lora' | 'qlora'): Record<RuntimeBackend, Draft[]> {
     body: { title: `NVIDIA CUDA ${name} 학습`,
       text: `PyTorch 2.9.1+cu130으로 ${qlora ? 'NF4 4bit로 불러온' : 'BF16'} 기반 모델에 LoRA 어댑터를 학습합니다. DGX Spark GB10에서 고정 제품 런타임으로 측정했습니다(평가 키워드 0/8 → 8/8, 검증 손실 ${qlora ? '4.62 → 0.21' : '4.43 → 0.12'}). Linux x86_64·WSL2 외장 GPU는 아직 미검증입니다. GB10은 고정 PyTorch에 sm_121용 컴파일 코드가 없어 첫 작업에서 드라이버가 PTX를 JIT 컴파일하므로 약 10분이 더 걸리고, 에이전트는 그 JIT 캐시를 런타임 묶음별로 유지해 다음 작업부터 재사용합니다.`,
       action: 'GB10의 첫 학습 작업이 오래 걸리는 것은 정상입니다. x86_64·WSL2에서 서버가 TRAINING_NOT_MEASURED로 막으면 우회하지 마세요. 작업 상세에서 전후 검증 손실·평가 출력·어댑터 checksum을 확인하세요. 샘플 평가는 학습 사실 암기 확인이며 일반 능력 향상을 뜻하지 않습니다.' } }
+  const cudaJob: Draft = { ...cudaGb10, publishedAt: GB10_JOB.at, commit: GB10_JOB.commit,
+    verification: [
+      { label: 'verified', scope: `Linux aarch64 · NVIDIA GB10(DGX Spark, 드라이버 615.71.09, CUDA 13, 네이티브 호스트) · 서버가 임대한 제품 ${name} 작업(진단 → 추천 → 계획 → 동의 → 오프라인 설치 → 학습 → 어댑터 업로드 → 소유자 다운로드 SHA-256 일치) 실행 검증 PASSED`,
+        source: 'docs/evidence/hw04/CUDA_TRAINING_SPARK_JOB.json', evidenceDate: '2026-11-16' },
+      { label: 'verified', scope: `같은 GB10 · 제품 런타임 pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64의 ${qlora ? 'QLoRA NF4' : 'LoRA bf16'} 자원 실측(비-mmap 로더) · 새 기반 모델에 어댑터 재로드 검증`,
+        source: `docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_${qlora ? 'QLORA' : 'LORA'}.json`, evidenceDate: '2026-11-16' },
+      { label: 'NOT_TESTED', scope: 'Linux x86_64 · WSL2 외장 NVIDIA GPU — 측정 장비 없음', source: PROFILES_DOC, evidenceDate: null },
+    ],
+    body: { title: `NVIDIA CUDA ${name} 학습`,
+      text: `PyTorch 2.9.1+cu130으로 ${qlora ? 'NF4 4bit로 불러온' : 'BF16'} 기반 모델에 LoRA 어댑터를 학습합니다. DGX Spark GB10에서 서버가 임대한 제품 작업으로 실행해 실행 검증 PASSED를 받았습니다(평가 키워드 0/8 → 8/8, 검증 손실 ${qlora ? '4.62 → 0.21' : '4.43 → 0.12'}). Linux x86_64·WSL2 외장 GPU는 아직 미검증입니다. GB10은 고정 PyTorch에 sm_121용 컴파일 코드가 없어 JIT 캐시가 빈 첫 작업에서 드라이버가 PTX를 JIT 컴파일하고, 에이전트는 그 캐시를 런타임 묶음별로 유지합니다${qlora
+        ? '(QLoRA는 NF4 커널을 더 컴파일해 캐시가 603 MB에서 835 MB로 늘었습니다).'
+        : '(LoRA 작업 할당부터 결과까지 실측: 캐시가 빈 경우 111초, 캐시 사용 88초).'}`,
+      action: '첫 작업이 조금 더 걸리는 것은 정상입니다. x86_64·WSL2에서 서버가 TRAINING_NOT_MEASURED로 막으면 우회하지 마세요. 작업 상세에서 전후 검증 손실·평가 출력을 확인하고, 어댑터 파일을 내려받아 SHA-256이 표시된 값과 같은지 확인하세요. 샘플 평가는 학습 사실 암기 확인이며 일반 능력 향상을 뜻하지 않습니다.' } }
   return {
     cpu: unsupported('llama.cpp CPU'),
     metal: unsupported('llama.cpp Metal'),
@@ -179,7 +195,7 @@ function training(workload: 'lora' | 'qlora'): Record<RuntimeBackend, Draft[]> {
       body: { title: `Apple Silicon MLX ${name} 학습`,
         text: `mlx-lm 0.32.2로 고정 데이터셋(compass-ko-sample-v1)에 ${qlora ? '4bit 양자화 모델 위의 ' : ''}LoRA 어댑터를 학습합니다. 반복 수·rank·레이어·시퀀스 길이는 실측된 설정을 그대로 씁니다.`,
         action: '작업 상세에서 전후 검증 손실·평가 출력·어댑터 checksum을 확인하세요. 샘플 평가는 학습 사실 암기 확인이며 일반 능력 향상을 뜻하지 않습니다.' } }],
-    cuda: [withdraw(cudaFe06, GB10_CUDA_REASON), cudaGb10],
+    cuda: [withdraw(cudaFe06, GB10_CUDA_REASON), withdraw(cudaGb10, GB10_JOB_REASON), cudaJob],
   }
 }
 
