@@ -1,6 +1,6 @@
 {
   "schema_version": "cuda-training-measurement-v1",
-  "collected_at": "2026-11-16T06:12:43.396359Z",
+  "collected_at": "2026-11-16T08:05:46.241229Z",
   "runtime": {
     "profile_id": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64",
     "bundle_checksum": "sha256:d709b3a057728d2bc2fa8e376d77bea954cba0f5399c2bef8e326701e2f5ac01"
@@ -51,16 +51,16 @@
     "max_seq_length": 512,
     "workload": "qlora",
     "batch_size": 2,
-    "seconds": 5.402102567022666,
-    "seconds_per_iter": 0.04501752139185555,
+    "seconds": 5.120328648015857,
+    "seconds_per_iter": 0.042669405400132136,
     "peak_memory_bytes": 1876951040,
-    "peak_rss_bytes": 5742239744,
+    "peak_rss_bytes": 6440075264,
     "validation_loss_before": 4.621699933266308,
     "validation_loss_after": 0.21341071608170836,
     "keyword_hits_before": 0,
     "keyword_hits_after": 8,
     "eval_items": 8,
-    "adapter_bytes": 1321403,
+    "adapter_bytes": 1316085,
     "eval_results": [
       {
         "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
@@ -131,14 +131,9 @@
   },
   "artifacts": [
     {
-      "path": "README.md",
-      "checksum": "sha256:862675f112ee6424900339c9336e49750a41e96801d807fc88c2d42f8920fb26",
-      "size_bytes": 5274
-    },
-    {
       "path": "adapter_config.json",
-      "checksum": "sha256:c3b9188fe13f38167bf37b1a6378c12a5b0f653bf718733583f0a3605c73e818",
-      "size_bytes": 1201
+      "checksum": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088",
+      "size_bytes": 1157
     },
     {
       "path": "adapter_model.safetensors",
