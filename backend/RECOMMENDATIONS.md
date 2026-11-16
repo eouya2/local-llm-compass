@@ -37,6 +37,16 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 
 서버 생성 계획의 digest는 구조화한 모델·런타임 메타데이터를 포함한다. 기존 agent 계획의 digest 계산은 호환된다. 기존 agent 계획 생성 API는 agent 전용이며, 구조화 artifact가 없는 그 계획의 작업은 추천 snapshot의 후보 런타임으로 배정한다. 후보별 런타임이 저장되지 않은 이전 추천은 계획 생성·작업 배정에서 409이고, 이전 형식의 ready 응답 조회도 409다. 새 추천을 요청한다.
 
+## 수동 입력 미리보기 (`snapshot_id`)
+
+`POST /api/v1/hardware-snapshots`로 만든 사용자 보고 사양(`hardware_snapshots.py`)을 `snapshot_id`로 보내면 실행할 수 없는 미리보기 추천을 받는다.
+
+- os·architecture·ram_total_bytes 중 하나라도 null(미확인)이면 엔진과 실시간 검색을 호출하지 않고 `needs_information`과 정확한 필드명을 돌려준다. 미확인을 0이나 기본값으로 채우지 않는다.
+- 모두 있으면 값을 HW-01 `status: "reported"` 사실로 만든 `report_kind: "user_report"` 보고서를 만든다. 런타임 선택과 REC-08은 관측값만 읽으므로 이 미리보기에서만 `reported`를 가상 호스트의 값으로 읽어 같은 선택기를 실행한다. 추천 snapshot의 `preview_report`는 `reported` 그대로 저장한다.
+- 가정: 가용 메모리 = 입력한 총 RAM(실제보다 낙관적일 수 있음), macOS/aarch64 = Apple GPU·통합 메모리. 다른 GPU는 VRAM 입력이 없어 평가하지 않고 CPU 대상만 계산한다. CPU 모델이 없으므로 특정 CPU에 묶인 실측 option은 제외된다. Windows 고유 런타임 프로필은 없어 `no_candidates`이며 WSL은 Linux로 입력한다. 각 가정은 응답 `notices`에 적는다.
+- 추천 행은 host_id/report_id가 NULL이다. 계획 생성은 404, `installation_plans` 트리거는 `plan snapshot mismatch`, job 생성은 계획·동의 불일치로 거부된다. 실행하려면 에이전트를 연결해 진단한 뒤 그 보고서로 다시 추천받는다.
+- 검사: `backend/tests/test_hardware_snapshots_database.py`(실제 PostgreSQL·REC-08 선택기, 테스트 전용 근거). Compose 스택에서 web 입구로 확인한 응답(입력값은 사용자 보고 테스트 값이며 장비 관측이 아님): `docs/evidence/snapshot/MANUAL_PREVIEW_COMPOSE.json`.
+
 ## 측정하지 않은 모델의 추정 (C8, `evidence`)
 
 `REC08_CPU_INPUTS`의 선택 `estimators`(`estimate-v1`, `tools/build_rec08_cpu_inputs.py`가 같은 HW-05 증적에서 맞춤; 식과 leave-one-out 검증은 `docs/evidence/hw05/MODEL_MATRIX.ko.md`)가 있으면, 대상 런타임 형식의 활성 카탈로그 모델 중 C6 `architecture`(`parameters`, `layers`, `kv_heads`, `head_dim`, `context_length`, `bits_per_weight`)가 있고 그 플랫폼·`backend`의 REC08 option이 하나도 없는 모델에 option을 만든다(`recommendation_adapter.synthesize`). 실측 option이 있는 모델은 그 플랫폼·런타임에서 항상 실측만 쓴다. 이 런타임의 실측 option이 없는 플랫폼에는 만들지 않는다.

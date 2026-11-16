@@ -115,6 +115,17 @@ export type RecommendationCreate = {
   dataset?: Dataset | null
   min_context_tokens?: number | null
 }
+// Manual hardware input: user-reported values, null = unknown (never 0). A snapshot only
+// yields a non-executable recommendation preview; plans, consent and jobs need a diagnosis.
+export type ManualHardware = {
+  os: 'windows' | 'linux' | 'macos' | null
+  architecture: 'x86_64' | 'aarch64' | null
+  ram_total_bytes: number | null
+  gpu_name: string | null
+  provenance: 'user_report'
+}
+export type Snapshot = { snapshot_id: string; owner_id: string; manual: ManualHardware; executable: false }
+export type SnapshotRecommendationCreate = Omit<RecommendationCreate, 'host_id' | 'report_id'> & { snapshot_id: string }
 export type Configuration = {
   schema_version: 'config-v1'
   backend: 'llama.cpp' | 'mlx' | 'pytorch'

@@ -3,7 +3,8 @@
 // container's nginx adds the local owner credential to header-less requests).
 import type {
   CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, Discovery, DiscoveryCreate, DiscoveryImport, ErrorBody,
-  DatasetRecord, ErrorDetail, EvidenceBundle, Host, InstallCommand, Job, JobCreate, JobResult, LogEntry, Plan, Recommendation, RecommendationCreate,
+  DatasetRecord, ErrorDetail, EvidenceBundle, Host, InstallCommand, Job, JobCreate, JobResult, LogEntry, ManualHardware, Plan, Recommendation, RecommendationCreate,
+  Snapshot, SnapshotRecommendationCreate,
 } from './types'
 
 export const API_BASE = '/api/v1'
@@ -94,7 +95,9 @@ export const api = {
   getCapabilityReport: (hostId: string, reportId: string, signal?: AbortSignal) =>
     call<CapabilityReport>('GET', `/hosts/${id(hostId)}/capabilities/${id(reportId)}`, undefined, signal),
   listDatasets: (signal?: AbortSignal) => call<DatasetRecord[]>('GET', '/datasets', undefined, signal),
-  createRecommendation: (value: RecommendationCreate, signal?: AbortSignal) =>
+  /** Manual, user-reported hardware for a non-executable preview (never an observation). */
+  createSnapshot: (manual: ManualHardware) => call<Snapshot>('POST', '/hardware-snapshots', { manual }),
+  createRecommendation: (value: RecommendationCreate | SnapshotRecommendationCreate, signal?: AbortSignal) =>
     call<Recommendation>('POST', '/recommendations', value, signal),
   generatePlan: (hostId: string, recommendationId: string, candidateId: string, signal?: AbortSignal) =>
     call<Plan>('POST', '/installation-plans/generate',

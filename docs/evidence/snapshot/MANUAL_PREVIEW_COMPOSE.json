@@ -1,0 +1,225 @@
+{
+ "schema_version": "fd-snapshot-evidence-v1",
+ "captured_at": "2026-11-16",
+ "scope": "Docker Compose stack (project fd-snapshot) on an Apple M5 Max Mac, requests through the nginx web entry on loopback; nginx attached the local owner token to header-less /api requests. Manual hardware values below are typed test inputs (user_report), NOT observations of any machine. No agent, diagnosis, plan, consent or job ran. Candidate figures come from the demo REC08 inputs (config/rec08-cpu-inputs.demo.json), live search off.",
+ "checks": [
+  {
+   "request": "POST /api/v1/hardware-snapshots {os: macos, architecture: aarch64, ram_total_bytes: 137438953472, gpu_name: 'Apple M5 Max'}",
+   "status": 201,
+   "response": {
+    "manual": {
+     "os": "macos",
+     "architecture": "aarch64",
+     "ram_total_bytes": 137438953472,
+     "gpu_name": "Apple M5 Max",
+     "provenance": "user_report"
+    },
+    "snapshot_id": "snap_64d81042156a41a5abdb9a07d8cf314c",
+    "owner_id": "local-owner",
+    "executable": false
+   }
+  },
+  {
+   "request": "GET /api/v1/hardware-snapshots/snap_64d81042156a41a5abdb9a07d8cf314c",
+   "status": 200,
+   "response": "identical to the POST body"
+  },
+  {
+   "request": "GET /api/v1/hardware-snapshots/snap_doesnotexist",
+   "status": 404,
+   "response_code": "NOT_FOUND"
+  },
+  {
+   "request": "POST /api/v1/recommendations {snapshot_id: <macOS snapshot>, inference, quality, chat_ko, live_search: false}",
+   "status": 201,
+   "response": {
+    "status": "ready",
+    "missing_fields": [],
+    "input": {
+     "host_id": null,
+     "report_id": null,
+     "snapshot_id": "snap_64d81042156a41a5abdb9a07d8cf314c",
+     "workload": "inference",
+     "priority": "quality",
+     "purpose": "chat_ko",
+     "live_search": false,
+     "dataset": null,
+     "min_context_tokens": 2048
+    },
+    "notices": [
+     "수동 입력(사용자 보고) 사양으로 계산한 미리보기입니다. 실제 진단 결과가 아니므로 설치 계획·동의·실행을 만들 수 없습니다. 실행하려면 에이전트를 연결하고 하드웨어 진단을 마친 뒤 다시 추천을 받으세요.",
+     "가용 메모리는 입력한 총 RAM으로 가정했습니다. 실제 가용 메모리는 더 적을 수 있어 진단 후 결과가 달라질 수 있습니다."
+    ],
+    "candidate_count": 30,
+    "runtime_backends": [
+     "cpu",
+     "metal",
+     "mlx"
+    ],
+    "execution_validation": [
+     "NOT_TESTED"
+    ],
+    "first_candidates": [
+     {
+      "model_id": "qwen3-14b-mlx",
+      "runtime_profile": "mlx-lm-0-32-2-macos-aarch64",
+      "estimated_memory_bytes": 17179869184,
+      "evidence": {
+       "memory": "measured",
+       "speed": "measured",
+       "quality": "measured"
+      }
+     },
+     {
+      "model_id": "qwen3-14b-mlx",
+      "runtime_profile": "mlx-lm-0-32-2-macos-aarch64",
+      "estimated_memory_bytes": 22548578304,
+      "evidence": {
+       "memory": "measured",
+       "speed": "measured",
+       "quality": "measured"
+      }
+     },
+     {
+      "model_id": "qwen3-14b",
+      "runtime_profile": "llama-cpp-b12110-metal-macos-aarch64",
+      "estimated_memory_bytes": 18253611008,
+      "evidence": {
+       "memory": "measured",
+       "speed": "measured",
+       "quality": "measured"
+      }
+     }
+    ],
+    "live_search": "disabled"
+   }
+  },
+  {
+   "request": "POST /api/v1/hardware-snapshots {os: linux, architecture: null, ram_total_bytes: null, gpu_name: 'RTX 4070'}",
+   "status": 201,
+   "response_manual": {
+    "os": "linux",
+    "architecture": null,
+    "ram_total_bytes": null,
+    "gpu_name": "RTX 4070",
+    "provenance": "user_report"
+   },
+   "db_check": "manual->'ram_total_bytes' and manual->'architecture' stored as JSON null"
+  },
+  {
+   "request": "POST /api/v1/recommendations {snapshot_id: <linux unknown snapshot>, live_search: true}",
+   "status": 201,
+   "response": {
+    "status": "needs_information",
+    "missing_fields": [
+     "architecture",
+     "ram_total_bytes"
+    ],
+    "candidates": [],
+    "live_search": "disabled (not attempted without platform and memory)",
+    "notices": "preview notice + GPU (VRAM not input) notice"
+   }
+  },
+  {
+   "request": "POST /api/v1/hardware-snapshots same Idempotency-Key, same body (twice)",
+   "status": "201 + 201",
+   "response": "replay equal after JSON parse (stored replay re-serialized with sorted keys); 3 snapshot rows for 3 distinct creations"
+  },
+  {
+   "request": "POST /api/v1/hardware-snapshots same Idempotency-Key, different body",
+   "status": 409
+  },
+  {
+   "request": "POST /api/v1/hardware-snapshots ram_total_bytes: -1",
+   "status": 400,
+   "details": [
+    {
+     "field": "/manual/ram_total_bytes",
+     "code": "INVALID_VALUE"
+    }
+   ]
+  },
+  {
+   "request": "POST /api/v1/recommendations {snapshot_id: <linux x86_64 32 GiB snapshot>, memory}",
+   "status": 201,
+   "response": {
+    "status": "ready",
+    "missing_fields": [],
+    "input": {
+     "host_id": null,
+     "report_id": null,
+     "snapshot_id": "snap_e5f08f2d09274d0e9b09057d22478ba1",
+     "workload": "inference",
+     "priority": "memory",
+     "purpose": "chat_ko",
+     "live_search": false,
+     "dataset": null,
+     "min_context_tokens": 2048
+    },
+    "notices": [
+     "수동 입력(사용자 보고) 사양으로 계산한 미리보기입니다. 실제 진단 결과가 아니므로 설치 계획·동의·실행을 만들 수 없습니다. 실행하려면 에이전트를 연결하고 하드웨어 진단을 마친 뒤 다시 추천을 받으세요.",
+     "가용 메모리는 입력한 총 RAM으로 가정했습니다. 실제 가용 메모리는 더 적을 수 있어 진단 후 결과가 달라질 수 있습니다."
+    ],
+    "candidate_count": 10,
+    "runtime_backends": [
+     "cpu"
+    ],
+    "execution_validation": [
+     "NOT_TESTED"
+    ],
+    "first_candidates": [
+     {
+      "model_id": "qwen3-0-6b",
+      "runtime_profile": "llama-cpp-b12110-cpu-linux-x86-64",
+      "estimated_memory_bytes": 3758096384,
+      "evidence": {
+       "memory": "measured",
+       "speed": "measured",
+       "quality": "measured"
+      }
+     },
+     {
+      "model_id": "qwen3-1-7b",
+      "runtime_profile": "llama-cpp-b12110-cpu-linux-x86-64",
+      "estimated_memory_bytes": 4831838208,
+      "evidence": {
+       "memory": "measured",
+       "speed": "measured",
+       "quality": "measured"
+      }
+     },
+     {
+      "model_id": "qwen3-0-6b",
+      "runtime_profile": "llama-cpp-b12110-cpu-linux-x86-64",
+      "estimated_memory_bytes": 5905580032,
+      "evidence": {
+       "memory": "measured",
+       "speed": "measured",
+       "quality": "measured"
+      }
+     }
+    ],
+    "live_search": "disabled"
+   }
+  },
+  {
+   "request": "POST /api/v1/installation-plans/generate {host_id: <newly registered host>, recommendation_id: <macOS preview>, candidate_id: <its first candidate>}",
+   "status": 404,
+   "response_code": "NOT_FOUND",
+   "message": "Recommendation candidate not found"
+  },
+  {
+   "request": "POST /api/v1/hardware-snapshots with Origin: http://evil.example",
+   "status": 403
+  },
+  {
+   "request": "GET / (web entry) and its JS bundle",
+   "status": 200,
+   "bundle_contains": "수동으로 사양 입력(미리보기)"
+  }
+ ],
+ "not_verified": [
+  "Browser click-through of the form (covered by vitest/jsdom only)",
+  "Any NVIDIA/CUDA preview path (no VRAM input; CUDA never chosen from a GPU name)"
+ ]
+}

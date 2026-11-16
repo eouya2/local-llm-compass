@@ -3,6 +3,7 @@ import { runDiagnosis } from '../api/diagnosis'
 import { formatTime, summarizeReport } from '../api/format'
 import type { Diagnostic, HardwareReport } from '../api/types'
 import ErrorNotice from '../components/ErrorNotice'
+import ManualPreview from '../components/ManualPreview'
 
 export type Diagnosis = { reportId: string; report: HardwareReport }
 
@@ -97,6 +98,8 @@ export default function HardwarePage({ hostId, diagnosis, onDiagnosed, onBack, o
       <p className="description">에이전트가 이 PC에서 관측한 값입니다 · {formatTime(diagnosis.report.created_at)} 측정. 확인되지 않은 항목은 지원 불가를 뜻하지 않습니다.</p>
       <HardwareSummaryRows report={diagnosis.report} />
     </section>}
+
+    <ManualPreview />
 
     <div className="wizard-actions"><button type="button" onClick={onBack}>← 이전</button><button type="button" className="confirm-button" disabled={!diagnosis || running} onClick={onNext}>다음 →</button></div>
   </section>

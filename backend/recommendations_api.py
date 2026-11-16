@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException
 
 import catalog as c
 from capabilities import host, latest_observation, report_is_fresh, speculative_grants
+import hardware_snapshots as snapshots
 import host_performance
 import live_recommendations as live
 from model_manifests import dispatchable, draft_problem
@@ -48,12 +49,10 @@ Payload = Annotated[dict, Depends(request_body)]
 
 
 def owned_report(connection, actor, value):
+    """The latest fresh observation, or a manual snapshot's non-executable preview report."""
     if value["snapshot_id"] is not None:
-        found = c.execute(connection, "SELECT id FROM hardware_snapshots WHERE id=:id AND owner_id=:owner",
-                          id=value["snapshot_id"], owner=actor.user_id).first()
-        if not found:
-            raise HTTPException(404, "Hardware snapshot not found")
-        return None
+        return snapshots.preview_report(value["snapshot_id"],
+                                        snapshots.owned(connection, value["snapshot_id"], actor))
     host(connection, value["host_id"], actor)
     found = c.execute(connection, """SELECT 1 FROM capability_reports
         WHERE id=:id AND host_id=:host AND owner_id=:owner""",
@@ -179,11 +178,14 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
 
 
 def store_recommendation(connection, actor, value, report, *, collection=None):
+    preview = snapshots.is_preview(report)
+    unknown = snapshots.missing_fields(report)
+    hardware = None if unknown else snapshots.engine_view(report)
     records = active_models(connection)
-    runtimes = select_runtimes(report, value["workload"])
+    runtimes = select_runtimes(hardware, value["workload"])
     metrics, exclusions, live_state = {}, [], {"status": "disabled"}
-    notices = []
-    if value["workload"] == "inference" and report is not None:
+    notices = snapshots.notices(report) if preview else []
+    if value["workload"] == "inference" and hardware is not None:
         try:
             if collection is None:
                 raise ValueError("Inference collection must finish before opening the write transaction")
@@ -196,6 +198,8 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
                 exclusions.append({"model_id": record["model_id"], "repo": (record.get("hf") or {}).get("repo"),
                                    "reason": "no_performance_figures"})
     effective = value | {"dataset_revision": (value.get("dataset") or {}).get("revision")}
+    if preview:
+        effective["report_id"] = report["report_id"]
     if value["workload"] == "inference":
         effective["performance_model_ids"] = list(metrics)
     chat = value.get("purpose", "chat_ko") in {"chat", "chat_ko"} and value["workload"] == "inference"
@@ -204,8 +208,8 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
     catalog_revision = hashlib.sha256(c.canonical(records)).hexdigest()
     algorithm_revision = PRECHECK_REVISION
     # Runtimes were selected before live discovery to choose executable formats (Apple MLX first).
-    missing = [field for field, absent in (
-        ("report_id", report is None), ("min_context_tokens", effective["min_context_tokens"] is None),
+    missing = unknown + [field for field, absent in (
+        ("min_context_tokens", effective["min_context_tokens"] is None),
         ("dataset", value["workload"] != "inference" and value["dataset"] is None),
     ) if absent]
     decision = None
@@ -223,11 +227,11 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
             thresholds += [max(value["min_context_tokens"] or 1, 8192), value["min_context_tokens"] or 2048]
         for threshold in dict.fromkeys(thresholds):
             effective["min_context_tokens"] = threshold
-            decision = run(request=effective, report=report, models=records, runtimes=runtimes,
+            decision = run(request=effective, report=hardware, models=records, runtimes=runtimes,
                            catalog_revision=catalog_revision, algorithm_revision=algorithm_revision,
                            evidence_as_of=datetime.now(timezone.utc).date())
             status, missing, candidates = validate_decision(
-                decision, effective, report, records, runtimes, catalog_revision, algorithm_revision)
+                decision, effective, hardware, records, runtimes, catalog_revision, algorithm_revision)
             if status != "no_candidates":
                 break
         if value["workload"] == "inference":
@@ -266,6 +270,8 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
     snapshot = {"response": host_performance.without_observations(response), "engine_decision": decision,
                 "runtimes": runtimes, "catalog": records,
                 "min_context_source": "user" if value["min_context_tokens"] is not None else None}
+    if preview:
+        snapshot["preview_report"] = report  # user-reported values, never an observation
     c.execute(connection, """INSERT INTO recommendations(id,owner_id,host_id,report_id,snapshot_id,
         dataset_id,dataset_revision,workload,priority,status,algorithm_revision,catalog_revision,decision_snapshot)
         VALUES (:id,:owner,:host_id,:report_id,:snapshot_id,:dataset_id,:dataset_revision,
@@ -326,7 +332,8 @@ def create(request: Request, actor: c.Actor, value: Payload):
         records = active_models(connection)
         report_snapshot, catalog_snapshot = c.canonical(report), c.canonical(records)
     try:
-        collection = live.collect(records, select_runtimes(report, value["workload"]), value) if report is not None else None
+        hardware = None if snapshots.missing_fields(report) else snapshots.engine_view(report)
+        collection = live.collect(records, select_runtimes(hardware, value["workload"]), value) if hardware is not None else None
     except (OSError, ValueError):
         raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
 

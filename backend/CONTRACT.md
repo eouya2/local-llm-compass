@@ -57,8 +57,8 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 - live 업로드는 report_kind=observation만 허용한다. example은 계약 테스트 전용이다.
 - `hardware.validate_hardware`가 JSON Schema → date-time/URI format → HW 의미 검사를 순서대로 수행한다. PR #35의 e5af805 checker를 고정해 local_probe/reference·관찰 범위와 immutable model revision을 검사한다.
 - unknown은 null을 유지한다. GPU inventory partial/unknown을 GPU 없음으로 바꾸지 않는다. memory pool은 ID 기준이고 CPU RAM과 공유 GPU 메모리를 합산하지 않는다.
-- 수동 입력 snapshot은 provenance=user_report이고 executable=false다. 입력값 null은 unknown이며 0으로 치환하지 않는다. 관측 보고서를 덮어쓰지 않는다.
-- 추천은 host_id+report_id 또는 snapshot_id 중 하나만 받는다. host 없이도 정보 부족 응답을 받을 수 있다. 실제 실행은 host에 묶인 최신 observation 기반 추천으로 다시 계산한다.
+- 수동 입력 snapshot은 provenance=user_report이고 executable=false다. 입력값 null은 unknown이며 0으로 치환하지 않는다. 관측 보고서를 덮어쓰지 않는다. **구현됨**(`hardware_snapshots.py`): `POST /hardware-snapshots`(user, 서버가 owner 지정, Idempotency-Key 재생)와 `GET /hardware-snapshots/{id}`(본인만, 그 외 404). 행은 불변 이력이다.
+- 추천은 host_id+report_id 또는 snapshot_id 중 하나만 받는다. snapshot 추천은 **실행 불가 미리보기**다. os·architecture·ram_total_bytes 중 null이 있으면 엔진·실시간 검색 없이 `needs_information`과 그 필드명을 돌려준다. 모두 있으면 값을 HW-01 `reported`(관측 아님) 사실로 만든 미리보기 보고서로 REC-08을 실행한다(가용 메모리=입력 총 RAM 가정, macOS/aarch64는 Apple GPU·통합 메모리로 간주, 그 외 GPU는 VRAM 입력이 없어 평가하지 않음). 저장 snapshot의 `preview_report`는 `reported`로 남고 응답 `notices`에 미리보기·가정을 밝힌다. 추천 행의 host_id/report_id가 NULL이므로 계획 생성(404)·DB plan 트리거·job 생성이 모두 거부한다. 실제 실행은 host에 묶인 최신 observation 기반 추천으로 다시 계산한다.
 - workload(inference/lora/qlora), priority(quality/speed/memory), backend/config 필드는 REC-07 리뷰 대상 제안이다. needs_information/no_candidates는 정상 응답이고 통신 오류와 다르다.
 - 추천 snapshot에는 algorithm_revision과 catalog_revision을 고정한다. backend는 추천 알고리즘·점수 계산을 재구현하지 않는다. Configuration은 config-v1 schema, backend_version과 model_revision을 포함한다. 학습은 `training={dataset_revision,lora_rank,num_layers,iters,max_seq_length}`와 공통 `batch_size`를 동의 digest까지 보존한다.
 - 실행 검증 PASSED/FAILED/NOT_TESTED는 job 상태와 별개다. estimated_memory_bytes는 추정이며 실측으로 표시하지 않는다.
