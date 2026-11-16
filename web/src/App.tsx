@@ -7,10 +7,14 @@ import type { StoredRecommendation } from './pages/RecommendationPage'
 import ReviewPage from './pages/ReviewPage'
 import PlanPage from './pages/PlanPage'
 import JobPage from './pages/JobPage'
+import GuidePage from './pages/GuidePage'
+import HistoryPage from './pages/HistoryPage'
+import type { Rerun } from './pages/HistoryPage'
 import ChoiceStep from './components/ChoiceStep'
 import type { Candidate, Consent, Host, Plan } from './api/types'
+import { isJobId } from './api/client'
 import type { Preferences } from './types/preferences'
-import { purposeLabels } from './types/preferences'
+import { purposeLabels, recommendationRequestKey } from './types/preferences'
 import { STEP } from './types/steps'
 import './App.css'
 
@@ -19,6 +23,9 @@ const steps = ['PC 연결', '하드웨어 진단', '사용 경험', '사용 목�
 const last = steps.length - 1
 
 function App() {
+  const [initialRoute] = useState(() => new URLSearchParams(window.location.search))
+  const [view, setView] = useState<'flow' | 'guide' | 'history'>(() => isJobId(initialRoute.get('job')) ? 'history' : initialRoute.get('view') === 'guide' ? 'guide' : initialRoute.get('view') === 'history' ? 'history' : 'flow')
+  const [selectedJob, setSelectedJob] = useState<string | null>(() => { const value = initialRoute.get('job'); return isJobId(value) ? value : null })
   const [page, setPage] = useState<number>(STEP.connect)
   const title = useRef<HTMLHeadingElement>(null)
   const [preferences, setPreferences] = useState<Preferences>({ experience: '', workload: '', priority: '' })
@@ -27,7 +34,13 @@ function App() {
   const [recommendation, setRecommendation] = useState<StoredRecommendation | null>(null)
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [approval, setApproval] = useState<{ plan: Plan; consent: Consent } | null>(null)
-  useEffect(() => { title.current?.focus() }, [page])
+  useEffect(() => { title.current?.focus() }, [page, view])
+  useEffect(() => {
+    const query = new URLSearchParams()
+    if (selectedJob) query.set('job', selectedJob)
+    if (view !== 'flow') query.set('view', view)
+    window.history.replaceState(null, '', `${window.location.pathname}${query.size ? `?${query}` : ''}${window.location.hash}`)
+  }, [view, selectedJob])
   const next = () => setPage(current => Math.min(last, current + 1))
   const back = () => setPage(current => Math.max(0, current - 1))
 
@@ -51,12 +64,24 @@ function App() {
     setPage(STEP.plan)
   }
 
+  function rerun(value: Rerun) {
+    setHost(value.host)
+    setDiagnosis(value.diagnosis)
+    setPreferences(current => ({ ...current, workload: value.recommendation.input.workload, priority: value.recommendation.input.priority, purpose: value.recommendation.input.purpose, live_search: value.recommendation.input.live_search }))
+    setRecommendation({ request: recommendationRequestKey(value.recommendation.input), value: value.recommendation })
+    setCandidate(value.candidate)
+    setApproval(null)
+    setPage(value.candidate ? STEP.plan : STEP.recommendation)
+    setSelectedJob(null)
+    setView('flow')
+  }
+
   return <div className="app-shell">
     <a className="skip-link" href="#flow-title">본문으로 건너뛰기</a>
-    <header className="topbar"><a className="brand" href="#flow-title">Local LLM Compass</a>{host && <span className="topbar-host">{host.name} · {host.connection === 'online' ? '연결됨' : '연결 확인 필요'}</span>}</header>
+    <header className="topbar"><a className="brand" href="#flow-title" onClick={() => setView('flow')}>Local LLM Compass</a><nav className="app-nav" aria-label="주 메뉴"><button type="button" aria-current={view === 'flow' ? 'page' : undefined} onClick={() => setView('flow')}>기본 여정</button><button type="button" aria-current={view === 'guide' ? 'page' : undefined} onClick={() => setView('guide')}>가이드</button><button type="button" aria-current={view === 'history' ? 'page' : undefined} onClick={() => setView('history')}>작업 이력</button></nav>{host && <span className="topbar-host">{host.name} · {host.connection === 'online' ? '연결됨' : '연결 확인 필요'}</span>}</header>
     <div className="workspace-layout"><aside className="sidebar"><p className="sidebar-label">나의 실행 환경</p><nav aria-label="진행 단계"><ol className="step-list">{steps.map((step, index) => <li key={step} aria-current={index === page ? 'step' : undefined}><span className="step-number" aria-hidden="true">{index < page ? '✓' : String(index + 1).padStart(2, '0')}</span><span>{step}</span><span className="sr-only">{index === page ? '현재 단계' : index < page ? '이전 단계' : '이후 단계'}</span></li>)}</ol></nav></aside>
-      <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>{pageTitles[page]}</h1><span className="step-count">{page + 1} / {steps.length}</span></div></header>
-        <div className={`flow-body flow-step-${page}`} role="main">
+      <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>{view === 'guide' ? '가이드' : view === 'history' ? '작업 이력' : pageTitles[page]}</h1>{view === 'flow' && <span className="step-count">{page + 1} / {steps.length}</span>}</div></header>
+        <div className={`flow-body flow-step-${page}`} role={view === 'flow' ? 'main' : undefined} hidden={view !== 'flow'}>
           {page === STEP.connect && <ConnectPage host={host} onConnected={connected} onNext={next} />}
           {page === STEP.hardware && host && <HardwarePage hostId={host.host_id} diagnosis={diagnosis} onDiagnosed={diagnosed} onBack={back} onNext={next} />}
           {page === STEP.experience && <ChoiceStep name="experience" title="로컬 모델을 사용해 보셨나요?" description="익숙한 정도를 알려주세요. 잘 모르셔도 괜찮습니다." value={preferences.experience} onChange={value => setPreferences({ ...preferences, experience: value as Preferences['experience'] })} onBack={back} onNext={next} options={[
@@ -81,8 +106,10 @@ function App() {
           {page === STEP.plan && host && recommendation && candidate && <PlanPage key={candidate.candidate_id} hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
             onConsented={(plan, consent) => { setApproval({ plan, consent }); setPage(STEP.job) }} onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}
           {page === STEP.job && host && recommendation && candidate && approval && <JobPage hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
-            plan={approval.plan} consent={approval.consent} onChangeCandidate={() => setPage(STEP.recommendation)} onRediagnose={() => setPage(STEP.hardware)} />}
+            plan={approval.plan} consent={approval.consent} onCreated={setSelectedJob} onChangeCandidate={() => setPage(STEP.recommendation)} onRediagnose={() => setPage(STEP.hardware)} />}
         </div>
+        {view === 'guide' && <main className="flow-body"><GuidePage candidate={candidate} report={diagnosis?.report ?? null} plan={approval?.plan ?? null} onBack={() => setView('flow')} /></main>}
+        {view === 'history' && <main className="flow-body"><HistoryPage selectedJobId={selectedJob} onSelect={setSelectedJob} onRerun={rerun} onBack={() => setView('flow')} /></main>}
       </div>
     </div>
   </div>

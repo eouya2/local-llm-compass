@@ -1,0 +1,902 @@
+{
+  "$defs": {
+    "AllocationProfile": {
+      "additionalProperties": false,
+      "description": "Caller-supplied overhead policy tied to an exact model and configuration.",
+      "properties": {
+        "model_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Model Revision",
+          "type": "string"
+        },
+        "model_checksum": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Model Checksum",
+          "type": "string"
+        },
+        "configuration": {
+          "$ref": "#/$defs/Configuration"
+        },
+        "weight_copies": {
+          "exclusiveMinimum": 0,
+          "title": "Weight Copies",
+          "type": "integer"
+        },
+        "extra_weight_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Extra Weight Bytes"
+        },
+        "runtime_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Runtime Bytes"
+        },
+        "workspace_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Workspace Bytes"
+        },
+        "host_weight_copies": {
+          "minimum": 0,
+          "title": "Host Weight Copies",
+          "type": "integer"
+        },
+        "host_runtime_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Runtime Bytes"
+        },
+        "safety_margin_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Safety Margin Bytes"
+        },
+        "reference": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reference",
+          "type": "string"
+        },
+        "policy_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Policy Revision",
+          "type": "string"
+        },
+        "assumptions": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Assumptions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "model_revision",
+        "model_checksum",
+        "configuration",
+        "weight_copies",
+        "extra_weight_bytes",
+        "runtime_bytes",
+        "workspace_bytes",
+        "host_weight_copies",
+        "host_runtime_bytes",
+        "safety_margin_bytes",
+        "reference",
+        "policy_revision",
+        "assumptions"
+      ],
+      "title": "AllocationProfile",
+      "type": "object"
+    },
+    "Cell": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/Task"
+        },
+        "runner": {
+          "title": "Runner",
+          "type": "string"
+        },
+        "os": {
+          "title": "Os",
+          "type": "string"
+        },
+        "accelerator": {
+          "title": "Accelerator",
+          "type": "string"
+        },
+        "backend": {
+          "title": "Backend",
+          "type": "string"
+        },
+        "backend_version": {
+          "title": "Backend Version",
+          "type": "string"
+        },
+        "precision": {
+          "title": "Precision",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revision"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "License"
+        }
+      },
+      "required": [
+        "task",
+        "runner",
+        "os",
+        "accelerator",
+        "backend",
+        "backend_version",
+        "precision",
+        "model",
+        "revision",
+        "license"
+      ],
+      "title": "Cell",
+      "type": "object"
+    },
+    "Configuration": {
+      "additionalProperties": false,
+      "properties": {
+        "runner": {
+          "enum": [
+            "cpu-native",
+            "mlx-native",
+            "cuda-worker"
+          ],
+          "title": "Runner",
+          "type": "string"
+        },
+        "backend": {
+          "enum": [
+            "llama.cpp",
+            "mlx",
+            "pytorch"
+          ],
+          "title": "Backend",
+          "type": "string"
+        },
+        "backend_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Backend Version",
+          "type": "string"
+        },
+        "os": {
+          "enum": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "title": "Os",
+          "type": "string"
+        },
+        "architecture": {
+          "enum": [
+            "x86_64",
+            "aarch64"
+          ],
+          "title": "Architecture",
+          "type": "string"
+        },
+        "precision": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Precision",
+          "type": "string"
+        },
+        "context_tokens": {
+          "exclusiveMinimum": 0,
+          "title": "Context Tokens",
+          "type": "integer"
+        },
+        "parallel_sequences": {
+          "exclusiveMinimum": 0,
+          "title": "Parallel Sequences",
+          "type": "integer"
+        },
+        "prompt_batch_tokens": {
+          "exclusiveMinimum": 0,
+          "title": "Prompt Batch Tokens",
+          "type": "integer"
+        },
+        "key_cache_dtype": {
+          "anyOf": [
+            {
+              "enum": [
+                "f16",
+                "bf16",
+                "f32"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Key Cache Dtype"
+        },
+        "value_cache_dtype": {
+          "anyOf": [
+            {
+              "enum": [
+                "f16",
+                "bf16",
+                "f32"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value Cache Dtype"
+        }
+      },
+      "required": [
+        "runner",
+        "backend",
+        "backend_version",
+        "os",
+        "architecture",
+        "precision",
+        "context_tokens",
+        "parallel_sequences",
+        "prompt_batch_tokens",
+        "key_cache_dtype",
+        "value_cache_dtype"
+      ],
+      "title": "Configuration",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "cell": {
+          "$ref": "#/$defs/Cell"
+        },
+        "kind": {
+          "$ref": "#/$defs/EvidenceKind"
+        },
+        "claim": {
+          "$ref": "#/$defs/Support"
+        },
+        "reference": {
+          "title": "Reference",
+          "type": "string"
+        },
+        "collected": {
+          "format": "date",
+          "title": "Collected",
+          "type": "string"
+        },
+        "expires": {
+          "format": "date",
+          "title": "Expires",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cell",
+        "kind",
+        "claim",
+        "reference",
+        "collected",
+        "expires"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceKind": {
+      "enum": [
+        "documentation",
+        "code",
+        "measurement"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    },
+    "Hardware": {
+      "additionalProperties": false,
+      "properties": {
+        "report_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Report Id",
+          "type": "string"
+        },
+        "runtime_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Runtime Id",
+          "type": "string"
+        },
+        "device_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Device Id",
+          "type": "string"
+        },
+        "accelerator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accelerator"
+        },
+        "topology": {
+          "enum": [
+            "cpu",
+            "unified",
+            "discrete",
+            "unknown"
+          ],
+          "title": "Topology",
+          "type": "string"
+        },
+        "os": {
+          "anyOf": [
+            {
+              "enum": [
+                "linux",
+                "macos",
+                "windows"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Os"
+        },
+        "architecture": {
+          "anyOf": [
+            {
+              "enum": [
+                "x86_64",
+                "aarch64"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Architecture"
+        },
+        "runtime_backend": {
+          "anyOf": [
+            {
+              "enum": [
+                "cpu",
+                "metal",
+                "cuda",
+                "rocm",
+                "vulkan"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Runtime Backend"
+        },
+        "target_pool_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Target Pool Id"
+        },
+        "host_pool_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Pool Id"
+        },
+        "addressable_memory_limit_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Addressable Memory Limit Bytes"
+        },
+        "pools": {
+          "items": {
+            "$ref": "#/$defs/Pool"
+          },
+          "title": "Pools",
+          "type": "array"
+        }
+      },
+      "required": [
+        "report_id",
+        "runtime_id",
+        "device_id",
+        "accelerator",
+        "topology",
+        "os",
+        "architecture",
+        "runtime_backend",
+        "target_pool_id",
+        "host_pool_id",
+        "addressable_memory_limit_bytes",
+        "pools"
+      ],
+      "title": "Hardware",
+      "type": "object"
+    },
+    "ModelMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "model_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revision"
+        },
+        "checksum": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Checksum"
+        },
+        "artifact_bytes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Artifact Bytes"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "License"
+        },
+        "parameter_count": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parameter Count"
+        },
+        "tensors": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TensorGroup"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tensors"
+        },
+        "metadata_reference": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Metadata Reference"
+        },
+        "cache_layout": {
+          "anyOf": [
+            {
+              "enum": [
+                "dense_gqa",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cache Layout"
+        },
+        "layers": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Layers"
+        },
+        "kv_heads": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kv Heads"
+        },
+        "key_head_dim": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Key Head Dim"
+        },
+        "value_head_dim": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value Head Dim"
+        },
+        "max_context_tokens": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Context Tokens"
+        }
+      },
+      "required": [
+        "model_id",
+        "revision",
+        "checksum",
+        "artifact_bytes",
+        "license",
+        "parameter_count",
+        "tensors",
+        "metadata_reference",
+        "cache_layout",
+        "layers",
+        "kv_heads",
+        "key_head_dim",
+        "value_head_dim",
+        "max_context_tokens"
+      ],
+      "title": "ModelMetadata",
+      "type": "object"
+    },
+    "Pool": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "execution_environment",
+            "device",
+            "physical_host",
+            "unknown"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "system_ram",
+            "shared_system",
+            "dedicated_vram",
+            "unknown"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "available_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Available Bytes"
+        },
+        "reserved_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reserved Bytes"
+        },
+        "reservation_policy_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reservation Policy Revision"
+        }
+      },
+      "required": [
+        "id",
+        "scope",
+        "kind",
+        "available_bytes",
+        "reserved_bytes",
+        "reservation_policy_revision"
+      ],
+      "title": "Pool",
+      "type": "object"
+    },
+    "Support": {
+      "enum": [
+        "supported",
+        "conditional",
+        "unsupported",
+        "unknown"
+      ],
+      "title": "Support",
+      "type": "string"
+    },
+    "Task": {
+      "enum": [
+        "inference",
+        "lora",
+        "qlora"
+      ],
+      "title": "Task",
+      "type": "string"
+    },
+    "TensorGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "tensor_count": {
+          "exclusiveMinimum": 0,
+          "title": "Tensor Count",
+          "type": "integer"
+        },
+        "rows_per_tensor": {
+          "exclusiveMinimum": 0,
+          "title": "Rows Per Tensor",
+          "type": "integer"
+        },
+        "elements_per_row": {
+          "exclusiveMinimum": 0,
+          "title": "Elements Per Row",
+          "type": "integer"
+        },
+        "encoding": {
+          "enum": [
+            "f32",
+            "f16",
+            "bf16",
+            "q4_0",
+            "q8_0",
+            "q4_k",
+            "q6_k"
+          ],
+          "title": "Encoding",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tensor_count",
+        "rows_per_tensor",
+        "elements_per_row",
+        "encoding"
+      ],
+      "title": "TensorGroup",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "$ref": "#/$defs/ModelMetadata"
+    },
+    "configuration": {
+      "$ref": "#/$defs/Configuration"
+    },
+    "profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AllocationProfile"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hardware": {
+      "$ref": "#/$defs/Hardware"
+    },
+    "cell": {
+      "$ref": "#/$defs/Cell"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/Evidence"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "evidence_as_of": {
+      "format": "date",
+      "title": "Evidence As Of",
+      "type": "string"
+    },
+    "placeholder": {
+      "title": "Placeholder",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "model",
+    "configuration",
+    "profile",
+    "hardware",
+    "cell",
+    "evidence",
+    "evidence_as_of",
+    "placeholder"
+  ],
+  "title": "EstimateRequest",
+  "type": "object"
+}

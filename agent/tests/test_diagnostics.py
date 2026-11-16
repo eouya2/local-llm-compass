@@ -72,7 +72,9 @@ def server():
                 return self.reply(401, error("UNAUTHENTICATED"))
             if self.path.endswith("/heartbeat"):
                 kind, default = "heartbeat", (200, {"runner_id": "runner-1", "host_id": "host-1",
-                                                    "kind": "agent", "state": "active"})
+                                                    "kind": "agent", "state": "active",
+                                                    "credential_expires_at": (datetime.now(timezone.utc) +
+                                                                              timedelta(hours=1)).isoformat()})
             elif method == "GET":
                 kind, default = "list", (200, [])
             elif self.path.endswith("/events"):

@@ -63,7 +63,7 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 - runner 토큰의 runner_id가 경로와 다르면 403, 사용자 토큰은 403입니다.
 - 잠금 순서는 runner 행(쓰기) → 호스트 → 작업입니다. 같은 호스트의 claim은 서로, 그리고 보고서·계획·동의 변경과 직렬화되며 한 작업이 두 runner에 배정되지 않습니다. 같은 runner의 동시 claim도 runner 행 쓰기 잠금으로 직렬화해 lock 승격 교착을 피합니다.
 - 대상은 runner 호스트의 queued·취소 요청 없음·활성 비gated 모델·유효 동의/계획·현재 추천 보고서와 일치하며 lease 이력이 없는 가장 오래된 작업입니다. 추론은 input이 있고 llama.cpp+GGUF 또는 MLX+MLX입니다. 학습은 input=null·dataset_manifest가 있으며 MLX+MLX 또는 PyTorch+safetensors-snapshot의 정확한 동의 recipe여야 합니다. lease 이력이 있는 작업은 실행됐을 수 있으므로 다시 배정하지 않습니다.
-- 대상이 있는데 최신 report에 맞는 프로필이 없으면 409 `RUNTIME_PROFILE_UNAVAILABLE`, 계획에 묶인 런타임이 최신 report에서 더 이상 선택되지 않으면 409 `JOB_REFERENCE_MISMATCH`이고 lease를 만들지 않습니다. claim 시점에는 report의 10분 신선도를 다시 요구하지 않습니다(작업 생성 시 확인).
+- 대상이 있는데 최신 report에 맞는 프로필이 없으면 409 `RUNTIME_PROFILE_UNAVAILABLE`, 계획에 묶인 런타임이 최신 report에서 더 이상 적용되지 않으면 409 `JOB_REFERENCE_MISMATCH`이고 lease를 만들지 않습니다. claim 시에도 추천이 참조한 보고서가 최신이며 10분 이내인지 다시 검사합니다.
 - 응답 `Lease`는 job·lease_id·expires_at·runtime·model이 모두 있거나 모두 null입니다. runtime은 후보의 전체 고정 프로필 snapshot(name=llama.cpp|mlx-lm|pytorch, backend=cpu|metal|cuda|vulkan|mlx, 주 archive·다운로드/설치 크기·entrypoint·source_revision·license·accelerator·extra_artifacts)이며 lease 행에 저장합니다. extra_artifacts는 CUDA archive 또는 Python-wheel closure이고 실제 파일별 해시/크기를 보존합니다. model은 job.configuration의 카탈로그 revision이며 snapshot 형식에는 검증된 files가 포함됩니다. 학습에만 dataset_manifest를 주고 같은 취소·갱신·결과·timeout 정책을 재사용합니다.
 - MLX 후보를 고른 작업의 `runtime`은 MLX 프로필 복사본(`name`="mlx-lm", `version`=mlx-lm 버전, `backend`="mlx", `accelerator.device`="gpu", `extra_artifacts`=wheel 목록, 최대 64개)이고, `model`은 `format`="mlx", `checksum`=canonical manifest digest에 `files`(`path`, `source`=`https://huggingface.co/<repo>/resolve/<revision>/<path>`, `checksum`, `size_bytes`; 고정 manifest에서 그대로 복사, 최대 64개)를 더합니다. GGUF 모델의 `model`에는 `files` 키가 없습니다.
 - speculative 후보로 만든 서버 계획의 작업은 `Lease.speculative`=`{"draft_model": 초안의 lease model, "num_draft_tokens": 1~8}`를 받습니다. 초안은 대상과 같은 형식입니다: MLX 대상이면 MLX lease model(9개 키, `files` 포함), llama.cpp(cpu/metal/cuda/vulkan) 대상이면 GGUF lease model(8개 키, `files` 없음). 값은 동의한 계획의 초안 변경을 그대로 복사하며, 작업 생성·claim 때 초안이 여전히 활성이고 짝 규칙(MLX: 고정 manifest의 tokenizer 파일 일치, GGUF: `vendor/speculative-pairs`에 초안 checksum과 대상 checksum이 함께 있음)을 통과하는지 다시 확인합니다(아니면 409 `JOB_REFERENCE_MISMATCH`). 초안이 없으면 `speculative` 키가 없고, 갱신은 claim과 같은 값을 반환합니다.
@@ -98,7 +98,7 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 
 ## 서버 만료 확인
 
-`python -m job_control expire-leases`는 만료된 미해제 lease를 한 번에 최대 25건 처리합니다. 작업 상태와 결과를 `timed_out`으로 저장하고 lease를 해제하며, 중지 시각은 비워 둡니다. 운영에서 실행할 주기는 INF와 연결해야 합니다.
+API lifespan은 `DATABASE_URL`이 설정되면 즉시 한 번, 이후 기본 5초 간격으로 만료된 미해제 lease를 최대 25건씩 처리합니다. `LEASE_SWEEP_INTERVAL_SECONDS`는 유한한 0~`threading.TIMEOUT_MAX` 범위이며 0이면 비활성화합니다. DB 미설정 시 worker를 시작하지 않습니다. DB 오류는 비밀값 없는 고정 오류를 기록하고 다음 주기에 재시도하며, API 종료는 진행 중 transaction과 worker 종료를 기다립니다. 수동 `python -m job_control expire-leases`도 유지합니다. 만료 작업은 `timed_out` 결과와 lease 해제를 저장하되 실제 프로세스 중지 시각은 비워 둡니다. 만료를 중지 증거로 삼아 자동 재배정·재시도하지 않습니다.
 
 ## 검증과 남은 경계
 

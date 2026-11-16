@@ -112,6 +112,10 @@ class Runner(Contract):
     state: Literal["pending", "active", "revoked", "offline"]
 
 
+class RunnerHeartbeat(Runner):
+    credential_expires_at: str = Field(json_schema_extra={"format": "date-time"})
+
+
 class RunnerRegistration(Contract):
     runner: Runner
     enrollment_secret: Text = Field(description="One-time secret, returned only to host owner; never log")

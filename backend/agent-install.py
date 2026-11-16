@@ -32,8 +32,47 @@ def check_existing_process(root):
     raise ValueError("Existing process-mode service preserved; stop its recorded process before reconnecting.")
 
 
+def check_existing_service(root):
+    check_existing_process(root)
+    record = root / "service-mode"
+    if record.is_symlink():
+        raise ValueError("Symlink service-mode record refused.")
+    mode = record.read_text(encoding="ascii").strip() if record.exists() else None
+    if mode not in {None, "process", "launchd", "systemd"}:
+        raise ValueError("Invalid service-mode record.")
+    if mode == "process":
+        return
+    label = "org.llm-compass.agent." + hashlib.sha256(str(root).encode()).hexdigest()[:12]
+    if platform.system() == "Darwin":
+        domain = f"gui/{os.getuid()}"
+        state = subprocess.run(["launchctl", "print", domain + "/" + label],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        if state.returncode == 0:
+            raise ValueError("Existing LaunchAgent preserved; boot it out before updating or reconnecting.")
+        available = subprocess.run(["launchctl", "print", domain],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        if state.returncode != 113 or available.returncode != 0:
+            raise ValueError("Could not confirm the existing LaunchAgent is absent; installation preserved.")
+    elif platform.system() == "Linux":
+        if not shutil.which("systemctl"):
+            raise ValueError("Cannot verify the legacy service manager; installation preserved.")
+        state = subprocess.run(
+            ["systemctl", "--user", "show", label + ".service", "--no-pager",
+             "--property=LoadState,ActiveState,SubState,MainPID,ControlPID"],
+            capture_output=True, text=True, timeout=10)
+        properties = dict(line.split("=", 1) for line in state.stdout.splitlines() if "=" in line)
+        if (state.returncode != 0 or properties.get("LoadState") not in {"loaded", "not-found", "masked"}
+                or properties.get("ActiveState") not in {"inactive", "failed"}
+                or properties.get("SubState") not in {"dead", "failed"}
+                or properties.get("MainPID") != "0" or properties.get("ControlPID") != "0"):
+            raise ValueError("Existing user service is not confirmed stopped; installation preserved.")
+
+
 def main():
     server, root = sys.argv[1], Path(sys.argv[2])
+    if sys.argv[3:] == ["--check-stopped"]:
+        check_existing_service(root)
+        return
     check_existing_process(root)
     if os.environ.get("COMPASS_INSTALL_CODE_STDIN") == "1":
         code = sys.stdin.readline(256).strip()
@@ -68,6 +107,9 @@ def main():
     mode = os.environ.get("COMPASS_INSTALL_SERVICE", "auto")
     if mode not in {"auto", "process"}:
         raise ValueError("Invalid service mode")
+    record = root / "service-mode"
+    if record.is_symlink():
+        raise ValueError("Symlink service-mode record refused.")
     if platform.system() == "Darwin" and mode == "auto":
         destination = Path.home() / "Library/LaunchAgents" / (label + ".plist")
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -80,8 +122,9 @@ def main():
             "RunAtLoad": True, "KeepAlive": False, "WorkingDirectory": str(root),
             "StandardOutPath": log, "StandardErrorPath": log, "Umask": 0o077}))
         destination.chmod(0o600)
+        record.write_text("launchd\n", encoding="ascii")
         subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(destination)], check=True)
-        print("User launchd service installed; no automatic credential renewal.")
+        print("User launchd service installed; active heartbeats renew the scoped credential.")
     elif platform.system() == "Linux" and mode == "auto" and shutil.which("systemctl") and subprocess.run(
             ["systemctl", "--user", "show-environment"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
         destination = Path.home() / ".config/systemd/user" / (label + ".service")
@@ -97,12 +140,14 @@ def main():
                                "[Install]\nWantedBy=default.target\n")
         destination.chmod(0o600)
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+        record.write_text("systemd\n", encoding="ascii")
         subprocess.run(["systemctl", "--user", "enable", "--now", label], check=True)
         print("User systemd service installed; runs only while the user manager is available.")
     else:
         pidfile = root / "service.pid"
         if pidfile.exists():
             raise ValueError("Existing process-mode service preserved; stop its recorded process before reconnecting.")
+        record.write_text("process\n", encoding="ascii")
         with open(log, "ab") as output:
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output,
                                        stderr=subprocess.STDOUT, start_new_session=True)

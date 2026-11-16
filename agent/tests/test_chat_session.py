@@ -138,7 +138,7 @@ def backend():
                 return self.reply(401, error("UNAUTHENTICATED"))
             if self.path.endswith("/heartbeat"):
                 return self.reply(200, {"runner_id": "runner-1", "host_id": "host-1", "kind": "agent",
-                                        "state": "active"})
+                                        "state": "active", "credential_expires_at": "2099-01-01T00:00:00Z"})
             chat = re.fullmatch(r"/api/v1/jobs/([^/]+)/chat/(?:(next)|messages/([^/]+)/reply)", self.path)
             with state.lock:
                 if chat:

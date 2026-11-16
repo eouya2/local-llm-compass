@@ -1,17 +1,22 @@
 """Catalog, capability, consent and runner lifecycle API."""
+from contextlib import asynccontextmanager
 import json
+import math
+import os
+from threading import Event, Thread, TIMEOUT_MAX
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
+from starlette.concurrency import run_in_threadpool
 
 import database
 from catalog import router as catalog_router
 from capabilities import router as capabilities_router
 from runner_lifecycle import router as runner_lifecycle_router
-from job_control import router as job_control_router
+from job_control import lease_sweep_loop, router as job_control_router
 from chat import router as chat_router
 from recommendations_api import router as recommendation_router
 from model_discovery import router as discovery_router
@@ -21,7 +26,30 @@ from agent_install import router as agent_install_router
 from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
 from models import Dataset as Dataset, TrainingRow as TrainingRow
 
-app = FastAPI(title="Local LLM Compass backend draft", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Own the expiry worker; no database configuration means no background connections."""
+    worker = None
+    stop = Event()
+    if os.environ.get("DATABASE_URL"):
+        interval = float(os.environ.get("LEASE_SWEEP_INTERVAL_SECONDS", "5"))
+        if not math.isfinite(interval) or not 0 <= interval <= TIMEOUT_MAX:
+            raise ValueError("LEASE_SWEEP_INTERVAL_SECONDS must be between 0 and threading.TIMEOUT_MAX")
+        if interval:
+            worker = Thread(target=lease_sweep_loop, args=(stop, interval),
+                            name="lease-expiry-sweeper", daemon=False)
+            worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        if worker is not None:
+            # Do not abandon an in-flight transaction or block the API event loop while joining.
+            await run_in_threadpool(worker.join)
+
+
+app = FastAPI(title="Local LLM Compass backend draft", version="0.1.0", lifespan=lifespan)
 app.openapi = openapi_contract
 
 

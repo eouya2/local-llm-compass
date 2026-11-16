@@ -73,16 +73,18 @@ agent/.venv/bin/llm-compass-agent connect \
   --heartbeat-interval "$HEARTBEAT_SECONDS"
 ```
 
-이름 있는 환경 변수는 배포자가 제공할 값이며 예시 서버를 운영 서버로 사용하지 않습니다. enrollment secret은 터미널에서 숨김 입력하고, GUI가 실행할 때는 `--enrollment-secret-stdin`으로 한 줄을 전달합니다. secret/token을 인자·로그·댓글에 넣지 않습니다. 프로세스 메모리에만 보관하며 종료/실패 시 참조를 제거합니다. 영속 credential 저장·자동 시작·갱신/재등록 UX는 BE/INF 정책 합의가 필요합니다.
+이름 있는 환경 변수는 배포자가 제공할 값이며 예시 서버를 운영 서버로 사용하지 않습니다. enrollment secret은 터미널에서 숨김 입력하고 GUI가 실행할 때는 `--enrollment-secret-stdin`으로 한 줄을 전달합니다. secret/token을 인자·로그·댓글에 넣지 않습니다. `connect`는 메모리에만 보관하며 종료/실패 시 참조를 제거합니다. 명시적으로 설치한 `service`만 사용자 전용 0600 credential 파일을 저장합니다.
 
 - origin-only HTTPS와 기본 인증서 검증을 사용합니다. userinfo/query/fragment/추가 URL 경로, redirect, 환경 proxy/netrc는 사용하지 않습니다. 개발용 `--allow-insecure-loopback`만 명시적 HTTP `127.0.0.1`/`::1`을 허용하며 일반 호스트나 `localhost`는 허용하지 않습니다.
-- POST `/api/v1/runners/{runner_id}/enrollment`에 secret을 한 번 전달하고 Credential의 형식/만료를 검증합니다. 이후 heartbeat에 Bearer·새 Idempotency-Key·X-Request-ID를 보냅니다. host/runner/kind가 정확히 같은 `active` 응답일 때만 로컬 `connected` 이벤트를 보냅니다.
+- POST `/api/v1/runners/{runner_id}/enrollment`에 secret을 한 번 전달하고 Credential의 형식/만료를 검증합니다. 이후 heartbeat에 Bearer·새 Idempotency-Key·X-Request-ID를 보냅니다. host/runner/kind가 정확히 같은 `active` 응답과 유효한 `credential_expires_at`을 확인한 뒤 만료를 갱신하고 로컬 `connected` 이벤트를 보냅니다. API와 agent는 이 계약을 함께 적용해야 합니다.
 - heartbeat 간격은 필수 인자입니다. 미확정 서버 TTL·offline 정책을 기본값으로 고정하지 않습니다. 네트워크 실패/폐기/만료 시 종료하고 자동 재시도·secret 재사용을 하지 않습니다. 재연결은 서버 정책에 따른 새 등록 정보로 시작해야 합니다.
 - `--once`는 enrollment와 heartbeat 한 번만 검사한 뒤 credential을 잊고 종료합니다. 일회용 secret을 소비하므로 장기 연결용 정보로 재사용할 수 없습니다.
 - Ctrl+C/SIGTERM으로 로컬 연결을 끝냅니다. 로컬 종료/네트워크 단절을 서버 offline·stop ACK·실제 작업 중지로 기록하지 않습니다.
 - 응답은 64 KiB·JSON 깊이 16으로 제한하고 duplicate key/비유한 수/잘못된 UTF-8/스키마·대상 충돌을 거부합니다. `--timeout`은 소켓 연결·응답 header/body의 deadline에 적용합니다. **OS DNS resolution 자체는 중단할 수 없으며**, 늦게 반환되면 credential을 보내기 전에 timeout으로 거부합니다.
 
 stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting`, `connected`, `connection_failed`, `closed`; `reason`과 `http_status`가 원인을 설명합니다. `501/not_implemented`는 서버 미구현, `401/auth_required`는 인증 필요, `403/forbidden`은 권한 거부, `credential_expired`는 만료, `timeout`/`transport_disconnected`는 통신 실패입니다. 이 값들은 새 BE runner enum이 아닙니다. `server_offline_confirmed=false`, `execution_authorized=false`를 항상 유지합니다. 정상 검사/사용자 stop은 exit 0, 입력·연결 실패 2, Ctrl+C 130, 연결 중 SIGTERM 143입니다.
+
+설치된 `service --config <private-file>`은 heartbeat로 연장된 credential을 유지하며 저장 만료가 남은 TTL의 절반 이내면 0600 파일을 원자 교체합니다. enrollment secret은 저장하지 않습니다. offline 상태로 만료되거나 폐기된 토큰을 되살리지는 않으며, 네트워크 오류 후 무기한 자동 재접속을 보장하지 않습니다. 기존 설치 갱신 전에는 자기 서비스를 중지해야 합니다. 설치기는 manager 상태/PID가 불명확하면 보존·거부하고, 중지 확인 후 같은 버전의 wheel도 새 코드로 재설치합니다. [설치·운영 계약](../backend/RUNNER_LIFECYCLE.md)을 참고합니다.
 
 `connect`는 host 생성, 사용자 로그인, 진단·작업 생성을 하지 않습니다. 보고서는 사용자가 서버에 만든 진단 요청에 대해서만 전송합니다. 진단·전송 동의 UX는 진단을 만드는 web 쪽 책임이며 후속 GUI가 이를 생략하면 안 됩니다. 작업 실행은 `--job-workspace`를 지정한 경우에만 하며 아래 D5 절을 따릅니다.
 

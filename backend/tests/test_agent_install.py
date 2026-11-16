@@ -3,7 +3,6 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
-from pathlib import Path
 import signal
 import socket
 import subprocess
@@ -16,7 +15,11 @@ import uvicorn
 
 from app import app
 import agent_install
-from test_runner_lifecycle_database import ALICE, BOB, add_host, db, http, post
+import test_runner_lifecycle_database
+from test_runner_lifecycle_database import ALICE, BOB, add_host, post
+
+db = test_runner_lifecycle_database.db
+http = test_runner_lifecycle_database.http
 
 pytestmark = pytest.mark.database
 
@@ -84,9 +87,13 @@ def test_script_has_no_query_code_or_untrusted_origin(http, bundle, monkeypatch)
         assert client.get("/agent/install.sh").status_code == 503
 
 
-def test_real_install_temporary_home_heartbeat_and_cleanup(http, monkeypatch, tmp_path):
+@pytest.mark.parametrize("upgrade", [False, True])
+def test_real_install_temporary_home_heartbeat_and_cleanup(http, monkeypatch, tmp_path, upgrade):
     if os.environ.get("AGENT_INSTALL_SMOKE") != "1":
         pytest.skip("Set AGENT_INSTALL_SMOKE=1 with a built AGENT_INSTALL_ASSETS bundle")
+    previous = os.environ.get("AGENT_INSTALL_PREVIOUS_WHEEL")
+    if upgrade and not previous:
+        pytest.skip("Set AGENT_INSTALL_PREVIOUS_WHEEL to exercise the same-version upgrade")
     client, _ = http
     host = add_host(client).host_id
     listener = socket.socket()
@@ -106,6 +113,25 @@ def test_real_install_temporary_home_heartbeat_and_cleanup(http, monkeypatch, tm
     home.mkdir(mode=0o700)
     script = tmp_path / "install.sh"
     process_pid = None
+
+    def stop_service():
+        nonlocal process_pid
+        if process_pid is None:
+            return
+        try:
+            os.kill(process_pid, signal.SIGTERM)
+            for _ in range(100):
+                try:
+                    os.kill(process_pid, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.05)
+            else:
+                os.kill(process_pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process_pid = None
+
     try:
         issued = post(client, f"/hosts/{host}/install-command", {})
         assert issued.status_code == 201, issued.text
@@ -132,18 +158,30 @@ def test_real_install_temporary_home_heartbeat_and_cleanup(http, monkeypatch, tm
             time.sleep(0.1)
         assert '"state": "connected"' in (root / "service.log").read_text()
         assert client.get("/api/v1/hosts/" + host, headers=ALICE).json()["connection"] == "online"
+        if upgrade:
+            preserved = root / "jobs" / "preserved-training-data.json"
+            preserved.write_text('{"keep":true}\n')
+            reconnect = post(client, f"/hosts/{host}/install-command", {}).json()
+            blocked = subprocess.run(["sh", str(script)], input=reconnect["install_code"] + "\n",
+                                     text=True, env=environment, capture_output=True, timeout=30)
+            assert blocked.returncode != 0
+            assert preserved.read_text() == '{"keep":true}\n'
+            stop_service()
+            subprocess.run([str(root / "venv/bin/python"), "-m", "pip", "--isolated", "install",
+                            "--no-index", "--no-deps", "--force-reinstall", previous],
+                           check=True, capture_output=True, text=True, timeout=60)
+            refreshed = subprocess.run(["sh", str(script)], input=reconnect["install_code"] + "\n",
+                                       text=True, env=environment, capture_output=True, timeout=180)
+            if pidfile.exists():
+                process_pid = int(pidfile.read_text())
+            assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
+            assert process_pid is not None
+            assert preserved.read_text() == '{"keep":true}\n'
+            assert reconnect["install_code"] not in refreshed.stdout + refreshed.stderr
+            assert client.get("/api/v1/hosts/" + host, headers=ALICE).json()["connection"] == "online"
         print("REAL_INSTALL: pinned CPython+venv+served wheel, secret-free stdout, service heartbeat online, temporary HOME only")
     finally:
-        if process_pid is not None:
-            os.kill(process_pid, signal.SIGTERM)
-            for _ in range(100):
-                try:
-                    os.kill(process_pid, 0)
-                except ProcessLookupError:
-                    break
-                time.sleep(0.05)
-            else:
-                os.kill(process_pid, signal.SIGKILL)
+        stop_service()
         server.should_exit = True
         thread.join(timeout=10)
         listener.close()

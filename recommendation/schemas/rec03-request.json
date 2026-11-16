@@ -1,0 +1,844 @@
+{
+  "$defs": {
+    "Backend": {
+      "additionalProperties": false,
+      "properties": {
+        "runner": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Runner"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        },
+        "training_library": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Training Library"
+        },
+        "training_library_version": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Training Library Version"
+        },
+        "os": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Os"
+        },
+        "accelerator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accelerator"
+        }
+      },
+      "required": [
+        "runner",
+        "name",
+        "version",
+        "training_library",
+        "training_library_version",
+        "os",
+        "accelerator"
+      ],
+      "title": "Backend",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "workload": {
+          "enum": [
+            "inference",
+            "lora",
+            "qlora"
+          ],
+          "title": "Workload",
+          "type": "string"
+        },
+        "runner": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Runner",
+          "type": "string"
+        },
+        "os": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Os",
+          "type": "string"
+        },
+        "accelerator": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Accelerator",
+          "type": "string"
+        },
+        "backend": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Backend",
+          "type": "string"
+        },
+        "backend_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Backend Version",
+          "type": "string"
+        },
+        "precision": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Precision",
+          "type": "string"
+        },
+        "model_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "license": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "License",
+          "type": "string"
+        },
+        "configuration_checksum": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Configuration Checksum",
+          "type": "string"
+        },
+        "support": {
+          "enum": [
+            "supported",
+            "unsupported",
+            "conditional",
+            "unknown"
+          ],
+          "title": "Support",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "documentation",
+            "code",
+            "measurement"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "reference": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reference",
+          "type": "string"
+        },
+        "collected": {
+          "format": "date",
+          "title": "Collected",
+          "type": "string"
+        },
+        "expires": {
+          "format": "date",
+          "title": "Expires",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workload",
+        "runner",
+        "os",
+        "accelerator",
+        "backend",
+        "backend_version",
+        "precision",
+        "model_id",
+        "revision",
+        "license",
+        "configuration_checksum",
+        "support",
+        "kind",
+        "reference",
+        "collected",
+        "expires"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Hardware": {
+      "additionalProperties": false,
+      "properties": {
+        "report_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Report Id",
+          "type": "string"
+        },
+        "runtime_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Runtime Id",
+          "type": "string"
+        },
+        "device_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Device Id",
+          "type": "string"
+        },
+        "target_pool": {
+          "$ref": "#/$defs/Pool"
+        },
+        "host_pool": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pool"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "addressable_limit_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Addressable Limit Bytes"
+        }
+      },
+      "required": [
+        "report_id",
+        "runtime_id",
+        "device_id",
+        "target_pool",
+        "host_pool",
+        "addressable_limit_bytes"
+      ],
+      "title": "Hardware",
+      "type": "object"
+    },
+    "Model": {
+      "additionalProperties": false,
+      "properties": {
+        "model_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revision"
+        },
+        "checksum": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Checksum"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "License"
+        },
+        "parameters": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parameters"
+        },
+        "format": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Format"
+        },
+        "weight_dtype": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weight Dtype"
+        },
+        "metadata_reference": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Metadata Reference"
+        }
+      },
+      "required": [
+        "model_id",
+        "revision",
+        "checksum",
+        "license",
+        "parameters",
+        "format",
+        "weight_dtype",
+        "metadata_reference"
+      ],
+      "title": "Model",
+      "type": "object"
+    },
+    "Module": {
+      "additionalProperties": false,
+      "description": "One resolved linear module, e.g. layers.0.self_attn.q_proj (not a regex).",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "input_features": {
+          "exclusiveMinimum": 0,
+          "title": "Input Features",
+          "type": "integer"
+        },
+        "output_features": {
+          "exclusiveMinimum": 0,
+          "title": "Output Features",
+          "type": "integer"
+        },
+        "rank": {
+          "exclusiveMinimum": 0,
+          "title": "Rank",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "input_features",
+        "output_features",
+        "rank"
+      ],
+      "title": "Module",
+      "type": "object"
+    },
+    "Pool": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "system_ram",
+            "shared_system",
+            "dedicated_vram",
+            "unknown"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "execution_environment",
+            "device",
+            "physical_host",
+            "unknown"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "available_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Available Bytes"
+        },
+        "reserved_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reserved Bytes"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "scope",
+        "available_bytes",
+        "reserved_bytes"
+      ],
+      "title": "Pool",
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "description": "Allocation assumptions for exactly configuration_checksum(request).",
+      "properties": {
+        "configuration_checksum": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Configuration Checksum",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "reference": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reference",
+          "type": "string"
+        },
+        "assumptions": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "gradient_bytes_per_parameter": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gradient Bytes Per Parameter"
+        },
+        "optimizer_bytes_per_parameter": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Optimizer Bytes Per Parameter"
+        },
+        "master_bytes_per_parameter": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Master Bytes Per Parameter"
+        },
+        "extra_weight_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Extra Weight Bytes"
+        },
+        "runtime_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Runtime Bytes"
+        },
+        "host_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host Bytes"
+        },
+        "activation_bytes_per_token": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Activation Bytes Per Token"
+        },
+        "attention_bytes_per_token_squared": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attention Bytes Per Token Squared"
+        },
+        "fixed_activation_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fixed Activation Bytes"
+        },
+        "safety_margin_ppm": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Safety Margin Ppm",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "configuration_checksum",
+        "revision",
+        "reference",
+        "assumptions",
+        "gradient_bytes_per_parameter",
+        "optimizer_bytes_per_parameter",
+        "master_bytes_per_parameter",
+        "extra_weight_bytes",
+        "runtime_bytes",
+        "host_bytes",
+        "activation_bytes_per_token",
+        "attention_bytes_per_token_squared",
+        "fixed_activation_bytes",
+        "safety_margin_ppm"
+      ],
+      "title": "Profile",
+      "type": "object"
+    },
+    "Training": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dataset Revision"
+        },
+        "modules": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Module"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Modules"
+        },
+        "sequence_length": {
+          "exclusiveMinimum": 0,
+          "title": "Sequence Length",
+          "type": "integer"
+        },
+        "micro_batch": {
+          "exclusiveMinimum": 0,
+          "title": "Micro Batch",
+          "type": "integer"
+        },
+        "gradient_accumulation": {
+          "exclusiveMinimum": 0,
+          "title": "Gradient Accumulation",
+          "type": "integer"
+        },
+        "checkpointing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Checkpointing"
+        },
+        "optimizer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Optimizer"
+        },
+        "adapter_dtype": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Adapter Dtype"
+        },
+        "bias": {
+          "enum": [
+            "none",
+            "all",
+            "lora_only"
+          ],
+          "title": "Bias",
+          "type": "string"
+        },
+        "modules_to_save": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Modules To Save",
+          "type": "array"
+        }
+      },
+      "required": [
+        "dataset_revision",
+        "modules",
+        "sequence_length",
+        "micro_batch",
+        "gradient_accumulation",
+        "checkpointing",
+        "optimizer",
+        "adapter_dtype",
+        "bias",
+        "modules_to_save"
+      ],
+      "title": "Training",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "rec03-v1-draft",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "model": {
+      "$ref": "#/$defs/Model"
+    },
+    "backend": {
+      "$ref": "#/$defs/Backend"
+    },
+    "training": {
+      "$ref": "#/$defs/Training"
+    },
+    "hardware": {
+      "$ref": "#/$defs/Hardware"
+    },
+    "profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Profile"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "as_of": {
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "placeholder": {
+      "title": "Placeholder",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "model",
+    "backend",
+    "training",
+    "hardware",
+    "profile",
+    "evidence",
+    "as_of",
+    "placeholder"
+  ],
+  "title": "Request",
+  "type": "object"
+}

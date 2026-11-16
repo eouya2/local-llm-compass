@@ -4,6 +4,7 @@ import os
 import signal
 import stat
 import sys
+from datetime import datetime, timezone
 from threading import Event
 from types import SimpleNamespace
 
@@ -42,19 +43,33 @@ def run(config_path, *, enroll=False):
                              allow_insecure_loopback=value["server_url"].startswith("http://"))
         if enroll:
             client.enroll(value.pop("enrollment_secret"))
-            value["credential"] = client.credential()
             client.heartbeat()
+            value["credential"] = client.credential()
             write_report(value, config_path, overwrite=True)
             print("Agent enrollment and heartbeat accepted; private credential saved.")
             return 0
         client.resume(value["credential"])
+        persisted_expiry = client.expires_at
+
+        def checkpoint_credential():
+            nonlocal persisted_expiry
+            expiry = client.expires_at
+            if expiry is None:
+                raise ConnectionFailure("auth_required")
+            now = datetime.now(timezone.utc)
+            if persisted_expiry <= now + (expiry - now) / 2:
+                value["credential"] = client.credential()
+                write_report(value, config_path, overwrite=True)
+                persisted_expiry = expiry
+
         options = SimpleNamespace(job_workspace=parent / "jobs", job_timeout=3600,
                                   job_download_timeout=600.0, job_threads=None)
         jobs = _job_factory(options)
         stop = Event()
         previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
         return run_session(client, None, value["heartbeat_interval"], diagnose=lambda: collect("fastfetch", 10),
-                           emit=lambda event: print(json.dumps(event), flush=True), jobs=jobs, stop=stop, resume=True)
+                           emit=lambda event: print(json.dumps(event), flush=True), jobs=jobs, stop=stop, resume=True,
+                           credential_updated=checkpoint_credential)
     except ConnectionFailure as error:
         print("Agent service stopped: " + error.code + "; owner must reconnect after expiry.", file=sys.stderr)
         return 2

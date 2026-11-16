@@ -292,7 +292,7 @@ class AgentClient:
             payload = self._request("POST", self._runner_path("heartbeat"), _json({"version": version}),
                                     authenticated=True)
             if (not isinstance(payload, dict) or
-                    payload.keys() != {"runner_id", "host_id", "kind", "state"} or
+                    payload.keys() != {"runner_id", "host_id", "kind", "state", "credential_expires_at"} or
                     not isinstance(payload["runner_id"], str) or not _ID.fullmatch(payload["runner_id"]) or
                     not isinstance(payload["host_id"], str) or not _ID.fullmatch(payload["host_id"]) or
                     payload["kind"] not in ("agent", "worker") or
@@ -303,12 +303,16 @@ class AgentClient:
                 raise ConnectionFailure("runner_mismatch", 200)
             if payload["state"] != "active":
                 raise ConnectionFailure("runner_revoked" if payload["state"] == "revoked" else "runner_inactive", 200)
-            expires_at = self._expires_at
-            if expires_at is None:
-                # A concurrent job request was rejected with 401 during this heartbeat.
+            try:
+                renewed_expiry = _expiry(payload["credential_expires_at"])
+            except (ValueError, TypeError, OverflowError):
+                raise ConnectionFailure("invalid_response", 200) from None
+            if self._token is None or self._expires_at is None:
+                # A concurrent job request was rejected while the heartbeat was in flight.
                 raise ConnectionFailure("auth_required")
-            if expires_at <= _utcnow():
+            if renewed_expiry <= _utcnow():
                 raise ConnectionFailure("credential_expired", 200)
+            self._expires_at = renewed_expiry
             return payload
         except ConnectionFailure:
             # A rejected/uncertain heartbeat is never a connected session.

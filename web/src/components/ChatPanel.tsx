@@ -5,6 +5,7 @@ import type { ChatMessage, Job } from '../api/types'
 import ErrorNotice from './ErrorNotice'
 
 const MAX_MESSAGE_LENGTH = 8000
+const MESSAGE_PAGE_SIZE = 200
 
 /** Messages by id in server order: a fresh copy of a known message replaces it. */
 function merge(current: ChatMessage[], fresh: ChatMessage[]) {
@@ -27,8 +28,8 @@ function Reply({ message }: { message: ChatMessage }) {
 
 type Props = { job: Job; finished: boolean; agentOffline?: boolean }
 
-/** Conversation of a chat-mode job: polls new messages (`?after=`) every timing.chatPollMs until the
- * job is terminal, then once more; sends one message at a time; 대화 종료 cancels the job. */
+/** Poll new messages by cursor, draining every saved page even after a job has ended.
+ * Sends one message at a time; 대화 종료 cancels the job. */
 export default function ChatPanel({ job, finished, agentOffline = false }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [pollError, setPollError] = useState<unknown>(null)
@@ -37,6 +38,7 @@ export default function ChatPanel({ job, finished, agentOffline = false }: Props
   const [sendError, setSendError] = useState<unknown>(null)
   const [endRequested, setEndRequested] = useState(false)
   const [endError, setEndError] = useState<unknown>(null)
+  const [attempt, setAttempt] = useState(0)
   const finishedRef = useRef(finished)
   useEffect(() => { finishedRef.current = finished }, [finished])
 
@@ -50,11 +52,15 @@ export default function ChatPanel({ job, finished, agentOffline = false }: Props
         const last = finishedRef.current
         try {
           const { messages: fresh } = await api.getChatMessages(jobId, after, signal)
+          if (signal.aborted) return
           if (fresh.length > 0) {
-            after = fresh[fresh.length - 1].message_id
+            const next = fresh[fresh.length - 1].message_id
+            if (fresh.length === MESSAGE_PAGE_SIZE && next === after) throw new Error('Chat message cursor did not advance')
+            after = next
             setMessages(current => merge(current, fresh))
           }
           setPollError(null)
+          if (fresh.length === MESSAGE_PAGE_SIZE) continue
         } catch (failure) {
           if (signal.aborted) return
           setPollError(failure)
@@ -64,7 +70,7 @@ export default function ChatPanel({ job, finished, agentOffline = false }: Props
       }
     })()
     return () => controller.abort()
-  }, [jobId])
+  }, [jobId, attempt])
 
   const replied = new Set(messages.map(message => message.reply_to).filter(Boolean))
   const unanswered = messages.filter(message => message.role === 'user' && !replied.has(message.message_id))
@@ -113,7 +119,7 @@ export default function ChatPanel({ job, finished, agentOffline = false }: Props
       : agentOffline ? '에이전트 연결 복구를 기다립니다. 서버에 대기 중인 메시지는 그대로 유지됩니다.'
         : job.status === 'queued' ? '서버 작업이 대기 중입니다. 에이전트가 작업을 가져오면 모델 준비와 답변을 시작합니다.'
         : answered.length === 0 ? '런타임과 모델을 준비하고 첫 답변을 만들고 있습니다. 처음 실행할 때는 내려받기 때문에 오래 걸립니다.' : '답변을 만들고 있습니다…'}</p>}
-    {pollError !== null && <ErrorNotice error={pollError} title={finished ? '대화 내용을 가져오지 못했습니다.' : '대화 내용을 가져오지 못했습니다. 계속 다시 시도합니다.'} />}
+    {pollError !== null && <ErrorNotice error={pollError} title={finished ? '대화 내용을 가져오지 못했습니다.' : '대화 내용을 가져오지 못했습니다. 계속 다시 시도합니다.'} onRetry={() => setAttempt(value => value + 1)} />}
     {open ? <>
       <div className="form-field">
         <label htmlFor="chat-message">메시지</label>

@@ -9,7 +9,7 @@ import ModelDiscovery from '../components/ModelDiscovery'
 import RuntimeBadge from '../components/RuntimeBadge'
 import ModelEvidence from '../components/ModelEvidence'
 import type { Preferences } from '../types/preferences'
-import { experienceLabels, priorityLabels, purposeLabels, MIN_CONTEXT_TOKENS } from '../types/preferences'
+import { experienceLabels, priorityLabels, purposeLabels, MIN_CONTEXT_TOKENS, recommendationRequestKey } from '../types/preferences'
 import './RecommendationPage.css'
 
 const tasks: [Workload, string][] = [['inference', '추론'], ['lora', 'LoRA'], ['qlora', 'QLoRA']]
@@ -119,7 +119,7 @@ export default function RecommendationPage({ hostId, reportId, report, preferenc
     api.listDatasets(controller.signal).then(items => setDatasets(items.filter(item => item.active)), error => { if (!controller.signal.aborted) setDatasetError(error) })
     return () => controller.abort()
   }, [training])
-  const request = `${hostId}|${reportId}|${task}|${priority}|${purpose}|${liveSearch}|${training ? JSON.stringify(dataset) : ''}`
+  const request = recommendationRequestKey({ host_id: hostId, report_id: reportId, workload: task, priority, purpose, live_search: liveSearch, dataset })
   const requestKey = `${request}|${attempt}`
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null)
   const error = failure?.key === requestKey ? failure.error : null

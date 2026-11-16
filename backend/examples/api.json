@@ -34,6 +34,13 @@
     "kind": "agent",
     "state": "pending"
   },
+  "RunnerHeartbeat": {
+    "runner_id": "runner-1",
+    "host_id": "host-1",
+    "kind": "agent",
+    "state": "active",
+    "credential_expires_at": "2026-11-08T12:00:00Z"
+  },
   "RunnerRegistration": {
     "runner": {
       "runner_id": "runner-1",

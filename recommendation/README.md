@@ -22,3 +22,11 @@ HW-01(43b2fb9)의 같은 runtime에서 `execution[cell.task].status`를 읽는�
 Cell.backend는 BE Configuration.backend의 실행 프레임워크 이름(llama.cpp, mlx, pytorch 등)이며 backend_version은 독립된 버전이다. 같은 버전이라도 backend가 다르면 근거를 공유하지 않는다. HW runtime의 가속 방식(cpu/metal/cuda 등)은 별도 정보다.
 
 계약 테스트는 BE-01 커밋 1452c2c의 Candidate·JobResult 예제와 HW 실행 상태 스키마를 사용한다. 로컬에서는 test extra를 설치하고 해당 Git 객체가 있어야 한다. CI는 같은 revision을 .contracts에 체크아웃한다.
+
+## 통합된 메모리 계산기
+
+PR #71의 `rec02_memory`, #84의 `rec03_lora_memory`, #86의 `rec04_qlora_memory`를 패키지에 포함한다. 소스의 `schemas/rec0{2,3,4}-*.json`과 fixtures는 각 입력·결과 계약 및 합성 검증 예제다. 실제 배포 모듈은 Pydantic 입력 모델과 `estimate`를 제공한다.
+
+`calculator_trace.evaluate_option`은 현재 REC-08 후보의 모델·런타임·설정·관측·데이터셋을 입력으로 변환하여 실제 `trace.calculators`에 요청과 결과, 원본 PR commit, 기존 메모리 예산을 기록한다. 이 결과는 진단용이며 후보 선택·실측 예산·실행 허가를 바꾸지 않는다. 없는 tensor layout·allocation profile·KV cache dtype은 추측하지 않는다. MLX 8bit LoRA가 일반 REC-03 적용 범위 밖인 경우도 실측된 기존 후보를 부정하지 않고 별도로 표시한다.
+
+실제 CUDA 학습 측정이 없으면 여전히 `training_not_measured`이며 계산 결과만으로 실행 후보를 만들지 않는다. 계산기 fixture·단위 테스트·설치된 wheel smoke는 실장비 학습·VRAM 실측 증거가 아니다.

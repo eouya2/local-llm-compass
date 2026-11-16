@@ -19,7 +19,7 @@ OPERATIONS = [
     ("post", "/agent/install-exchange", m.InstallExchange, m.InstallEnrollment, 200, [], "one_time_secret"),
     ("post", "/runners/{runner_id}/enrollment", m.Enrollment, m.Credential, 200, [], "one_time_secret"),
     ("post", "/runners/{runner_id}/revoke", m.Empty, m.Ack, 200, ["user"], "owner"),
-    ("post", "/runners/{runner_id}/heartbeat", m.Heartbeat, m.Runner, 200, ["agent", "worker"], "runner_scope"),
+    ("post", "/runners/{runner_id}/heartbeat", m.Heartbeat, m.RunnerHeartbeat, 200, ["agent", "worker"], "runner_scope"),
     ("post", "/hosts/{host_id}/diagnostics", m.Empty, m.Diagnostic, 202, ["user"], "owner"),
     ("get", "/hosts/{host_id}/diagnostics/{diagnostic_id}", None, m.Diagnostic, 200, ["user", "agent"], "owner_or_host_scope"),
     ("get", "/hosts/{host_id}/diagnostics", None, list[m.Diagnostic], 200, ["agent"], "host_scope"),

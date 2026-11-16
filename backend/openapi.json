@@ -2228,13 +2228,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Runner"
+                  "$ref": "#/components/schemas/RunnerHeartbeat"
                 },
                 "example": {
                   "runner_id": "runner-1",
                   "host_id": "host-1",
                   "kind": "agent",
-                  "state": "pending"
+                  "state": "active",
+                  "credential_expires_at": "2026-11-08T12:00:00Z"
                 }
               }
             }
@@ -22227,6 +22228,62 @@
           {
             "kind": "agent",
             "name": "Example agent"
+          }
+        ]
+      },
+      "RunnerHeartbeat": {
+        "additionalProperties": false,
+        "properties": {
+          "runner_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Runner Id",
+            "type": "string"
+          },
+          "host_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Host Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "agent",
+              "worker"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "active",
+              "revoked",
+              "offline"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "credential_expires_at": {
+            "format": "date-time",
+            "title": "Credential Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runner_id",
+          "host_id",
+          "kind",
+          "state",
+          "credential_expires_at"
+        ],
+        "title": "RunnerHeartbeat",
+        "type": "object",
+        "examples": [
+          {
+            "runner_id": "runner-1",
+            "host_id": "host-1",
+            "kind": "agent",
+            "state": "active",
+            "credential_expires_at": "2026-11-08T12:00:00Z"
           }
         ]
       },

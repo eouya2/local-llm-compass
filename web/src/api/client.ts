@@ -77,6 +77,11 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, sig
 
 const id = encodeURIComponent
 
+/** Job references, never prompts, tokens or local paths, are safe to keep in navigation URLs. */
+export function isJobId(value: string | null): value is string {
+  return value !== null && /^job_[A-Za-z0-9_-]{1,128}$/.test(value)
+}
+
 export const api = {
   listHosts: (signal?: AbortSignal) => call<Host[]>('GET', '/hosts', undefined, signal),
   getHost: (hostId: string, signal?: AbortSignal) => call<Host>('GET', `/hosts/${id(hostId)}`, undefined, signal),

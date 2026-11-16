@@ -7,6 +7,15 @@ candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → 
 package change's own totals, which already include extra artifacts) → consent → inference job with logs,
 output preview, tokens/sec and GPU offload, or a chat session (대화 모드) with per-reply tokens/sec.
 
+The main menu also opens the contextual Korean guide and owner-scoped job history. History follows
+all job-list pages and can reopen an existing job directly, even if the list request is unavailable.
+Only the selected job ID and view are kept in the URL (`?job=...&view=history`); prompts, credentials
+and local paths are not persisted there. Refreshing a job URL restores status, logs, training results
+or chat without creating another job. Finished conversations drain every 200-message cursor page.
+Evidence export downloads the server's allowlisted JSON manifest, not model weights or adapter bytes.
+Re-execution obtains a fresh diagnosis/recommendation and requires a new plan and consent; it never
+automatically retries a job whose process stop is unconfirmed.
+
 ## API
 
 - `src/api/client.ts` calls the relative base `/api/v1` (see `backend/openapi.json`; the types in

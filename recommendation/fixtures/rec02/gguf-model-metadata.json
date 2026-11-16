@@ -1,0 +1,443 @@
+{
+  "note": "Pinned GGUF header/tensor directory only; whole artifact checksum not independently recomputed.",
+  "models": [
+    {
+      "model_id": "qwen3-0.6b-q8_0",
+      "revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+      "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+      "artifact_bytes": 804753632,
+      "license": "apache-2.0",
+      "parameter_count": 751632384,
+      "tensors": [
+        {
+          "tensor_count": 56,
+          "rows_per_tensor": 1,
+          "elements_per_row": 128,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 57,
+          "rows_per_tensor": 1,
+          "elements_per_row": 1024,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 56,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 1024,
+          "encoding": "q8_0"
+        },
+        {
+          "tensor_count": 28,
+          "rows_per_tensor": 2048,
+          "elements_per_row": 1024,
+          "encoding": "q8_0"
+        },
+        {
+          "tensor_count": 56,
+          "rows_per_tensor": 3072,
+          "elements_per_row": 1024,
+          "encoding": "q8_0"
+        },
+        {
+          "tensor_count": 2,
+          "rows_per_tensor": 151936,
+          "elements_per_row": 1024,
+          "encoding": "q8_0"
+        },
+        {
+          "tensor_count": 28,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 2048,
+          "encoding": "q8_0"
+        },
+        {
+          "tensor_count": 28,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 3072,
+          "encoding": "q8_0"
+        }
+      ],
+      "metadata_reference": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q8_0.gguf",
+      "cache_layout": "dense_gqa",
+      "max_context_tokens": 40960,
+      "layers": 28,
+      "kv_heads": 8,
+      "key_head_dim": 128,
+      "value_head_dim": 128
+    },
+    {
+      "model_id": "qwen3-1.7b-q4_k_m",
+      "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+      "checksum": "sha256:d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+      "artifact_bytes": 1282439264,
+      "license": "apache-2.0",
+      "parameter_count": 2031739904,
+      "tensors": [
+        {
+          "tensor_count": 56,
+          "rows_per_tensor": 1,
+          "elements_per_row": 128,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 57,
+          "rows_per_tensor": 1,
+          "elements_per_row": 2048,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 42,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 2048,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 56,
+          "rows_per_tensor": 2048,
+          "elements_per_row": 2048,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 56,
+          "rows_per_tensor": 6144,
+          "elements_per_row": 2048,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 151936,
+          "elements_per_row": 2048,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 14,
+          "rows_per_tensor": 2048,
+          "elements_per_row": 6144,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 14,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 2048,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 151936,
+          "elements_per_row": 2048,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 14,
+          "rows_per_tensor": 2048,
+          "elements_per_row": 6144,
+          "encoding": "q6_k"
+        }
+      ],
+      "metadata_reference": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf",
+      "cache_layout": "dense_gqa",
+      "max_context_tokens": 40960,
+      "layers": 28,
+      "kv_heads": 8,
+      "key_head_dim": 128,
+      "value_head_dim": 128
+    },
+    {
+      "model_id": "smollm3-3b-q4_k_m",
+      "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
+      "checksum": "sha256:8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
+      "artifact_bytes": 1915305312,
+      "license": "apache-2.0",
+      "parameter_count": 3075098624,
+      "tensors": [
+        {
+          "tensor_count": 73,
+          "rows_per_tensor": 1,
+          "elements_per_row": 2048,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 54,
+          "rows_per_tensor": 512,
+          "elements_per_row": 2048,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 72,
+          "rows_per_tensor": 2048,
+          "elements_per_row": 2048,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 72,
+          "rows_per_tensor": 11008,
+          "elements_per_row": 2048,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 2048,
+          "elements_per_row": 11008,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 512,
+          "elements_per_row": 2048,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 128256,
+          "elements_per_row": 2048,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 2048,
+          "elements_per_row": 11008,
+          "encoding": "q6_k"
+        }
+      ],
+      "metadata_reference": "https://huggingface.co/ggml-org/SmolLM3-3B-GGUF/resolve/4965cb60b150737b68a0408c36aeefb65078f894/SmolLM3-Q4_K_M.gguf",
+      "cache_layout": "dense_gqa",
+      "max_context_tokens": 65536,
+      "layers": 36,
+      "kv_heads": 4,
+      "key_head_dim": 128,
+      "value_head_dim": 128
+    },
+    {
+      "model_id": "qwen3-4b-q4_k_m",
+      "revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
+      "checksum": "sha256:ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
+      "artifact_bytes": 2497280640,
+      "license": "apache-2.0",
+      "parameter_count": 4022468096,
+      "tensors": [
+        {
+          "tensor_count": 72,
+          "rows_per_tensor": 1,
+          "elements_per_row": 128,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 73,
+          "rows_per_tensor": 1,
+          "elements_per_row": 2560,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 54,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 2560,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 36,
+          "rows_per_tensor": 4096,
+          "elements_per_row": 2560,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 72,
+          "rows_per_tensor": 9728,
+          "elements_per_row": 2560,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 36,
+          "rows_per_tensor": 2560,
+          "elements_per_row": 4096,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 2560,
+          "elements_per_row": 9728,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 2560,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 151936,
+          "elements_per_row": 2560,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 2560,
+          "elements_per_row": 9728,
+          "encoding": "q6_k"
+        }
+      ],
+      "metadata_reference": "https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf",
+      "cache_layout": "dense_gqa",
+      "max_context_tokens": 40960,
+      "layers": 36,
+      "kv_heads": 8,
+      "key_head_dim": 128,
+      "value_head_dim": 128
+    },
+    {
+      "model_id": "qwen3-8b-q4_k_m",
+      "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+      "checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "artifact_bytes": 5027783488,
+      "license": "apache-2.0",
+      "parameter_count": 8190735360,
+      "tensors": [
+        {
+          "tensor_count": 72,
+          "rows_per_tensor": 1,
+          "elements_per_row": 128,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 73,
+          "rows_per_tensor": 1,
+          "elements_per_row": 4096,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 54,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 4096,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 72,
+          "rows_per_tensor": 4096,
+          "elements_per_row": 4096,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 72,
+          "rows_per_tensor": 12288,
+          "elements_per_row": 4096,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 151936,
+          "elements_per_row": 4096,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 4096,
+          "elements_per_row": 12288,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 4096,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 151936,
+          "elements_per_row": 4096,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 18,
+          "rows_per_tensor": 4096,
+          "elements_per_row": 12288,
+          "encoding": "q6_k"
+        }
+      ],
+      "metadata_reference": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+      "cache_layout": "dense_gqa",
+      "max_context_tokens": 40960,
+      "layers": 36,
+      "kv_heads": 8,
+      "key_head_dim": 128,
+      "value_head_dim": 128
+    },
+    {
+      "model_id": "qwen3-14b-q4_k_m",
+      "revision": "af3732ec4e23a1dfff21a0479cd3545ace763e38",
+      "checksum": "sha256:5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb",
+      "artifact_bytes": 9001753376,
+      "license": "apache-2.0",
+      "parameter_count": 14768307200,
+      "tensors": [
+        {
+          "tensor_count": 80,
+          "rows_per_tensor": 1,
+          "elements_per_row": 128,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 81,
+          "rows_per_tensor": 1,
+          "elements_per_row": 5120,
+          "encoding": "f32"
+        },
+        {
+          "tensor_count": 60,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 5120,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 80,
+          "rows_per_tensor": 5120,
+          "elements_per_row": 5120,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 80,
+          "rows_per_tensor": 17408,
+          "elements_per_row": 5120,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 151936,
+          "elements_per_row": 5120,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 20,
+          "rows_per_tensor": 5120,
+          "elements_per_row": 17408,
+          "encoding": "q4_k"
+        },
+        {
+          "tensor_count": 20,
+          "rows_per_tensor": 1024,
+          "elements_per_row": 5120,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 151936,
+          "elements_per_row": 5120,
+          "encoding": "q6_k"
+        },
+        {
+          "tensor_count": 20,
+          "rows_per_tensor": 5120,
+          "elements_per_row": 17408,
+          "encoding": "q6_k"
+        }
+      ],
+      "metadata_reference": "https://huggingface.co/ggml-org/Qwen3-14B-GGUF/resolve/af3732ec4e23a1dfff21a0479cd3545ace763e38/Qwen3-14B-Q4_K_M.gguf",
+      "cache_layout": "dense_gqa",
+      "max_context_tokens": 40960,
+      "layers": 40,
+      "kv_heads": 8,
+      "key_head_dim": 128,
+      "value_head_dim": 128
+    }
+  ]
+}

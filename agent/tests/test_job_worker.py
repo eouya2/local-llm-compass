@@ -186,7 +186,7 @@ def backend():
             if self.path.endswith("/heartbeat"):
                 state.heartbeats += 1
                 return self.reply(200, {"runner_id": "runner-1", "host_id": "host-1",
-                                        "kind": "agent", "state": "active"})
+                                        "kind": "agent", "state": "active", "credential_expires_at": stamp(3600)})
             match = re.fullmatch(r"/api/v1/(?:runners/runner-1/jobs/(claim)|jobs/([^/]+)/(lease|events|logs|result))",
                                  self.path)
             kind = "claim" if match[1] else {"lease": "renew", "events": "event"}.get(match[3], match[3])

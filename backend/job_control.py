@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime
 import json
+import logging
 import re
 from typing import Annotated
 from uuid import uuid4
@@ -634,7 +635,7 @@ def list_logs(job_id: m.ID, actor: c.Actor, limit: int = Query(50, ge=1, le=100)
 
 
 def expire_leases(connection, limit=25):
-    """Trusted one-shot sweep. A deadline supplies no evidence that a process stopped."""
+    """Trusted bounded sweep. A deadline supplies no evidence that a process stopped."""
     leases = c.execute(connection, """SELECT l.id,l.job_id,j.owner_id FROM leases l
         JOIN jobs j ON j.id=l.job_id WHERE l.released_at IS NULL AND l.expires_at<=clock_timestamp()
           AND j.status IN ('queued','running') ORDER BY l.expires_at,l.id
@@ -647,6 +648,19 @@ def expire_leases(connection, limit=25):
                    confirmed_stop=False, failure_code="LEASE_EXPIRED")
         audit(connection, job["owner_id"], "job.timed_out", job["id"], uuid4())
     return len(leases)
+
+
+def lease_sweep_loop(stop, interval):
+    """Run one bounded transaction per interval, retrying failures without claiming success."""
+    while not stop.is_set():
+        try:
+            with c.db_transaction() as connection:
+                expire_leases(connection)
+        except Exception:
+            # DB diagnostics can contain connection secrets; keep the operational message fixed.
+            logging.getLogger(__name__).error("Lease expiry sweep failed; retrying on next interval")
+        if stop.wait(interval):
+            break
 
 
 if __name__ == "__main__":

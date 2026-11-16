@@ -28,7 +28,8 @@ def credential(**overrides):
 
 
 def runner(**overrides):
-    value = {"host_id": "host-1", "runner_id": "runner-1", "kind": "agent", "state": "active"}
+    value = {"host_id": "host-1", "runner_id": "runner-1", "kind": "agent", "state": "active",
+             "credential_expires_at": "2099-01-01T00:00:00Z"}
     value.update(overrides)
     return value
 
@@ -349,7 +350,8 @@ def test_expiry_prevents_network_request(endpoint, monkeypatch):
 
 def test_expiry_during_response_cannot_mark_connected(endpoint, monkeypatch):
     expiry = datetime.now(timezone.utc) + timedelta(hours=1)
-    target = endpoint({"payload": credential(expires_at=expiry.isoformat())}, {"payload": runner()})
+    target = endpoint({"payload": credential(expires_at=expiry.isoformat())},
+                      {"payload": runner(credential_expires_at=expiry.isoformat())})
     client = client_at(target)
     client.enroll(SECRET)
     stamps = iter([expiry - timedelta(seconds=1), expiry])
@@ -447,7 +449,7 @@ def test_invalid_response_request_id_is_rejected(endpoint, headers):
     assert_failure("invalid_response", lambda: client_at(target).enroll(SECRET), 200)
 
 
-def test_service_credential_resume_has_no_enrollment_or_implicit_renewal(endpoint, monkeypatch):
+def test_service_resume_renews_only_after_authenticated_heartbeat(endpoint, monkeypatch):
     target = endpoint({"payload": runner()})
     client = client_at(target)
     saved = credential()
@@ -458,6 +460,32 @@ def test_service_credential_resume_has_no_enrollment_or_implicit_renewal(endpoin
     monkeypatch.setattr(connection, "_utcnow", lambda: client.expires_at)
     assert_failure("credential_expired", client.credential)
     assert client.expires_at is None
+
+
+def test_renewal_allows_requests_after_original_deadline(endpoint, monkeypatch):
+    original = datetime.now(timezone.utc) + timedelta(minutes=1)
+    renewed = original + timedelta(hours=1)
+    target = endpoint({"payload": credential(expires_at=original.isoformat())},
+                      {"payload": runner(credential_expires_at=renewed.isoformat())},
+                      {"payload": runner(credential_expires_at=renewed.isoformat())})
+    client = client_at(target)
+    client.enroll(SECRET)
+    client.heartbeat()
+    monkeypatch.setattr(connection, "_utcnow", lambda: original + timedelta(seconds=1))
+    client.heartbeat()
+    assert client.expires_at == renewed
+    assert client.credential()["access_token"] == TOKEN
+
+
+@pytest.mark.parametrize("expiry", ["not-a-date", "2099-01-01T00:00:00", "2000-01-01T00:00:00Z", None])
+def test_invalid_renewal_drops_credential(endpoint, expiry):
+    target = endpoint({"payload": credential()}, {"payload": runner(credential_expires_at=expiry)})
+    client = client_at(target)
+    client.enroll(SECRET)
+    with pytest.raises(ConnectionFailure):
+        client.heartbeat()
+    assert client.expires_at is None
+    assert_failure("auth_required", client.credential)
 
 
 @pytest.mark.parametrize("reply,limit,code,status", [

@@ -16,7 +16,7 @@ BE-03 브랜치의 catalog 구현/실DB 테스트와 인증 공급자 미연결 
 - runner 등록은 host 소유 사용자만 가능하다. 서버는 host에 묶인 일회용 enrollment secret(최소 256bit 무작위, 해시 저장, 10분 만료 제안)을 반환한다.
 - `/runners/{runner_id}/enrollment`만 Bearer 대신 본문 secret으로 인증한다. 공개 등록 아님. 소유자가 로컬 runner에 전달한 secret을 1회 원자적으로 소비하고 1시간 만료 scoped credential을 발급한다. 만료/사용됨/잘못됨 모두 401. 인증 성공 전 runner 존재 여부를 노출하지 않는다.
 - enrollment 응답 유실 시 자동 재사용하지 않고 소유자가 기존 runner를 폐기하고 새로 등록한다. secret/credential 응답은 no-store, 로그 금지.
-- credential 갱신은 M1에서 소유자 재등록 방식으로 제한한다. revoke 즉시 token·배정 lease를 무효화하고, 해당 runner의 이후 요청은 401. 작업 정리는 아래 연결 끊김 규칙 적용.
+- 유효한 heartbeat는 같은 scoped access token의 만료를 연장하고 `credential_expires_at`을 반환한다. 동일 key 재생은 재연장하지 않는다. 만료·폐기 후에는 소유자 재등록이 필요하다. revoke 즉시 token·배정 lease를 무효화하고 해당 runner의 이후 요청은 401이다. 작업 정리는 아래 연결 끊김 규칙을 적용한다.
 - user 토큰은 runner API에, agent/worker 토큰은 사용자 API에 사용할 수 없다. role/scope 오류 403.
 - runner lifecycle 브랜치는 scoped agent/worker credential의 발급·검증·폐기와 heartbeat를 구현한다. 사용자 로그인·검증기는 연동 대기 중이며 미검증 사용자 Bearer에는 501을 반환한다. 구현 및 설정은 [RUNNER_LIFECYCLE.md](RUNNER_LIFECYCLE.md)를 따른다.
 

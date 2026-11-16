@@ -18,6 +18,7 @@ type Props = {
   consent: Consent
   onChangeCandidate: () => void
   onRediagnose: () => void
+  onCreated?: (jobId: string) => void
 }
 
 const TERMINAL: JobStatus[] = ['succeeded', 'failed', 'cancelled', 'timed_out']
@@ -40,7 +41,7 @@ function Metric({ label, value, unit }: { label: string; value: string | undefin
   return <div className="job-metric"><span>{label}</span><strong>{known ? value : '확인되지 않음'}{known && unit ? <small> {unit}</small> : null}</strong></div>
 }
 
-export default function JobPage({ hostId, recommendation, candidate, plan, consent, onChangeCandidate, onRediagnose }: Props) {
+export default function JobPage({ hostId, recommendation, candidate, plan, consent, onChangeCandidate, onRediagnose, onCreated }: Props) {
   const replyLimit = Math.min(1024, Math.floor(candidate.configuration.context_length / 4))
   const [mode, setMode] = useState<JobMode>('single')
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT)
@@ -175,6 +176,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       creationRequest.current = null
       setPendingCreation(null)
       setJob(created)
+      onCreated?.(created.job_id)
       setSubmitting(false)
       void monitor(created)
     } catch (failure) {

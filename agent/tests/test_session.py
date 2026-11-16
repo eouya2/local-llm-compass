@@ -50,7 +50,8 @@ def endpoint():
                 if self.headers.get("Authorization") != "Bearer " + token:
                     code = 401
                 response = {"runner_id": "runner-1", "host_id": "host-1",
-                            "kind": "agent", "state": "active"}
+                            "kind": "agent", "state": "active",
+                            "credential_expires_at": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()}
             if code != 200:
                 response = {"code": "NOT_IMPLEMENTED" if code == 501 else "UNAUTHENTICATED",
                             "message": token, "request_id": "00000000-0000-4000-8000-000000000001"}

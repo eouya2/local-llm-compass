@@ -6,7 +6,7 @@ import { mockApi } from './test/mockApi'
 import { capability, consent, logs, onlineHost, plan, readyRecommendation, succeededJob, succeededResult } from './test/fixtures'
 
 beforeEach(() => { timing.pollMs = 1 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/') })
 
 function next() { fireEvent.click(screen.getByRole('button', { name: '다음 →' })) }
 function select(name: string) { fireEvent.click(screen.getByRole('radio', { name: new RegExp('^' + name) })) }

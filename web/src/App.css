@@ -128,6 +128,11 @@ footer { color: var(--muted); font-size: 11px; margin-top: 24px; }
 /* API-wired flow: connection, diagnosis, plan and job screens reuse the card/info-row look above. */
 .topbar { justify-content: space-between; }
 .topbar-host { color: var(--muted); font-size: 11px; }
+.app-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.app-nav button { padding: 6px 10px; font-size: 12px; }
+.app-nav button[aria-current="page"] { color: var(--primary); border-color: var(--primary); }
+.flow-body[hidden] { display: none; }
+@media (max-width: 760px) { .topbar { min-height: 48px; height: auto; flex-wrap: wrap; gap: 10px; padding-top: 10px; padding-bottom: 10px; } }
 textarea { color: #172033; background: white; border: 1px solid #dce0e5; border-radius: 6px; padding: 9px 11px; font: inherit; font-size: 13px; width: 100%; resize: vertical; }
 textarea:disabled, input:disabled { background: #f8f9fb; color: #8a929f; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }

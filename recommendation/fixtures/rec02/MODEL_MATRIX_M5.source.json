@@ -1,0 +1,1582 @@
+{
+  "schema_version": "hw05-model-matrix-v1",
+  "recorded_at": "2026-11-13T09:02:37Z",
+  "scope": "development measurement on the labelled machine only; not valid for others",
+  "machine_label": "apple-m5-max-128gb",
+  "host": {
+    "os": "macos",
+    "os_version": "27.2",
+    "architecture": "aarch64",
+    "cpu_model": "Apple M5 Max",
+    "physical_cores": 18,
+    "logical_cpus": 18,
+    "ram_total_bytes": 137438953472,
+    "python": "3.13.13"
+  },
+  "runtime": {
+    "name": "llama.cpp",
+    "version": "b12110",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz",
+    "sha256": "4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+    "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+    "pin_file": "cpu-smoke-b12110-macos-arm64.json",
+    "executable": "llama-completion"
+  },
+  "parameters": {
+    "threads": 18,
+    "max_tokens": 128,
+    "seed": 1,
+    "contexts": [
+      2048,
+      8192
+    ],
+    "repeats": 3,
+    "prompt_sha256": "1b6ac1767401bac46a8b2177e8ed945c9b9c60ffc1020a57e31bea65fed20824",
+    "argv_first_context": [
+      "llama-completion",
+      "--model",
+      "<model.gguf>",
+      "--file",
+      "<prompt.txt>",
+      "--n-predict",
+      "128",
+      "--ctx-size",
+      "2048",
+      "--batch-size",
+      "512",
+      "--ubatch-size",
+      "512",
+      "--log-verbosity",
+      "4",
+      "--threads",
+      "18",
+      "--threads-batch",
+      "18",
+      "--seed",
+      "1",
+      "--device",
+      "none",
+      "--gpu-layers",
+      "0",
+      "--no-op-offload",
+      "--fit",
+      "off",
+      "--offline",
+      "--no-conversation",
+      "--no-display-prompt",
+      "--simple-io",
+      "--no-warmup",
+      "--no-escape"
+    ],
+    "notes": [
+      "CPU only: --device none --gpu-layers 0",
+      "weights are memory-mapped (llama.cpp default)",
+      "peak_rss_bytes is ru_maxrss of the llama process (wait4)",
+      "load_ms is llama.cpp's own 'load time' perf line",
+      "summary: max peak RSS, median throughput over samples"
+    ]
+  },
+  "models": [
+    {
+      "id": "qwen3-0.6b-q8_0",
+      "repo": "ggml-org/Qwen3-0.6B-GGUF",
+      "file": "Qwen3-0.6B-Q8_0.gguf",
+      "revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+      "bytes": 804753632,
+      "sha256": "361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+      "license": "apache-2.0"
+    },
+    {
+      "id": "qwen3-1.7b-q4_k_m",
+      "repo": "ggml-org/Qwen3-1.7B-GGUF",
+      "file": "Qwen3-1.7B-Q4_K_M.gguf",
+      "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+      "bytes": 1282439264,
+      "sha256": "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+      "license": "apache-2.0"
+    },
+    {
+      "id": "smollm3-3b-q4_k_m",
+      "repo": "ggml-org/SmolLM3-3B-GGUF",
+      "file": "SmolLM3-Q4_K_M.gguf",
+      "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
+      "bytes": 1915305312,
+      "sha256": "8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
+      "license": "apache-2.0"
+    },
+    {
+      "id": "qwen3-4b-q4_k_m",
+      "repo": "ggml-org/Qwen3-4B-GGUF",
+      "file": "Qwen3-4B-Q4_K_M.gguf",
+      "revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
+      "bytes": 2497280640,
+      "sha256": "ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
+      "license": "apache-2.0"
+    },
+    {
+      "id": "qwen3-8b-q4_k_m",
+      "repo": "Qwen/Qwen3-8B-GGUF",
+      "file": "Qwen3-8B-Q4_K_M.gguf",
+      "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+      "bytes": 5027783488,
+      "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "license": "apache-2.0"
+    },
+    {
+      "id": "qwen3-14b-q4_k_m",
+      "repo": "ggml-org/Qwen3-14B-GGUF",
+      "file": "Qwen3-14B-Q4_K_M.gguf",
+      "revision": "af3732ec4e23a1dfff21a0479cd3545ace763e38",
+      "bytes": 9001753376,
+      "sha256": "5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb",
+      "license": "apache-2.0"
+    }
+  ],
+  "results": [
+    {
+      "model": "qwen3-0.6b-q8_0",
+      "downloaded_bytes": 0,
+      "cache_hit": true,
+      "fetch_seconds": 0.3,
+      "runs": [
+        {
+          "context_tokens": 2048,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 1648803840,
+            "peak_rss_bytes_min": 1647968256,
+            "load_ms_median": 92.01,
+            "load_ms_range": [
+              70.13,
+              509.03
+            ],
+            "prompt_tokens_per_second_median": 1440.76,
+            "prompt_tokens_per_second_range": [
+              259.56,
+              1893.26
+            ],
+            "eval_tokens_per_second_median": 83.11,
+            "eval_tokens_per_second_range": [
+              78.36,
+              87.18
+            ],
+            "wall_seconds_median": 2.137,
+            "wall_seconds_range": [
+              2.008,
+              3.105
+            ],
+            "load_average_1m_before_median": 10.77,
+            "load_average_1m_before_range": [
+              9.97,
+              10.77
+            ],
+            "model_buffer_mib": 761.55,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 157.65,
+              "CPU_REPACK": 603.9
+            },
+            "kv_buffer_mib": 224.0,
+            "compute_buffer_mib": 310.77,
+            "output_bytes": 611
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 3.105,
+              "peak_rss_bytes": 1648803840,
+              "user_cpu_seconds": 35.265,
+              "system_cpu_seconds": 0.254,
+              "output_bytes": 611,
+              "load_average_1m_before": 9.97,
+              "load_ms": 509.03,
+              "prompt_ms": 508.56,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 259.56,
+              "eval_ms": 1528.13,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 83.11,
+              "model_buffer_mib": 761.55,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 157.65,
+                "CPU_REPACK": 603.9
+              },
+              "kv_buffer_mib": 224.0,
+              "compute_buffer_mib": 310.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.137,
+              "peak_rss_bytes": 1648115712,
+              "user_cpu_seconds": 29.3,
+              "system_cpu_seconds": 0.208,
+              "output_bytes": 611,
+              "load_average_1m_before": 10.77,
+              "load_ms": 70.13,
+              "prompt_ms": 69.72,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 1893.26,
+              "eval_ms": 1620.82,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 78.36,
+              "model_buffer_mib": 761.55,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 157.65,
+                "CPU_REPACK": 603.9
+              },
+              "kv_buffer_mib": 224.0,
+              "compute_buffer_mib": 310.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.008,
+              "peak_rss_bytes": 1647968256,
+              "user_cpu_seconds": 27.144,
+              "system_cpu_seconds": 0.219,
+              "output_bytes": 611,
+              "load_average_1m_before": 10.77,
+              "load_ms": 92.01,
+              "prompt_ms": 91.62,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 1440.76,
+              "eval_ms": 1456.68,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 87.18,
+              "model_buffer_mib": 761.55,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 157.65,
+                "CPU_REPACK": 603.9
+              },
+              "kv_buffer_mib": 224.0,
+              "compute_buffer_mib": 310.77
+            }
+          ]
+        },
+        {
+          "context_tokens": 8192,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 2354495488,
+            "peak_rss_bytes_min": 2352513024,
+            "load_ms_median": 82.97,
+            "load_ms_range": [
+              60.02,
+              99.77
+            ],
+            "prompt_tokens_per_second_median": 1598.82,
+            "prompt_tokens_per_second_range": [
+              1328.24,
+              2213.91
+            ],
+            "eval_tokens_per_second_median": 81.16,
+            "eval_tokens_per_second_range": [
+              80.74,
+              84.91
+            ],
+            "wall_seconds_median": 2.161,
+            "wall_seconds_range": [
+              2.061,
+              2.167
+            ],
+            "load_average_1m_before_median": 10.07,
+            "load_average_1m_before_range": [
+              10.07,
+              10.07
+            ],
+            "model_buffer_mib": 761.55,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 157.65,
+              "CPU_REPACK": 603.9
+            },
+            "kv_buffer_mib": 896.0,
+            "compute_buffer_mib": 316.77,
+            "output_bytes": 611
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.167,
+              "peak_rss_bytes": 2352513024,
+              "user_cpu_seconds": 29.005,
+              "system_cpu_seconds": 0.257,
+              "output_bytes": 611,
+              "load_average_1m_before": 10.07,
+              "load_ms": 99.77,
+              "prompt_ms": 99.38,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 1328.24,
+              "eval_ms": 1564.73,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 81.16,
+              "model_buffer_mib": 761.55,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 157.65,
+                "CPU_REPACK": 603.9
+              },
+              "kv_buffer_mib": 896.0,
+              "compute_buffer_mib": 316.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.161,
+              "peak_rss_bytes": 2354495488,
+              "user_cpu_seconds": 28.964,
+              "system_cpu_seconds": 0.252,
+              "output_bytes": 611,
+              "load_average_1m_before": 10.07,
+              "load_ms": 82.97,
+              "prompt_ms": 82.56,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 1598.82,
+              "eval_ms": 1572.96,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 80.74,
+              "model_buffer_mib": 761.55,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 157.65,
+                "CPU_REPACK": 603.9
+              },
+              "kv_buffer_mib": 896.0,
+              "compute_buffer_mib": 316.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.061,
+              "peak_rss_bytes": 2353053696,
+              "user_cpu_seconds": 27.256,
+              "system_cpu_seconds": 0.255,
+              "output_bytes": 611,
+              "load_average_1m_before": 10.07,
+              "load_ms": 60.02,
+              "prompt_ms": 59.62,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 2213.91,
+              "eval_ms": 1495.65,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 84.91,
+              "model_buffer_mib": 761.55,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 157.65,
+                "CPU_REPACK": 603.9
+              },
+              "kv_buffer_mib": 896.0,
+              "compute_buffer_mib": 316.77
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "qwen3-1.7b-q4_k_m",
+      "downloaded_bytes": 0,
+      "cache_hit": true,
+      "fetch_seconds": 0.5,
+      "runs": [
+        {
+          "context_tokens": 2048,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 2519433216,
+            "peak_rss_bytes_min": 2516189184,
+            "load_ms_median": 191.63,
+            "load_ms_range": [
+              191.28,
+              1257.67
+            ],
+            "prompt_tokens_per_second_median": 690.34,
+            "prompt_tokens_per_second_range": [
+              105.0,
+              692.81
+            ],
+            "eval_tokens_per_second_median": 63.72,
+            "eval_tokens_per_second_range": [
+              46.67,
+              64.2
+            ],
+            "wall_seconds_median": 2.883,
+            "wall_seconds_range": [
+              2.867,
+              4.676
+            ],
+            "load_average_1m_before_median": 13.31,
+            "load_average_1m_before_range": [
+              12.38,
+              13.31
+            ],
+            "model_buffer_mib": 1217.45,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 167.49,
+              "CPU_REPACK": 1049.96
+            },
+            "kv_buffer_mib": 224.0,
+            "compute_buffer_mib": 318.77,
+            "output_bytes": 603
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 4.676,
+              "peak_rss_bytes": 2516926464,
+              "user_cpu_seconds": 66.67,
+              "system_cpu_seconds": 0.346,
+              "output_bytes": 603,
+              "load_average_1m_before": 12.38,
+              "load_ms": 1257.67,
+              "prompt_ms": 1257.18,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 105.0,
+              "eval_ms": 2721.05,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 46.67,
+              "model_buffer_mib": 1217.45,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 167.49,
+                "CPU_REPACK": 1049.96
+              },
+              "kv_buffer_mib": 224.0,
+              "compute_buffer_mib": 318.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.883,
+              "peak_rss_bytes": 2516189184,
+              "user_cpu_seconds": 38.358,
+              "system_cpu_seconds": 0.274,
+              "output_bytes": 603,
+              "load_average_1m_before": 13.31,
+              "load_ms": 191.28,
+              "prompt_ms": 190.53,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 692.81,
+              "eval_ms": 1992.98,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 63.72,
+              "model_buffer_mib": 1217.45,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 167.49,
+                "CPU_REPACK": 1049.96
+              },
+              "kv_buffer_mib": 224.0,
+              "compute_buffer_mib": 318.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.867,
+              "peak_rss_bytes": 2519433216,
+              "user_cpu_seconds": 37.967,
+              "system_cpu_seconds": 0.276,
+              "output_bytes": 603,
+              "load_average_1m_before": 13.31,
+              "load_ms": 191.63,
+              "prompt_ms": 191.21,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 690.34,
+              "eval_ms": 1978.09,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 64.2,
+              "model_buffer_mib": 1217.45,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 167.49,
+                "CPU_REPACK": 1049.96
+              },
+              "kv_buffer_mib": 224.0,
+              "compute_buffer_mib": 318.77
+            }
+          ]
+        },
+        {
+          "context_tokens": 8192,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 3212607488,
+            "peak_rss_bytes_min": 3211083776,
+            "load_ms_median": 234.85,
+            "load_ms_range": [
+              209.32,
+              589.39
+            ],
+            "prompt_tokens_per_second_median": 563.29,
+            "prompt_tokens_per_second_range": [
+              224.11,
+              631.82
+            ],
+            "eval_tokens_per_second_median": 63.88,
+            "eval_tokens_per_second_range": [
+              57.3,
+              66.91
+            ],
+            "wall_seconds_median": 2.961,
+            "wall_seconds_range": [
+              2.846,
+              3.544
+            ],
+            "load_average_1m_before_median": 13.66,
+            "load_average_1m_before_range": [
+              12.41,
+              13.66
+            ],
+            "model_buffer_mib": 1217.45,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 167.49,
+              "CPU_REPACK": 1049.96
+            },
+            "kv_buffer_mib": 896.0,
+            "compute_buffer_mib": 328.77,
+            "output_bytes": 603
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.961,
+              "peak_rss_bytes": 3211083776,
+              "user_cpu_seconds": 39.057,
+              "system_cpu_seconds": 0.304,
+              "output_bytes": 603,
+              "load_average_1m_before": 12.41,
+              "load_ms": 234.85,
+              "prompt_ms": 234.34,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 563.29,
+              "eval_ms": 1988.1,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 63.88,
+              "model_buffer_mib": 1217.45,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 167.49,
+                "CPU_REPACK": 1049.96
+              },
+              "kv_buffer_mib": 896.0,
+              "compute_buffer_mib": 328.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 2.846,
+              "peak_rss_bytes": 3211657216,
+              "user_cpu_seconds": 37.197,
+              "system_cpu_seconds": 0.303,
+              "output_bytes": 603,
+              "load_average_1m_before": 13.66,
+              "load_ms": 209.32,
+              "prompt_ms": 208.92,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 631.82,
+              "eval_ms": 1898.0,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 66.91,
+              "model_buffer_mib": 1217.45,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 167.49,
+                "CPU_REPACK": 1049.96
+              },
+              "kv_buffer_mib": 896.0,
+              "compute_buffer_mib": 328.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 3.544,
+              "peak_rss_bytes": 3212607488,
+              "user_cpu_seconds": 48.621,
+              "system_cpu_seconds": 0.313,
+              "output_bytes": 603,
+              "load_average_1m_before": 13.66,
+              "load_ms": 589.39,
+              "prompt_ms": 588.99,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 224.11,
+              "eval_ms": 2216.34,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 57.3,
+              "model_buffer_mib": 1217.45,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 167.49,
+                "CPU_REPACK": 1049.96
+              },
+              "kv_buffer_mib": 896.0,
+              "compute_buffer_mib": 328.77
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "smollm3-3b-q4_k_m",
+      "downloaded_bytes": 0,
+      "cache_hit": true,
+      "fetch_seconds": 0.7,
+      "runs": [
+        {
+          "context_tokens": 2048,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 4130324480,
+            "peak_rss_bytes_min": 4129128448,
+            "load_ms_median": 425.93,
+            "load_ms_range": [
+              399.38,
+              427.29
+            ],
+            "prompt_tokens_per_second_median": 310.24,
+            "prompt_tokens_per_second_range": [
+              309.31,
+              330.97
+            ],
+            "eval_tokens_per_second_median": 42.98,
+            "eval_tokens_per_second_range": [
+              40.79,
+              44.53
+            ],
+            "wall_seconds_median": 4.477,
+            "wall_seconds_range": [
+              4.348,
+              4.704
+            ],
+            "load_average_1m_before_median": 15.94,
+            "load_average_1m_before_range": [
+              14.8,
+              16.83
+            ],
+            "model_buffer_mib": 2024.75,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 206.22,
+              "CPU_REPACK": 1818.53
+            },
+            "kv_buffer_mib": 144.0,
+            "compute_buffer_mib": 272.52,
+            "output_bytes": 654
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 4.477,
+              "peak_rss_bytes": 4129128448,
+              "user_cpu_seconds": 59.153,
+              "system_cpu_seconds": 0.345,
+              "output_bytes": 654,
+              "load_average_1m_before": 14.8,
+              "load_ms": 427.29,
+              "prompt_ms": 426.75,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 309.31,
+              "eval_ms": 2954.84,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 42.98,
+              "model_buffer_mib": 2024.75,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 206.22,
+                "CPU_REPACK": 1818.53
+              },
+              "kv_buffer_mib": 144.0,
+              "compute_buffer_mib": 272.52
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 4.348,
+              "peak_rss_bytes": 4129308672,
+              "user_cpu_seconds": 57.251,
+              "system_cpu_seconds": 0.338,
+              "output_bytes": 654,
+              "load_average_1m_before": 15.94,
+              "load_ms": 399.38,
+              "prompt_ms": 398.82,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 330.97,
+              "eval_ms": 2851.91,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 44.53,
+              "model_buffer_mib": 2024.75,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 206.22,
+                "CPU_REPACK": 1818.53
+              },
+              "kv_buffer_mib": 144.0,
+              "compute_buffer_mib": 272.52
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 4.704,
+              "peak_rss_bytes": 4130324480,
+              "user_cpu_seconds": 61.894,
+              "system_cpu_seconds": 0.351,
+              "output_bytes": 654,
+              "load_average_1m_before": 16.83,
+              "load_ms": 425.93,
+              "prompt_ms": 425.47,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 310.24,
+              "eval_ms": 3113.41,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 40.79,
+              "model_buffer_mib": 2024.75,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 206.22,
+                "CPU_REPACK": 1818.53
+              },
+              "kv_buffer_mib": 144.0,
+              "compute_buffer_mib": 272.52
+            }
+          ]
+        },
+        {
+          "context_tokens": 8192,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 4583702528,
+            "peak_rss_bytes_min": 4580655104,
+            "load_ms_median": 432.6,
+            "load_ms_range": [
+              429.53,
+              490.72
+            ],
+            "prompt_tokens_per_second_median": 305.53,
+            "prompt_tokens_per_second_range": [
+              269.28,
+              307.64
+            ],
+            "eval_tokens_per_second_median": 39.99,
+            "eval_tokens_per_second_range": [
+              28.11,
+              42.43
+            ],
+            "wall_seconds_median": 4.805,
+            "wall_seconds_range": [
+              4.55,
+              6.155
+            ],
+            "load_average_1m_before_median": 17.64,
+            "load_average_1m_before_range": [
+              17.0,
+              17.99
+            ],
+            "model_buffer_mib": 2024.75,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 206.22,
+              "CPU_REPACK": 1818.53
+            },
+            "kv_buffer_mib": 576.0,
+            "compute_buffer_mib": 278.52,
+            "output_bytes": 654
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 4.55,
+              "peak_rss_bytes": 4581163008,
+              "user_cpu_seconds": 60.161,
+              "system_cpu_seconds": 0.358,
+              "output_bytes": 654,
+              "load_average_1m_before": 17.0,
+              "load_ms": 432.6,
+              "prompt_ms": 432.04,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 305.53,
+              "eval_ms": 2993.01,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 42.43,
+              "model_buffer_mib": 2024.75,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 206.22,
+                "CPU_REPACK": 1818.53
+              },
+              "kv_buffer_mib": 576.0,
+              "compute_buffer_mib": 278.52
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 4.805,
+              "peak_rss_bytes": 4583702528,
+              "user_cpu_seconds": 63.833,
+              "system_cpu_seconds": 0.382,
+              "output_bytes": 654,
+              "load_average_1m_before": 17.64,
+              "load_ms": 490.72,
+              "prompt_ms": 490.19,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 269.28,
+              "eval_ms": 3175.95,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 39.99,
+              "model_buffer_mib": 2024.75,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 206.22,
+                "CPU_REPACK": 1818.53
+              },
+              "kv_buffer_mib": 576.0,
+              "compute_buffer_mib": 278.52
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 6.155,
+              "peak_rss_bytes": 4580655104,
+              "user_cpu_seconds": 85.233,
+              "system_cpu_seconds": 0.404,
+              "output_bytes": 654,
+              "load_average_1m_before": 17.99,
+              "load_ms": 429.53,
+              "prompt_ms": 429.07,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 307.64,
+              "eval_ms": 4518.77,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 28.11,
+              "model_buffer_mib": 2024.75,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 206.22,
+                "CPU_REPACK": 1818.53
+              },
+              "kv_buffer_mib": 576.0,
+              "compute_buffer_mib": 278.52
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "qwen3-4b-q4_k_m",
+      "downloaded_bytes": 0,
+      "cache_hit": true,
+      "fetch_seconds": 0.9,
+      "runs": [
+        {
+          "context_tokens": 2048,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 5434933248,
+            "peak_rss_bytes_min": 5433589760,
+            "load_ms_median": 527.02,
+            "load_ms_range": [
+              517.44,
+              547.21
+            ],
+            "prompt_tokens_per_second_median": 250.66,
+            "prompt_tokens_per_second_range": [
+              241.4,
+              255.3
+            ],
+            "eval_tokens_per_second_median": 33.87,
+            "eval_tokens_per_second_range": [
+              33.04,
+              36.25
+            ],
+            "wall_seconds_median": 5.675,
+            "wall_seconds_range": [
+              5.424,
+              5.797
+            ],
+            "load_average_1m_before_median": 18.23,
+            "load_average_1m_before_range": [
+              17.99,
+              18.29
+            ],
+            "model_buffer_mib": 2680.17,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 305.01,
+              "CPU_REPACK": 2375.16
+            },
+            "kv_buffer_mib": 288.0,
+            "compute_buffer_mib": 323.77,
+            "output_bytes": 661
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 5.424,
+              "peak_rss_bytes": 5434245120,
+              "user_cpu_seconds": 70.959,
+              "system_cpu_seconds": 0.446,
+              "output_bytes": 661,
+              "load_average_1m_before": 17.99,
+              "load_ms": 527.02,
+              "prompt_ms": 526.61,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 250.66,
+              "eval_ms": 3503.29,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 36.25,
+              "model_buffer_mib": 2680.17,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 305.01,
+                "CPU_REPACK": 2375.16
+              },
+              "kv_buffer_mib": 288.0,
+              "compute_buffer_mib": 323.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 5.797,
+              "peak_rss_bytes": 5433589760,
+              "user_cpu_seconds": 76.663,
+              "system_cpu_seconds": 0.457,
+              "output_bytes": 661,
+              "load_average_1m_before": 18.23,
+              "load_ms": 547.21,
+              "prompt_ms": 546.81,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 241.4,
+              "eval_ms": 3843.89,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 33.04,
+              "model_buffer_mib": 2680.17,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 305.01,
+                "CPU_REPACK": 2375.16
+              },
+              "kv_buffer_mib": 288.0,
+              "compute_buffer_mib": 323.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 5.675,
+              "peak_rss_bytes": 5434933248,
+              "user_cpu_seconds": 74.971,
+              "system_cpu_seconds": 0.455,
+              "output_bytes": 661,
+              "load_average_1m_before": 18.29,
+              "load_ms": 517.44,
+              "prompt_ms": 517.04,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 255.3,
+              "eval_ms": 3749.5,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 33.87,
+              "model_buffer_mib": 2680.17,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 305.01,
+                "CPU_REPACK": 2375.16
+              },
+              "kv_buffer_mib": 288.0,
+              "compute_buffer_mib": 323.77
+            }
+          ]
+        },
+        {
+          "context_tokens": 8192,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 6340952064,
+            "peak_rss_bytes_min": 6339952640,
+            "load_ms_median": 551.43,
+            "load_ms_range": [
+              501.33,
+              603.4
+            ],
+            "prompt_tokens_per_second_median": 239.56,
+            "prompt_tokens_per_second_range": [
+              218.91,
+              263.5
+            ],
+            "eval_tokens_per_second_median": 33.64,
+            "eval_tokens_per_second_range": [
+              25.02,
+              33.67
+            ],
+            "wall_seconds_median": 5.904,
+            "wall_seconds_range": [
+              5.739,
+              7.133
+            ],
+            "load_average_1m_before_median": 17.33,
+            "load_average_1m_before_range": [
+              16.5,
+              18.67
+            ],
+            "model_buffer_mib": 2680.17,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 305.01,
+              "CPU_REPACK": 2375.16
+            },
+            "kv_buffer_mib": 1152.0,
+            "compute_buffer_mib": 329.77,
+            "output_bytes": 661
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 5.739,
+              "peak_rss_bytes": 6339952640,
+              "user_cpu_seconds": 74.925,
+              "system_cpu_seconds": 0.504,
+              "output_bytes": 661,
+              "load_average_1m_before": 18.67,
+              "load_ms": 501.33,
+              "prompt_ms": 500.94,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 263.5,
+              "eval_ms": 3775.6,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 33.64,
+              "model_buffer_mib": 2680.17,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 305.01,
+                "CPU_REPACK": 2375.16
+              },
+              "kv_buffer_mib": 1152.0,
+              "compute_buffer_mib": 329.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 7.133,
+              "peak_rss_bytes": 6340280320,
+              "user_cpu_seconds": 97.845,
+              "system_cpu_seconds": 0.529,
+              "output_bytes": 661,
+              "load_average_1m_before": 17.33,
+              "load_ms": 603.4,
+              "prompt_ms": 602.99,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 218.91,
+              "eval_ms": 5076.78,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 25.02,
+              "model_buffer_mib": 2680.17,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 305.01,
+                "CPU_REPACK": 2375.16
+              },
+              "kv_buffer_mib": 1152.0,
+              "compute_buffer_mib": 329.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 5.904,
+              "peak_rss_bytes": 6340952064,
+              "user_cpu_seconds": 75.982,
+              "system_cpu_seconds": 0.49,
+              "output_bytes": 661,
+              "load_average_1m_before": 16.5,
+              "load_ms": 551.43,
+              "prompt_ms": 551.02,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 239.56,
+              "eval_ms": 3771.78,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 33.67,
+              "model_buffer_mib": 2680.17,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 305.01,
+                "CPU_REPACK": 2375.16
+              },
+              "kv_buffer_mib": 1152.0,
+              "compute_buffer_mib": 329.77
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "qwen3-8b-q4_k_m",
+      "downloaded_bytes": 0,
+      "cache_hit": true,
+      "fetch_seconds": 1.7,
+      "runs": [
+        {
+          "context_tokens": 2048,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 9833480192,
+            "peak_rss_bytes_min": 9832202240,
+            "load_ms_median": 852.57,
+            "load_ms_range": [
+              817.44,
+              893.26
+            ],
+            "prompt_tokens_per_second_median": 154.9,
+            "prompt_tokens_per_second_range": [
+              147.84,
+              161.56
+            ],
+            "eval_tokens_per_second_median": 19.96,
+            "eval_tokens_per_second_range": [
+              17.47,
+              21.97
+            ],
+            "wall_seconds_median": 9.69,
+            "wall_seconds_range": [
+              9.139,
+              10.667
+            ],
+            "load_average_1m_before_median": 17.0,
+            "load_average_1m_before_range": [
+              16.93,
+              17.82
+            ],
+            "model_buffer_mib": 4789.47,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 335.3,
+              "CPU_REPACK": 4454.17
+            },
+            "kv_buffer_mib": 288.0,
+            "compute_buffer_mib": 338.77,
+            "output_bytes": 725
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 9.139,
+              "peak_rss_bytes": 9833480192,
+              "user_cpu_seconds": 116.486,
+              "system_cpu_seconds": 0.664,
+              "output_bytes": 725,
+              "load_average_1m_before": 17.82,
+              "load_ms": 852.57,
+              "prompt_ms": 852.17,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 154.9,
+              "eval_ms": 5779.73,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 21.97,
+              "model_buffer_mib": 4789.47,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 335.3,
+                "CPU_REPACK": 4454.17
+              },
+              "kv_buffer_mib": 288.0,
+              "compute_buffer_mib": 338.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 10.667,
+              "peak_rss_bytes": 9832202240,
+              "user_cpu_seconds": 141.39,
+              "system_cpu_seconds": 0.713,
+              "output_bytes": 725,
+              "load_average_1m_before": 17.0,
+              "load_ms": 893.26,
+              "prompt_ms": 892.86,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 147.84,
+              "eval_ms": 7271.44,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 17.47,
+              "model_buffer_mib": 4789.47,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 335.3,
+                "CPU_REPACK": 4454.17
+              },
+              "kv_buffer_mib": 288.0,
+              "compute_buffer_mib": 338.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 9.69,
+              "peak_rss_bytes": 9832759296,
+              "user_cpu_seconds": 125.514,
+              "system_cpu_seconds": 0.703,
+              "output_bytes": 725,
+              "load_average_1m_before": 16.93,
+              "load_ms": 817.44,
+              "prompt_ms": 817.05,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 161.56,
+              "eval_ms": 6361.44,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 19.96,
+              "model_buffer_mib": 4789.47,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 335.3,
+                "CPU_REPACK": 4454.17
+              },
+              "kv_buffer_mib": 288.0,
+              "compute_buffer_mib": 338.77
+            }
+          ]
+        },
+        {
+          "context_tokens": 8192,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 10532077568,
+            "peak_rss_bytes_min": 10531078144,
+            "load_ms_median": 854.57,
+            "load_ms_range": [
+              837.67,
+              891.1
+            ],
+            "prompt_tokens_per_second_median": 154.54,
+            "prompt_tokens_per_second_range": [
+              148.22,
+              157.65
+            ],
+            "eval_tokens_per_second_median": 19.02,
+            "eval_tokens_per_second_range": [
+              16.99,
+              21.62
+            ],
+            "wall_seconds_median": 10.088,
+            "wall_seconds_range": [
+              9.262,
+              10.927
+            ],
+            "load_average_1m_before_median": 16.81,
+            "load_average_1m_before_range": [
+              16.55,
+              17.31
+            ],
+            "model_buffer_mib": 4789.47,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 335.3,
+              "CPU_REPACK": 4454.17
+            },
+            "kv_buffer_mib": 1152.0,
+            "compute_buffer_mib": 352.77,
+            "output_bytes": 725
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 10.088,
+              "peak_rss_bytes": 10531078144,
+              "user_cpu_seconds": 131.05,
+              "system_cpu_seconds": 0.758,
+              "output_bytes": 725,
+              "load_average_1m_before": 16.55,
+              "load_ms": 854.57,
+              "prompt_ms": 854.14,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 154.54,
+              "eval_ms": 6678.88,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 19.02,
+              "model_buffer_mib": 4789.47,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 335.3,
+                "CPU_REPACK": 4454.17
+              },
+              "kv_buffer_mib": 1152.0,
+              "compute_buffer_mib": 352.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 10.927,
+              "peak_rss_bytes": 10532077568,
+              "user_cpu_seconds": 144.96,
+              "system_cpu_seconds": 0.753,
+              "output_bytes": 725,
+              "load_average_1m_before": 16.81,
+              "load_ms": 891.1,
+              "prompt_ms": 890.57,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 148.22,
+              "eval_ms": 7474.95,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 16.99,
+              "model_buffer_mib": 4789.47,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 335.3,
+                "CPU_REPACK": 4454.17
+              },
+              "kv_buffer_mib": 1152.0,
+              "compute_buffer_mib": 352.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 9.262,
+              "peak_rss_bytes": 10531553280,
+              "user_cpu_seconds": 117.851,
+              "system_cpu_seconds": 0.719,
+              "output_bytes": 725,
+              "load_average_1m_before": 17.31,
+              "load_ms": 837.67,
+              "prompt_ms": 837.27,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 157.65,
+              "eval_ms": 5873.07,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 21.62,
+              "model_buffer_mib": 4789.47,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 335.3,
+                "CPU_REPACK": 4454.17
+              },
+              "kv_buffer_mib": 1152.0,
+              "compute_buffer_mib": 352.77
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "qwen3-14b-q4_k_m",
+      "downloaded_bytes": 0,
+      "cache_hit": true,
+      "fetch_seconds": 3.1,
+      "runs": [
+        {
+          "context_tokens": 2048,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 17693458432,
+            "peak_rss_bytes_min": 17692262400,
+            "load_ms_median": 1415.97,
+            "load_ms_range": [
+              1413.65,
+              1429.65
+            ],
+            "prompt_tokens_per_second_median": 93.25,
+            "prompt_tokens_per_second_range": [
+              92.38,
+              93.4
+            ],
+            "eval_tokens_per_second_median": 12.71,
+            "eval_tokens_per_second_range": [
+              10.59,
+              12.98
+            ],
+            "wall_seconds_median": 15.898,
+            "wall_seconds_range": [
+              15.699,
+              17.905
+            ],
+            "load_average_1m_before_median": 16.27,
+            "load_average_1m_before_range": [
+              15.53,
+              16.54
+            ],
+            "model_buffer_mib": 8579.05,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 418.92,
+              "CPU_REPACK": 8160.13
+            },
+            "kv_buffer_mib": 320.0,
+            "compute_buffer_mib": 348.77,
+            "output_bytes": 565
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 15.699,
+              "peak_rss_bytes": 17692262400,
+              "user_cpu_seconds": 196.066,
+              "system_cpu_seconds": 1.118,
+              "output_bytes": 565,
+              "load_average_1m_before": 15.53,
+              "load_ms": 1413.65,
+              "prompt_ms": 1413.26,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 93.4,
+              "eval_ms": 9786.02,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 12.98,
+              "model_buffer_mib": 8579.05,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 418.92,
+                "CPU_REPACK": 8160.13
+              },
+              "kv_buffer_mib": 320.0,
+              "compute_buffer_mib": 348.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 15.898,
+              "peak_rss_bytes": 17693376512,
+              "user_cpu_seconds": 199.675,
+              "system_cpu_seconds": 1.118,
+              "output_bytes": 565,
+              "load_average_1m_before": 16.27,
+              "load_ms": 1415.97,
+              "prompt_ms": 1415.58,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 93.25,
+              "eval_ms": 9990.16,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 12.71,
+              "model_buffer_mib": 8579.05,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 418.92,
+                "CPU_REPACK": 8160.13
+              },
+              "kv_buffer_mib": 320.0,
+              "compute_buffer_mib": 348.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 17.905,
+              "peak_rss_bytes": 17693458432,
+              "user_cpu_seconds": 232.567,
+              "system_cpu_seconds": 1.168,
+              "output_bytes": 565,
+              "load_average_1m_before": 16.54,
+              "load_ms": 1429.65,
+              "prompt_ms": 1428.83,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 92.38,
+              "eval_ms": 11988.05,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 10.59,
+              "model_buffer_mib": 8579.05,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 418.92,
+                "CPU_REPACK": 8160.13
+              },
+              "kv_buffer_mib": 320.0,
+              "compute_buffer_mib": 348.77
+            }
+          ]
+        },
+        {
+          "context_tokens": 8192,
+          "summary": {
+            "samples": 3,
+            "succeeded": 3,
+            "peak_rss_bytes_max": 18387058688,
+            "peak_rss_bytes_min": 18385190912,
+            "load_ms_median": 1416.13,
+            "load_ms_range": [
+              1409.49,
+              1497.37
+            ],
+            "prompt_tokens_per_second_median": 93.24,
+            "prompt_tokens_per_second_range": [
+              88.18,
+              93.68
+            ],
+            "eval_tokens_per_second_median": 11.92,
+            "eval_tokens_per_second_range": [
+              10.65,
+              12.24
+            ],
+            "wall_seconds_median": 17.036,
+            "wall_seconds_range": [
+              16.687,
+              17.939
+            ],
+            "load_average_1m_before_median": 19.24,
+            "load_average_1m_before_range": [
+              18.88,
+              20.12
+            ],
+            "model_buffer_mib": 8579.05,
+            "model_buffer_by_type_mib": {
+              "CPU_Mapped": 418.92,
+              "CPU_REPACK": 8160.13
+            },
+            "kv_buffer_mib": 1280.0,
+            "compute_buffer_mib": 354.77,
+            "output_bytes": 565
+          },
+          "samples": [
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 16.687,
+              "peak_rss_bytes": 18385190912,
+              "user_cpu_seconds": 206.278,
+              "system_cpu_seconds": 1.177,
+              "output_bytes": 565,
+              "load_average_1m_before": 18.88,
+              "load_ms": 1409.49,
+              "prompt_ms": 1409.09,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 93.68,
+              "eval_ms": 10374.75,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 12.24,
+              "model_buffer_mib": 8579.05,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 418.92,
+                "CPU_REPACK": 8160.13
+              },
+              "kv_buffer_mib": 1280.0,
+              "compute_buffer_mib": 354.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 17.939,
+              "peak_rss_bytes": 18386485248,
+              "user_cpu_seconds": 231.698,
+              "system_cpu_seconds": 1.18,
+              "output_bytes": 565,
+              "load_average_1m_before": 19.24,
+              "load_ms": 1416.13,
+              "prompt_ms": 1415.72,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 93.24,
+              "eval_ms": 11924.76,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 10.65,
+              "model_buffer_mib": 8579.05,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 418.92,
+                "CPU_REPACK": 8160.13
+              },
+              "kv_buffer_mib": 1280.0,
+              "compute_buffer_mib": 354.77
+            },
+            {
+              "exit_code": 0,
+              "timed_out": false,
+              "wall_seconds": 17.036,
+              "peak_rss_bytes": 18387058688,
+              "user_cpu_seconds": 212.414,
+              "system_cpu_seconds": 1.15,
+              "output_bytes": 565,
+              "load_average_1m_before": 20.12,
+              "load_ms": 1497.37,
+              "prompt_ms": 1496.96,
+              "prompt_tokens": 132,
+              "prompt_tokens_per_second": 88.18,
+              "eval_ms": 10656.39,
+              "eval_runs": 127,
+              "eval_tokens_per_second": 11.92,
+              "model_buffer_mib": 8579.05,
+              "model_buffer_by_type_mib": {
+                "CPU_Mapped": 418.92,
+                "CPU_REPACK": 8160.13
+              },
+              "kv_buffer_mib": 1280.0,
+              "compute_buffer_mib": 354.77
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "downloaded_bytes": 0,
+    "cache_reused_model_bytes": 20529315712,
+    "wall_seconds": 266.4
+  }
+}
