@@ -9,4 +9,5 @@ if [ "${SEED_DEMO_MODELS:-0}" = "1" ]; then
     python -m catalog_seed --demo-models > /dev/null
 fi
 python -m datasets > /dev/null
-exec uvicorn app:app --host 0.0.0.0 --port 8000 --no-server-header
+# app.py writes the access log (request ID, masked path, no query string) instead of uvicorn.
+exec uvicorn app:app --host 0.0.0.0 --port 8000 --no-server-header --no-access-log

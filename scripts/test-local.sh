@@ -66,7 +66,12 @@ run_agent() {
 run_contract() {
     local py
     py=$(ensure_venv backend backend/pyproject.toml -e "./backend[test]") || return 1
-    (cd backend && "$py" -m pytest tests -m 'not database' -q)
+    # Ops/release tooling (scripts/*.py) is stdlib-only; its unit tests need no Docker. They run
+    # first so the summary line stays the backend contract count; both always run.
+    local status=0
+    "$py" -m pytest tests/ops -q || status=1
+    (cd backend && "$py" -m pytest tests -m 'not database' -q) || status=1
+    return $status
 }
 
 run_backend() {
@@ -123,6 +128,10 @@ run_integration() {
     )
 }
 
+# The release gate (scripts/release.py) reads test-results/local/summary.md: the commit and
+# whether tracked files were modified are taken before any suite runs.
+source_commit=$(git rev-parse HEAD)
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then worktree=dirty; else worktree=clean; fi
 summary=""
 failed=0
 for suite in $SUITES; do
@@ -138,10 +147,13 @@ for suite in $SUITES; do
 | $suite | $result | ${last:-see test-results/local/$suite.log} |"
 done
 
+report="| suite | result | last summary line |
+| --- | --- | --- |
+${summary#?}"
 echo
-echo "| suite | result | last summary line |"
-echo "| --- | --- | --- |"
-echo "${summary#?}"
+echo "$report"
 echo
 echo "commit $(git rev-parse --short HEAD) on $(uname -sm), $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+printf '%s\n\nsource_commit %s worktree %s on %s, %s\n' "$report" "$source_commit" "$worktree" \
+    "$(uname -sm)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$LOGS/summary.md"
 exit $failed

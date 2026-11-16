@@ -1,10 +1,14 @@
 """Catalog, capability, consent and runner lifecycle API."""
 from contextlib import asynccontextmanager
 import json
+import logging
 import math
 import os
+import re
+import sys
 from threading import Event, Thread, TIMEOUT_MAX
-from uuid import uuid4
+from time import perf_counter
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -53,13 +57,55 @@ app = FastAPI(title="Local LLM Compass backend draft", version="0.1.0", lifespan
 app.openapi = openapi_contract
 
 
+# One JSON line per request on stdout (uvicorn's own access log is off in docker-entrypoint.sh):
+# no query strings, and tokens or personal home paths in the path are masked.
+access_log = logging.getLogger("compass.access")
+if not access_log.handlers:
+    _handler = logging.StreamHandler(sys.stdout)
+    _handler.setFormatter(logging.Formatter("%(message)s"))
+    access_log.addHandler(_handler)
+    access_log.setLevel(logging.INFO)
+    access_log.propagate = False
+SENSITIVE = (
+    (re.compile(r"\blc_(runner|enroll|install)_[A-Za-z0-9_-]+"), r"lc_\1_[REDACTED]"),
+    (re.compile(r"\bhf_[A-Za-z0-9]{8,}"), "hf_[REDACTED]"),
+    (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+"), "Bearer [REDACTED]"),
+    (re.compile(r"(/Users/|/home/|[A-Za-z]:[\\/]+Users[\\/]+)[^/\\\s\"']+"), r"\1[USER]"),
+)
+
+
+def mask_sensitive(text):
+    for pattern, replacement in SENSITIVE:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def incoming_request_id(value):
+    """Keep the proxy's ID (nginx $request_id is 32 hex digits) as a UUID; anything else gets a new one."""
+    if value and len(value) <= 36:
+        try:
+            return str(UUID(value))
+        except ValueError:
+            pass
+    return str(uuid4())
+
+
 @app.middleware("http")
 async def request_id(request: Request, call_next):
-    request.state.request_id = str(uuid4())
-    response = await call_next(request)
-    response.headers["X-Request-ID"] = request.state.request_id
-    response.headers["Cache-Control"] = "no-store"
-    return response
+    request.state.request_id = incoming_request_id(request.headers.get("X-Request-ID"))
+    started = perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    finally:
+        access_log.info(json.dumps({
+            "event": "http_request", "request_id": request.state.request_id, "method": request.method,
+            "path": mask_sensitive(request.url.path), "status": status,
+            "duration_ms": round((perf_counter() - started) * 1000, 1)}))
 
 
 @app.exception_handler(HTTPException)
