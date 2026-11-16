@@ -26,7 +26,7 @@ Cell.backend는 BE Configuration.backend의 실행 프레임워크 이름(llama.
 
 ## 통합된 메모리 계산기
 
-PR #71의 `rec02_memory`, #84의 `rec03_lora_memory`, #86의 `rec04_qlora_memory`를 패키지에 포함한다. 소스의 `schemas/rec0{2,3,4}-*.json`과 fixtures는 각 입력·결과 계약 및 합성 검증 예제다. 실제 배포 모듈은 Pydantic 입력 모델과 `estimate`를 제공한다.
+PR #71의 `rec02_memory`, #84의 `rec03_lora_memory`, #86의 `rec04_qlora_memory`를 패키지에 포함한다. 소스의 `schemas/rec0{2,3,4}-*.json`과 fixtures는 각 입력·결과 계약 및 합성 검증 예제다. 실제 배포 모듈은 Pydantic 입력 모델과 `estimate`를 제공한다. 각 계산기의 설계·검증 기록은 [REC-02](REC-02.md)·[검증](REC02_VERIFICATION.md), [REC-03](REC-03.md)·[검증](REC03_VERIFICATION.md), [REC-04](REC-04.md)·[검증](REC04_VERIFICATION.md)이며 각 PR 시점의 기록이다(이후 연동 상태는 이 절 기준).
 
 `calculator_trace.evaluate_option`은 현재 REC-08 후보의 모델·런타임·설정·관측·데이터셋을 입력으로 변환하여 실제 `trace.calculators`에 요청과 결과, 원본 PR commit, 기존 메모리 예산과 그 출처(`selection_memory_basis`)를 기록한다. 실측 예산에 대해서는 진단용이며 후보 선택·실측 예산·실행 허가를 바꾸지 않는다. 외삽·차용·추정식 예산에는 `rec08_selector.calculator_policy`가 적용된다: 계산기가 평가한(fits/does_not_fit) 대상 pool 필요량이 선택 예산을 넘으면 `calculator_exceeds_budget`으로 제외하고, option 예산과 ±25%를 넘게 다르면 사유로 밝히며, 평가하지 못한 결과는 숫자를 만들지 않는다(자세한 규칙은 `backend/RECOMMENDATIONS.md`). 없는 tensor layout·allocation profile·KV cache dtype은 추측하지 않는다. MLX 8bit LoRA가 일반 REC-03 적용 범위 밖인 경우도 실측된 기존 후보를 부정하지 않고 별도로 표시한다.
 
