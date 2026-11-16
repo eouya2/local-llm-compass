@@ -14,6 +14,9 @@ RUN /opt/venv/bin/pip install /src /rec \
     && /opt/venv/bin/pip uninstall --yes local-llm-compass-backend
 COPY --from=agent . /agent
 COPY --from=install_scripts build-agent-install.py /build-agent-install.py
+# scripts/release.py passes the commit time so the served agent wheel is byte-reproducible;
+# declared here, after the dependency layers, so a new value does not reinstall them.
+ARG SOURCE_DATE_EPOCH
 RUN /opt/venv/bin/python /build-agent-install.py --agent /agent --output /opt/agent-install
 
 

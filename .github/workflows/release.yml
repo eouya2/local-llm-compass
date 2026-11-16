@@ -1,0 +1,114 @@
+name: Release bundle
+
+# Manual only (Actions billing limit; docs/RELEASE.ko.md). Builds the same bundle as
+# `scripts/release.py build` behind the full test gate, verifies it, installs it once on the
+# runner and uploads it as a workflow artifact. Publishing a GitHub release is a separate job
+# that runs only with `publish: true` AND approval of the protected `release` environment.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semantic version, e.g. 1.0.0-rc.1 (tag v<version> is created only by publish)"
+        required: true
+        type: string
+      publish:
+        description: "Create GitHub release v<version> (needs 'release' environment approval)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: release / gate-build-verify-install
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Release gate (all six suites on this commit)
+        run: scripts/test-local.sh
+
+      - name: Build bundle
+        run: python scripts/release.py build --version "$VERSION" --output-dir "$RUNNER_TEMP/release" --gate-report test-results/local/summary.md
+
+      - name: Verify bundle checksums
+        run: python "$RUNNER_TEMP/release/local-llm-compass-$VERSION/scripts/release.py" verify --bundle "$RUNNER_TEMP/release/local-llm-compass-$VERSION"
+
+      - name: Clean install from the bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/release/local-llm-compass-$VERSION"
+          env_file="$RUNNER_TEMP/rc.env"
+          python - "$env_file" <<'PY'
+          import base64, os, secrets, sys
+          values = {"DB_PASSWORD": secrets.token_urlsafe(24), "LOCAL_OWNER_TOKEN": secrets.token_urlsafe(32),
+                    "CATALOG_DATA_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(), "WEB_PORT": "18080"}
+          for value in values.values():
+              print("::add-mask::" + value)
+          fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+          os.write(fd, "".join(f"{k}={v}\n" for k, v in values.items()).encode())
+          PY
+          python "$bundle/scripts/release.py" install --bundle "$bundle" --project rc-smoke --env-file "$env_file"
+          curl -fsS http://127.0.0.1:18080/health/ready
+          # Ephemeral GitHub-hosted runner only: never reuse this cleanup locally.
+          docker compose -p rc-smoke -f "$bundle/compose.yml" --env-file "$env_file" down --volumes --remove-orphans
+          rm -f "$env_file"
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: local-llm-compass-${{ inputs.version }}
+          path: ${{ runner.temp }}/release/local-llm-compass-${{ inputs.version }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: release / publish
+    needs: bundle
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: local-llm-compass-${{ inputs.version }}
+          path: bundle
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Re-verify the downloaded bundle
+        run: python bundle/scripts/release.py verify --bundle bundle
+
+      - name: Create GitHub release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -cf "local-llm-compass-$VERSION.tar" -C bundle .
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "local-llm-compass $VERSION" --notes-file bundle/RELEASE_NOTES.ko.md \
+            "local-llm-compass-$VERSION.tar" bundle/release-manifest.json bundle/SHA256SUMS

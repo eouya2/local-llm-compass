@@ -24,6 +24,8 @@ jobs:
       - name: Install contract dependencies
         working-directory: backend
         run: python -m pip install -e '.[test]'
+      - name: Ops and release tooling (scripts/*.py, stdlib only)
+        run: python -m pytest tests/ops -q --junitxml=backend/test-results/ops.xml
       - name: Validate OpenAPI, authorization policies and fixtures
         working-directory: backend
         run: python -m pytest tests -m 'not database' -q --junitxml=test-results/contract.xml
@@ -31,5 +33,5 @@ jobs:
         if: always()
         with:
           name: backend-contract-report
-          path: backend/test-results/contract.xml
+          path: backend/test-results/*.xml
           retention-days: 7

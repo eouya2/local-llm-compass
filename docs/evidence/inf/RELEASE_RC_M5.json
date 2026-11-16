@@ -1,0 +1,472 @@
+{
+  "schema_version": "inf08-release-rc-v1",
+  "issue": "INF-08",
+  "recorded_at": "2026-11-16T05:38:00Z/2026-11-16T05:52:00Z",
+  "machine": {
+    "cpu_model": "Apple M5 Max",
+    "os": "macOS 27.2",
+    "architecture": "arm64",
+    "docker_engine": "29.8.1",
+    "docker_compose": "5.1.2",
+    "host_python": "Python 3.15.0"
+  },
+  "mode": "local staging only: no git tag, no registry push, no GitHub release (publish needs explicit permission)",
+  "versions": {
+    "previous": {
+      "version": "0.9.0",
+      "commit": "4d3ff87adce4fecb3f750a2b53bffc2d018d5dc8",
+      "how": "git worktree add --detach <tmp>/prev-src 4d3ff87; release.py build --source <tmp>/prev-src --staging-unverified"
+    },
+    "candidate": {
+      "version": "1.0.0-rc.2",
+      "commit": "50c79cc0b7b6dffa11713826cf2e615250a76f99",
+      "how": "release.py build --staging-unverified --previous-manifest <0.9.0>/release-manifest.json"
+    }
+  },
+  "release_gate": {
+    "refused_without_report": {
+      "command": "python3 scripts/release.py build --version 0.9.0 --source <tmp>/prev-src --output-dir <tmp>/releases",
+      "exit": 1,
+      "stderr": "release build refused or failed: release gate failed: no test-local summary"
+    },
+    "refused_with_failing_report": {
+      "command": "python3 scripts/release.py build --version 1.0.0-rc.1 --output-dir <tmp>/releases --gate-report test-results/local/summary.md",
+      "exit": 1,
+      "stderr": "release build refused or failed: release gate failed: report commit 6966b01b72491b7cf36ecb0662261810dce5ce6d is not the source commit; tests ran on a modified worktree; suite agent: not run; suite contract: FAIL; suite backend: not run; suite recommendation: not run; suite web: not run; suite integration: not run"
+    },
+    "why_staging": "no commit of this branch has all six suites green (base 6966b01 already fails 6 contract and 4 recommendation tests), so every bundle here is UNVERIFIED_STAGING and installs only with --allow-unverified",
+    "refused_with_real_full_run": {
+      "test_command": "scripts/test-local.sh   (all six suites, commit d5e1d06fdba349f8e44ab4ada876f73029ac7909, worktree clean, 2026-11-16T06:00:23Z)",
+      "summary": [
+        "| agent | FAIL | 1 failed, 2530 passed in 49.07s |",
+        "| contract | FAIL | 6 failed, 681 passed, 215 deselected in 24.30s |",
+        "| backend | FAIL | 10 failed, 890 passed, 2 skipped in 83.95s (0:01:23) |",
+        "| recommendation | FAIL | 4 failed, 345 passed, 118 subtests passed in 2.08s |",
+        "| web | PASS | Tests  87 passed (87) |",
+        "| integration | PASS | 36 passed in 1.82s |"
+      ],
+      "build_command": "python3 scripts/release.py build --version 1.0.0-rc.3 --output-dir <tmp>/releases --gate-report test-results/local/summary.md",
+      "exit": 1,
+      "stderr": "release build refused or failed: release gate failed: suite agent: FAIL; suite contract: FAIL; suite backend: FAIL; suite recommendation: FAIL",
+      "output_created": false,
+      "failures_vs_base": {
+        "base": "6966b01 run on the same machine (scripts/test-local.sh backend, agent) in a temporary worktree",
+        "agent": "same 1 failure on base (tests/test_runner_artifacts.py::test_entry_count_and_expanded_size_checks_are_reused); agent/ unchanged on this branch",
+        "contract": "same 6 failures on base (test_live_recommendations x4, test_model_discovery x2); tests/ops 48 passed",
+        "backend": "same 10 failures on base (the 6 above + test_job_dispatch_database x1 + test_recommendations_api_database x3); base 879 passed, this branch 890 (+11 request-correlation tests)",
+        "recommendation": "4 rec08 fixture failures, reported as pre-existing at base by the integration owner"
+      }
+    }
+  },
+  "bundles": {
+    "previous": {
+      "version": "0.9.0",
+      "tag": "v0.9.0",
+      "source_commit": "4d3ff87adce4fecb3f750a2b53bffc2d018d5dc8",
+      "release_gate": "UNVERIFIED_STAGING",
+      "images": {
+        "web": {
+          "tag": "local-llm-compass-web:0.9.0",
+          "id": "sha256:643a322815e222bb7527340e7c7cce29fe23c213358cce23b4bb59dace860fe0",
+          "tar_sha256": "sha256:0250ba0f7e17bc3bb2c8c8b64ced40ee351d4cceceb85dec1af585e6f8b92c6b",
+          "tar_bytes": 26127360
+        },
+        "api": {
+          "tag": "local-llm-compass-api:0.9.0",
+          "id": "sha256:16904bf5699e93cccae77e6dbfac7cbf9c918388c590ca621d4d50487317b658",
+          "tar_sha256": "sha256:55fcfa84ebb2bcaaa7d73d03b4433e0ddcd9eac6eee4afd8fe11810e8f434da2",
+          "tar_bytes": 106560000
+        }
+      },
+      "agent_wheel": {
+        "agent/local_llm_compass_agent-0.1.0-py3-none-any.whl": "sha256:1ba5c1917dc940b0c28444a8d33fad480865c13da96b1f87ef434962a7e0681b"
+      },
+      "agent_targets": {
+        "macos-arm64": 9,
+        "macos-x86_64": 9,
+        "linux-arm64": 9,
+        "linux-x86_64": 9
+      },
+      "alembic_head": "0012_credential_renewal",
+      "files": 53,
+      "release_manifest_sha256": "sha256:6e792ca2d73145d043b1270b802059c2fa39aa2a5d3d84dfe4558d7ee8470270",
+      "platforms": {
+        "cpu-inference": "VERIFIED",
+        "apple-mlx-inference": "MEASURED",
+        "apple-metal-inference": "MEASURED",
+        "apple-mlx-training": "MEASURED",
+        "nvidia-cuda-inference": "MEASURED",
+        "nvidia-cuda-training": "MEASURED",
+        "amd-intel-gpu": "UNSUPPORTED"
+      }
+    },
+    "candidate": {
+      "version": "1.0.0-rc.2",
+      "tag": "v1.0.0-rc.2",
+      "source_commit": "50c79cc0b7b6dffa11713826cf2e615250a76f99",
+      "release_gate": "UNVERIFIED_STAGING",
+      "images": {
+        "web": {
+          "tag": "local-llm-compass-web:1.0.0-rc.2",
+          "id": "sha256:666797564a982decae962a6136148f450416fe7128ae5573ad400bc812800c0d",
+          "tar_sha256": "sha256:65c127d4d888409301af861e166595a820bd0fd4852cee15286f05cbc0a60509",
+          "tar_bytes": 26127872
+        },
+        "api": {
+          "tag": "local-llm-compass-api:1.0.0-rc.2",
+          "id": "sha256:a436730c5af2090f52b24ae7cd779286181efc87b579d29a4f40aefbeb19d7e3",
+          "tar_sha256": "sha256:8411b41ce8104226ae36da84ba77d52555061f108f2bcdef47fe6e9d33387aec",
+          "tar_bytes": 106561536
+        }
+      },
+      "agent_wheel": {
+        "agent/local_llm_compass_agent-0.1.0-py3-none-any.whl": "sha256:c9ff1e3545cc4b27e27b9f852ba265b73b17c43af9a08d5ff6c0893e4952bb87"
+      },
+      "agent_targets": {
+        "macos-arm64": 9,
+        "macos-x86_64": 9,
+        "linux-arm64": 9,
+        "linux-x86_64": 9
+      },
+      "alembic_head": "0012_credential_renewal",
+      "files": 53,
+      "release_manifest_sha256": "sha256:06a81b9127c20bf4d3529cfe3703afd25386095fcc5d9ea97eee6c523b08fd1e",
+      "platforms": {
+        "cpu-inference": "VERIFIED",
+        "apple-mlx-inference": "MEASURED",
+        "apple-metal-inference": "MEASURED",
+        "apple-mlx-training": "MEASURED",
+        "nvidia-cuda-inference": "MEASURED",
+        "nvidia-cuda-training": "MEASURED",
+        "amd-intel-gpu": "UNSUPPORTED"
+      }
+    }
+  },
+  "reproducibility": {
+    "method": "scripts/release.py build --version 1.0.0-rc.2 twice from commit 50c79cc: once with the builder cache, once with --no-cache, into two output directories",
+    "identical_files": 50,
+    "differing_files": [
+      "RELEASE_NOTES.ko.md",
+      "images/api.tar",
+      "images/web.tar"
+    ],
+    "agent_files_identical": true,
+    "image_ids": {
+      "web": {
+        "cached_build": "sha256:666797564a982decae962a6136148f450416fe7128ae5573ad400bc812800c0d",
+        "no_cache_build": "sha256:8911a25bf1b408b645e33b9620766288a46c9b7a6f9f0cc8ec62b85173a77a48"
+      },
+      "api": {
+        "cached_build": "sha256:a436730c5af2090f52b24ae7cd779286181efc87b579d29a4f40aefbeb19d7e3",
+        "no_cache_build": "sha256:40b97d269077b8cde3ac90a1f829410f028357257edad27fe5008cc71532fd33"
+      }
+    },
+    "conclusion": "agent packages and compose/config/datasets/scripts are byte-identical across the two builds; image ids (and therefore the image tars) differ, so each bundle pins and verifies the ids it ships. RELEASE_NOTES differ because they print the image ids and the second build had no --previous-manifest.",
+    "before_fix": "1.0.0-rc.1 (commit 6248474) and 0.9.0 served agent wheels differed for identical agent sources because SOURCE_DATE_EPOCH did not reach the wheel build; backend/Dockerfile now declares ARG SOURCE_DATE_EPOCH before that step"
+  },
+  "candidate_checks": {
+    "unverified_install_refused": {
+      "exit": 1,
+      "stderr": "release install refused or failed: bundle release gate is UNVERIFIED_STAGING; pass --allow-unverified only for local staging checks"
+    },
+    "tampered_image_install_refused": {
+      "injection": "one byte of images/api.tar flipped in place",
+      "exit": 1,
+      "stderr": "release install refused or failed: bundle verification failed: images/api.tar: checksum mismatch",
+      "project_volumes_created": []
+    },
+    "tampered_agent_wheel_refused": {
+      "injection": "one byte of agent/local_llm_compass_agent-0.1.0-py3-none-any.whl flipped",
+      "exit": 1,
+      "stderr": "release verify refused or failed: bundle verification failed: agent/local_llm_compass_agent-0.1.0-py3-none-any.whl: checksum mismatch"
+    },
+    "verify_after_revert": {
+      "exit": 0,
+      "stdout": {
+        "verified": true,
+        "version": "1.0.0-rc.2",
+        "files": 53,
+        "release_gate": "UNVERIFIED_STAGING"
+      }
+    },
+    "clean_install": {
+      "command": "python3 <bundle 1.0.0-rc.2>/scripts/release.py install --bundle <bundle 1.0.0-rc.2> --project fd-ops-release-clean --env-file <tmp>/rc.env --allow-unverified",
+      "preconditions": "release images absent from the local image store and no fd-ops-release-clean volume; images loaded from the bundle tars",
+      "exit": 0,
+      "seconds": 19.6,
+      "stdout": {
+        "installed": "1.0.0-rc.2",
+        "commit": "50c79cc0b7b6dffa11713826cf2e615250a76f99",
+        "project": "fd-ops-release-clean",
+        "upgraded_from": null,
+        "backup": null,
+        "alembic_head": "0012_credential_renewal"
+      },
+      "health_ready": [
+        200,
+        "{\"status\":\"ready\"}"
+      ],
+      "models_seeded": 11,
+      "running_images": {
+        "local-llm-compass-api:1.0.0-rc.2": "sha256:a436730c5af2090f52b24ae7cd779286181efc87b579d29a4f40aefbeb19d7e3",
+        "postgres:17-alpine": "sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065",
+        "local-llm-compass-web:1.0.0-rc.2": "sha256:666797564a982decae962a6136148f450416fe7128ae5573ad400bc812800c0d"
+      },
+      "running_ids_match_manifest": true,
+      "served_agent_files_equal_to_bundle": "36/36"
+    }
+  },
+  "upgrade_and_rollback": {
+    "previous_install": {
+      "command": "python3 <bundle 0.9.0>/scripts/release.py install --bundle <bundle 0.9.0> --project fd-ops-release-upg --env-file <tmp>/rc.env --allow-unverified",
+      "exit": 0,
+      "stdout": {
+        "installed": "0.9.0",
+        "commit": "4d3ff87adce4fecb3f750a2b53bffc2d018d5dc8",
+        "project": "fd-ops-release-upg",
+        "upgraded_from": null,
+        "backup": null,
+        "alembic_head": "0012_credential_renewal"
+      }
+    },
+    "previous_jobs": {
+      "job_4e3827903e084e23a06b561209a9d1fa": "succeeded",
+      "job_c31242dff1fe481fbd6debda1ed28956": "succeeded"
+    },
+    "tampered_upgrade_refused": {
+      "injection": "one byte of images/web.tar of 1.0.0-rc.2 flipped",
+      "exit": 1,
+      "stderr": "release install refused or failed: bundle verification failed: images/web.tar: checksum mismatch",
+      "running_api_image_after": "local-llm-compass-api:0.9.0",
+      "health_ready_after": [
+        200,
+        "{\"status\":\"ready\"}"
+      ],
+      "backup_dir_created": false
+    },
+    "upgrade": {
+      "command": "python3 <bundle 1.0.0-rc.2>/scripts/release.py install --bundle <bundle 1.0.0-rc.2> --project fd-ops-release-upg --env-file <tmp>/rc.env --allow-unverified --backup-dir <tmp>/rc2-backups",
+      "exit": 0,
+      "seconds": 20.8,
+      "stdout": {
+        "installed": "1.0.0-rc.2",
+        "commit": "50c79cc0b7b6dffa11713826cf2e615250a76f99",
+        "project": "fd-ops-release-upg",
+        "upgraded_from": "0.9.0",
+        "backup": "<tmp>/rc2-backups/fd-ops-release-upg-20261116T054756Z",
+        "alembic_head": "0012_credential_renewal"
+      },
+      "running_api_image_after": "local-llm-compass-api:1.0.0-rc.2",
+      "pre_upgrade_backup": {
+        "files": {
+          "postgres.dump": {
+            "bytes": 566564,
+            "sha256": "sha256:c483808d0e0bfdc37797e00a6c58f2962299c65f98412c98a499352e6233d388"
+          }
+        },
+        "alembic_revision": "0012_credential_renewal",
+        "tables": 28,
+        "rows": 217,
+        "api_version_label": "0.9.0"
+      },
+      "data_before": {
+        "result_sha256": {
+          "job_4e3827903e084e23a06b561209a9d1fa": "92b34cdd3870ad4a731980b1919b907dcf49dd2d7e956e5373b61278cb81036a",
+          "job_c31242dff1fe481fbd6debda1ed28956": "6e94413168fc5712bd94d504f7a0cd7de1cb5e73cafd419448add114593cd783"
+        },
+        "logs_sha256": {
+          "job_4e3827903e084e23a06b561209a9d1fa": "05eede4ae1db0c8c05ead7b554ddc4f98fdbfda80188dba111400d6bb8b3313a",
+          "job_c31242dff1fe481fbd6debda1ed28956": "46f5d53c821d06e8de18265c5e367398b26b57666c60a15c9cf19b726ea11984"
+        },
+        "jobs_listed": 2
+      },
+      "data_after": {
+        "result_sha256": {
+          "job_4e3827903e084e23a06b561209a9d1fa": "92b34cdd3870ad4a731980b1919b907dcf49dd2d7e956e5373b61278cb81036a",
+          "job_c31242dff1fe481fbd6debda1ed28956": "6e94413168fc5712bd94d504f7a0cd7de1cb5e73cafd419448add114593cd783"
+        },
+        "logs_sha256": {
+          "job_4e3827903e084e23a06b561209a9d1fa": "05eede4ae1db0c8c05ead7b554ddc4f98fdbfda80188dba111400d6bb8b3313a",
+          "job_c31242dff1fe481fbd6debda1ed28956": "46f5d53c821d06e8de18265c5e367398b26b57666c60a15c9cf19b726ea11984"
+        },
+        "jobs_listed": 2
+      },
+      "results_and_logs_identical": true,
+      "db_after_vs_pre_upgrade_backup": {
+        "differences": [],
+        "tables": 28,
+        "rows": 217,
+        "method": "per-table row count + sha256 of all rows as text, sorted (compose_ops.TABLE_STATE_SQL)"
+      },
+      "live_snapshot_vs_backup": [],
+      "agent": "connect-mode agent exited when the api was replaced (502); a new enrollment is needed afterwards"
+    },
+    "post_upgrade_job": {
+      "job": "job_8828c114b90c4182bfe359f7cb26d026",
+      "status": "succeeded",
+      "on": "1.0.0-rc.2"
+    },
+    "rollback": {
+      "command": "python3 <bundle 0.9.0>/scripts/release.py rollback --bundle <bundle 0.9.0> --backup <tmp>/rc2-backups/fd-ops-release-upg-20261116T054756Z --project fd-ops-release-upg --env-file <tmp>/rc.env --allow-unverified",
+      "exit": 0,
+      "seconds": 16.5,
+      "stdout": {
+        "rolled_back_to": "0.9.0",
+        "backup": "fd-ops-release-upg-20261116T054756Z",
+        "project": "fd-ops-release-upg",
+        "alembic_revision": "0012_credential_renewal",
+        "tables": 28,
+        "rows": 217,
+        "volumes": [],
+        "replaced_existing": true,
+        "verified": true,
+        "started": true
+      },
+      "running_api_image_after": "local-llm-compass-api:0.9.0",
+      "result_and_logs_equal_to_pre_upgrade": true,
+      "db_vs_pre_upgrade_backup": {
+        "differences": [],
+        "tables": 28,
+        "rows": 217
+      },
+      "post_upgrade_job_after_rollback": {
+        "job": "job_8828c114b90c4182bfe359f7cb26d026",
+        "http_status": 404,
+        "meaning": "created after the upgrade, so not in the pre-upgrade backup (documented rollback semantics)"
+      }
+    },
+    "failed_upgrade_rollback": {
+      "purpose": "update failure → rollback with data and user artifacts preserved",
+      "candidate": {
+        "version": "1.0.0-rc.2.failprobe",
+        "source": "throwaway detached commit = release commit + backend/migrations/versions/0013_rc_failure_probe.py (CREATE TABLE then raise RuntimeError); never merged, worktree deleted after the check",
+        "alembic_head": "0013_rc_failure_probe",
+        "release_notes_migration_line": "새 migration: `0013_rc_failure_probe`"
+      },
+      "previous_jobs": {
+        "job_aa85360394dc42ab8e3c1dafb69189e9": "succeeded",
+        "job_56db4a08ad7143bc9bf00b71f366c1bf": "succeeded"
+      },
+      "stand_in_user_artifacts": {
+        "volume": "run_artifacts (labelled stand-in, 2 MB random adapter)",
+        "files": {
+          "job_y/adapter.safetensors": "sha256:38267bb640265745a34ab2d240b661bac58a508b4d1f406378a450b94ac5569c"
+        }
+      },
+      "failed_upgrade": {
+        "command": "python3 <bundle failprobe>/scripts/release.py install --bundle <bundle failprobe> --project fd-ops-release-upg --env-file <tmp>/rc.env --allow-unverified --backup-dir <tmp>/fail-backups",
+        "exit": 1,
+        "seconds": 12.3,
+        "stderr": "release install refused or failed: docker compose -p fd-ops-release-upg ... failed (exit 1): Container fd-ops-release-upg-api-1 Waiting / Container fd-ops-release-upg-api-1 Error dependency api failed to start / dependency failed to start: container fd-ops-release-upg-api-1 is unhealthy; roll back: release.py rollback --bundle <previous bundle> --backup <tmp>/fail-backups/fd-ops-release-upg-20261116T055054Z --project fd-ops-release-upg --env-file <env>",
+        "api_log": [
+          "    raise RuntimeError(\"injected migration failure (release check)\")",
+          "RuntimeError: injected migration failure (release check)"
+        ],
+        "db_after_failure": {
+          "alembic_revision": "0012_credential_renewal",
+          "probe_table_exists": false,
+          "differences_vs_backup": []
+        },
+        "web_after_failure": "not started (depends on a healthy api); http://127.0.0.1:<port> refused connections"
+      },
+      "rollback": {
+        "command": "python3 <bundle 0.9.0>/scripts/release.py rollback --bundle <bundle 0.9.0> --backup <tmp>/fail-backups/fd-ops-release-upg-20261116T055054Z --project fd-ops-release-upg --env-file <tmp>/rc.env --allow-unverified",
+        "exit": 0,
+        "seconds": 16.9,
+        "stdout": {
+          "rolled_back_to": "0.9.0",
+          "backup": "fd-ops-release-upg-20261116T055054Z",
+          "project": "fd-ops-release-upg",
+          "alembic_revision": "0012_credential_renewal",
+          "tables": 28,
+          "rows": 217,
+          "volumes": [
+            "run_artifacts"
+          ],
+          "replaced_existing": true,
+          "verified": true,
+          "started": true
+        },
+        "running_api_image_after": "local-llm-compass-api:0.9.0",
+        "results_and_logs_equal_to_before": true,
+        "db_vs_backup": [],
+        "artifact_files_equal_to_before": true
+      }
+    }
+  },
+  "rc1_run": {
+    "version": "1.0.0-rc.1",
+    "commit": "62484742d7a12de0951f897bb728927a813d6e1a",
+    "bundle": {
+      "version": "1.0.0-rc.1",
+      "tag": "v1.0.0-rc.1",
+      "source_commit": "62484742d7a12de0951f897bb728927a813d6e1a",
+      "release_gate": "UNVERIFIED_STAGING",
+      "images": {
+        "web": {
+          "tag": "local-llm-compass-web:1.0.0-rc.1",
+          "id": "sha256:2c10bc4d2c40e5a2f40cf76f6ac356c005f1dcd166597970e7dd0459a4216038",
+          "tar_sha256": "sha256:3c11876338e8f49f53aea3b64770ce75249a52f31f86c8334acfbd38b059d2f8",
+          "tar_bytes": 26127872
+        },
+        "api": {
+          "tag": "local-llm-compass-api:1.0.0-rc.1",
+          "id": "sha256:f25e2d2566e640721f4f00e8009b654845ee01bb8b3adab1181028690f20bdcd",
+          "tar_sha256": "sha256:7f0d6c2ebacd13c59e6c01167fe30473cf88e444cea1b20d0cb9ced7dfcd1f11",
+          "tar_bytes": 106561536
+        }
+      },
+      "agent_wheel": {
+        "agent/local_llm_compass_agent-0.1.0-py3-none-any.whl": "sha256:da5c76e55c465fd346845241b949601ed34aebe2bfbf6f43a294eae89d2c85f7"
+      },
+      "agent_targets": {
+        "macos-arm64": 9,
+        "macos-x86_64": 9,
+        "linux-arm64": 9,
+        "linux-x86_64": 9
+      },
+      "alembic_head": "0012_credential_renewal",
+      "files": 53,
+      "release_manifest_sha256": "sha256:c0b1cc06936cbe1f8b52b86473cf276f33d9f4e1456a14d13acdb2e495142125",
+      "platforms": {
+        "cpu-inference": "VERIFIED",
+        "apple-mlx-inference": "MEASURED",
+        "apple-metal-inference": "MEASURED",
+        "apple-mlx-training": "MEASURED",
+        "nvidia-cuda-inference": "MEASURED",
+        "nvidia-cuda-training": "MEASURED",
+        "amd-intel-gpu": "UNSUPPORTED"
+      }
+    },
+    "results": {
+      "unverified_install_refused": true,
+      "tampered_image_install_refused": true,
+      "tampered_agent_wheel_refused": true,
+      "clean_install": true,
+      "upgrade_from_0.9.0_results_identical": true,
+      "upgrade_db_vs_backup_differences": [],
+      "rollback_db_vs_backup_differences": [],
+      "rollback_results_identical": true
+    },
+    "superseded_by": "1.0.0-rc.2 (adds reproducible served agent wheels); the full record below is rc.2"
+  },
+  "cleanup": {
+    "removed": [
+      "compose projects fd-ops-release-clean and fd-ops-release-upg with volumes",
+      "stand-in run_artifacts volume",
+      "release images local-llm-compass-{web,api}:{0.9.0,1.0.0-rc.1,1.0.0-rc.2,1.0.0-rc.2.failprobe}",
+      "temporary worktrees <tmp>/prev-src and <tmp>/broken-src",
+      "bundles and backups under <tmp>"
+    ],
+    "remaining": "none"
+  },
+  "not_verified": [
+    "a release gate PASSED bundle (no green commit yet)",
+    "GitHub Actions release.yml (Actions billing is off; the workflow was not run)",
+    "publish job / real GitHub release",
+    "bit-reproducible web/api images",
+    "a DB schema change between two released versions (0.9.0 and the candidate share alembic head 0012_credential_renewal); only the failing 0013 probe migration path was exercised",
+    "installs on Linux or Windows hosts",
+    "NVIDIA hardware (platform rows come from committed evidence files)"
+  ]
+}

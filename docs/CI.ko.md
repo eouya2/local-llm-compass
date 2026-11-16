@@ -18,8 +18,9 @@ scripts/test-local.sh agent backend      # 일부만
 - 필요한 것: Python 3.13(`PYTHON=...`으로 지정 가능), Node.js 22와 npm(web), Docker(backend, integration).
 - 워크트리마다 `.venv-test/`에 테스트용 가상환경을 만들고, 의존성 파일이 바뀌면 다시 만듭니다.
 - backend는 임시 `postgres:17` 컨테이너에서 `upgrade head → downgrade base → upgrade head` 뒤 전체 테스트를 실행하고 컨테이너를 지웁니다.
+- contract는 먼저 `tests/ops`(운영·릴리스 스크립트 단위 테스트)를, 이어 backend 계약 테스트를 실행합니다.
 - integration은 비어 있는 포트와 새로 만든 비밀값으로 별도 compose 프로젝트를 띄워 smoke 테스트, DB 영속성 확인, 재실행을 한 뒤 컨테이너·볼륨·이미지를 지웁니다. 개발자의 기존 compose 볼륨에는 손대지 않습니다.
-- 로그는 `test-results/local/<suite>.log`에 남고, 마지막에 suite별 결과 표와 커밋을 출력합니다. **PR에는 이 표를 붙입니다.**
+- 로그는 `test-results/local/<suite>.log`에 남고, 마지막에 suite별 결과 표와 커밋을 출력합니다. **PR에는 이 표를 붙입니다.** 같은 표와 전체 commit, worktree 수정 여부는 `test-results/local/summary.md`에도 저장되어 릴리스 gate가 읽습니다.
 - agent는 실행한 운영체제에서만 검사됩니다(Actions는 Linux·macOS·Windows 3종). 다른 OS 결과가 필요한 변경은 해당 장비에서 따로 실행해 기록합니다.
 
 ## 워크플로 목록
@@ -134,4 +135,11 @@ agent Workflow는 Linux·macOS·Windows에서 같은 fixture/오류 테스트와
 
 ## CD와 릴리스
 
-INF-08은 테스트 5종과 별개인 배포 작업입니다. M3에서 검증된 main commit의 버전 태그를 기준으로 이미지와 호스트 agent 패키지, checksum, Compose·설정 예제를 생성하고 깨끗한 환경의 설치·업데이트·이전 버전 복구를 검증합니다. 실제 배포 산출물·대상·권한이 준비되기 전에는 성공만 반환하는 배포 Workflow를 추가하지 않습니다. 구체적 완료 조건은 [단계별 실행 계획](DELIVERY_PLAN.ko.md)을 따릅니다.
+INF-08의 배포 절차는 테스트 5종과 별개이며 [RELEASE.ko.md](RELEASE.ko.md)에 있습니다.
+
+- `scripts/release.py build`는 `test-results/local/summary.md`(이 스크립트가 suite 결과, 전체 commit, worktree 수정 여부를 기록)를 **release gate**로 읽습니다. 6개 suite가 같은 commit, 수정 없는 worktree에서 모두 PASS가 아니면 빌드를 거부하고, `--staging-unverified`로만 `UNVERIFIED_STAGING` 번들을 만듭니다.
+- 번들: web/api 이미지(`docker save`)와 image id, api가 배포하는 agent wheel, 이미지를 쓰는 `compose.yml`, `.env.example`·설정, 운영 스크립트, release note, `release-manifest.json`(version·tag·source commit·image id·파일 checksum·alembic head·CPU 필수/Apple·NVIDIA 조건부/NOT_TESTED 플랫폼 표), `SHA256SUMS`.
+- `install`(깨끗한 설치·백업 후 업데이트)과 `rollback`(이전 번들 + 업데이트 전 백업)은 checksum이나 image id가 다르면 아무것도 바꾸지 않고 거부합니다.
+- `.github/workflows/release.yml`은 수동 실행 전용입니다. `bundle` job이 6개 suite gate → build → verify → 러너에서 깨끗한 설치 → 번들을 workflow artifact로 올립니다. GitHub release를 만드는 `publish` job은 입력 `publish: true`와 보호된 `release` environment 승인이 있어야 실행되며 그 job에만 `contents: write`를 줍니다. registry push는 하지 않습니다.
+- 결제 한도 때문에 이 workflow는 아직 실행하지 않았습니다. 같은 명령의 로컬 실행 기록(깨끗한 설치, 0.9.0 → 1.0.0-rc.2 업데이트, 롤백, 업데이트 실패 후 롤백, checksum 거부)은 [RELEASE_RC_M5.json](evidence/inf/RELEASE_RC_M5.json)입니다.
+- 운영 도구(`scripts/backup.py`, `restore.py`, `release.py`, `compose_ops.py`)의 단위 테스트 `tests/ops/`는 contract suite(`scripts/test-local.sh contract`, `backend-contract.yml`)에서 Docker 없이 실행합니다.
