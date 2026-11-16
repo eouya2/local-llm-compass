@@ -1405,6 +1405,24 @@
     "size_bytes": 1,
     "media_type": "application/octet-stream"
   },
+  "ResultArtifact": {
+    "artifact_id": "artifact-1",
+    "kind": "adapter",
+    "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "size_bytes": 1,
+    "media_type": "application/octet-stream",
+    "file_name": "adapters.safetensors",
+    "stored": true
+  },
+  "StoredArtifact": {
+    "artifact_id": "artifact-1",
+    "job_id": "job-1",
+    "file_name": "adapters.safetensors",
+    "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "size_bytes": 1,
+    "media_type": "application/octet-stream",
+    "uploaded_at": "2026-11-08T12:04:00Z"
+  },
   "JobResult": {
     "job_id": "job-1",
     "status": "failed",
@@ -1525,15 +1543,227 @@
     }
   },
   "EvidenceBundle": {
-    "schema_version": "evidence-bundle-v1",
-    "checksum": "sha256:502023f543bd81b2d9dc588230f2d10d4ed3cbde045e7b1333e4fa41195ca8c4",
+    "schema_version": "evidence-bundle-v2",
+    "checksum": "sha256:6d5bf3a20d927a17e6b5f752b38e35d13d5c19f751f6d41f3beac9d957f370d9",
     "manifest": {
       "job": {
         "id": "job-1",
-        "status": "queued"
+        "status": "succeeded",
+        "workload": "lora",
+        "backend": "mlx",
+        "backend_version": "0.32.2",
+        "quantization": "8bit",
+        "context_length": 512,
+        "batch_size": 2
       },
-      "artifacts": [],
-      "artifacts_absent_reason": "result_pending"
+      "service_version": "0.1.0",
+      "verify_command": "python -m evidence_bundle bundle.json",
+      "observation": {
+        "schema_version": "0.1.0",
+        "os": {
+          "status": "observed",
+          "value": "macos"
+        },
+        "architecture": {
+          "status": "observed",
+          "value": "arm64"
+        }
+      },
+      "recommendation": {
+        "status": "ready",
+        "priority": "memory",
+        "algorithm_revision": "1111111111111111111111111111111111111111",
+        "catalog_revision": "2222222222222222222222222222222222222222"
+      },
+      "estimate": {
+        "memory_bytes": 3221225472,
+        "confidence": "medium"
+      },
+      "support_evidence": [],
+      "model": {
+        "id": "qwen3-0-6b-mlx",
+        "revision": "3333333333333333333333333333333333333333",
+        "checksum": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "format": "mlx",
+        "license": "apache-2.0"
+      },
+      "runtime": {
+        "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+        "name": "mlx-lm",
+        "version": "0.32.2",
+        "backend": "mlx",
+        "checksum": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "source_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "license": "mit"
+      },
+      "training": {
+        "dataset_revision": "ffffffffffffffffffffffffffffffffffffffff",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      },
+      "dataset": {
+        "id": "compass-ko-sample-v1",
+        "revision": "ffffffffffffffffffffffffffffffffffffffff",
+        "format": "jsonl-chat-v1",
+        "checksum": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "license": "cc0-1.0",
+        "manifest_checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "training_metrics": {
+        "workload": "lora",
+        "iters": 120,
+        "lora_rank": 8,
+        "num_layers": 8,
+        "batch_size": 2,
+        "max_seq_length": 512,
+        "seconds": 60.0,
+        "seconds_per_iter": 0.5,
+        "peak_memory_bytes": 1073741824,
+        "peak_rss_bytes": 2147483648,
+        "validation_loss_before": 3.0,
+        "validation_loss_after": 1.0,
+        "keyword_hits_before": 0,
+        "keyword_hits_after": 1,
+        "eval_items": 1,
+        "adapter_bytes": 10,
+        "eval_results": [
+          {
+            "prompt": "Synthetic fixture question",
+            "expected_keywords": [
+              "answer"
+            ],
+            "before": "unknown",
+            "after": "answer"
+          }
+        ],
+        "evaluation_scope": "training_facts_memorization"
+      },
+      "performance": null,
+      "consent": {
+        "status": "active",
+        "expires_at": "2026-11-08T12:30:00Z",
+        "plan_version": 1,
+        "plan_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+      },
+      "events": [
+        {
+          "sequence": 1,
+          "status": "running",
+          "progress": 0,
+          "recorded_at": "2026-11-08T12:00:00Z"
+        },
+        {
+          "sequence": 2,
+          "status": "succeeded",
+          "progress": null,
+          "recorded_at": "2026-11-08T12:05:00Z"
+        }
+      ],
+      "execution": {
+        "status": "succeeded",
+        "validation": "PASSED"
+      },
+      "artifacts": [
+        {
+          "kind": "adapter",
+          "file_name": "adapters.safetensors",
+          "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 10,
+          "stored": true
+        }
+      ],
+      "artifacts_absent_reason": null,
+      "reproduce": {
+        "cli": {
+          "command": "python tools/demo_flow.py",
+          "args": [
+            "run",
+            "--host-id",
+            "<HOST_ID>",
+            "--workload",
+            "lora",
+            "--model",
+            "qwen3-0-6b-mlx",
+            "--priority",
+            "memory",
+            "--min-context",
+            "512",
+            "--backend",
+            "mlx",
+            "--dataset",
+            "compass-ko-sample-v1",
+            "--yes"
+          ],
+          "placeholders": {
+            "<HOST_ID>": "재실행할 기기에서 `demo_flow.py register`로 만든 host_id"
+          }
+        },
+        "api_steps": [
+          {
+            "method": "POST",
+            "path": "/api/v1/hosts/{host_id}/diagnostics",
+            "purpose": "새 HW-01 진단으로 현재 기기 관측"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/recommendations",
+            "purpose": "같은 workload·priority·dataset으로 추천 생성"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/installation-plans/generate",
+            "purpose": "model·runtime pin이 같은 후보로 설치 계획 생성"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/installation-plans/{plan_id}/consents",
+            "purpose": "계획 digest에 동의"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/jobs",
+            "purpose": "동의한 configuration·dataset으로 작업 생성"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/jobs/{job_id}/result",
+            "purpose": "결과·training_metrics·산출물 checksum 확인"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/jobs/{job_id}/artifacts/{artifact_id}",
+            "purpose": "어댑터 파일을 받아 X-Checksum 검증"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/jobs/{job_id}/evidence-bundle",
+            "purpose": "새 증적을 내보내 compare 필드 대조"
+          }
+        ],
+        "compare": [
+          "model.revision",
+          "model.checksum",
+          "runtime.profile_id",
+          "runtime.version",
+          "runtime.checksum",
+          "job.backend",
+          "job.backend_version",
+          "job.quantization",
+          "job.context_length",
+          "job.batch_size",
+          "dataset.revision",
+          "dataset.checksum",
+          "dataset.manifest_checksum",
+          "training"
+        ],
+        "notes": [
+          "CLI는 추천 후보 중 같은 model·runtime backend의 첫 후보를 고르므로 실행 전 계획의 pin을 compare 필드와 대조하세요.",
+          "측정값(학습 시간·손실·tok/s)은 기기 상태에 따라 달라지며 동일성을 보장하지 않습니다.",
+          "평가는 학습 사실 암기 평가이며 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다."
+        ]
+      }
     }
   },
   "DiscoveryCreate": {

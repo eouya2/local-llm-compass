@@ -80,8 +80,10 @@ def job_view(connection, job_id, owner_id):
 def result_view(connection, job_id):
     row = c.execute(connection, """SELECT r.job_id,r.status,r.execution_validation,r.failure_code,r.training_metrics,
         (SELECT coalesce(jsonb_agg(jsonb_build_object('artifact_id',a.id,'kind',a.kind,'checksum',a.checksum,
-            'size_bytes',a.size_bytes,'media_type',a.media_type) ORDER BY a.id),'[]'::jsonb)
-          FROM artifacts a WHERE a.job_id=r.job_id) AS artifacts
+            'size_bytes',a.size_bytes,'media_type',a.media_type,'file_name',u.file_name,
+            'stored',u.artifact_id IS NOT NULL) ORDER BY a.id),'[]'::jsonb)
+          FROM artifacts a LEFT JOIN artifact_uploads u ON u.artifact_id=a.id AND u.job_id=a.job_id
+          WHERE a.job_id=r.job_id) AS artifacts
         FROM job_results r WHERE r.job_id=:job""", job=job_id).mappings().first()
     if row is None:
         raise HTTPException(409, "Job result is not available")
@@ -195,6 +197,20 @@ def progress(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
         return c.replayable(connection, request, actor, value, 200, update)
 
 
+def require_uploaded_adapters(connection, job_id, artifacts):
+    """Adapters are server-stored files: each must be this job's verified upload, byte-for-byte."""
+    for index, artifact in enumerate(artifacts):
+        if artifact["kind"] != "adapter":
+            continue  # output/metrics stay metadata-only (the output may hold owner prompts).
+        stored = c.execute(connection, """SELECT 1 FROM artifact_uploads WHERE artifact_id=:id AND job_id=:job
+            AND checksum=:checksum AND size_bytes=:size AND media_type=:media""", id=artifact["artifact_id"],
+            job=job_id, checksum=artifact["checksum"], size=artifact["size_bytes"],
+            media=artifact["media_type"]).first()
+        if stored is None:
+            raise conflict("Adapter artifact was not uploaded with these bytes", "ARTIFACT_NOT_UPLOADED",
+                           f"/artifacts/{index}")
+
+
 def finish_job(connection, job_id, lease_id, status, validation, *, confirmed_stop, failure_code=None, training_metrics=None):
     c.execute(connection, """UPDATE jobs SET status=:status,
         stopped_at=CASE WHEN :confirmed THEN clock_timestamp() ELSE NULL END WHERE id=:job""",
@@ -232,6 +248,7 @@ def submit_result(job_id: m.ID, request: Request, actor: c.Actor, value: Payload
                     raise HTTPException(400, "Adapter artifact sizes do not match training metrics")
             elif status == "succeeded":
                 raise HTTPException(400, "Successful training requires before/after metrics")
+            require_uploaded_adapters(connection, job_id, value["artifacts"])
             finish_job(connection, job_id, value["lease_id"], status, validation,
                        confirmed_stop=True, failure_code=value["failure_code"], training_metrics=metrics)
             append_event(connection, job_id, value["lease_id"], value["sequence"], status)

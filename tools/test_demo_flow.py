@@ -136,5 +136,43 @@ class ChatWaitingTests(unittest.TestCase):
         api.post.assert_not_called()
 
 
+class AdapterDownloadTests(unittest.TestCase):
+    CONTENT = b"adapter weights"
+    DIGEST = "sha256:" + __import__("hashlib").sha256(CONTENT).hexdigest()
+
+    def artifact(self, **changes):
+        return {"artifact_id": "adapter_1", "kind": "adapter", "checksum": self.DIGEST, "size_bytes": len(self.CONTENT),
+                "media_type": "application/octet-stream", "file_name": "adapters.safetensors", "stored": True} | changes
+
+    def test_saves_only_bytes_matching_result_and_header(self):
+        import tempfile
+
+        api = Mock()
+        api.download.return_value = (self.DIGEST, self.CONTENT)
+        output = {"kind": "output", "artifact_id": "out_1"}
+        with tempfile.TemporaryDirectory() as root, contextlib.redirect_stdout(io.StringIO()):
+            target = Path(root) / "adapters"
+            self.assertEqual(demo.download_adapters(api, "job_1", [self.artifact(), output], str(target)), 1)
+            self.assertEqual((target / "adapters.safetensors").read_bytes(), self.CONTENT)
+            api.download.assert_called_once_with("/jobs/job_1/artifacts/adapter_1", len(self.CONTENT))
+            with self.assertRaises(demo.DemoError):  # never into a non-empty directory
+                demo.download_adapters(api, "job_1", [self.artifact()], str(target))
+
+    def test_rejects_mismatched_unstored_or_unsafe_artifacts(self):
+        import tempfile
+
+        cases = [((self.DIGEST, self.CONTENT[:-1] + b"!"), self.artifact()),
+                 (("sha256:" + "0" * 64, self.CONTENT), self.artifact()),
+                 ((self.DIGEST, self.CONTENT), self.artifact(stored=False)),
+                 ((self.DIGEST, self.CONTENT), self.artifact(file_name="../escape"))]
+        for reply, artifact in cases:
+            api = Mock()
+            api.download.return_value = reply
+            with tempfile.TemporaryDirectory() as root, contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(demo.DemoError):
+                    demo.download_adapters(api, "job_1", [artifact], str(Path(root) / "out"))
+                self.assertEqual(list((Path(root) / "out").iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()

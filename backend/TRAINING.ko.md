@@ -67,7 +67,7 @@ CUDA 프로필 v1의 불변 recipe는 마지막 8개 layer의 `q_proj`/`v_proj`,
 - runner claim/갱신: 학습 lease에만 `dataset_manifest:{manifest_checksum,manifest_size_bytes,files:[{path,checksum,size_bytes}]}`를 준다. train 파일 checksum은 `job.dataset.checksum`과 같아야 한다.
 - 다운로드: `GET /api/v1/jobs/{job_id}/dataset/files/{name}?lease_id=...` + runner Bearer. 그 소유자의 해당 host/runner에 배정된 유효 lease와 살아 있는 학습 작업이 필요하다. 소유자 토큰, 다른 runner, 만료/해제 lease, 추론 작업, 취소 요청 후 다운로드는 허용하지 않는다.
 - `X-Checksum`은 실제 응답 바이트의 SHA256이다. `manifest.json`도 JSON 재직렬화본이 아니라 실제 제공하는 파일 바이트를 해시한다. 생성 시 모든 파일의 checksum/size를 고정하고 재시도에도 그대로 보존한다. 파일이 바뀌면 claim 또는 다운로드를 거부한다.
-- 결과: runner가 `POST /api/v1/jobs/{job_id}/result`로 `training_metrics`와 파일별 artifact 메타데이터를 업로드한다. 성공한 학습에는 비교 결과가 필수다. 추론 결과에는 이 필드를 허용하지 않는다. 소유자는 기존 결과 API에서 확인한다.
+- 결과: runner가 먼저 각 어댑터 파일을 `PUT /api/v1/jobs/{job_id}/artifacts/{artifact_id}`로 live lease 안에서 올린다([ARTIFACTS.md](ARTIFACTS.md)). 그다음 `POST /api/v1/jobs/{job_id}/result`로 `training_metrics`와 파일별 artifact 메타데이터를 보낸다. `kind=adapter`는 업로드·검증된 바이트와 같아야 한다(불일치 409 `ARTIFACT_NOT_UPLOADED`). 성공한 학습에는 비교 결과가 필수다. 추론 결과에는 이 필드를 허용하지 않는다. 소유자는 결과 API에서 확인하고 `GET /api/v1/jobs/{job_id}/artifacts/{artifact_id}`로 어댑터를 내려받는다.
 
 `DATASET_DIR`은 서버 운영자가 관리하는 로컬 데이터 디렉터리다. compose는 읽기 전용으로 마운트하며 서버 시작 시 manifest를 검증해 카탈로그에 등록한다. 업로드 API는 메타데이터 등록만 하므로 실제 파일이 없는 임의 데이터셋으로 학습을 시작할 수 없다. 데이터 내용 변경은 새 revision으로 등록해야 하며, 진행 중인 작업의 파일을 교체하지 않는다.
 

@@ -1,0 +1,228 @@
+{
+  "schema_version": "adapter-download-proof-v1",
+  "captured_at": "2026-11-16T05:34:45.025775+00:00",
+  "hardware": {
+    "cpu_model": "Apple M5 Max",
+    "os": "macos",
+    "os_version": "27.2",
+    "architecture": "aarch64",
+    "system_ram_gib": 128
+  },
+  "stack": {
+    "compose_project": "fd-artifacts",
+    "web": "nginx 1.30.6 (loopback only)",
+    "api_python": "3.13.18",
+    "db": "postgres:17-alpine",
+    "migration_head": "0013_artifact_uploads",
+    "artifact_store": "named volume run_artifacts mounted at ARTIFACT_DIR, dir 0700 / files 0600 owned by uid compass"
+  },
+  "agent": {
+    "source": "this branch (python -m compass_agent connect), real process on the Mac",
+    "python": "3.13.13",
+    "model_cache": "empty private workspace; runtime, wheels and model downloaded and SHA-256 verified by the agent"
+  },
+  "command": "python tools/demo_flow.py run --host-id <HOST_ID> --workload lora --model qwen3-0-6b-mlx --backend mlx --yes --download-dir <NEW_DIR>",
+  "request_chain": [
+    "demo_flow register + agent enrollment/heartbeat",
+    "authenticated diagnostic",
+    "recommendation (lora, dataset compass-ko-sample-v1)",
+    "installation plan",
+    "explicit consent (--yes)",
+    "lease claim",
+    "lease-pinned dataset download",
+    "MLX LoRA training + before/after eval",
+    "PUT each adapter file under the live lease (progress 90)",
+    "POST result referencing uploaded adapters",
+    "owner GET /jobs/{job_id}/artifacts/{artifact_id} via nginx",
+    "owner evidence-bundle export"
+  ],
+  "job": {
+    "status": "succeeded",
+    "execution_validation": "PASSED",
+    "events": [
+      [
+        1,
+        "running",
+        0
+      ],
+      [
+        2,
+        "running",
+        20
+      ],
+      [
+        3,
+        "running",
+        40
+      ],
+      [
+        4,
+        "running",
+        50
+      ],
+      [
+        5,
+        "running",
+        90
+      ],
+      [
+        6,
+        "succeeded",
+        null
+      ]
+    ],
+    "configuration": {
+      "id": "<redacted job id>",
+      "status": "succeeded",
+      "workload": "lora",
+      "backend": "mlx",
+      "backend_version": "0.32.2",
+      "quantization": "8bit",
+      "context_length": 512,
+      "batch_size": 2
+    }
+  },
+  "training_metrics_summary": {
+    "iters": 240,
+    "lora_rank": 8,
+    "num_layers": 8,
+    "batch_size": 2,
+    "max_seq_length": 512,
+    "seconds": 11.7841,
+    "seconds_per_iter": 0.049101,
+    "keyword_hits_before": 0,
+    "keyword_hits_after": 8,
+    "eval_items": 8,
+    "validation_loss_before": 4.871024131774902,
+    "validation_loss_after": 0.03635160252451897,
+    "adapter_bytes": 5780201,
+    "peak_memory_bytes": 1064229984,
+    "evaluation_scope": "training_facts_memorization"
+  },
+  "adapters": [
+    {
+      "file_name": "adapters.safetensors",
+      "size_bytes": 5779075,
+      "result_checksum": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+      "stored": true,
+      "agent_local_file_sha256": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+      "server_volume_file_sha256": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+      "owner_download_sha256": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+      "all_equal": true
+    },
+    {
+      "file_name": "adapter_config.json",
+      "size_bytes": 1126,
+      "result_checksum": "sha256:56e17464fd7afb998b36e77f5e293f908628330927dd0f363d22d6afa4fc2dd4",
+      "stored": true,
+      "agent_local_file_sha256": "sha256:56e17464fd7afb998b36e77f5e293f908628330927dd0f363d22d6afa4fc2dd4",
+      "server_volume_file_sha256": "sha256:56e17464fd7afb998b36e77f5e293f908628330927dd0f363d22d6afa4fc2dd4",
+      "owner_download_sha256": "sha256:56e17464fd7afb998b36e77f5e293f908628330927dd0f363d22d6afa4fc2dd4",
+      "all_equal": true
+    }
+  ],
+  "owner_download_http": {
+    "route": "GET /api/v1/jobs/{job_id}/artifacts/{artifact_id} through nginx (owner credential injected)",
+    "status": 200,
+    "content_type": "application/octet-stream",
+    "content_length": 5779075,
+    "x_checksum": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+    "content_disposition": "attachment; filename=\"adapters.safetensors\"",
+    "cache_control": "no-store",
+    "body_sha256": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+    "body_matches_x_checksum": true,
+    "unknown_artifact_status": 404
+  },
+  "nginx_body_limits": {
+    "2_mib_post_to_/api/v1/jobs": 413,
+    "2_mib_put_to_artifact_route_with_owner_credential": "403 from API (role check), i.e. not rejected by nginx body limit"
+  },
+  "evidence_bundle": {
+    "schema_version": "evidence-bundle-v2",
+    "checksum": "sha256:f112505efb207d9f657e2271cde2c934925d4a2f30ffd3ad3536c54bae65e3c8",
+    "verify_host": "python -m evidence_bundle bundle.json -> Evidence bundle checksum matches",
+    "verify_api_container": "python -m evidence_bundle bundle.json -> Evidence bundle checksum matches",
+    "model": {
+      "id": "qwen3-0-6b-mlx",
+      "revision": "11de96878523501bcaa86104e3c186de07ff9068",
+      "checksum": "sha256:33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495",
+      "format": "mlx",
+      "license": "apache-2.0"
+    },
+    "runtime": {
+      "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+      "name": "mlx-lm",
+      "version": "0.32.2",
+      "backend": "mlx",
+      "checksum": "sha256:1afd3983237c2a10277345f235be730e9cb49a123e0574ed252dbf3a841a24e4",
+      "source_revision": "93e6d4a6447b3080861985947f0820e76fcb957d",
+      "license": "MIT"
+    },
+    "training": {
+      "iters": 240,
+      "lora_rank": 8,
+      "num_layers": 8,
+      "max_seq_length": 512,
+      "dataset_revision": "8b8c774e0110466b88b4af04fe79f179c06ca612"
+    },
+    "dataset": {
+      "id": "compass-ko-sample-v1",
+      "format": "jsonl-chat-v1",
+      "license": "CC0-1.0",
+      "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+      "revision": "8b8c774e0110466b88b4af04fe79f179c06ca612",
+      "manifest_checksum": "sha256:a41d8e9879c020d8def7bc8eb436e3e71b5a508ec67b61eb873d438a5f647fd9"
+    },
+    "performance": null,
+    "artifacts": [
+      {
+        "kind": "adapter",
+        "file_name": "adapters.safetensors",
+        "checksum": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+        "size_bytes": 5779075,
+        "stored": true
+      },
+      {
+        "kind": "adapter",
+        "file_name": "adapter_config.json",
+        "checksum": "sha256:56e17464fd7afb998b36e77f5e293f908628330927dd0f363d22d6afa4fc2dd4",
+        "size_bytes": 1126,
+        "stored": true
+      }
+    ],
+    "reproduce_cli": {
+      "command": "python tools/demo_flow.py",
+      "args": [
+        "run",
+        "--host-id",
+        "<HOST_ID>",
+        "--workload",
+        "lora",
+        "--model",
+        "qwen3-0-6b-mlx",
+        "--priority",
+        "quality",
+        "--min-context",
+        "512",
+        "--backend",
+        "mlx",
+        "--dataset",
+        "compass-ko-sample-v1",
+        "--yes"
+      ],
+      "placeholders": {
+        "<HOST_ID>": "재실행할 기기에서 `demo_flow.py register`로 만든 host_id"
+      }
+    },
+    "private_values_absent": [
+      "host id",
+      "runner id",
+      "lease id",
+      "artifact ids",
+      "local paths",
+      "tokens",
+      "source URLs"
+    ]
+  },
+  "scope": "Real Apple M5 Max run: real compose stack, real agent process, real MLX LoRA training of qwen3-0-6b-mlx on the public compass-ko-sample-v1 sample, real streamed upload/storage/download. Not covered here: NVIDIA/CUDA adapter upload on a real GPU host (same agent path, unit/PostgreSQL tests only), foreign-owner and runner-token download denials (PostgreSQL tests only; local single-owner stack has one owner), browser UI (vitest only), adapter quality beyond the training-facts memorization eval."
+}

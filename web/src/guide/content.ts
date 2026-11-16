@@ -178,6 +178,9 @@ export const FAILURES: FailureEntry[] = [
   { code: 'RUNTIME_PROJECTION_INVALID', title: 'CUDA 런타임 구성 불일치', source: 'agent/src/compass_agent/cuda_runtime_projection.py',
     cause: '고정 CPython·PyTorch wheel에서 제외·재작성할 파일 목록(CUDA 학습 런타임 projection)이 실제 파일과 맞지 않습니다.',
     action: '사용자가 고칠 수 있는 입력이 아닙니다. 작업 로그를 개발팀에 전달하세요.' },
+  { code: 'ARTIFACT_UPLOAD_FAILED', title: '어댑터 업로드 실패', source: WORKER,
+    cause: '학습은 끝났지만 어댑터 파일을 서버에 올리지 못했습니다(네트워크 오류 3회, 임대 만료, 파일 변경, 서버 저장 공간 부족 등). 서버는 업로드·검증되지 않은 어댑터를 결과로 받지 않으므로 성공으로 기록하지 않습니다.',
+    action: '에이전트 연결과 서버 저장 공간을 확인한 뒤 다시 실행하세요. 작업 로그의 “Adapter upload failed” 줄에 원인 코드가 있습니다.' },
   // Recorded by the backend.
   { code: 'LEASE_EXPIRED', title: '작업 임대 만료', source: 'backend/job_control.py',
     cause: '에이전트가 작업 임대를 갱신하지 못했습니다. 서버의 시간 초과 상태는 실제 프로세스 중지 확인을 뜻하지 않습니다.',

@@ -719,6 +719,8 @@ class _Run:
         self.duration = None
         # True once no process of this run can still be alive: never launched, or reaped by wait().
         self.cleaned = False
+        # (artifact metadata, local file path) of adapter files to upload before the result.
+        self.uploads = []
 
     def next_sequence(self):
         self.sequence += 1
@@ -934,6 +936,17 @@ class JobWorker:
         return {"log_id": "log_" + uuid.uuid4().hex, "sequence": run.log_sequence,
                 "recorded_at": _stamp(), "level": level, "message": message[:4096]}
 
+    def _upload_artifacts(self, run, attempts):
+        """Stream each adapter file under the live lease; None when all are stored, else the failure."""
+        self._progress(run, 90, "Uploading adapter files to the server")
+        for artifact, name, path in run.uploads:
+            try:
+                self._client.upload_artifact(run.job_id, run.lease_id, artifact["artifact_id"], name, path,
+                                             artifact["checksum"], artifact["size_bytes"], attempts=attempts)
+            except ConnectionFailure as exc:
+                return exc
+        return None
+
     def _finish(self, run, status, validation, code, entries, artifacts=(), training_metrics=None):
         if run.lost():
             self._lost(run)
@@ -942,6 +955,19 @@ class JobWorker:
             status, validation, code, artifacts = "failed", "NOT_TESTED", "RUNNER_STOPPED", ()
             training_metrics = None
         attempts = self._attempts()
+        if status == "succeeded" and run.uploads:
+            failure = self._upload_artifacts(run, attempts)
+            if failure is not None:
+                if failure.code in SESSION_ENDING:
+                    self._session_lost(run, failure)
+                    self._emit(job_event(run.job_id, "session_lost", reason=failure.code))
+                    return
+                # The server accepts only uploaded adapters: report the run as failed, not as a success.
+                self._emit(job_event(run.job_id, "artifact_upload_failed", reason=failure.code,
+                                     http_status=failure.http_status))
+                status, validation, code, artifacts = "failed", "NOT_TESTED", "ARTIFACT_UPLOAD_FAILED", ()
+                training_metrics = None
+                entries = list(entries) + [self._entry(run, "error", "Adapter upload failed: " + failure.code)]
         if entries:
             try:
                 self._client.upload_logs(run.job_id, run.lease_id, entries, attempts=attempts)
@@ -1335,9 +1361,11 @@ class JobWorker:
                     items=metrics["eval_items"], seconds=metrics["seconds"], iters=metrics["iters"],
                     spi=metrics["seconds_per_iter"], kib=metrics["adapter_bytes"] // 1024)))
             for item in runner.adapter_artifacts():
-                artifacts.append({"artifact_id": "adapter_" + uuid.uuid4().hex, "kind": "adapter",
-                                  "checksum": item["checksum"], "size_bytes": item["size_bytes"],
-                                  "media_type": "application/octet-stream"})
+                artifact = {"artifact_id": "adapter_" + uuid.uuid4().hex, "kind": "adapter",
+                            "checksum": item["checksum"], "size_bytes": item["size_bytes"],
+                            "media_type": "application/octet-stream"}
+                artifacts.append(artifact)
+                run.uploads.append((artifact, item["path"], runner.job_dir / "adapters" / item["path"]))
         return entries
 
     def _conclude(self, run, spec, manifest, error, runner):

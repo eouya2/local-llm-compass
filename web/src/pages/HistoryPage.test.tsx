@@ -110,7 +110,7 @@ it('uses a confirmed terminal cancel response rather than leaving the job runnin
 })
 
 it('downloads exactly the server evidence manifest as JSON', async () => {
-  const bundle = { schema_version: 'evidence-bundle-v1', checksum: 'sha256:abc', manifest: { job_id: 'job_1', events: [], result: succeededResult } }
+  const bundle = { schema_version: 'evidence-bundle-v2', checksum: 'sha256:abc', manifest: { job_id: 'job_1', events: [], result: succeededResult } }
   mockApi([...completed, { method: 'POST', path: '/api/v1/jobs/job_1/evidence-bundle', reply: { body: bundle } }])
   const create = vi.fn((_value: Blob) => 'blob:evidence')
   const revoke = vi.fn()
@@ -150,7 +150,10 @@ it('restores a running training job and reports only the actual returned metrics
     seconds: 5, seconds_per_iter: 2.5, peak_memory_bytes: 1000, peak_rss_bytes: 2000, validation_loss_before: 3, validation_loss_after: 2,
     keyword_hits_before: 0, keyword_hits_after: 1, eval_items: 1, adapter_bytes: 500, evaluation_scope: 'training_facts_memorization',
     eval_results: [{ prompt: 'fixture question', expected_keywords: ['fixture answer'], before: 'before training', after: 'after training' }] },
-    artifacts: [{ artifact_id: 'adapter_1', kind: 'adapter', checksum: `sha256:${'c'.repeat(64)}`, size_bytes: 500, media_type: 'application/octet-stream' }] }
+    artifacts: [
+      { artifact_id: 'adapter_1', kind: 'adapter', checksum: `sha256:${'c'.repeat(64)}`, size_bytes: 400, media_type: 'application/octet-stream', file_name: 'adapters.safetensors', stored: true },
+      { artifact_id: 'adapter_legacy', kind: 'adapter', checksum: `sha256:${'e'.repeat(64)}`, size_bytes: 100, media_type: 'application/octet-stream', file_name: null, stored: false },
+    ] }
   const mock = mockApi(completed.map(handler => handler.path === '/api/v1/jobs/job_1'
     ? { ...handler, reply: sequence({ body: { ...job, status: 'running' } }, { body: job }) }
     : handler.path === '/api/v1/jobs/job_1/result' ? { ...handler, reply: { body: result } } : handler))
@@ -158,7 +161,15 @@ it('restores a running training job and reports only the actual returned metrics
   const metrics = await screen.findByRole('region', { name: '학습 전후 비교' })
   expect(within(metrics).getByText('before training')).toBeTruthy()
   expect(within(metrics).getByText('after training')).toBeTruthy()
-  expect(metrics.textContent).toContain(result.artifacts[0].checksum)
+  const files = within(metrics).getByRole('region', { name: '어댑터 파일' })
+  const link = within(files).getByRole('link', { name: 'adapters.safetensors 내려받기' })
+  expect(link.getAttribute('href')).toBe('/api/v1/jobs/job_1/artifacts/adapter_1')
+  expect(link.getAttribute('download')).toBe('adapters.safetensors')
+  expect(files.textContent).toContain(result.artifacts[0].checksum)
+  // A pre-upload history row stays metadata-only: no link that would 404.
+  expect(within(files).getAllByRole('link')).toHaveLength(1)
+  expect(files.textContent).toContain('서버에 보관되지 않음')
+  expect(files.textContent).toContain(result.artifacts[1].checksum)
   expect(mock.posts('/api/v1/jobs')).toHaveLength(0)
 })
 

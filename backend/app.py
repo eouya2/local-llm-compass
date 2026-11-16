@@ -23,6 +23,7 @@ from model_discovery import router as discovery_router
 from datasets import router as dataset_router
 from agent_install import router as agent_install_router
 from hardware_snapshots import router as snapshot_router
+from artifact_store import router as artifact_router
 
 from contract import ERRORS, OPERATIONS, ROOT, authorization_markdown, openapi_contract
 from models import Dataset as Dataset, TrainingRow as TrainingRow
@@ -98,7 +99,8 @@ async def contract_only(request: Request):
 
 
 routers = (catalog_router, capabilities_router, runner_lifecycle_router, job_control_router, chat_router,
-           recommendation_router, discovery_router, dataset_router, agent_install_router, snapshot_router)
+           recommendation_router, discovery_router, dataset_router, agent_install_router, snapshot_router,
+           artifact_router)
 for router in routers:
     app.include_router(router)
 implemented = {(method.lower(), route.path) for router in routers for route in router.routes for method in route.methods}

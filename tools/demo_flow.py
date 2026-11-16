@@ -21,6 +21,8 @@ prints credentials, secrets or local paths. Exit 0 only when every step succeede
    --workload lora|qlora --dataset compass-ko-sample-v1 trains the server's active pinned
    sample dataset with the chosen measured configuration and prints actual training_metrics.
    Training is not chat mode; its default minimum context is 256 (inference remains 4096).
+   --download-dir DIR (new or empty) saves each server-stored adapter file there after
+   checking its SHA-256 against the result and the X-Checksum header.
 3. Search trusted Hugging Face publishers, compare and add models to the catalog:
      python3 tools/demo_flow.py discover --host-id HOST_ID --format gguf --query qwen2.5 [--import MODEL_ID]
    Diagnoses first so every found model shows its estimated memory/speed/quality on this PC.
@@ -28,6 +30,7 @@ prints credentials, secrets or local paths. Exit 0 only when every step succeede
 The base URL defaults to http://127.0.0.1:$WEB_PORT (8080 when unset).
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -79,6 +82,44 @@ class Api:
 
     def post(self, path, body=None, timeout=None):
         return self.call("POST", path, body, timeout)
+
+    def download(self, path, limit, timeout=None):
+        """(X-Checksum header, body) of a raw owner download, at most `limit` bytes."""
+        request = urllib.request.Request(self.base + "/api/v1" + path, method="GET")
+        try:
+            with self.opener.open(request, timeout=timeout or self.timeout) as response:
+                data = response.read(limit + 1)
+                if len(data) > limit:
+                    raise DemoError(f"GET {path} returned more than {limit} bytes")
+                return response.headers.get("X-Checksum"), data
+        except urllib.error.HTTPError as error:
+            raise DemoError(f"GET {path} -> HTTP {error.code}: {safe_error(error)}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            raise DemoError(f"GET {path} failed: {type(getattr(error, 'reason', error)).__name__}") from None
+
+
+def download_adapters(api, job_id, artifacts, directory):
+    """Save stored adapters under their file names; every byte is checked against the result checksum."""
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    if os.listdir(directory):
+        raise DemoError("--download-dir must be new or empty")
+    saved = 0
+    for artifact in artifacts:
+        if artifact["kind"] != "adapter":
+            continue
+        if not artifact.get("stored") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}",
+                                                          artifact.get("file_name") or ""):
+            raise DemoError("adapter artifact is not stored on the server")
+        header, data = api.download(f"/jobs/{job_id}/artifacts/{artifact['artifact_id']}", artifact["size_bytes"])
+        digest = "sha256:" + hashlib.sha256(data).hexdigest()
+        if len(data) != artifact["size_bytes"] or digest != artifact["checksum"] or header != digest:
+            raise DemoError(f"downloaded {artifact['file_name']} does not match its recorded checksum")
+        descriptor = os.open(os.path.join(directory, artifact["file_name"]), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+        print(f"downloaded {artifact['file_name']}: {len(data)} bytes, sha256 verified")
+        saved += 1
+    return saved
 
 
 def safe_error(error):
@@ -369,7 +410,11 @@ def run(api, args):
         print("Evaluation: training-facts memorization, not general intelligence improvement.")
         for artifact in result.get("artifacts") or []:
             if artifact["kind"] == "adapter":
-                print(f"adapter: {artifact['size_bytes']} bytes, {artifact['checksum']}")
+                print(f"adapter {artifact.get('file_name') or '-'}: {artifact['size_bytes']} bytes, "
+                      f"{artifact['checksum']}, {'stored on server' if artifact.get('stored') else 'not stored'}")
+        if args.download_dir:
+            step("Download adapters")
+            download_adapters(api, job_id, result.get("artifacts") or [], args.download_dir)
         return 0
     # mlx-lm has no layer offload report: MLX always runs on the Metal GPU.
     if backend not in ("cpu", "mlx"):
@@ -467,6 +512,7 @@ def main(argv=None):
     flow.add_argument("--message", action="append", help="--chat: a follow-up message (repeatable)")
     flow.add_argument("--idle-timeout", type=int, default=600, help="--chat: end after this many idle seconds")
     flow.add_argument("--preview-lines", type=int, default=8)
+    flow.add_argument("--download-dir", help="Training: save the server-stored adapter files to this new/empty directory")
     find = commands.add_parser("discover", help="Search trusted Hugging Face publishers and import models")
     find.add_argument("--host-id", required=True)
     find.add_argument("--format", choices=("gguf", "mlx"), default="gguf")

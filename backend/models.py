@@ -684,12 +684,33 @@ class Artifact(Contract):
         pattern=r"^[A-Za-z0-9][A-Za-z0-9.+_-]{0,126}/[A-Za-z0-9][A-Za-z0-9.+_-]{0,126}$")]
 
 
+ArtifactFileName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")]
+
+
+class ResultArtifact(Artifact):
+    """A result artifact as the owner sees it: adapters are stored server-side and downloadable."""
+    file_name: ArtifactFileName | None = Field(
+        description="Uploaded file name (adapters); null for metadata-only kinds (output, metrics)")
+    stored: bool = Field(description="true: GET /jobs/{job_id}/artifacts/{artifact_id} serves the verified bytes")
+
+
+class StoredArtifact(Contract):
+    """Runner upload receipt: the server streamed, hashed and stored exactly these bytes."""
+    artifact_id: ID
+    job_id: ID
+    file_name: ArtifactFileName
+    checksum: Digest
+    size_bytes: Annotated[Bytes, Field(le=2**63 - 1)]
+    media_type: Literal["application/octet-stream"]
+    uploaded_at: str = Field(json_schema_extra={"format": "date-time"})
+
+
 class JobResult(Contract):
     job_id: ID
     status: Literal["succeeded", "failed", "cancelled", "timed_out"]
     execution_validation: Literal["PASSED", "FAILED", "NOT_TESTED"]
     failure_code: Text | None
-    artifacts: list[Artifact]
+    artifacts: list[ResultArtifact]
     training_metrics: "TrainingMetrics | None" = None
 
     @model_serializer(mode="wrap")
@@ -735,15 +756,113 @@ class TrainingMetrics(Contract):
         return self
 
 
-class EvidenceBundle(Contract):
-    schema_version: Literal["evidence-bundle-v1"]
+class EvidenceJob(Contract):
+    id: ID
+    status: Literal["queued", "running", "succeeded", "failed", "cancelled", "timed_out"]
+    workload: Workload
+    backend: Literal["llama.cpp", "mlx", "pytorch"]
+    backend_version: Text
+    quantization: Text | None
+    context_length: Annotated[int, Field(gt=0)]
+    batch_size: Annotated[int, Field(gt=0)]
+
+
+class EvidenceModel(Contract):
+    id: ID
+    revision: Revision
     checksum: Digest
-    manifest: dict
+    format: Literal["gguf", "mlx", "safetensors-snapshot"]
+    license: Text | None = Field(description="Known SPDX-style id; null when not on the export allowlist")
+
+
+class EvidenceRuntime(Contract):
+    """The exact runtime profile the lease granted (copied from the stored lease)."""
+    profile_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,127}$")]
+    name: Literal["llama.cpp", "mlx-lm", "pytorch"]
+    version: Text
+    backend: RuntimeBackend
+    checksum: Digest
+    source_revision: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{40}$")]
+    license: Text | None
+
+
+class EvidenceDataset(Contract):
+    id: ID
+    revision: Revision
+    format: Literal["jsonl-text-v1", "jsonl-chat-v1"]
+    checksum: Digest
+    license: Text | None
+    manifest_checksum: Digest | None = Field(description="Pinned dataset manifest bytes; null before admission pinned one")
+
+
+class EvidencePerformance(Contract):
+    """The job's own `Performance:` log line (runtime counters), never an estimate."""
+    backend: RuntimeBackend
+    generation_tokens_per_second: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    prompt_tokens_per_second: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None
+
+
+class EvidenceArtifact(Contract):
+    kind: Literal["adapter", "output", "metrics"]
+    file_name: ArtifactFileName | None
+    checksum: Digest
+    size_bytes: Annotated[Bytes, Field(le=2**63 - 1)]
+    stored: bool
+
+
+class EvidenceCli(Contract):
+    command: Literal["python tools/demo_flow.py"]
+    args: Annotated[list[Text], Field(max_length=64)]
+    placeholders: dict[str, Text] = Field(description="Values the re-runner supplies, e.g. <HOST_ID>")
+
+
+class EvidenceApiStep(Contract):
+    method: Literal["GET", "POST", "PUT"]
+    path: Annotated[str, StringConstraints(pattern=r"^/api/v1/[A-Za-z0-9_{}/.-]+$")]
+    purpose: Text
+
+
+class EvidenceReproduce(Contract):
+    """How to re-run the same pinned job; no secrets, prompts, training rows or local paths."""
+    cli: EvidenceCli
+    api_steps: Annotated[list[EvidenceApiStep], Field(min_length=1, max_length=16)]
+    compare: Annotated[list[Text], Field(min_length=1, max_length=16)] = Field(
+        description="Manifest fields a re-run must match to count as the same configuration")
+    notes: Annotated[list[Text], Field(max_length=16)]
+
+
+class EvidenceManifest(Contract):
+    job: EvidenceJob
+    service_version: Text
+    verify_command: Literal["python -m evidence_bundle bundle.json"]
+    observation: dict
+    recommendation: dict
+    estimate: dict
+    support_evidence: list[dict]
+    model: EvidenceModel
+    runtime: EvidenceRuntime | None = Field(description="null until a runner claimed the job")
+    training: TrainingSettings | None
+    dataset: EvidenceDataset | None
+    training_metrics: TrainingMetrics | None
+    performance: EvidencePerformance | None
+    consent: dict
+    events: list[dict]
+    execution: dict
+    artifacts: list[EvidenceArtifact]
+    artifacts_absent_reason: Literal["none_recorded", "result_pending"] | None
+    reproduce: EvidenceReproduce
+
+
+class EvidenceBundle(Contract):
+    schema_version: Literal["evidence-bundle-v2"]
+    checksum: Digest
+    manifest: EvidenceManifest
 
 
 class ResultUpload(JobResult):
     status: Literal["succeeded", "failed", "cancelled"]
     failure_code: Annotated[str, StringConstraints(pattern=JOB_FAILURE_PATTERN)] | None
+    artifacts: Annotated[list[Artifact], Field(max_length=64)]
     lease_id: ID
     sequence: JobSequence
 

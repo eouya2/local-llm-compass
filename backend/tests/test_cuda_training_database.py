@@ -79,7 +79,9 @@ def dispatch(api, pinned, workload="qlora", *, claim_now=True):
 
 
 @pytest.mark.parametrize("workload,precision", [("lora", "bf16"), ("qlora", "nf4")])
-def test_cuda_plan_consent_claim_dataset_and_result(api, pinned, workload, precision):
+def test_cuda_plan_consent_claim_dataset_and_result(api, pinned, workload, precision, tmp_path, monkeypatch):
+    from test_artifact_store_database import upload_adapters
+
     item, job, plan, lease = dispatch(api, pinned, workload)
     runtime = lease["runtime"]
     package, model = plan["changes"]
@@ -101,14 +103,12 @@ def test_cuda_plan_consent_claim_dataset_and_result(api, pinned, workload, preci
     assert call(api, "GET", root + "/dataset/files/train.jsonl", params=params, token=item.runner).status_code == 200
     assert call(api, "POST", root + "/events", params | {
         "sequence": 1, "status": "running", "progress": 5, "message": None}, token=item.runner).status_code == 200
+    artifacts = upload_adapters(api, monkeypatch, tmp_path, job["job_id"], lease["lease_id"], item.runner,
+                                {"adapter_config.json": b"{}\n", "adapter_model.safetensors": b"weights"})
     result = params | {"job_id": job["job_id"], "sequence": 2, "status": "succeeded",
                        "execution_validation": "PASSED", "failure_code": None,
                        "training_metrics": copy.deepcopy(fixtures.EXAMPLES["TrainingMetrics"]) | {"workload": workload},
-                       "artifacts": [
-                           {"artifact_id": job["job_id"] + "-adapter-config", "kind": "adapter", "checksum": "sha256:" + "a" * 64,
-                            "size_bytes": 3, "media_type": "application/json"},
-                           {"artifact_id": job["job_id"] + "-adapter-weights", "kind": "adapter", "checksum": "sha256:" + "b" * 64,
-                            "size_bytes": 7, "media_type": "application/octet-stream"}]}
+                       "artifacts": artifacts}
     response = call(api, "POST", root + "/result", result, token=item.runner)
     assert response.status_code == 200, response.text
     assert call(api, "GET", root + "/result").json()["training_metrics"] == result["training_metrics"]

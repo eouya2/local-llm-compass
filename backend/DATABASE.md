@@ -73,6 +73,8 @@ erDiagram
     jobs ||--o{ job_events : orders
     jobs ||--o| job_results : completes
     job_results ||--o{ artifacts : references
+    jobs ||--o{ artifact_uploads : stores
+    leases ||--o{ artifact_uploads : uploaded_under
     jobs ||--o{ job_logs : records
     users ||--o{ audit_events : audits
 ```
@@ -88,6 +90,7 @@ idempotency_records는 검증된 principal 종류/ID·method·path·key의 복�
 | 소유권 연결 | host+owner, report+host+owner, snapshot+owner, plan+version+digest+owner, consent+plan+owner의 복합 FK 및 job/plan trigger로 혼합 참조 거부 |
 | 재현성 | report·수동 snapshot·추천·후보·계획·결과/이벤트/감사는 수정·삭제 금지. catalog revision은 active만 변경 가능. 과거 FK 유지 |
 | 학습 데이터 | manifest metadata만 컬럼으로 저장. ready 학습 추천은 dataset FK 필수. job은 추천과 같은 ID/revision. private dataset은 소유자만 사용 |
+| 어댑터 파일 | `artifact_uploads`(0013)는 live lease에서 검증해 저장한 파일의 checksum·size·파일명을 수정·삭제 없이 기록. `kind=adapter` artifacts 행은 같은 작업·id·checksum·size·media_type의 업로드가 있어야 insert 가능([ARTIFACTS.md](ARTIFACTS.md)) |
 | 설정 | candidate의 model/revision/workload 일치 검사. plan/job은 candidate의 정확한 configuration에 연결. 생성 후 변경 금지 |
 | 동의 | exact plan/version/digest/owner FK, plan 이하의 유효기간, active에서 일방향 상태 전이. 철회 시 미종료 job에 cancel_requested 설정 |
 | 신규 실행 | 무효한 동의/계획, 비활성 user, 비활성 model/dataset이면 job 생성 거부. lease에서도 동의/계획/runner/user 재검사 |

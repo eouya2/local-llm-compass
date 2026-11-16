@@ -61,6 +61,8 @@ OPERATIONS = [
      ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/events", m.JobEvent, m.Job, 200, ["agent", "worker"], "assigned_runner"),
     ("get", "/jobs/{job_id}/dataset/files/{name}", None, bytes, 200, ["agent", "worker"], "assigned_runner"),
+    ("put", "/jobs/{job_id}/artifacts/{artifact_id}", bytes, m.StoredArtifact, 201, ["agent", "worker"], "assigned_runner"),
+    ("get", "/jobs/{job_id}/artifacts/{artifact_id}", None, bytes, 200, ["user"], "owner"),
     ("post", "/jobs/{job_id}/chat/messages", m.ChatMessageCreate, m.ChatMessage, 201, ["user"], "owner"),
     ("get", "/jobs/{job_id}/chat/messages", None, m.ChatMessageList, 200, ["user"], "owner"),
     ("post", "/jobs/{job_id}/chat/next", m.ChatPoll, m.ChatNext, 200, ["agent", "worker"], "assigned_runner"),
@@ -315,15 +317,37 @@ def openapi_contract():
             operation["parameters"].append({"name": "after", "in": "query", "description":
                 "Return messages after this message id (oldest first, at most 200)",
                 "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
-        if response is bytes:
+        if response is bytes and suffix.startswith("/jobs/{job_id}/dataset/"):
             operation["parameters"].append({"name": "lease_id", "in": "query", "required": True,
                 "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
             operation["description"] = "Exact pinned dataset bytes; active assigned runner lease on an owned training job required."
+        elif response is bytes:
+            operation["responses"][str(status)]["headers"]["Content-Disposition"] = {"schema": {"type": "string"}}
+            operation["description"] = ("Verified adapter bytes of an owned job's terminal result (X-Checksum re-hashed "
+                                         "before streaming); 404 for foreign or unreferenced artifacts.")
+        if request is bytes:
+            operation["parameters"] += [
+                {"name": "lease_id", "in": "query", "required": True,
+                 "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}},
+                {"name": "name", "in": "query", "required": True,
+                 "schema": {"type": "string", "pattern": m.ArtifactFileName.__metadata__[0].pattern}},
+                {"name": "X-Checksum", "in": "header", "required": True,
+                 "schema": {"type": "string", "pattern": m.Digest.__metadata__[0].pattern}},
+                {"name": "Content-Length", "in": "header", "required": True,
+                 "schema": {"type": "integer", "minimum": 0, "maximum": 512 * 2**20}}]
+            operation["requestBody"] = {"required": True, "content": {"application/octet-stream": {
+                "schema": {"type": "string", "format": "binary"}}}}
+            operation["responses"]["200"] = {**operation["responses"][str(status)],
+                                             "description": "Identical bytes were already stored (idempotent re-upload)"}
+            operation["description"] = ("Streams one adapter file under the live lease of a running training job. "
+                                        "Hashed while received, fsynced and renamed into place; idempotent for identical "
+                                        "bytes (200), 409 ARTIFACT_CONFLICT for different bytes, 400 ARTIFACT_TOO_LARGE / "
+                                        "ARTIFACT_CHECKSUM_MISMATCH. No Idempotency-Key: PUT replays are naturally idempotent.")
         if suffix == POLL:
             operation["description"] += " Read-only poll: no Idempotency-Key needed; 204 when nothing is pending."
             operation["responses"]["204"] = {"description": "No pending message, or the job's cancel was requested",
                                              "headers": headers}
-        if request is not None:
+        if request is not None and request is not bytes:
             operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/" + request.__name__}}}}
             operation["requestBody"]["content"]["application/json"]["example"] = examples[request.__name__]
             if ownership == "one_time_secret":
