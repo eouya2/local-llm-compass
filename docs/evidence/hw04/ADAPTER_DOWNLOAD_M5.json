@@ -224,5 +224,34 @@
       "source URLs"
     ]
   },
-  "scope": "Real Apple M5 Max run: real compose stack, real agent process, real MLX LoRA training of qwen3-0-6b-mlx on the public compass-ko-sample-v1 sample, real streamed upload/storage/download. Not covered here: NVIDIA/CUDA adapter upload on a real GPU host (same agent path, unit/PostgreSQL tests only), foreign-owner and runner-token download denials (PostgreSQL tests only; local single-owner stack has one owner), browser UI (vitest only), adapter quality beyond the training-facts memorization eval."
+  "scope": "Real Apple M5 Max run: real compose stack, real agent process, real MLX LoRA training of qwen3-0-6b-mlx on the public compass-ko-sample-v1 sample, real streamed upload/storage/download. Not covered here: NVIDIA/CUDA adapter upload on a real GPU host (same agent path, unit/PostgreSQL tests only), foreign-owner and runner-token download denials (PostgreSQL tests only; local single-owner stack has one owner), browser UI (vitest only), adapter quality beyond the training-facts memorization eval.",
+  "portable_metadata_rerun": {
+    "source_commit": "6428bc2",
+    "how": "browser journey in a Linux Chromium container: new PC, real installer from the rebuilt server, MLX LoRA job, history download",
+    "job": {
+      "status": "완료 · 실행 검증 통과",
+      "seconds_until_result": 131.7
+    },
+    "downloads": [
+      {
+        "file": "adapters.safetensors",
+        "bytes": 5779075,
+        "sha256": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064"
+      },
+      {
+        "file": "adapter_config.json",
+        "bytes": 974,
+        "sha256": "sha256:4d337b7d7492588e542b77d17140463d7a0dc1c31505a788e29f12098a4a7981"
+      }
+    ],
+    "adapter_config_paths": {
+      "model": "mlx-community/Qwen3-0.6B-8bit",
+      "data": "compass-ko-sample-v1",
+      "adapter_path": "."
+    },
+    "local_paths_in_files": 0,
+    "weights_identical_to_earlier_run": true,
+    "loadability": "mlx-lm 0.32.2 (pinned wheel, checksum verified) load_adapters reads only fine_tune_type, num_layers and lora_parameters from adapter_config.json",
+    "layout_issues": 0
+  }
 }
