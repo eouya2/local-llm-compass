@@ -75,11 +75,12 @@ class Backend:
         self.queue = deque()
         self.lease = None
         self.last_sequence = 0
-        self.events, self.logs, self.results, self.replays = [], [], [], {}
-        self.overrides = {key: deque() for key in ("claim", "renew", "event", "logs", "result")}
+        self.events, self.logs, self.results, self.replays, self.stops = [], [], [], {}, []
+        self.overrides = {key: deque() for key in ("claim", "renew", "event", "logs", "result", "stop")}
         self.revoked = False
         self.lease_conflict = False
         self.heartbeats = 0
+        self.on_stop = None
 
     def add(self, job, runtime=None, model=None):
         self.queue.append((job, lease_runtime(PROFILE) if runtime is None else runtime,
@@ -110,6 +111,21 @@ class Backend:
                               "deadline": time.monotonic() + self.ttl, "expires_at": stamp(self.ttl)}
                 return 200, self.view()
             return 200, {"job": None, "lease_id": None, "expires_at": None, "runtime": None, "model": None}
+        if kind == "stop":
+            # Accepted only for this job's lease once it is no longer live (expired, lost or released).
+            lease = self.lease
+            if lease is None or lease["job"]["job_id"] != job_id or body.get("lease_id") != lease["lease_id"]:
+                return 409, error("CONFLICT")
+            if self.live(job_id, body):
+                return 409, error("CONFLICT")
+            if lease["job"]["status"] in ("queued", "running"):
+                lease["job"]["status"] = "timed_out"
+            if self.on_stop is not None:
+                self.on_stop()
+            lease["released"] = True
+            if job_id not in self.stops:
+                self.stops.append(job_id)
+            return 200, {"job_id": job_id, "status": lease["job"]["status"], "stopped_at": stamp()}
         if not self.live(job_id, body):
             return 409, error("CONFLICT")
         job = self.lease["job"]
@@ -187,9 +203,10 @@ def backend():
                 state.heartbeats += 1
                 return self.reply(200, {"runner_id": "runner-1", "host_id": "host-1",
                                         "kind": "agent", "state": "active", "credential_expires_at": stamp(3600)})
-            match = re.fullmatch(r"/api/v1/(?:runners/runner-1/jobs/(claim)|jobs/([^/]+)/(lease|events|logs|result))",
-                                 self.path)
-            kind = "claim" if match[1] else {"lease": "renew", "events": "event"}.get(match[3], match[3])
+            match = re.fullmatch(r"/api/v1/(?:runners/runner-1/jobs/(claim)|jobs/([^/]+)/"
+                                 r"(lease|events|logs|result|stop-confirmation))", self.path)
+            kind = "claim" if match[1] else {"lease": "renew", "events": "event",
+                                             "stop-confirmation": "stop"}.get(match[3], match[3])
             job_id = match[2]
             key = (self.path, self.headers["Idempotency-Key"])
             with state.lock:
@@ -204,7 +221,8 @@ def backend():
                 if "status" in override:
                     # A rejected transaction stores no replay, like the backend's rollback.
                     status, payload = override["status"], override.get("payload") or error(
-                        {401: "UNAUTHENTICATED", 409: "CONFLICT", 503: "UNAVAILABLE"}[override["status"]])
+                        {401: "UNAUTHENTICATED", 403: "FORBIDDEN", 409: "CONFLICT",
+                         503: "UNAVAILABLE"}[override["status"]])
                 else:
                     status, payload = state.handle(kind, job_id, body)
                     state.replays[key] = (hashlib.sha256(raw).hexdigest(), status, payload)
@@ -252,6 +270,8 @@ class FakeRunner:
             if self.executor.on_wait is not None:
                 self.executor.on_wait(self)
             assert self.released.wait(10), "runner was never stopped"
+            if behavior == "stuck":
+                raise PlanError("process_cleanup_failed")
             state = self.requests[0]
         else:
             state = self.requests[0]
@@ -633,8 +653,87 @@ def test_lost_lease_stops_process_and_reports_nothing(backend, tmp_path):
     code, events = session(backend, executor)
     assert code == 0
     assert executor.runners[0].requests[0] == "stopped"
-    assert job_events(events)[-1] == ("lease_lost", None)
+    assert job_events(events)[-2:] == [("lease_lost", None), ("stop_pending", None)]
     assert backend.results == [] and backend.logs == []
+
+
+def stop_settled(event):
+    return event.get("schema_version") == "agent-job-v1" and event["state"] in {"stop_confirmed", "stop_unconfirmed"}
+
+
+def stop_requests(backend):
+    return [item for item in backend.requests if item.path.endswith("/stop-confirmation")]
+
+
+def test_expired_lease_stops_the_run_then_confirms_the_stop(backend, tmp_path):
+    backend.ttl = 0.6
+    seen = []
+
+    def on_wait(runner):
+        # The API stays reachable for heartbeats but every renewal fails until the lease runs out.
+        backend.overrides["renew"].extend({"status": 503} for _ in range(1000))
+        backend.on_stop = lambda: seen.append(list(runner.requests))
+
+    backend.add(make_job())
+    # One round meets a server that still sees the lease (409), the next is retried within the call.
+    backend.overrides["stop"].extend([{"status": 409}, {"status": 503}])
+    executor = FakeExecutor(tmp_path, behavior="hang", on_wait=on_wait)
+    code, events = session(backend, executor, until=stop_settled)
+    assert code == 0
+    assert executor.runners[0].requests == ["stopped"]
+    assert job_events(events)[-3:] == [("lease_lost", None), ("stop_pending", None), ("stop_confirmed", None)]
+    # The server first heard of the stop after the process group was stopped and reaped.
+    assert seen == [["stopped"]]
+    assert backend.stops == ["job-1"] and backend.results == [] and backend.logs == []
+    assert [item.body for item in stop_requests(backend)] == [{"lease_id": "lease-job-1"}] * 3
+
+
+def test_undelivered_result_is_recorded_as_a_stop_once_the_lease_lapses(backend, tmp_path):
+    backend.ttl = 0.6
+    backend.add(make_job())
+    backend.overrides["result"].extend({"status": 503} for _ in range(3))
+    code, events = session(backend, FakeExecutor(tmp_path), until=stop_settled)
+    assert code == 0
+    assert job_events(events)[-3:] == [("result_unreported", "unavailable"), ("stop_pending", None),
+                                       ("stop_confirmed", None)]
+    assert backend.results == [] and backend.stops == ["job-1"]
+    assert len([item for item in backend.requests if item.path.endswith("/result")]) == 3
+
+
+def test_conflicting_confirmations_are_bounded(backend, tmp_path):
+    from compass_agent.job_worker import STOP_CONFIRM_ROUNDS
+
+    backend.ttl = 0.3
+    backend.overrides["stop"].extend({"status": 409} for _ in range(STOP_CONFIRM_ROUNDS + 5))
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="hang", on_wait=lambda runner: setattr(backend, "lease_conflict", True))
+    code, events = session(backend, executor, until=stop_settled)
+    assert code == 0
+    assert job_events(events)[-1] == ("stop_unconfirmed", "conflict")
+    assert len(stop_requests(backend)) == STOP_CONFIRM_ROUNDS and backend.stops == []
+
+
+@pytest.mark.parametrize("status,reason,code", [(403, "forbidden", 0), (401, "auth_required", 2)])
+def test_rejected_confirmation_is_dropped_and_401_ends_the_session(backend, tmp_path, status, reason, code):
+    backend.ttl = 0.3
+    backend.overrides["stop"].append({"status": status})
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="hang", on_wait=lambda runner: setattr(backend, "lease_conflict", True))
+    result, events = session(backend, executor, until=stop_settled)
+    assert result == code
+    assert ("stop_unconfirmed", reason) in job_events(events)
+    assert len(stop_requests(backend)) == 1 and backend.stops == []
+    if status == 401:
+        assert events[-1]["state"] == "connection_failed" and events[-1]["reason"] == "auth_required"
+
+
+def test_unconfirmed_process_cleanup_is_never_reported_as_stopped(backend, tmp_path):
+    backend.add(make_job())
+    executor = FakeExecutor(tmp_path, behavior="stuck", on_wait=lambda runner: setattr(backend, "lease_conflict", True))
+    code, events = session(backend, executor, until=stop_settled)
+    assert code == 0
+    assert job_events(events)[-2:] == [("lease_lost", None), ("stop_unconfirmed", "cleanup_unconfirmed")]
+    assert stop_requests(backend) == []
 
 
 def test_unauthorized_renewal_ends_session_and_stops_process(backend, tmp_path):

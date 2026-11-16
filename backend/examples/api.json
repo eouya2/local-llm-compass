@@ -1307,6 +1307,14 @@
   "JobRenewal": {
     "lease_id": "lease-1"
   },
+  "StopConfirmationCreate": {
+    "lease_id": "lease-1"
+  },
+  "StopConfirmation": {
+    "job_id": "job-1",
+    "status": "timed_out",
+    "stopped_at": "2026-11-16T09:00:05Z"
+  },
   "JobEvent": {
     "lease_id": "lease-1",
     "sequence": 1,

@@ -355,7 +355,8 @@ def test_lost_lease_mid_chat_stops_the_server_and_reports_nothing(backend, tmp_p
     backend.on_reply = lose
     executor = ChatExecutor(tmp_path)
     code, events = session(backend, executor)
-    assert outcome(events) == [("lease_lost", None)]
+    # Nothing is reported for the lost lease; the stopped server is queued for a later stop confirmation.
+    assert outcome(events) == [("lease_lost", None), ("stop_pending", None)]
     assert set(executor.runners[0].requests) == {"stopped"} and backend.results == [] and backend.logs == []
 
 

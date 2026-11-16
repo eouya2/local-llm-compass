@@ -51,6 +51,7 @@
 | POST | /api/v1/jobs/{job_id}/result | agent, worker | assigned_runner | - |
 | POST | /api/v1/runners/{runner_id}/jobs/claim | agent, worker | runner_scope | - |
 | POST | /api/v1/jobs/{job_id}/lease | agent, worker | assigned_runner | - |
+| POST | /api/v1/jobs/{job_id}/stop-confirmation | agent, worker | assigned_runner | - |
 | POST | /api/v1/jobs/{job_id}/events | agent, worker | assigned_runner | - |
 | GET | /api/v1/jobs/{job_id}/dataset/files/{name} | agent, worker | assigned_runner | - |
 | POST | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |

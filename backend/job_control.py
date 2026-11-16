@@ -28,7 +28,8 @@ FAILURE_CODE = re.compile(m.JOB_FAILURE_PATTERN)
 # Runner credentials are never stored in job logs, even if a runner echoes one.
 CREDENTIAL = re.compile(r"lc_(?:runner|enroll)_[A-Za-z0-9_-]+")
 SCHEMAS = {"jobs": m.JobCreate, "cancel": m.Empty, "retry": m.RetryCreate, "events": m.JobEvent, "evidence-bundle": m.Empty,
-           "result": m.ResultUpload, "claim": m.Empty, "lease": m.JobRenewal, "logs": m.LogUpload}
+           "result": m.ResultUpload, "claim": m.Empty, "lease": m.JobRenewal, "logs": m.LogUpload,
+           "stop-confirmation": m.StopConfirmationCreate}
 USER_ACTIONS = ("jobs", "cancel", "retry", "evidence-bundle")
 EMPTY_LEASE = {"job": None, "lease_id": None, "expires_at": None, "runtime": None, "model": None}
 
@@ -409,22 +410,25 @@ def runtime_for_job(connection, job, report):
         expected_model = [change["model"] for change in bindings if change.get("model")]
         model = lease_model(connection, job["configuration"])
         runtime = expected_runtime[0] if len(expected_runtime) == 1 else None
+        if runtime is not None:
+            # A training job bound to a runtime/settings with no measured recipe is that, not a host change.
+            require_training_runtime(job["configuration"], runtime)
         if (not runtime_applies(runtime, report, job["configuration"]["workload"]) or expected_model != [model]
                 or engine(runtime)[0] != job["configuration"]["backend"]
                 or not speculative_still_valid(connection, changes, job["configuration"])):
             raise conflict("Plan artifacts no longer match the execution inputs", "JOB_REFERENCE_MISMATCH")
-        require_training_runtime(job["configuration"], runtime)
         return runtime
     snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
                          id=job["recommendation_id"]).scalar_one()
     runtime = candidate_runtime(snapshot, job["candidate_id"])
+    if runtime is not None:
+        require_training_runtime(job["configuration"], runtime)
     if not runtime_applies(runtime, report, job["configuration"]["workload"]):
         raise conflict("The candidate's runtime profile does not apply to the host's latest capability report",
                        "RUNTIME_PROFILE_UNAVAILABLE", "/candidate_id")
     if engine(runtime)[0] != job["configuration"]["backend"]:
         raise conflict("The candidate's runtime does not execute the configured backend",
                        "JOB_REFERENCE_MISMATCH", "/configuration")
-    require_training_runtime(job["configuration"], runtime)
     return runtime
 
 
@@ -583,6 +587,41 @@ def renew_lease(job_id: m.ID, request: Request, actor: c.Actor, value: Payload, 
             return lease_view(connection, actor, job_id, value["lease_id"], row["expires_at"], row["runtime"])
 
         return c.replayable(connection, request, actor, value, 200, renew)
+
+
+@router.post("/jobs/{job_id}/stop-confirmation")
+def confirm_stop(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
+    """Record a stop the lease holder confirmed after its lease expired, so the owner may retry.
+
+    The runner's word is the only stop evidence: a live lease must still end through /result, and
+    only the runner credential that held this lease (still valid, not revoked) can confirm it.
+    """
+    with c.transaction(actor, roles=RUNNER_ROLES) as connection:
+        job, lease = assigned_job(connection, actor, job_id, value["lease_id"])
+
+        def confirm():
+            current = job
+            now = c.execute(connection, "SELECT clock_timestamp()").scalar_one()
+            if lease["released_at"] is None:
+                if lease["expires_at"] > now:
+                    raise conflict("Lease is still live; report the stop through the job result",
+                                   "JOB_LEASE_ACTIVE", "/lease_id")
+                if transition_allowed(current["status"], "timed_out"):
+                    # The sweep has not reached this expired lease yet: apply the same expiry first.
+                    finish_job(connection, job_id, value["lease_id"], "timed_out", "NOT_TESTED",
+                               confirmed_stop=False, failure_code="LEASE_EXPIRED")
+                    audit(connection, actor.user_id, "job.timed_out", job_id, request.state.request_id)
+                    current = owned_job(connection, job_id, actor.user_id)
+            if current["stopped_at"] is None:
+                if current["status"] not in ("timed_out", "failed"):
+                    raise conflict("Job has no unconfirmed stop for this lease", "JOB_STOP_NOT_PENDING", "/lease_id")
+                c.execute(connection, "UPDATE jobs SET stopped_at=clock_timestamp() WHERE id=:id", id=job_id)
+                audit(connection, actor.user_id, "job.stop_confirmed_late", job_id, request.state.request_id)
+                current = owned_job(connection, job_id, actor.user_id)
+            return m.StopConfirmation.model_validate({"job_id": job_id, "status": current["status"],
+                                                      "stopped_at": utc(current["stopped_at"])}).model_dump()
+
+        return c.replayable(connection, request, actor, value, 200, confirm)
 
 
 def log_timestamp(value):

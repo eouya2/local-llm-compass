@@ -77,14 +77,16 @@ agent/.venv/bin/llm-compass-agent connect \
 
 - origin-only HTTPS와 기본 인증서 검증을 사용합니다. userinfo/query/fragment/추가 URL 경로, redirect, 환경 proxy/netrc는 사용하지 않습니다. 개발용 `--allow-insecure-loopback`만 명시적 HTTP `127.0.0.1`/`::1`을 허용하며 일반 호스트나 `localhost`는 허용하지 않습니다.
 - POST `/api/v1/runners/{runner_id}/enrollment`에 secret을 한 번 전달하고 Credential의 형식/만료를 검증합니다. 이후 heartbeat에 Bearer·새 Idempotency-Key·X-Request-ID를 보냅니다. host/runner/kind가 정확히 같은 `active` 응답과 유효한 `credential_expires_at`을 확인한 뒤 만료를 갱신하고 로컬 `connected` 이벤트를 보냅니다. API와 agent는 이 계약을 함께 적용해야 합니다.
-- heartbeat 간격은 필수 인자입니다. 미확정 서버 TTL·offline 정책을 기본값으로 고정하지 않습니다. 네트워크 실패/폐기/만료 시 종료하고 자동 재시도·secret 재사용을 하지 않습니다. 재연결은 서버 정책에 따른 새 등록 정보로 시작해야 합니다.
+- heartbeat 간격은 필수 인자입니다. 미확정 서버 TTL·offline 정책을 기본값으로 고정하지 않습니다. 전경 `connect`는 네트워크 실패/폐기/만료 시 종료하고 자동 재시도·secret 재사용을 하지 않습니다. 자동 재연결은 아래 `service`만 하며, 어느 쪽도 enrollment를 다시 하지 않습니다.
 - `--once`는 enrollment와 heartbeat 한 번만 검사한 뒤 credential을 잊고 종료합니다. 일회용 secret을 소비하므로 장기 연결용 정보로 재사용할 수 없습니다.
 - Ctrl+C/SIGTERM으로 로컬 연결을 끝냅니다. 로컬 종료/네트워크 단절을 서버 offline·stop ACK·실제 작업 중지로 기록하지 않습니다.
 - 응답은 64 KiB·JSON 깊이 16으로 제한하고 duplicate key/비유한 수/잘못된 UTF-8/스키마·대상 충돌을 거부합니다. `--timeout`은 소켓 연결·응답 header/body의 deadline에 적용합니다. **OS DNS resolution 자체는 중단할 수 없으며**, 늦게 반환되면 credential을 보내기 전에 timeout으로 거부합니다.
 
-stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting`, `connected`, `connection_failed`, `closed`; `reason`과 `http_status`가 원인을 설명합니다. `501/not_implemented`는 서버 미구현, `401/auth_required`는 인증 필요, `403/forbidden`은 권한 거부, `credential_expired`는 만료, `timeout`/`transport_disconnected`는 통신 실패입니다. 이 값들은 새 BE runner enum이 아닙니다. `server_offline_confirmed=false`, `execution_authorized=false`를 항상 유지합니다. 정상 검사/사용자 stop은 exit 0, 입력·연결 실패 2, Ctrl+C 130, 연결 중 SIGTERM 143입니다.
+stdout은 한 줄씩 `agent-connection-v1` JSON입니다. `state`는 `connecting`, `connected`, `reconnecting`(service만), `connection_failed`, `closed`; `reason`과 `http_status`가 원인을 설명합니다. `501/not_implemented`는 서버 미구현, `401/auth_required`는 인증 필요, `403/forbidden`은 권한 거부, `credential_expired`는 만료, `timeout`/`transport_disconnected`는 통신 실패입니다. 이 값들은 새 BE runner enum이 아닙니다. `server_offline_confirmed=false`, `execution_authorized=false`를 항상 유지합니다. 정상 검사/사용자 stop은 exit 0, 입력·연결 실패 2, Ctrl+C 130, 연결 중 SIGTERM 143입니다.
 
-설치된 `service --config <private-file>`은 heartbeat로 연장된 credential을 유지하며 저장 만료가 남은 TTL의 절반 이내면 0600 파일을 원자 교체합니다. enrollment secret은 저장하지 않습니다. offline 상태로 만료되거나 폐기된 토큰을 되살리지는 않으며, 네트워크 오류 후 무기한 자동 재접속을 보장하지 않습니다. 기존 설치 갱신 전에는 자기 서비스를 중지해야 합니다. 설치기는 manager 상태/PID가 불명확하면 보존·거부하고, 중지 확인 후 같은 버전의 wheel도 새 코드로 재설치합니다. [설치·운영 계약](../backend/RUNNER_LIFECYCLE.md)을 참고합니다.
+설치된 `service --config <private-file>`은 heartbeat로 연장된 credential을 유지하며 저장 만료가 남은 TTL의 절반 이내면 0600 파일을 원자 교체합니다. enrollment secret은 저장하지 않습니다. offline 상태로 만료되거나 폐기된 토큰을 되살리지는 않습니다. 기존 설치 갱신 전에는 자기 서비스를 중지해야 합니다. 설치기는 manager 상태/PID가 불명확하면 보존·거부하고, 중지 확인 후 같은 버전의 wheel도 새 코드로 재설치합니다. [설치·운영 계약](../backend/RUNNER_LIFECYCLE.md)을 참고합니다.
+
+**자동 재연결(service).** heartbeat·진단 조회·claim이 일시적 실패(timeout, 연결 끊김, 5xx — API가 멈춘 동안 web proxy가 주는 502/503/504 포함)로 끝나면 서비스를 끝내지 않고 같은 credential로 1, 2, 4 … 최대 60초 간격(지수 backoff, 성공하면 처음부터)으로 heartbeat를 다시 시도합니다. 일시적 실패는 credential을 지우지 않으며, 기다리는 시간은 저장된 credential 만료를 넘지 않습니다. 그 사이 실행 중인 작업은 계속 실행되고 자기 lease를 따로 갱신합니다. 401, 만료(`credential_expired`), 폐기(`runner_revoked`)·비활성 응답과 403/404 같은 다른 거부, redirect·TLS 오류는 재시도하지 않고 서비스를 종료합니다(exit 2). 이때는 소유자가 web에서 다시 연결(새 설치 명령·코드)해야 하며 agent가 스스로 다시 등록하지 않습니다. stdout `agent-connection-v1`에 `reconnecting`(reason=실패 code, http_status)과 성공 시 `connected`(reason=`reconnected`)가 남습니다. 서버 `connection == "online"`만 연결 성공의 근거입니다.
 
 `connect`는 host 생성, 사용자 로그인, 진단·작업 생성을 하지 않습니다. 보고서는 사용자가 서버에 만든 진단 요청에 대해서만 전송합니다. 진단·전송 동의 UX는 진단을 만드는 web 쪽 책임이며 후속 GUI가 이를 생략하면 안 됩니다. 작업 실행은 `--job-workspace`를 지정한 경우에만 하며 아래 D5 절을 따릅니다.
 
@@ -185,8 +187,10 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 | 작업 디렉터리 디스크 부족 / 정리 실패 / 입출력 / 그 밖의 시작 실패 | `failed` / `NOT_TESTED` / `INSUFFICIENT_WORKSPACE` / `RUNNER_CLEANUP_FAILED` / `RUNNER_IO_FAILED` / `RUNNER_START_FAILED` |
 | 서버 취소(`job.cancel_requested=true`를 lease 갱신·이벤트 응답에서 확인) | process group 취소 후 `cancelled` / `NOT_TESTED` / null |
 | 로컬 종료(Ctrl+C·SIGTERM) | process group 정지 후 `failed` / `NOT_TESTED` / `RUNNER_STOPPED`를 재시도 없이 1회 보고. 성공은 보고하지 않음 |
-| lease 갱신 409/403/404·비정상 응답·만료, 다른 runtime/model | process group 정지, **아무 결과도 보고하지 않음**(서버 lease 만료가 처리) |
-| 작업 중 401·credential 만료 | process group 정지, 보고 없음, 세션 종료(exit 2, `auth_required`) |
+| lease 갱신 409/403/404·비정상 응답·만료, 다른 runtime/model | process group 정지, **결과는 보고하지 않음**. 정리가 확인되면 아래 중지 확인을 보냄 |
+| 작업 중 401·credential 만료 | process group 정지, 보고 없음, 세션 종료(exit 2, `auth_required`). 중지 확인도 보낼 수 없음 |
+
+**lease 만료 뒤 중지 확인.** 서버는 만료된 lease의 작업을 `timed_out`(`LEASE_EXPIRED`)으로 바꾸지만 실제 중지 시각(`stopped_at`)은 비워 두므로 그대로는 재시도가 막힙니다. agent가 lease 상실·만료로 실행을 멈추고 `wait()`가 process group 정리(SIGTERM→SIGKILL→reap)를 마쳤거나 아직 아무 프로세스도 띄우지 않았을 때, 그리고 결과를 전달하지 못한 채(`result_unreported`·`start_unconfirmed`) lease가 끝나게 될 때 그 작업을 메모리의 대기 목록에 넣고(`stop_pending`) `POST /api/v1/jobs/{job_id}/stop-confirmation` `{"lease_id"}`를 보냅니다. 로컬 시계로 lease 만료 전에는 보내지 않고, 이후 heartbeat가 성공할 때마다 한 번씩 최대 10회(409=서버에서 아직 lease 유효, 일시적 실패) 보냅니다. 각 시도는 같은 Idempotency-Key로 최대 3회 재전송합니다. 성공하면 `stop_confirmed`, 403/404·비정상 응답이나 10회 소진은 `stop_unconfirmed`(reason=code)이고, 401이면 세션을 끝냅니다. 정리를 확인하지 못한 실행(`process_cleanup_failed` 등)은 보내지 않고 `stop_unconfirmed`/`cleanup_unconfirmed`만 남깁니다. 대기 목록은 파일에 남지 않아 서비스가 재시작되면 사라지며, 그때는 해당 작업의 재시도가 계속 막힙니다.
 
 학습 성공 반환과 로컬 종료가 겹쳐 `RUNNER_STOPPED`로 전환할 때는 adapter 메타데이터와 `training_metrics`를 함께 제외합니다. 성공 artifacts만 제거하고 양의 `adapter_bytes`가 담긴 metrics를 남겨 서버가 종료 결과를 거부하는 불일치를 만들지 않습니다.
 
@@ -194,7 +198,7 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 
 **전송 안전성.** 기존 호출과 같이 timeout·redirect 거부·응답 64 KiB·엄격한 JSON 검사를 적용하고, 작업 POST 본문은 64 KiB, log는 1..100건·항목당 4,096자로 보내기 전에 제한합니다. POST마다 새 Idempotency-Key를 만들고, timeout·연결 끊김·503에 한해 **같은 key와 같은 본문**으로 최대 3회 보내 서버가 저장한 응답을 재생하게 합니다(중복 적용 없음). event/result sequence는 하나의 증가 카운터, LogEntry.sequence는 작업별 1부터의 별도 카운터입니다. 401은 공유 credential을 지워 세션 전체를 끝냅니다.
 
-stdout에는 `agent-job-v1` 줄이 추가됩니다: `claimed`, `running`(progress), `refused`, `succeeded`, `failed`, `cancelled`, `lease_lost`, `session_lost`, `start_unconfirmed`(첫 이벤트 미확인), `logs_unreported`, `result_unreported`, `cleanup_failed`, `agent_error`. 서버의 작업 상태가 권위 값입니다.
+stdout에는 `agent-job-v1` 줄이 추가됩니다: `claimed`, `running`(progress), `refused`, `succeeded`, `failed`, `cancelled`, `lease_lost`, `session_lost`, `start_unconfirmed`(첫 이벤트 미확인), `logs_unreported`, `result_unreported`, `stop_pending`, `stop_confirmed`, `stop_unconfirmed`, `cleanup_failed`, `agent_error`. 서버의 작업 상태가 권위 값입니다.
 
 **검증(2026-11-13, M5 Max macOS arm64).** 단위 테스트는 loopback 서버와 가짜 실행기 seam으로 정상 실행, 작업 없음, runtime 불일치·모델/입력/context 거부 20종, 실행 timeout, 실행 중 서버 취소(그 사이 heartbeat 계속), lease 갱신 409, 실행 중 401, 로컬 종료, 출력·log 크기 한도, 응답 유실 시 같은 key 재전송·1회 적용, 짧은 lease의 만료 전 갱신을 검사합니다(실제 다운로드 없음). 실제 검증은 임시 디렉터리의 stdlib fake backend(claim/lease/events/logs/result·idempotency 재생·sequence·lease 만료 구현)에 위 `connect --job-workspace`를 연결해, upstream에서 받은 b12110 macOS archive(SHA-256 `4f5b8de1…`, 기존 M5 보관본과 동일)와 CI 모델 `stories260K`(`270cba1b…`)로 CPU 추론을 실행했습니다: claim → event 0/20/40/50 → heartbeat·lease 갱신 → logs 2건 → result `succeeded`/`PASSED`(seq 5), 실제 context 256·`offloaded 0/6 layers`, 실행 후 runtime/model 사본 제거·cache 유지. 실제 llama 프로세스에 대한 서버 취소·lease 상실·SIGTERM 중단과 Linux 장비 실행은 이번 검증에 포함되지 않았고, 실제 BE claim/lease/logs 구현과의 연동도 아직 확인하지 않았습니다.
 

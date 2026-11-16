@@ -57,6 +57,8 @@ OPERATIONS = [
     ("post", "/jobs/{job_id}/result", m.ResultUpload, m.JobResult, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/runners/{runner_id}/jobs/claim", m.Empty, m.Lease, 200, ["agent", "worker"], "runner_scope"),
     ("post", "/jobs/{job_id}/lease", m.JobRenewal, m.Lease, 200, ["agent", "worker"], "assigned_runner"),
+    ("post", "/jobs/{job_id}/stop-confirmation", m.StopConfirmationCreate, m.StopConfirmation, 200,
+     ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/events", m.JobEvent, m.Job, 200, ["agent", "worker"], "assigned_runner"),
     ("get", "/jobs/{job_id}/dataset/files/{name}", None, bytes, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/chat/messages", m.ChatMessageCreate, m.ChatMessage, 201, ["user"], "owner"),

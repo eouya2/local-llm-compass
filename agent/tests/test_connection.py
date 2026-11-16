@@ -231,6 +231,11 @@ def test_backend_failure_is_not_success_or_retry(endpoint, status, wire_code, lo
         def action():
             return client.enroll(SECRET)
     assert_failure(local_code, action, status)
+    if authenticated and status == 503:
+        # A transient 503 says nothing about the credential: it is kept for a later reconnect.
+        assert client.expires_at is not None
+        assert len(target.requests) == 2
+        return
     assert client.expires_at is None
     assert_failure("auth_required", client.heartbeat)
     assert_failure("enrollment_already_attempted", lambda: client.enroll(SECRET))
@@ -503,4 +508,64 @@ def test_dataset_raw_download_bounds_and_auth(endpoint, reply, limit, code, stat
         assert client.expires_at is None
     assert len(target.requests) == 1
 
+
+@pytest.mark.parametrize("reply,code,status", [
+    ({"disconnect": True}, "transport_disconnected", None),
+    ({"status": 502, "body": b"<html>Bad Gateway</html>", "headers": [("Content-Type", "text/html")]},
+     "unexpected_status", 502),
+    ({"status": 503, "body": b"<html>down</html>", "headers": [("Content-Type", "text/html")]},
+     "invalid_response", 503),
+    ({"status": 504, "payload": {}}, "unexpected_status", 504),
+    ({"status": 503, "payload": error_payload("UNAVAILABLE")}, "unavailable", 503),
+])
+def test_transient_heartbeat_failure_keeps_the_credential(endpoint, reply, code, status):
+    target = endpoint(reply, {"payload": runner()})
+    client = client_at(target)
+    client.resume(credential())
+    failure = assert_failure(code, client.heartbeat, status)
+    assert connection.transient(failure)
+    assert client.expires_at is not None
+    assert client.heartbeat()["state"] == "active"
+    assert [request["headers"]["Authorization"] for request in target.requests] == ["Bearer " + TOKEN] * 2
+
+
+@pytest.mark.parametrize("reply,code,status", [
+    ({"status": 401, "payload": error_payload("UNAUTHENTICATED")}, "auth_required", 401),
+    ({"status": 403, "payload": error_payload("FORBIDDEN")}, "forbidden", 403),
+    ({"status": 409, "payload": error_payload("CONFLICT")}, "conflict", 409),
+    ({"status": 200, "body": b"<html/>", "headers": [("Content-Type", "text/html")]}, "invalid_response", 200),
+])
+def test_rejected_heartbeat_is_not_transient_and_drops_the_credential(endpoint, reply, code, status):
+    target = endpoint(reply)
+    client = client_at(target)
+    client.resume(credential())
+    assert not connection.transient(assert_failure(code, client.heartbeat, status))
+    assert client.expires_at is None
+
+
+def test_stop_confirmation_is_replayed_with_one_key_and_checked(endpoint):
+    record = {"job_id": "job-1", "status": "timed_out", "stopped_at": "2026-11-16T09:00:05Z"}
+    target = endpoint({"status": 503, "payload": error_payload("UNAVAILABLE")}, {"payload": record})
+    client = client_at(target)
+    client.resume(credential())
+    confirmed = client.confirm_stop("job-1", "lease-1")
+    assert confirmed == {"job_id": "job-1", "status": "timed_out",
+                         "stopped_at": datetime(2026, 11, 16, 9, 0, 5, tzinfo=timezone.utc)}
+    assert [request["path"] for request in target.requests] == ["/api/v1/jobs/job-1/stop-confirmation"] * 2
+    assert [json.loads(request["body"]) for request in target.requests] == [{"lease_id": "lease-1"}] * 2
+    keys = {request["headers"]["Idempotency-Key"] for request in target.requests}
+    assert len(keys) == 1
+
+
+@pytest.mark.parametrize("payload", [
+    {"job_id": "job-2", "status": "timed_out", "stopped_at": "2026-11-16T09:00:05Z"},
+    {"job_id": "job-1", "status": "running", "stopped_at": "2026-11-16T09:00:05Z"},
+    {"job_id": "job-1", "status": "timed_out", "stopped_at": None},
+    {"job_id": "job-1", "status": "timed_out", "stopped_at": "2026-11-16T09:00:05Z", "extra": 1},
+])
+def test_stop_confirmation_reply_must_record_this_job_stop(endpoint, payload):
+    target = endpoint({"payload": payload})
+    client = client_at(target)
+    client.resume(credential())
+    assert_failure("invalid_response", lambda: client.confirm_stop("job-1", "lease-1"), 200)
 
