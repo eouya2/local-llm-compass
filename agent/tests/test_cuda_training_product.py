@@ -2,13 +2,14 @@
 import copy
 import json
 from pathlib import Path
+import stat
 import threading
 from types import SimpleNamespace
 
 import pytest
 
 from compass_agent import runner_contract
-from compass_agent.cuda_training import CudaTrainingRunner, cleanup_cuda_training_run
+from compass_agent.cuda_training import JOB_PREFIX, CudaTrainingRunner, cleanup_cuda_training_run
 from compass_agent.cuda_training_contract import (
     CUDA_REQUEST_KINDS, LOCAL_CUDA_TRAINING_REQUEST, build_cuda_training_request,
     is_cuda_training_request, request_schema, runtime_bundle_checksum, wheel_identity,
@@ -195,6 +196,24 @@ def test_cuda_environment_does_not_inherit_loader_or_credentials(monkeypatch, tm
     assert "HF_TOKEN" not in environment
     assert environment["BNB_CUDA_VERSION"] == "130"
     assert environment["CUDA_VISIBLE_DEVICES"] == "0"
+
+
+def test_jit_cache_outlives_jobs_and_is_private_per_bundle(monkeypatch, tmp_path):
+    tmp_path.chmod(0o700)
+    instance = runner(monkeypatch, tmp_path)
+    instance.job_dir = tmp_path / (JOB_PREFIX + "a")
+    first = Path(instance._environment()["CUDA_CACHE_PATH"])
+    # Outside the job directory that cleanup deletes, named by the exact bundle, owner-only.
+    assert first.parent == tmp_path / "cuda-jit-cache" and not first.is_relative_to(instance.job_dir)
+    assert first.name == instance.spec["bundle_checksum"].removeprefix("sha256:")
+    assert stat.S_IMODE(first.stat().st_mode) == 0o700
+    (first / "compiled").write_bytes(b"sass")
+    instance.job_dir = tmp_path / (JOB_PREFIX + "b")
+    assert Path(instance._environment()["CUDA_CACHE_PATH"]) == first and (first / "compiled").exists()
+    assert int(instance._environment()["CUDA_CACHE_MAXSIZE"]) == 4 * 1024**3
+    first.chmod(0o755)
+    with pytest.raises(PlanError, match="invalid_workspace"):
+        instance._environment()
 
 
 def test_adapter_result_paths_cannot_escape_job(monkeypatch, tmp_path):

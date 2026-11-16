@@ -6,6 +6,7 @@ from pathlib import Path
 import math
 import re
 import shutil
+import stat
 import tempfile
 import time
 
@@ -19,6 +20,8 @@ from .runner_process import ProcessRunner
 from .training import DatasetDownloadFailed, MlxTrainingRunner, download_dataset
 
 JOB_PREFIX = "cuda-training-run-"
+# The driver's JIT cache is capped at 4 GiB (CUDA_CACHE_MAXSIZE upper bound).
+JIT_CACHE_MAX_BYTES = 4 * 1024**3
 _ERROR_CODES = frozenset({
     "gpu_unavailable", "cuda_bf16_unsupported", "cuda_device_unsupported", "cuda_out_of_memory",
     "cuda_device_unavailable", "unsupported_cuda_capability", "cuda_driver_unavailable", "cuda_driver_too_old",
@@ -95,7 +98,27 @@ class CudaTrainingRunner(MlxTrainingRunner):
         environment["LD_LIBRARY_PATH"] = os.pathsep.join(str(path) for path in directories)
         environment["CUDA_VISIBLE_DEVICES"] = "0"
         environment["BNB_CUDA_VERSION"] = "130"
+        environment["CUDA_CACHE_PATH"] = str(self._jit_cache())
+        environment["CUDA_CACHE_MAXSIZE"] = str(JIT_CACHE_MAX_BYTES)
         return environment
+
+    def _jit_cache(self):
+        """Driver JIT cache shared by jobs of this exact runtime bundle, outside every job directory.
+
+        The pinned PyTorch wheels carry no cubins for GPUs newer than their last listed architecture
+        (GB10 is sm_121, the wheel stops at sm_120 + compute_120 PTX), so the driver compiles PTX at
+        first use. Inside the per-job HOME that ~10 minute compile was thrown away after every job.
+        The cache holds only driver-derived code for this bundle's pinned PTX.
+        """
+        path = self.workspace / "cuda-jit-cache" / self.spec["bundle_checksum"].removeprefix("sha256:")
+        for item in (path.parent, path):
+            item.mkdir(mode=0o700, exist_ok=True)
+        for item in (path.parent, path):
+            info = item.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) & 0o077):
+                raise PlanError("invalid_workspace")
+        return path
 
     def _step(self, argv, prefix):
         if prefix != "train-":

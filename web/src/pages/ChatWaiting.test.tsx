@@ -34,7 +34,7 @@ it('서버 확인 오프라인에서도 대기 작업·메시지를 보존하고
   const offline = await screen.findByRole('alert', { name: '에이전트 연결 끊김' })
   expect(offline.textContent).toContain('queued')
   expect(chat.querySelectorAll('.chat-assistant')).toHaveLength(0)
-  expect(within(chat).getAllByRole('listitem')).toHaveLength(1)
+  await waitFor(() => expect(within(chat).getAllByRole('listitem')).toHaveLength(1))
   expect(mock.posts('/api/v1/jobs')).toHaveLength(1)
   expect(mock.posts('/api/v1/jobs/job_1/cancel')).toHaveLength(0)
   expect(mock.posts('/api/v1/jobs/job_1/chat/messages')).toHaveLength(0)
