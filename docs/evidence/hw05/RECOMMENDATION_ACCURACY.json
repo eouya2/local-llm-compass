@@ -4,7 +4,7 @@
   "evidence_commit": "892339541b10502456ee600de81383848c28724a",
   "inputs": {
     "path": "config/rec08-cpu-inputs.demo.json",
-    "sha256": "5c4dac18a2606a313aa47b2cf28b61943146f7efc476371cc25e65ba1cd78900"
+    "sha256": "2450f5e876f154a195a1cb26a3fc49b5efcfa74aac8e8569eb0f61b2932363d5"
   },
   "method": "offline replay: truth = measured need of each committed run (builder sizing); decision = predicted memory_bytes <= budget; budgets = factor x measured need and the predicted memory_bytes",
   "budget_factors": [

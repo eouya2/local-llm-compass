@@ -191,5 +191,15 @@
     "qwen3-14b": 163840,
     "qwen3-14b-mlx": 163840
   },
-  "training": "docs/evidence/hw04/TRAINING_M5_MLX.json"
+  "training": "docs/evidence/hw04/TRAINING_M5_MLX.json",
+  "cuda_training_measurements": [
+    {
+      "path": "docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json",
+      "reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
+    },
+    {
+      "path": "docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json",
+      "reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
+    }
+  ]
 }
