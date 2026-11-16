@@ -21,7 +21,7 @@ export const FAILURES: FailureEntry[] = [
     cause: '설정의 실행 엔진 또는 런타임 프로필 백엔드가 맞지 않습니다. 추론과 학습은 각각 지원된 런타임 조합만 실행합니다.',
     action: '추천 결과에서 다른 후보를 고르거나 하드웨어를 다시 진단해 새로 추천받으세요.' },
   { code: 'TRAINING_NOT_MEASURED', title: '학습 실측 지원 없음', source: 'backend/job_control.py',
-    cause: '해당 학습 설정이 승인된 실측 설정과 고정 런타임 recipe에 맞지 않습니다. NVIDIA 실제 학습 실측은 아직 0건입니다.',
+    cause: '해당 학습 설정이 승인된 실측 설정과 고정 런타임 recipe에 맞지 않습니다. NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)뿐이며 Linux x86_64·WSL2 외장 GPU는 미검증입니다.',
     action: '차단을 우회하지 마세요. 승인과 실제 학습 실측 증적이 확보되기 전에는 이 조합을 실행할 수 없습니다.' },
   { code: 'TRAINING_NON_FINITE', title: '유한하지 않은 학습 수치', source: WORKER,
     cause: '학습 손실·검증 손실 또는 gradient에서 유한하지 않은 수치가 보고됐습니다.',
@@ -152,7 +152,7 @@ export const FAILURES: FailureEntry[] = [
     action: '학습 성공으로 해석하지 마세요. 작업 로그의 오류 줄을 확인하고, 반복되면 증적 번들을 개발팀에 전달하세요.' },
   // Pinned Linux runtime and wheel inspection before installation (failed / NOT_TESTED).
   { code: 'RUNTIME_WHEEL_PLATFORM_MISMATCH', title: 'Python wheel 플랫폼 불일치', source: ARTIFACT_FILES,
-    cause: '고정 Python wheel의 태그가 대상 Python 버전·Linux x86_64(manylinux 2.28 이하) 플랫폼과 맞지 않습니다.',
+    cause: '고정 Python wheel의 태그가 대상 Python 버전·Linux 플랫폼(x86_64·aarch64, manylinux 2.28 이하)과 맞지 않습니다.',
     action: '사용자가 고칠 수 있는 입력이 아닙니다. 서버와 에이전트의 런타임 프로필 버전이 같은지 확인하고 다시 추천받으세요.' },
   { code: 'RUNTIME_WHEEL_CLOSURE_INVALID', title: 'Python wheel 의존성 불일치', source: ARTIFACT_FILES,
     cause: 'wheel이 요구하는 의존성이 고정된 wheel 묶음과 정확히 맞지 않습니다. 에이전트는 추가 패키지를 받지 않습니다.',

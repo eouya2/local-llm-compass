@@ -80,9 +80,12 @@ describe('REC-07 content keys', () => {
       expect(labels(configKey(workload, 'cpu'))).toEqual(['unsupported'])
       expect(labels(configKey(workload, 'metal'))).toEqual(['unsupported'])
       expect(labels(configKey(workload, 'mlx'))).toContain('verified')
-      // No product NVIDIA training measurement exists: never verified.
-      expect(labels(configKey(workload, 'cuda'))).not.toContain('verified')
-      expect(labels(configKey(workload, 'cuda'))).toContain('NOT_TESTED')
+      // CUDA training is measured only on the DGX Spark GB10 (aarch64); x86_64/WSL2 discrete GPUs stay untested.
+      expect(labels(configKey(workload, 'cuda'))).toEqual(['verified', 'NOT_TESTED'])
+      const [spark, discrete] = currentRevision(configKey(workload, 'cuda'))!.verification
+      expect(spark.scope).toContain('GB10')
+      expect(spark.source).toBe(`docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_${workload.toUpperCase()}.json`)
+      expect(discrete.scope).toContain('x86_64')
     }
     expect(labels('config.inference.cuda')).toEqual(['verified', 'NOT_TESTED'])
     expect(currentRevision('config.inference.cuda')?.verification[1].scope).toContain('x86_64')
@@ -116,16 +119,25 @@ describe('revision records', () => {
 
   it('records why each withdrawn revision was withdrawn and resolves its replacement', () => {
     const withdrawn = allRevisions.filter(revision => revision.status === 'withdrawn')
-    expect(withdrawn.map(revision => revision.id).sort()).toEqual(
-      ['failure.JOB_BACKEND_UNSUPPORTED@r1', 'failure.JOB_WORKLOAD_UNSUPPORTED@r1', 'failure.LEASE_EXPIRED@r1'])
+    expect(withdrawn.map(revision => revision.id)).toEqual(expect.arrayContaining([
+      'failure.JOB_BACKEND_UNSUPPORTED@r1', 'failure.JOB_WORKLOAD_UNSUPPORTED@r1', 'failure.LEASE_EXPIRED@r1',
+      'config.lora.cuda@r1', 'config.qlora.cuda@r1', 'config.lora.cpu@r1', 'failure.TRAINING_NOT_MEASURED@r1', 'failure.CUDA_OUT_OF_MEMORY@r1', 'section.summary@r1']))
     for (const revision of withdrawn) {
       expect(revision.withdrawn?.reason.length).toBeGreaterThan(10)
       expect(revision.withdrawn!.at >= revision.publishedAt).toBe(true)
       const replacement = fallbackOf(revision, revisionsOf(revision.key))
       expect(replacement?.status).toBe('published')
-      expect(replacement!.number).toBeGreaterThan(revision.number)
-      expect(revision.body).not.toEqual(replacement?.body)
+      expect(replacement!.number).toBe(revision.number + 1)
+      // Content items must change text or applicability; section text lives in Guide.tsx.
+      if (!revision.key.startsWith('section.')) expect([revision.body, revision.applicability]).not.toEqual([replacement?.body, replacement?.applicability])
     }
+  })
+
+  it('no longer claims zero NVIDIA training measurements in any current text', () => {
+    const current = GUIDE_KEYS.map(currentRevision).map(revision => JSON.stringify(revision?.body ?? ''))
+    expect([...current, ...FAILURES.map(entry => entry.cause)].filter(text => /아직 0건/.test(text))).toEqual([])
+    expect(currentRevision('failure.TRAINING_NOT_MEASURED')?.applicability.os).toContain('Linux aarch64')
+    expect(currentRevision('failure.CUDA_OUT_OF_MEMORY')?.applicability.os).toContain('Linux aarch64')
     for (const revision of allRevisions.filter(item => item.status === 'published')) expect(revision.withdrawn).toBeNull()
   })
 

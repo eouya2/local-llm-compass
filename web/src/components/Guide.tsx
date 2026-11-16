@@ -95,7 +95,7 @@ export default function Guide({ configuration, candidate, plan, report, failureC
       <Row label="실행 엔진">{configuration.backend} {configuration.backend_version}</Row>
       <Row label="모델">{configuration.model_id} <code>@{configuration.model_revision.slice(0, 12)}</code></Row>
       <Row label="작업 유형">{configuration.workload}</Row>
-      {training && <p className="notice">학습은 해당 환경의 승인된 실측 지원 설정과 데이터셋으로만 실행합니다. 아래 추론 검증 이력은 학습 지원 증거가 아닙니다. NVIDIA 학습 실측은 아직 0건입니다.</p>}
+      {training && <p className="notice">학습은 해당 환경의 승인된 실측 지원 설정과 데이터셋으로만 실행합니다. 아래 추론 검증 이력은 학습 지원 증거가 아닙니다. NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)뿐이며 Linux x86_64·WSL2 외장 GPU는 미검증입니다.</p>}
       <Row label="양자화">{configuration.quantization ?? '적용 안 함'}</Row>
       <Row label="문맥 길이">{configuration.context_length.toLocaleString('ko-KR')} 토큰</Row>
       <Row label="추측 디코딩">{draft ? `초안 모델 ${draft.id} · 한 번에 ${draft.tokens}개 토큰 제안` : '사용 안 함'}</Row>

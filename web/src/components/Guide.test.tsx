@@ -25,8 +25,9 @@ it('shows revision, publish date, status, applicability and still-pending role r
   render(<Guide configuration={mlxCandidate.configuration} candidate={mlxCandidate} plan={mlxPlan} report={report} failureCode={null} />)
   for (const [name, id] of [['이 설정 한눈에 보기', 'summary'], ['이 설정이 무엇인지', 'terms'], ['설치되는 것', 'install'], ['실행 방법', 'run'],
     ['결과 보는 법', 'results'], ['오류 해결', 'errors'], ['검증 여부', 'verification']]) {
-    const meta = within(section(name)).getByRole('group', { name: `section.${id}@r1 발행 정보` })
-    expect(meta.textContent).toContain('발행됨 · 발행 2026-11-16 · 커밋 4d3ff87')
+    const summary = id === 'summary'
+    const meta = within(section(name)).getByRole('group', { name: `section.${id}@r${summary ? 2 : 1} 발행 정보` })
+    expect(meta.textContent).toContain(summary ? '발행됨 · 발행 2026-11-16 · 이번 변경(병합 전)' : '발행됨 · 발행 2026-11-16 · 커밋 4d3ff87')
     expect(meta.textContent).toContain('적용: macOS aarch64 · Linux aarch64 · Linux x86_64(WSL2 포함) · 모든 runner · 설정 config-v1')
     expect(meta.textContent).toContain('검수 대기(pending): 하드웨어 재현 검수 · 추천 용어·설정 검수')
   }
@@ -60,8 +61,12 @@ it('maps each candidate to its configuration key and keeps verified, NOT_TESTED 
   expect(lines()).toEqual(['verified', 'NOT_TESTED'])
   rerender(<Guide configuration={training('qlora', 'cuda').configuration} candidate={training('qlora', 'cuda')} plan={null} report={report} failureCode={null} />)
   combination = section('이 조합 안내')
-  expect(combination.textContent).toContain('NVIDIA CUDA QLoRA 학습 (미검증)')
-  expect(lines()).toEqual(['NOT_TESTED', 'unsupported'])
+  expect(combination.textContent).toContain('NVIDIA CUDA QLoRA 학습')
+  expect(combination.textContent).toContain('DGX Spark GB10에서 고정 제품 런타임으로 측정했습니다')
+  expect(lines()).toEqual(['verified', 'NOT_TESTED'])
+  expect(combination.textContent).toContain('Linux x86_64 · WSL2 외장 NVIDIA GPU — 측정 장비 없음')
+  expect(section('이 설정 한눈에 보기').textContent).toContain('NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)뿐이며 Linux x86_64·WSL2 외장 GPU는 미검증입니다')
+  expect(document.body.textContent).not.toContain('아직 0건')
   rerender(<Guide configuration={training('lora', 'cpu').configuration} candidate={training('lora', 'cpu')} plan={null} report={report} failureCode={null} />)
   expect(section('이 조합 안내').textContent).toContain('llama.cpp CPU LoRA 학습은 지원하지 않음')
   expect(lines()).toEqual(['unsupported'])
