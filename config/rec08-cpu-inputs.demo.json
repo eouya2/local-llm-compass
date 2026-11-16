@@ -11402,7 +11402,7 @@
       "runtime_bundle_checksum": "sha256:d709b3a057728d2bc2fa8e376d77bea954cba0f5399c2bef8e326701e2f5ac01",
       "cuda_training_measurement": {
         "schema_version": "cuda-training-measurement-v1",
-        "collected_at": "2026-11-16T06:06:27.513960Z",
+        "collected_at": "2026-11-16T08:04:09.069101Z",
         "runtime": {
           "profile_id": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64",
           "bundle_checksum": "sha256:d709b3a057728d2bc2fa8e376d77bea954cba0f5399c2bef8e326701e2f5ac01"
@@ -11453,16 +11453,16 @@
           "num_layers": 8,
           "batch_size": 2,
           "max_seq_length": 512,
-          "seconds": 3.549419168033637,
-          "seconds_per_iter": 0.029578493066946977,
+          "seconds": 3.404848081059754,
+          "seconds_per_iter": 0.028373734008831284,
           "peak_memory_bytes": 1753219072,
-          "peak_rss_bytes": 6016540672,
+          "peak_rss_bytes": 7100395520,
           "validation_loss_before": 4.428788612661495,
           "validation_loss_after": 0.11641814094592279,
           "keyword_hits_before": 0,
           "keyword_hits_after": 8,
           "eval_items": 8,
-          "adapter_bytes": 1321403,
+          "adapter_bytes": 1316085,
           "eval_results": [
             {
               "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
@@ -11534,14 +11534,9 @@
         "memory_metric": "pytorch_cuda_max_memory_reserved_plus_process_peak_rss",
         "artifacts": [
           {
-            "path": "README.md",
-            "checksum": "sha256:bf002db6282c1258beca9a37954ad082249c36831ee398ca8f9173de71a2ca25",
-            "size_bytes": 5274
-          },
-          {
             "path": "adapter_config.json",
-            "checksum": "sha256:055d342549207f79340e876f1d537691da090096779fb640239ad1f34faebcdf",
-            "size_bytes": 1201
+            "checksum": "sha256:00582c11bf3bc469c66dceb4b9b4d41a8f531742c5ea428366d8a7304e527fcf",
+            "size_bytes": 1157
           },
           {
             "path": "adapter_model.safetensors",
@@ -11559,26 +11554,26 @@
       "context_tokens": 512,
       "max_context_tokens": 512,
       "batch_size": 2,
-      "memory_bytes": 9663676416,
+      "memory_bytes": 10737418240,
       "memory_confidence": "medium",
       "memory_basis": "measured",
       "source_context_tokens": 512,
-      "memory_reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json",
-      "support_reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json",
+      "memory_reference": "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json",
+      "support_reference": "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json",
       "collected": "2026-11-16",
       "expires": "2027-01-15",
       "platform_conditions": {
         "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.": [
-          "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
+          "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
         ],
         "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
-          "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
+          "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
         ],
         "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
-          "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
+          "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
         ],
         "Training uses the fixed config-v1 PyTorch CUDA linux-aarch64 recipe and BE-owned dataset snapshot; admission requires unified-memory training measurements on the same GB10 host (CPU, GPU, driver, shared system pool) bound to the entire runtime bundle, model, dataset, workload and settings, sized from allocator reservation plus process peak RSS. Spark inference or x86_64 discrete-GPU training results do not authorize this path.": [
-          "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
+          "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
         ]
       },
       "quality_rank": 1,
@@ -11590,8 +11585,8 @@
         "iters": 120,
         "max_seq_length": 512,
         "num_layers": 8,
-        "seconds_per_iter": 0.029578493066946977,
-        "reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
+        "seconds_per_iter": 0.028373734008831284,
+        "reference": "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
       }
     },
     {
@@ -11602,7 +11597,7 @@
       "runtime_bundle_checksum": "sha256:d709b3a057728d2bc2fa8e376d77bea954cba0f5399c2bef8e326701e2f5ac01",
       "cuda_training_measurement": {
         "schema_version": "cuda-training-measurement-v1",
-        "collected_at": "2026-11-16T06:12:43.396359Z",
+        "collected_at": "2026-11-16T08:05:46.241229Z",
         "runtime": {
           "profile_id": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64",
           "bundle_checksum": "sha256:d709b3a057728d2bc2fa8e376d77bea954cba0f5399c2bef8e326701e2f5ac01"
@@ -11653,16 +11648,16 @@
           "num_layers": 8,
           "batch_size": 2,
           "max_seq_length": 512,
-          "seconds": 5.402102567022666,
-          "seconds_per_iter": 0.04501752139185555,
+          "seconds": 5.120328648015857,
+          "seconds_per_iter": 0.042669405400132136,
           "peak_memory_bytes": 1876951040,
-          "peak_rss_bytes": 5742239744,
+          "peak_rss_bytes": 6440075264,
           "validation_loss_before": 4.621699933266308,
           "validation_loss_after": 0.21341071608170836,
           "keyword_hits_before": 0,
           "keyword_hits_after": 8,
           "eval_items": 8,
-          "adapter_bytes": 1321403,
+          "adapter_bytes": 1316085,
           "eval_results": [
             {
               "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
@@ -11734,14 +11729,9 @@
         "memory_metric": "pytorch_cuda_max_memory_reserved_plus_process_peak_rss",
         "artifacts": [
           {
-            "path": "README.md",
-            "checksum": "sha256:862675f112ee6424900339c9336e49750a41e96801d807fc88c2d42f8920fb26",
-            "size_bytes": 5274
-          },
-          {
             "path": "adapter_config.json",
-            "checksum": "sha256:c3b9188fe13f38167bf37b1a6378c12a5b0f653bf718733583f0a3605c73e818",
-            "size_bytes": 1201
+            "checksum": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088",
+            "size_bytes": 1157
           },
           {
             "path": "adapter_model.safetensors",
@@ -11759,26 +11749,26 @@
       "context_tokens": 512,
       "max_context_tokens": 512,
       "batch_size": 2,
-      "memory_bytes": 9663676416,
+      "memory_bytes": 10200547328,
       "memory_confidence": "medium",
       "memory_basis": "measured",
       "source_context_tokens": 512,
-      "memory_reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json",
-      "support_reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json",
+      "memory_reference": "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json",
+      "support_reference": "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json",
       "collected": "2026-11-16",
       "expires": "2027-01-15",
       "platform_conditions": {
         "Exact GPU/SM, driver, CUDA/toolkit, framework wheel and task compatibility must be pinned; unknown numeric minimum is not guessed.": [
-          "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
+          "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
         ],
         "Exact model/task support must be evaluated through REC-01 Cell evidence; source capabilities do not support a whole model family automatically.": [
-          "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
+          "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
         ],
         "Dependency license audit and immutable runtime artifact SHA-256/build provenance remain required.": [
-          "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
+          "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
         ],
         "Training uses the fixed config-v1 PyTorch CUDA linux-aarch64 recipe and BE-owned dataset snapshot; admission requires unified-memory training measurements on the same GB10 host (CPU, GPU, driver, shared system pool) bound to the entire runtime bundle, model, dataset, workload and settings, sized from allocator reservation plus process peak RSS. Spark inference or x86_64 discrete-GPU training results do not authorize this path.": [
-          "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
+          "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
         ]
       },
       "quality_rank": 1,
@@ -11790,8 +11780,8 @@
         "iters": 120,
         "max_seq_length": 512,
         "num_layers": 8,
-        "seconds_per_iter": 0.04501752139185555,
-        "reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
+        "seconds_per_iter": 0.042669405400132136,
+        "reference": "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
       }
     }
   ],

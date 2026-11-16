@@ -195,11 +195,11 @@
   "cuda_training_measurements": [
     {
       "path": "docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json",
-      "reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
+      "reference": "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json"
     },
     {
       "path": "docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json",
-      "reference": "https://github.com/eouya2/local-llm-compass/blob/95d796eeeca019ab5e3b7faafaad85d13fbfac99/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
+      "reference": "https://github.com/eouya2/local-llm-compass/blob/77c6be291fe2da5a818c67c20219a82c99c76ea1/docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json"
     }
   ]
 }
