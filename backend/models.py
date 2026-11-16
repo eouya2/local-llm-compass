@@ -467,8 +467,13 @@ class ObservedPerformance(Contract):
 
 class CandidateEvidence(Contract):
     """Where each ranked value of this candidate comes from (C8): an HW-05 measurement of this model on
-    this platform/runtime, or a fitted estimator (a model nobody measured here, e.g. from Hugging Face)."""
+    this platform/runtime, or an estimate (memory: context extrapolation, another machine class's value or
+    a fitted estimator, a model nobody measured here, e.g. from Hugging Face)."""
     memory: Literal["measured", "estimated"]
+    memory_basis: Literal["measured", "extrapolated", "borrowed", "fitted"] | None = Field(
+        default=None, description="Memory provenance: measured at this context on this machine class, "
+        "extrapolated from a smaller measured context, borrowed from another machine class, or fitted; "
+        "null on recommendations stored before it was recorded")
     speed: Literal["measured", "estimated"] | None = Field(
         description="Generation tok/s used for speed ranking; null when the option carries none")
     quality: Literal["measured", "estimated"] | None = Field(

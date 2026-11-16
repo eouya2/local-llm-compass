@@ -131,6 +131,20 @@ it('후보마다 메모리·속도·품질의 실측/추정 배지를 보여 주
   expect(screen.getByRole('table').querySelector('.evidence-badges')).toBeNull()
 })
 
+it('외삽·차용한 메모리는 실측이 아니라 어떻게 추정했는지 배지로 밝힌다', async () => {
+  withReply({ status: 201, body: { ...readyRecommendation, candidates: [
+    { ...metalCandidate, evidence: { memory: 'estimated', memory_basis: 'extrapolated', speed: 'measured', quality: null } },
+    { ...cpuCandidate, evidence: { memory: 'estimated', memory_basis: 'borrowed', speed: null, quality: null } }] } })
+  render(<Harness />)
+  const best = await screen.findByRole('region', { name: '가장 적합한 모델' })
+  const badges = within(within(best).getByRole('list', { name: '수치 근거' })).getAllByRole('listitem')
+  expect(badges.map(item => item.textContent)).toEqual(['메모리 외삽 추정', '속도 실측'])
+  expect(badges[0].className).toContain('is-estimated')
+  expect(badges[0].getAttribute('title')).toContain('더 짧은 문맥 실측')
+  const alternative = within(screen.getByRole('table')).getByRole('list', { name: '수치 근거' })
+  expect(within(alternative).getAllByRole('listitem').map(item => item.textContent)).toEqual(['메모리 타 장비 실측 차용 추정'])
+})
+
 it('Hugging Face 검색 결과를 비교하고 고른 모델을 카탈로그에 추가하면 추천을 다시 받아 추정 배지를 보여 준다', async () => {
   let added = false
   const mock = withReply(() => ({ status: 201, body: added ? evidenceRecommendation : readyRecommendation }), [

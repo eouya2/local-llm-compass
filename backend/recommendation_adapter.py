@@ -97,6 +97,12 @@ class InputOption(m.Contract):
     batch_size: int = Field(gt=0, le=512)
     memory_bytes: int = Field(gt=0, le=2**63 - 1)
     memory_confidence: Literal["low", "medium", "high"]
+    # Provenance of memory_bytes (tools/build_rec08_cpu_inputs.py): measured by this machine class at this
+    # context; extrapolated from its smaller context + KV; borrowed from another machine class; fitted by
+    # the C8 estimator (synthesized only, never in an inputs file). Only "measured" reads as measured.
+    memory_basis: Literal["measured", "extrapolated", "borrowed", "fitted"] = "measured"
+    # Context of the run memory_bytes (and speed) was sized from; None = this context / not a run.
+    source_context_tokens: int | None = Field(default=None, ge=256, le=32768)
     memory_reference: Reference
     support_reference: Reference
     collected: date
@@ -113,6 +119,21 @@ class InputOption(m.Contract):
     # Measured training option (REC-03/04): workload lora|qlora with these settings; the
     # dataset comes from the request. Absent on inference options.
     training: "InputTraining | None" = None
+
+    @model_validator(mode="after")
+    def provenance(self):
+        source = self.source_context_tokens
+        if self.memory_basis == "measured" and source not in (None, self.context_tokens):
+            raise ValueError("a measured memory budget is measured at its own context")
+        if self.memory_basis == "extrapolated" and (source is None or source >= self.context_tokens):
+            raise ValueError("an extrapolated memory budget names the smaller measured context it grew from")
+        if self.memory_basis == "borrowed" and (source is None or source > self.context_tokens or self.speed):
+            raise ValueError("a borrowed memory budget names its source context and carries no speed")
+        if self.memory_basis == "fitted" and source is not None:
+            raise ValueError("a fitted memory budget has no source run")
+        if self.memory_basis != "measured" and self.training is not None:
+            raise ValueError("training options use their own measured peak")
+        return self
 
     @model_validator(mode="after")
     def training_binding(self):
@@ -322,6 +343,16 @@ def gpu_target(report, selection, base):
     }, None
 
 
+def calculator_check(calculation, pool_id):
+    """The selector's CalculatorCheck from a calculator_trace diagnostic: its status and, only when it
+    evaluated the option (fits/does_not_fit), the target pool's required bytes. Nothing is filled in."""
+    result = calculation.get("result") or {}
+    status = result.get("status") or calculation["status"]
+    required = next((pool.get("required_bytes") for pool in result.get("pools") or []
+                     if pool.get("pool_id") == pool_id), None) if status in ("fits", "does_not_fit") else None
+    return {"calculator": calculation["calculator"], "status": status, "required_bytes": required}
+
+
 def evaluate(selector, *, request, selection, target_info, inputs, platforms, models, cpu_model, identity,
              evidence_as_of, report):
     """Run REC-08 for one target; returns (entry, response) with response=None when skipped."""
@@ -406,23 +437,28 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                 "num_layers": option.training.num_layers},
             "platform_id": option.platform_id, "platform_conditions": option.platform_conditions,
             "memory": {"bytes": option.memory_bytes, "confidence": option.memory_confidence,
-                       "reference": option.memory_reference, "estimated": estimated},
+                       "reference": option.memory_reference, "estimated": option.memory_basis != "measured",
+                       "basis": option.memory_basis},
             "quality_rank": option.quality_rank,
             "speed_rank": training_speed[option.training.seconds_per_iter] if training_request else option.speed_rank,
             "speed": None if training_request or option.speed is None else option.speed.model_dump(),
             "quality": None if training_request or option.quality is None else option.quality.model_dump(),
             "install_items": 2 + len(runtime["extra_artifacts"]) + (grant is not None),
         }))
-        candidate, = selector.expand_candidates(model, [settings])
-        candidates.append(candidate)
-        calculations[candidate.candidate_id] = evaluate_option(
+        calculation = evaluate_option(
             option=option.model_dump(mode="json"), configuration=settings.model_dump(mode="json"),
             record=record, runtime=runtime, target=target.model_dump(mode="json"), report=report,
             host_pool_id=cpu_pool(report)[0], addressable_limit=target_info.get("limit"),
             limit_source=target_info.get("limit_source"), reserved_bytes=inputs.reserved_bytes,
-            evidence_as_of=evidence_as_of, dataset=request.get("dataset"), estimated=estimated)
+            evidence_as_of=evidence_as_of, dataset=request.get("dataset"), memory_basis=option.memory_basis)
+        settings = selector.Option.model_validate_json(json.dumps(
+            settings.model_dump(mode="json") | {"calculator": calculator_check(calculation, target.memory_pool_id)}))
+        candidate, = selector.expand_candidates(model, [settings])
+        candidates.append(candidate)
+        calculations[candidate.candidate_id] = calculation
         sources[candidate.candidate_id] = {
-            "memory": "estimated" if estimated else "measured",
+            "memory": "measured" if option.memory_basis == "measured" else "estimated",
+            "memory_basis": option.memory_basis,
             **{field: None if value is None else "estimated" if value.estimated else "measured"
                for field, value in (("speed", option.speed), ("quality", option.quality))}}
         if grant is not None:
@@ -541,6 +577,7 @@ def synthesize(inputs, records, backend, measured_options):
                         model_checksum=record["checksum"], runtime_checksum=template.runtime_checksum,
                         platform_id=platform_id, backend=backend, context_tokens=context, max_context_tokens=native,
                         batch_size=min(context, 512), memory_bytes=memory_bytes, memory_confidence="low",
+                        memory_basis="fitted",
                         memory_reference=inputs.estimators.memory[f"{platform_id}/{backend}"].reference,
                         support_reference=source, collected=template.collected, expires=template.expires,
                         platform_conditions={condition: [*references, source]

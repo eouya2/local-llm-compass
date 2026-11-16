@@ -106,6 +106,9 @@ def test_cpu_options_are_cpu_independent_and_prefer_same_architecture(tmp_path):
     assert wsl_small["memory_reference"].endswith("/x86.json")
     # No x86 run of the large model: the other architecture's value, marked low confidence.
     assert (wsl_large["memory_bytes"], wsl_large["memory_confidence"]) == (20 * GIB, "low")
+    assert (wsl_large["memory_basis"], wsl_large["source_context_tokens"]) == ("borrowed", 2048)
+    assert "speed" not in wsl_large
+    assert (wsl_small["memory_basis"], got[("cpu-apple", SMALL, 2048)]["memory_basis"]) == ("measured", "measured")
     assert wsl_large["runtime_checksum"] == "sha256:" + SHA["cpu-x86"]
     assert got[("cpu-apple", LARGE, 2048)]["quality_rank"] == 1 and got[("cpu-apple", SMALL, 2048)]["speed_rank"] == 1
     assert list(got[("cpu-apple", SMALL, 2048)]["platform_conditions"]) == CONDITIONS["cpu-apple-inference"]
@@ -122,6 +125,7 @@ def test_gpu_options_count_device_buffers_by_memory_model(tmp_path):
     assert (spark["backend"], spark["memory_bytes"], spark["memory_confidence"]) == ("cuda", int(2.5 * GIB), "medium")
     # Discrete VRAM: device buffers + CUDA context overhead, derived from a unified run -> low.
     assert (wsl["memory_bytes"], wsl["memory_confidence"]) == (int(2.0 * GIB), "low")
+    assert (spark["memory_basis"], wsl["memory_basis"]) == ("measured", "borrowed")
     assert wsl["runtime_checksum"] == "sha256:" + SHA["cuda13-x86"]
     assert ("cpu-wsl", SMALL, 2048) not in got  # CUDA runs never become CPU evidence
 
@@ -281,6 +285,8 @@ def test_long_contexts_without_a_measurement_are_extrapolated_low_keeping_their_
     assert measured["memory_confidence"] == "medium" and measured["speed"]["tokens_per_second"] == 10.0
     # 6 GiB at 16384 + 16384 more tokens x 256 KiB/token (4 GiB) = 10 GiB x 1.2 -> 12 GiB.
     assert (extrapolated["memory_bytes"], extrapolated["memory_confidence"]) == (12 * GIB, "low")
+    assert (extrapolated["memory_basis"], extrapolated["source_context_tokens"]) == ("extrapolated", 16384)
+    assert (measured["memory_basis"], measured["source_context_tokens"]) == ("measured", 16384)
     # Same prompt and token count measured at 16384 on this class: the speed carries over, so a
     # long-context option never knocks the target off measured-speed ranking.
     assert extrapolated["speed"] == measured["speed"] and extrapolated["memory_reference"].endswith("/arm.json")
@@ -289,6 +295,7 @@ def test_long_contexts_without_a_measurement_are_extrapolated_low_keeping_their_
     wsl = got[("cpu-wsl", LARGE, 8192)]
     assert (wsl["memory_bytes"], wsl["memory_confidence"], wsl["memory_reference"][-8:]) == (
         int(5.5 * GIB), "low", "x86.json")
+    assert (wsl["memory_basis"], wsl["source_context_tokens"]) == ("extrapolated", 2048)
     assert wsl["speed"]["comparison_group"] == got[("cpu-wsl", LARGE, 2048)]["speed"]["comparison_group"]
 
 

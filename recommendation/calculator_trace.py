@@ -1,6 +1,8 @@
-"""Bridge current REC-08 options to analytical calculators, without changing selection.
+"""Bridge current REC-08 options to analytical calculators.
 
-Measured training budgets remain authoritative. Catalog architecture is not a resolved
+Measured budgets remain authoritative: for them the result is diagnostic only. For a non-measured
+budget (extrapolated, borrowed, fitted) rec08_selector.calculator_policy may exclude the candidate
+when the evaluated figure exceeds the selection budget. Catalog architecture is not a resolved
 linear-module/tensor layout, and a measured peak is not an allocation coefficient profile.
 Missing facts stay null; neither synthetic fixtures nor guessed overheads are loaded here.
 """
@@ -59,10 +61,9 @@ def fixed_recipe(runtime):
 
 def evaluate_option(*, option, configuration, record, runtime, target, report,
                     host_pool_id, addressable_limit, limit_source, reserved_bytes,
-                    evidence_as_of, dataset, estimated):
+                    evidence_as_of, dataset, memory_basis):
     """Return the exact calculator input and honest result for a pre-existing option.
 
-    This is diagnostic-only, including when a calculator says fits or unsupported.
     It cannot create an option, lower its memory budget or grant execution consent.
     """
     workload = configuration["workload"]
@@ -85,9 +86,11 @@ def evaluate_option(*, option, configuration, record, runtime, target, report,
                 "metadata_reference": record.get("source")}
     precision = configuration["precision"]
     diagnostic = {
-        "calculator": module.__name__, "upstream_commit": commit, "effect": "diagnostic_only",
+        "calculator": module.__name__, "upstream_commit": commit,
+        "effect": "diagnostic_only" if memory_basis == "measured" else "selection_policy",
         "execution_authorized": False, "selection_memory_bytes": option["memory_bytes"],
-        "selection_memory_source": "estimated" if estimated else "measured",
+        "selection_memory_source": "measured" if memory_basis == "measured" else "estimated",
+        "selection_memory_basis": memory_basis,
         "selection_memory_reference": option["memory_reference"],
         "selection_support_reference": option["support_reference"],
         "selection_configuration": configuration, "runtime": runtime, "dataset": dataset,

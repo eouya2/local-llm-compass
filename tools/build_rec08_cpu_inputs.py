@@ -28,6 +28,10 @@ on unified memory, whose RSS also holds the device KV; once otherwise), confiden
 same-class measurement below the context is preferred over another class's measurement at it;
 another class's value is borrowed only when the platform's class measured nothing of that model.
 `--check-extrapolation` predicts each measured context above 8192 from 8192 and compares.
+Every option names its provenance: `memory_basis` "measured" (this machine class at this
+context), "extrapolated" (this class's smaller context + KV) or "borrowed" (another class's
+value, at or below the context), and `source_context_tokens`, the context of the run it was
+sized from (its speed comes from that same run).
 
 A "medium" option also carries `speed`: the generation tok/s of the configuration it was sized
 from, in a comparison group naming the machine, backend, prompt and token count. REC-08 ranks
@@ -254,6 +258,12 @@ def sized(own, exact_runs, context, memory, kv_per_token):
     return (*extrapolate(own, source, context, memory, kv_per_token), False, False)
 
 
+def basis(measured, same_class):
+    """Provenance of an option's memory: measured by this machine class at this context, extrapolated from
+    this class's smaller context, or borrowed (at or below the context) from another machine class."""
+    return "measured" if measured else "extrapolated" if same_class else "borrowed"
+
+
 def training_options(spec, root, commit):
     """(platform_id, model_id) -> one measured training option, from the spec's training evidence.
 
@@ -339,7 +349,8 @@ def cuda_training_options(spec, root, profiles, catalog, rows):
             "platform_id": platform_id, "backend": "cuda", "cpu_model": measurement.platform.cpu_model,
             "context_tokens": config.context_length, "max_context_tokens": config.context_length,
             "batch_size": config.batch_size, "memory_bytes": memory_budget(metrics.peak_memory_bytes),
-            "memory_confidence": "medium", "memory_reference": reference, "support_reference": reference,
+            "memory_confidence": "medium", "memory_basis": "measured", "source_context_tokens": config.context_length,
+            "memory_reference": reference, "support_reference": reference,
             "collected": collected.isoformat(),
             "expires": (collected + dt.timedelta(days=spec["valid_days"])).isoformat(),
             "platform_conditions": {condition: [reference] for condition in row["conditions"]},
@@ -448,6 +459,8 @@ def build(spec, root=ROOT):
                         "batch_size": min(context, 512),
                         "memory_bytes": candidate_bytes(need),
                         "memory_confidence": "medium" if measured else "low",
+                        "memory_basis": basis(measured, same_class),
+                        "source_context_tokens": chosen["context"],
                         "memory_reference": evidence, "support_reference": evidence,
                         "collected": chosen["collected"].isoformat(),
                         "expires": (chosen["collected"] + dt.timedelta(days=spec["valid_days"])).isoformat(),
@@ -491,7 +504,9 @@ def build(spec, root=ROOT):
             "max_context_tokens": limit or training_option["max_seq_length"],
             "batch_size": result["batch_size"],
             "memory_bytes": candidate_bytes(max(result["peak_rss_bytes"], result["peak_memory_bytes"])),
-            "memory_confidence": "medium", "memory_reference": training_option["reference"],
+            "memory_confidence": "medium", "memory_basis": "measured",
+            "source_context_tokens": training_option["max_seq_length"],
+            "memory_reference": training_option["reference"],
             "support_reference": training_option["reference"],
             "collected": report_date(load(root / spec["training"])).isoformat(),
             "expires": (report_date(load(root / spec["training"]))
