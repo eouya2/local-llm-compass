@@ -16,9 +16,12 @@ export function sameChoice(original: Candidate, candidate: Candidate) {
   const a = original.configuration
   const b = candidate.configuration
   return a.model_id === b.model_id && a.model_revision === b.model_revision && a.context_length === b.context_length
-    && a.workload === b.workload && a.backend === b.backend && a.quantization === b.quantization
+    && a.workload === b.workload && a.backend === b.backend && a.backend_version === b.backend_version
+    && a.quantization === b.quantization && a.schema_version === b.schema_version
     && a.batch_size === b.batch_size && JSON.stringify(a.training ?? null) === JSON.stringify(b.training ?? null)
     && original.runtime.backend === candidate.runtime.backend
+    && original.runtime.profile_id === candidate.runtime.profile_id && original.runtime.device_id === candidate.runtime.device_id
+    && JSON.stringify(original.speculative ?? null) === JSON.stringify(candidate.speculative ?? null)
 }
 
 export async function rerunSameChoice(hostId: string, original: { recommendation: Recommendation; candidate: Candidate },
@@ -30,7 +33,7 @@ export async function rerunSameChoice(hostId: string, original: { recommendation
   const { input } = original.recommendation
   const recommendation = await api.createRecommendation({
     host_id: hostId, report_id: diagnosis.reportId, workload: input.workload, priority: input.priority,
-    purpose: input.purpose, live_search: input.live_search,
+    purpose: input.purpose === 'chat_ko' ? 'chat' : input.purpose ?? 'chat', live_search: input.live_search,
     min_context_tokens: input.min_context_tokens ?? (input.workload === 'inference' ? MIN_CONTEXT_TOKENS : 256),
     ...(input.dataset ? { dataset: input.dataset } : {}),
   }, signal)

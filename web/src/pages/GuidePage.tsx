@@ -1,5 +1,6 @@
 import type { Candidate, HardwareReport, Plan } from '../api/types'
 import Guide from '../components/Guide'
+import Guidebook from '../components/Guidebook'
 import { PublishingStatus } from '../components/GuideRevision'
 import { FAILURES, guideAnchor } from '../guide/content'
 
@@ -8,6 +9,7 @@ type Props = { candidate: Candidate | null; report: HardwareReport | null; plan:
 export default function GuidePage({ candidate, report, plan, onBack }: Props) {
   return <section className="guide-page">
     <p className="page-description">기본 여정은 PC 연결부터 작업 실행까지 9단계입니다. 이 가이드는 별도로 열 수 있으며, 안내를 읽는 것만으로 설치·동의·작업을 생성하지 않습니다.</p>
+    <Guidebook />
     <section className="card" aria-label="사용 순서">
       <h2>처음 사용하는 순서</h2>
       <ol className="guide-list">

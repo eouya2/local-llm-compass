@@ -10,8 +10,9 @@ import { assistantMessage, chatJob, consent, cpuCandidate, failedResult, logs, m
 beforeEach(() => { timing.pollMs = 1; timing.chatPollMs = 1 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-function renderJob(candidate = metalCandidate) {
+function renderJob(candidate = metalCandidate, mode: 'single' | 'chat' = 'single') {
   render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={candidate} plan={plan} consent={consent} onChangeCandidate={() => {}} onRediagnose={() => {}} />)
+  if (mode === 'single') fireEvent.click(screen.getByRole('radio', { name: /^구동 확인/ }))
 }
 
 it('작업을 만들고 끝날 때까지 상태·로그를 가져온 뒤 출력·tok/s·GPU 오프로드를 보여 준다', async () => {
@@ -26,7 +27,7 @@ it('작업을 만들고 끝날 때까지 상태·로그를 가져온 뒤 출력�
   renderJob()
   fireEvent.change(screen.getByLabelText('프롬프트'), { target: { value: '안녕하세요' } })
   fireEvent.change(screen.getByLabelText('최대 생성 토큰 (1–1024)'), { target: { value: '64' } })
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
 
   const result = await screen.findByRole('region', { name: '실행 결과' })
   expect(mock.posts('/api/v1/jobs')[0].body).toEqual({
@@ -39,7 +40,7 @@ it('작업을 만들고 끝날 때까지 상태·로그를 가져온 뒤 출력�
   const logList = screen.getByRole('list', { name: '작업 로그' })
   expect(within(logList).getAllByRole('listitem')).toHaveLength(4)
   expect(logList.textContent).not.toContain('행렬 곱을 빠르게')
-  expect(screen.getByRole('button', { name: '다시 실행' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '구동 다시 확인' })).toBeTruthy()
 })
 
 it('실패한 작업은 실패 코드와 미확인 성능을 보여 준다', async () => {
@@ -50,7 +51,7 @@ it('실패한 작업은 실패 코드와 미확인 성능을 보여 준다', asy
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: failedResult } },
   ])
   renderJob(cpuCandidate)
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   const result = await screen.findByRole('region', { name: '실행 결과' })
   expect(result.textContent).toContain('실패 · 실행 미검증 · RUNNER_START_FAILED')
   expect(result.textContent).toContain('CPU 실행 (GPU 미사용)')
@@ -66,8 +67,9 @@ async function runMlx(jobLogs = mlxLogs) {
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
   ])
   render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={mlxCandidate} plan={mlxPlan} consent={consent} onChangeCandidate={() => {}} onRediagnose={() => {}} />)
+  fireEvent.click(screen.getByRole('radio', { name: /^구동 확인/ }))
   expect(screen.getByText('GPU · MLX')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   const result = await screen.findByRole('region', { name: '실행 결과' })
   await waitFor(() => expect(result.textContent).toContain('행렬 곱을 빠르게'))
   return result
@@ -101,7 +103,7 @@ it('llama.cpp 작업에는 MLX 최대 메모리 줄이 없다', async () => {
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
   ])
   renderJob()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   const result = await screen.findByRole('region', { name: '실행 결과' })
   await waitFor(() => expect(result.textContent).toContain('행렬 곱을 빠르게'))
   expect(result.textContent).not.toContain('MLX 최대 메모리')
@@ -111,7 +113,7 @@ it('llama.cpp 작업에는 MLX 최대 메모리 줄이 없다', async () => {
 it('작업 생성 409를 세부 코드와 함께 보여 준다', async () => {
   mockApi([{ method: 'POST', path: '/api/v1/jobs', reply: apiError(409, 'CONFLICT', 'Runtime profile is unavailable', [{ field: '', code: 'RUNTIME_PROFILE_UNAVAILABLE' }]) }])
   renderJob()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toContain('작업을 시작하지 못했습니다.')
   expect(alert.textContent).toContain('RUNTIME_PROFILE_UNAVAILABLE')
@@ -128,7 +130,7 @@ it('실행 중인 작업을 취소 요청할 수 있다', async () => {
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: { ...failedResult, status: 'cancelled', failure_code: null } } },
   ])
   renderJob()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   fireEvent.click(await screen.findByRole('button', { name: '작업 취소' }))
   const result = await screen.findByRole('region', { name: '실행 결과' })
   expect(result.textContent).toContain('취소됨')
@@ -138,10 +140,10 @@ it('잘못된 최대 토큰 값이면 실행을 막는다', () => {
   mockApi([])
   renderJob()
   fireEvent.change(screen.getByLabelText('최대 생성 토큰 (1–1024)'), { target: { value: '2000' } })
-  expect((screen.getByRole('button', { name: '작업 실행' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: '구동 확인' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.change(screen.getByLabelText('프롬프트'), { target: { value: '   ' } })
   fireEvent.change(screen.getByLabelText('최대 생성 토큰 (1–1024)'), { target: { value: '10' } })
-  expect((screen.getByRole('button', { name: '작업 실행' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: '구동 확인' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
 it('완료 후 로그를 마지막으로 한 번 더 가져온다', async () => {
@@ -153,7 +155,7 @@ it('완료 후 로그를 마지막으로 한 번 더 가져온다', async () => 
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
   ])
   renderJob()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   await waitFor(() => expect(screen.getByRole('region', { name: '실행 결과' }).textContent).toContain('143.27'))
   expect(mock.calls.filter(call => call.path.includes('/logs'))).toHaveLength(2)
 })
@@ -167,7 +169,7 @@ it('로그 GET 일시 오류에도 상태 완료를 계속 표시하고 겹친 �
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
   ])
   renderJob()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   expect((await screen.findByRole('alert')).textContent).toContain('작업 상태 확인은 계속합니다')
   complete = true
   expect((await screen.findByRole('region', { name: '실행 결과' })).textContent).toContain('완료 · 실행 검증 통과')
@@ -186,7 +188,7 @@ it('상태 GET 실패 후 상태 다시 확인은 기존 작업만 조회하고 
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: succeededResult } },
   ])
   renderJob()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   const retry = await screen.findByRole('button', { name: '상태 다시 확인' })
   expect(mock.calls.filter(call => call.path === '/api/v1/jobs/job_1')).toHaveLength(2)
   fireEvent.click(retry)
@@ -212,7 +214,7 @@ it('조회 중 취소 응답은 즉시 반영되고 늦은 GET 응답이 취소 
     return mock.fetch(input, init)
   }))
   renderJob()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   await waitFor(() => expect(finishGet).toBeTypeOf('function'))
   fireEvent.click(screen.getByRole('button', { name: '작업 취소' }))
   expect((await screen.findByRole('region', { name: '실행 결과' })).textContent).toContain('취소됨')
@@ -220,7 +222,7 @@ it('조회 중 취소 응답은 즉시 반영되고 늦은 GET 응답이 취소 
   await act(async () => { finishGet!(new Response(JSON.stringify(runningJob))) })
   expect(screen.getByRole('region', { name: '진행 상황' }).textContent).toContain('취소됨')
   expect(screen.queryByRole('button', { name: '작업 취소' })).toBeNull()
-  expect((screen.getByRole('button', { name: '다시 실행' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: '구동 다시 확인' }) as HTMLButtonElement).disabled).toBe(false)
   expect(mock.posts('/api/v1/jobs')).toHaveLength(1)
 })
 
@@ -256,7 +258,7 @@ it('생성 commit 후 응답 유실 재시도는 서버 작업 하나를 복구�
   ])
   renderJob()
   fireEvent.change(screen.getByLabelText('프롬프트'), { target: { value: '첫 요청' } })
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   await screen.findByRole('button', { name: '같은 작업 생성 다시 시도' })
   expect(committed.size).toBe(1)
   expect(mock.posts('/api/v1/jobs')).toHaveLength(1)
@@ -269,7 +271,7 @@ it('생성 commit 후 응답 유실 재시도는 서버 작업 하나를 복구�
   expect([...committed.values()][0].job).toMatchObject({ job_id: 'job_1', status: 'cancelled', input: { prompt: '첫 요청' } })
   expect(mock.posts('/api/v1/jobs/job_1/cancel')).toHaveLength(1)
   fireEvent.change(screen.getByLabelText('프롬프트'), { target: { value: '다음 요청' } })
-  fireEvent.click(screen.getByRole('button', { name: '다시 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 다시 확인' }))
   await waitFor(() => expect(screen.getByRole('region', { name: '실행 결과' }).textContent).toContain('완료 · 실행 검증 통과'))
   expect(committed.size).toBe(2)
   expect([...committed.values()][1].job).toMatchObject({ job_id: 'job_2', status: 'succeeded', input: { prompt: '다음 요청' } })
@@ -288,7 +290,7 @@ it('페이지를 떠나면 진행 중 상태 GET을 abort하고 늦은 응답으
     return mock.fetch(input, init)
   }))
   renderJob()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   await waitFor(() => expect(finishGet).toBeTypeOf('function'))
   cleanup()
   expect(getSignal?.aborted).toBe(true)
@@ -330,8 +332,8 @@ function chatBackend(reply: (message: ChatMessage, n: number) => ChatMessage) {
 }
 
 async function startChat() {
-  renderJob()
-  fireEvent.click(screen.getByRole('radio', { name: /대화 모드/ }))
+  renderJob(metalCandidate, 'chat')
+  expect((screen.getByRole('radio', { name: /^계속 대화/ }) as HTMLInputElement).checked).toBe(true)
   fireEvent.change(screen.getByLabelText('첫 메시지'), { target: { value: '안녕하세요' } })
   fireEvent.change(screen.getByLabelText('대화 대기 시간 (분, 1–60)'), { target: { value: '5' } })
   fireEvent.click(screen.getByRole('button', { name: '대화 시작' }))
@@ -342,6 +344,7 @@ it('대화 모드는 mode chat·대기 시간으로 작업을 만들고, 답변�
   const mock = chatBackend((message, n) => assistantMessage(n, Number(message.message_id.slice(4)), `${message.content}에 대한 답변`, n === 2 ? 143.27 : 151.07))
   const chat = await startChat()
   expect(mock.posts('/api/v1/jobs')[0].body?.input).toEqual({ prompt: '안녕하세요', max_tokens: 1024, mode: 'chat', idle_timeout_seconds: 300 })
+  expect(screen.getByRole('note', { name: '대화 기능 범위' }).textContent).toContain('셸 명령을 실행하는 도구는 연결되어 있지 않습니다')
   await waitFor(() => expect(chat.textContent).toContain('안녕하세요에 대한 답변'))
   expect(chat.textContent).toContain('생성 143.3 tok/s · 프롬프트 처리 812.4 tok/s · 토큰 42개')
   expect(chat.textContent).toContain('5분 동안 새 메시지가 없으면')
@@ -412,7 +415,7 @@ it('실패한 답변과 보내기 409(CHAT_NOT_AVAILABLE)를 보여 준다', asy
 it('대화 대기 시간이 1–60분을 벗어나면 대화를 시작하지 않는다', () => {
   mockApi([])
   renderJob()
-  fireEvent.click(screen.getByRole('radio', { name: /대화 모드/ }))
+  fireEvent.click(screen.getByRole('radio', { name: /^계속 대화/ }))
   expect(screen.getByLabelText('답변당 최대 생성 토큰 (1–1024)')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('대화 대기 시간 (분, 1–60)'), { target: { value: '61' } })
   expect((screen.getByRole('button', { name: '대화 시작' }) as HTMLButtonElement).disabled).toBe(true)
@@ -427,7 +430,7 @@ it('서버가 대화 모드를 돌려주지 않은 작업은 한 번 실행으�
     { method: 'GET', path: /\/logs/, reply: { body: [] } },
   ])
   renderJob()
-  fireEvent.click(screen.getByRole('radio', { name: /대화 모드/ }))
+  fireEvent.click(screen.getByRole('radio', { name: /^계속 대화/ }))
   fireEvent.click(screen.getByRole('button', { name: '대화 시작' }))
   expect(await screen.findByRole('button', { name: '작업 취소' })).toBeTruthy()
   expect(screen.queryByRole('region', { name: '대화' })).toBeNull()
@@ -442,7 +445,8 @@ it('실패 코드와 초안 작업의 수락률을 실제 결과·로그에서 �
     { method: 'GET', path: '/api/v1/jobs/job_1/result', reply: { body: { ...failedResult, execution_validation: 'FAILED', failure_code: 'GPU_OFFLOAD_INCOMPLETE' } } },
   ])
   render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={metalCandidate} plan={plan} consent={consent} onChangeCandidate={() => {}} onRediagnose={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('radio', { name: /^구동 확인/ }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   const result = await screen.findByRole('region', { name: '실행 결과' })
   expect(result.textContent).toContain('42.9% (67/156 토큰)')
   expect(result.textContent).toContain('GPU_OFFLOAD_INCOMPLETE')

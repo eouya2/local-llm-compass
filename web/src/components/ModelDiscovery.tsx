@@ -14,9 +14,9 @@ const reasonLabels: Record<ExclusionReason, string> = {
   license_not_allowed: '허용 목록에 없는 라이선스',
   gated: '접근 승인이 필요한 모델(gated)',
   architecture_unsupported: '실행 엔진이 지원하지 않는 모델 구조',
-  moe_not_estimated: 'MoE 구조라 추정하지 않음',
-  split_gguf_unsupported: '여러 파일로 나뉜 GGUF(미지원)',
-  no_allowed_quant: '허용된 양자화 파일 없음(4비트 이상)',
+  moe_not_estimated: 'MoE의 expert 수를 읽지 못해 추정하지 않음',
+  split_gguf_unsupported: 'GGUF 분할 파일 집합이 불완전하거나 일치하지 않음',
+  no_allowed_quant: '현재 고정 런타임에서 확인한 양자화 형식이 없음',
   no_chat_template: '대화 템플릿 없음',
   too_large: '다운로드 크기 상한 초과',
   metadata_unreadable: '모델 메타데이터를 읽을 수 없음',
@@ -68,6 +68,9 @@ function Results({ discovery, selected, busy, onToggle }: { discovery: Discovery
   const context = found.find(model => model.estimate)?.estimate?.context_length
   return <>
     <p className="field-help">검색한 게시자: {discovery.publishers.join(', ') || NONE} · 조회 {formatTime(discovery.fetched_at)} · 후보 {found.length}개 · 제외 {excluded.length}개</p>
+    {discovery.status === 'partial' && <p className="field-help" role="note">
+      부분 완료: 일부 저장소·양자화는 확인하지 못했습니다. 완전히 검증된 아래 파일만 추가할 수 있습니다. {discovery.errors.join('; ')}
+    </p>}
     {found.length + excluded.length === 0 ? <p className="field-help">조건에 맞는 모델이 없습니다. 검색어를 바꾸거나 비워 보세요.</p> : <>
       <p className="field-help">{context
         ? `예상 메모리·속도·품질은 이 PC의 진단 결과와 ${context.toLocaleString('ko-KR')} 토큰 문맥 기준으로 파라미터 수와 양자화에서 계산한 추정치입니다. 이 PC에서 실행해 비교한 값이 아닙니다.`

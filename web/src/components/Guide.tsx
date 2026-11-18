@@ -170,7 +170,7 @@ export default function Guide({ configuration, candidate, plan, report, failureC
       <ol className="guide-list">
         <li>이 PC에서 에이전트를 <code>--job-workspace &lt;빈 개인 폴더&gt;</code>와 함께 연결해 둡니다(PC 연결 단계에 표시된 명령). 작업 폴더를 지정하지 않으면 에이전트는 작업을 가져가지 않습니다.</li>
         <li>설치 계획을 확인하고 동의합니다. 동의는 30분 동안 유효하며, 이미 시작한 작업은 그 뒤에도 끊기지 않습니다.</li>
-        <li>{training ? '작업 실행 화면에서 고정 학습 설정·데이터셋을 확인하고 학습 실행을 누릅니다. 미측정 조합을 만들거나 승인 차단을 우회하지 마세요.' : <>작업 실행 화면에서 <strong>한 번 실행</strong> 또는 <strong>대화 모드</strong>를 고르고 실행합니다.</>} 첫 실행은 런타임과 모델을 내려받느라 오래 걸립니다.</li>
+        <li>{training ? '작업 실행 화면에서 고정 학습 설정·데이터셋을 확인하고 학습 실행을 누릅니다. 미측정 조합을 만들거나 승인 차단을 우회하지 마세요.' : <>작업 실행 화면은 <strong>계속 대화</strong>가 기본입니다. 답변 하나로 실행을 점검하려면 <strong>구동 확인</strong>을 고릅니다. 모델의 로컬 파일·명령 실행 도구는 연결되어 있지 않습니다.</>} 첫 실행은 런타임과 모델을 내려받느라 오래 걸립니다.</li>
       </ol>
       <p className="field-help">웹 화면을 쓸 수 없을 때는 저장소의 터미널 도구로 같은 단계를 진행할 수 있습니다.</p>
       <pre className="command-block">{`WEB_PORT=18080 python3 tools/demo_flow.py register --name <장비> --secret-file <파일>

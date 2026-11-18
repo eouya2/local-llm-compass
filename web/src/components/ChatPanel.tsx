@@ -106,6 +106,7 @@ export default function ChatPanel({ job, finished, agentOffline = false }: Props
   return <section className="card" aria-label="대화">
     <h3>2. 대화</h3>
     <p className="field-help">모델을 메모리에 올려 둔 채 답변합니다. 마지막 메시지 뒤 {idleMinutes}분 동안 새 메시지가 없으면 대화가 자동으로 끝납니다.</p>
+    <p className="notice" role="note" aria-label="대화 기능 범위">로컬 모델과의 텍스트 대화입니다. 런타임 에이전트는 진단·승인된 모델 실행을 담당하며, 모델이 로컬 파일을 읽거나 수정하고 셸 명령을 실행하는 도구는 연결되어 있지 않습니다. 답변이 온다는 사실은 로컬 도구 연결을 뜻하지 않습니다.</p>
     {answered.length > 0 && <div className="info-row"><span>답변</span><strong>{answered.length}개{speeds.length > 0 && ` · 평균 생성 속도 ${formatTokensPerSecond(speeds.reduce((sum, value) => sum + value, 0) / speeds.length)} tok/s`}</strong></div>}
     {messages.length === 0 ? <p className="field-help">대화 내용을 불러오고 있습니다.</p> : <ol className="chat-log" aria-label="대화 기록">
       {messages.map(message => message.role === 'user'

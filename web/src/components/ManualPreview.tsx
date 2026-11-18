@@ -42,7 +42,7 @@ export default function ManualPreview({ initiallyOpen = false }: { initiallyOpen
         ram_total_bytes: ramBytes, gpu_name: gpu.trim() || null, provenance: 'user_report',
       })
       const recommendation = await api.createRecommendation({ snapshot_id: snapshot.snapshot_id, workload: 'inference', priority,
-        purpose: 'chat_ko', live_search: false, min_context_tokens: MIN_CONTEXT_TOKENS })
+        purpose: 'chat', live_search: false, min_context_tokens: MIN_CONTEXT_TOKENS })
       setState({ kind: 'done', recommendation })
     } catch (error) {
       setState({ kind: 'error', error })

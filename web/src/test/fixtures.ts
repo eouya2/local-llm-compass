@@ -1,6 +1,6 @@
 // Test-only API payloads shaped like backend/openapi.json responses (Apple Silicon host, Metal first).
 import type {
-  Candidate, CapabilityReport, ChatMessage, Consent, DiscoveredModel, Discovery, Fact, HardwareReport, Host, Job, JobResult, LeaseExtraArtifact, LogEntry, Plan, Recommendation,
+  Candidate, CapabilityReport, ChatMessage, Consent, DiscoveredModel, Discovery, Fact, HardwareReport, Host, Job, JobResult, LeaseExtraArtifact, LogEntry, Plan, Recommendation, WorkloadAvailability,
 } from '../api/types'
 
 const GIB = 1024 ** 3
@@ -32,6 +32,15 @@ export const report: HardwareReport = {
   storage: { evidence_ids: [], volumes: [{ id: 'home', role: 'user_data', scope: 'execution_environment', total_bytes: fact(2000 * GIB), available_bytes: fact(512 * GIB), medium: fact('ssd'), evidence_ids: [] }] },
 }
 export const capability: CapabilityReport = { diagnostic_id: 'diag_1', report, host_id: 'host_1', received_at: '2026-11-14T10:00:01Z' }
+export const workloadAvailability: WorkloadAvailability = {
+  host_id: 'host_1', report_id: 'report_1',
+  dataset: { dataset_id: 'compass-ko-sample-v1', revision: 'a'.repeat(40), format: 'jsonl-chat-v1', checksum: `sha256:${'b'.repeat(64)}`, source: 'https://github.com/eouya2/local-llm-compass', split: 'train', license: 'CC0-1.0' },
+  training: {
+    lora: { available: true, reason: null, detail: '현재 진단에서 실측 지원 후보 1개를 확인했습니다.', candidate_count: 1 },
+    qlora: { available: false, reason: 'insufficient_resources', detail: '실측 지원 설정이 있으나 현재 가용 메모리가 부족합니다.', candidate_count: 0 },
+  },
+  local_agent: { connected: true, model_chat: true, local_tools: false, detail: '런타임 에이전트 연결됨. 모델이 로드된 상태를 뜻하지 않습니다.' },
+}
 
 const configuration = {
   schema_version: 'config-v1', backend: 'llama.cpp', backend_version: 'b12110', model_id: 'qwen3-0-6b', model_revision: REV,
@@ -46,7 +55,7 @@ export const cpuCandidate: Candidate = {
   runtime: { profile_id: 'llama-cpp-b12110-cpu-macos-aarch64', backend: 'cpu', device_id: 'cpu' },
 }
 const recommendationBase = {
-  recommendation_id: 'rec_1', input: { host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: true, min_context_tokens: 2048 },
+  recommendation_id: 'rec_1', input: { host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat', live_search: true, min_context_tokens: 2048 },
   algorithm_revision: 'b'.repeat(40), catalog_revision: 'c'.repeat(40),
 } as const
 export const readyRecommendation: Recommendation = { ...recommendationBase, status: 'ready', missing_fields: [], candidates: [metalCandidate, cpuCandidate] }
@@ -165,6 +174,7 @@ export const discoveredQwen: DiscoveredModel = {
 }
 export const discovery: Discovery = {
   discovery_id: 'disc_1', format: 'gguf', query: 'gemma', publishers: ['ggml-org', 'Qwen'], fetched_at: '2026-11-15T09:00:00Z',
+  status: 'completed', errors: [],
   found: [discoveredGemma, discoveredQwen],
   excluded: [
     { repo: 'google/gemma-3-27b-it-qat-q4_0-gguf', file: null, reason: 'gated' },

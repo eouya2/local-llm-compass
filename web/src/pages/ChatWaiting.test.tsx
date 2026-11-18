@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 async function startChat() {
   render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={metalCandidate} plan={plan} consent={consent} onChangeCandidate={() => {}} onRediagnose={() => {}} />)
-  fireEvent.click(screen.getByRole('radio', { name: /대화 모드/ }))
+  fireEvent.click(screen.getByRole('radio', { name: /^계속 대화/ }))
   fireEvent.click(screen.getByRole('button', { name: '대화 시작' }))
   return screen.findByRole('region', { name: '대화' })
 }

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import App from './App'
 import { timing } from './api/client'
 import { mockApi } from './test/mockApi'
-import { capability, consent, logs, onlineHost, plan, readyRecommendation, succeededJob, succeededResult } from './test/fixtures'
+import { capability, consent, logs, onlineHost, plan, readyRecommendation, succeededJob, succeededResult, workloadAvailability } from './test/fixtures'
 
 beforeEach(() => { timing.pollMs = 1 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/') })
@@ -18,6 +18,7 @@ it('PC 연결부터 진단·추천·설치 계획·동의·작업 결과까지 A
     { method: 'POST', path: '/api/v1/hosts/host_1/diagnostics', reply: { status: 202, body: { ...diagnostic, status: 'queued', report_id: null } } },
     { method: 'GET', path: '/api/v1/hosts/host_1/diagnostics/diag_1', reply: { body: { ...diagnostic, status: 'succeeded', report_id: 'report_1' } } },
     { method: 'GET', path: '/api/v1/hosts/host_1/capabilities/report_1', reply: { body: capability } },
+    { method: 'GET', path: '/api/v1/hosts/host_1/workload-availability?report_id=report_1', reply: { body: workloadAvailability } },
     { method: 'POST', path: '/api/v1/recommendations', reply: { status: 201, body: readyRecommendation } },
     { method: 'POST', path: '/api/v1/installation-plans/generate', reply: { status: 201, body: plan } },
     { method: 'POST', path: '/api/v1/installation-plans/plan_1/consents', reply: { status: 201, body: consent } },
@@ -37,7 +38,7 @@ it('PC 연결부터 진단·추천·설치 계획·동의·작업 결과까지 A
   expect((await screen.findByRole('region', { name: '진단 결과' })).textContent).toContain('Apple M5 Max')
   next()
   select('처음 사용'); next()
-  select('모델 실행'); next()
+  select('모델 대화'); next()
   select('속도'); next()
 
   expect(screen.getByRole('heading', { name: '입력 정보를 확인해 주세요' })).toBeTruthy()
@@ -57,7 +58,8 @@ it('PC 연결부터 진단·추천·설치 계획·동의·작업 결과까지 A
   fireEvent.click(screen.getByRole('button', { name: '동의하고 계속' }))
 
   expect(await screen.findByRole('heading', { name: '작업 실행' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '작업 실행' }))
+  fireEvent.click(screen.getByRole('radio', { name: /^구동 확인/ }))
+  fireEvent.click(screen.getByRole('button', { name: '구동 확인' }))
   const result = await screen.findByRole('region', { name: '실행 결과' })
   expect(result.textContent).toContain('143.27')
   expect(result.textContent).toContain('29/29 레이어')
@@ -71,6 +73,7 @@ it('추천 화면에서 이전으로 돌아왔다가 다시 와도 같은 입력
     { method: 'POST', path: '/api/v1/hosts/host_1/diagnostics', reply: { status: 202, body: { diagnostic_id: 'diag_1', host_id: 'host_1', status: 'succeeded', report_id: 'report_1' } } },
     { method: 'GET', path: '/api/v1/hosts/host_1/diagnostics/diag_1', reply: { body: { diagnostic_id: 'diag_1', host_id: 'host_1', status: 'succeeded', report_id: 'report_1' } } },
     { method: 'GET', path: '/api/v1/hosts/host_1/capabilities/report_1', reply: { body: capability } },
+    { method: 'GET', path: '/api/v1/hosts/host_1/workload-availability?report_id=report_1', reply: { body: workloadAvailability } },
     { method: 'POST', path: '/api/v1/recommendations', reply: { status: 201, body: readyRecommendation } },
   ])
   render(<App />)
@@ -78,7 +81,7 @@ it('추천 화면에서 이전으로 돌아왔다가 다시 와도 같은 입력
   next()
   fireEvent.click(screen.getByRole('button', { name: '자동 진단 시작' }))
   await screen.findByRole('region', { name: '진단 결과' })
-  next(); select('처음 사용'); next(); select('모델 실행'); next(); select('품질'); next()
+  next(); select('처음 사용'); next(); select('모델 대화'); next(); select('품질'); next()
   fireEvent.click(screen.getByRole('button', { name: '추천 결과 보기 →' }))
   await screen.findByRole('region', { name: '가장 적합한 모델' })
   fireEvent.click(screen.getByRole('button', { name: '← 입력 정보 확인' }))
@@ -99,7 +102,7 @@ it('단계를 옮기면 제목으로 포커스를 이동하고 진단 전에는 
 
 
 it('에이전트 없이 사양 입력 미리보기로 갔다가 PC 연결로 돌아오며, 미리보기에는 계획·동의·실행 경로가 없다', async () => {
-  const preview = { ...readyRecommendation, input: { host_id: null, report_id: null, snapshot_id: 'snap_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: false, min_context_tokens: 2048 } }
+  const preview = { ...readyRecommendation, input: { host_id: null, report_id: null, snapshot_id: 'snap_1', workload: 'inference', priority: 'quality', purpose: 'chat', live_search: false, min_context_tokens: 2048 } }
   const mock = mockApi([
     { method: 'GET', path: '/api/v1/hosts', reply: { body: [] } },
     { method: 'POST', path: '/api/v1/hardware-snapshots', reply: call => ({ status: 201, body: { snapshot_id: 'snap_1', owner_id: 'owner', executable: false, manual: call.body?.manual } }) },

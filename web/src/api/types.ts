@@ -3,7 +3,8 @@
 
 export type Workload = 'inference' | 'lora' | 'qlora'
 export type Priority = 'quality' | 'speed' | 'memory'
-export type Purpose = 'chat_ko' | 'chat' | 'coding' | 'reasoning' | 'docs'
+export type Purpose = 'chat' | 'coding' | 'reasoning' | 'docs'
+export type HistoricalPurpose = Purpose | 'chat_ko'
 export type Confidence = 'high' | 'medium' | 'low' | 'unknown'
 export type ExecutionValidation = 'PASSED' | 'FAILED' | 'NOT_TESTED'
 export type RuntimeBackend = 'cpu' | 'mlx' | 'metal' | 'cuda' | 'vulkan'
@@ -104,6 +105,20 @@ export type CapabilityReport = { diagnostic_id: string; report: HardwareReport; 
 export type Dataset = { dataset_id: string; revision: string; format: 'jsonl-text-v1' | 'jsonl-chat-v1'; checksum: string; license: string; source: string; split: 'train' | 'validation' | 'test' }
 export type DatasetRecord = Dataset & { active: boolean }
 
+export type TrainingAvailability = { available: boolean; reason: string | null; detail: string; candidate_count: number }
+export type WorkloadAvailability = {
+  host_id: string
+  report_id: string
+  dataset: Dataset | null
+  training: { lora: TrainingAvailability; qlora: TrainingAvailability }
+  local_agent: { connected: boolean; model_chat: boolean; local_tools: false; detail: string }
+}
+export type Guidebook = {
+  schema_version: 'guidebook-v1'
+  title: string
+  chapters: { chapter_id: string; title: string; markdown: string }[]
+}
+
 // RecommendationCreate, Recommendation, Candidate, CandidateRuntime, Configuration
 export type RecommendationCreate = {
   host_id: string
@@ -175,13 +190,16 @@ export type Candidate = {
   observed_performance?: ObservedPerformance | null
   evidence?: CandidateEvidence | null
   source?: 'curated' | 'live'
+  model_info?: { name: string; repo: string | null; parameters: number | null; active_parameters: number | null; size_bytes: number; quantization: string | null } | null
   metrics?: PerformanceMetric[]
-  purpose_score?: { value: number; source: MetricSource; comparison_group: string; benchmarks: string[] } | null
+  purpose_score?: { value: number; source: MetricSource; comparison_group: string; benchmarks: string[]; coverage?: number } | null
   generation_defaults?: GenerationDefaults | null
 }
+// Stored recommendations retain the original signed input; only a new request normalizes old chat_ko.
+export type HistoricalRecommendationInput = Omit<RecommendationCreate, 'purpose'> & { purpose?: HistoricalPurpose; snapshot_id?: string | null }
 export type Recommendation = {
   recommendation_id: string
-  input: RecommendationCreate & { snapshot_id?: string | null }
+  input: HistoricalRecommendationInput
   status: 'ready' | 'needs_information' | 'no_candidates'
   missing_fields: string[]
   candidates: Candidate[]
@@ -189,7 +207,7 @@ export type Recommendation = {
   catalog_revision: string
   notices?: string[]
   exclusions?: { model_id?: string | null; repo?: string | null; reason: string; backend?: RuntimeBackend | null; detail?: string }[]
-  live_search?: { status: 'completed' | 'disabled' | 'unavailable'; formats: ModelFormat[]; fetched_at: string | null; message: string | null }
+  live_search?: { status: 'completed' | 'partial' | 'disabled' | 'unavailable'; formats: ModelFormat[]; fetched_at: string | null; message: string | null; searched?: number; inspected?: number; accepted?: number; failed?: number; cached?: number; truncated?: boolean }
 }
 
 // Hugging Face discovery (C6 catalog record extension, C7 /model-discovery).
@@ -202,6 +220,13 @@ export type ModelArchitecture = {
   head_dim: number
   context_length: number
   bits_per_weight: number
+  // MoE only: parameters one token runs through; null for a dense model.
+  active_parameters?: number | null
+  attention_layers?: number | null
+  recurrent_state_bytes?: number | null
+  cache_type?: 'attention' | 'hybrid' | 'unknown'
+  is_moe?: boolean
+  tensor_types?: number[]
 }
 export type HfSource = { repo: string; url: string; downloads: number; likes: number; fetched_at: string }
 // Estimator output for the report's platform/backend (C8); every figure is an estimate, never a run on this PC.
@@ -244,12 +269,14 @@ export type Discovery = {
   publishers: string[]
   found: DiscoveredModel[]
   excluded: DiscoveryExclusion[]
+  status: 'completed' | 'partial'
+  errors: string[]
   fetched_at: string
 }
 export type DiscoveryImport = { imported: string[] }
 
 // Plan, PlanChange, LeaseModel, LeaseModelFile, LeaseRuntime, LeaseExtraArtifact, Consent
-// MLX and native safetensors snapshots are pinned file sets; GGUF carries no `files`.
+// MLX, safetensors snapshots and split GGUF use pinned file sets; single GGUF keeps `files` null.
 export type LeaseModelFile = { path: string; source: string; checksum: string; size_bytes: number }
 export type LeaseModel = {
   model_id: string
