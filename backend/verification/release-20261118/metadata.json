@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-18T09:07:37.925461+00:00",
+  "source": "08ec61c79f8cfee93bfeaa1daf29da7d70642490",
+  "base": "23997f95a6cbe355770cca641a6b7677ff319f94",
+  "backend_result": "1093 passed, 2 skipped in 242.03s",
+  "notes": [
+    "Disposable PostgreSQL, synthetic runners/reports, no actual model execution",
+    "Actions not run; existing billing/manual-only policy unchanged",
+    "Web and agent source identical to reviewed release heads",
+    "No merge, issue closure, production configuration or other-role source edits"
+  ]
+}

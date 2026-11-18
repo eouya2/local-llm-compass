@@ -1,0 +1,78 @@
+
+added 100 packages in 6s
+npm notice
+npm notice New major version of npm available! 11.19.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> web@0.0.0 lint
+> oxlint
+
+Found 0 warnings and 0 errors.
+Finished in 69ms on 54 files with 116 rules using 8 threads.
+
+> web@0.0.0 test
+> vitest run --environment jsdom
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.0 [39m[90m/tmp/review-project/web[39m
+
+ [32m✓[39m src/guide/publishing.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 65[2mms[22m[39m
+ [32m✓[39m src/pages/HardwarePage.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[33m 650[2mms[22m[39m
+ [32m✓[39m src/pages/RecommendationPage.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[33m 1265[2mms[22m[39m
+   [33m[2m✓[22m[39m ready 추천은 GPU(Metal) 후보를 먼저, CPU 후보를 대안으로 보여 주고 고른 후보를 넘긴다[33m 310[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 1229[2mms[22m[39m
+   [33m[2m✓[22m[39m PC 연결부터 진단·추천·설치 계획·동의·작업 결과까지 API로 진행한다[33m 776[2mms[22m[39m
+ [32m✓[39m src/pages/JobPage.test.tsx [2m([22m[2m20 tests[22m[2m)[22m[33m 1746[2mms[22m[39m
+   [33m[2m✓[22m[39m 작업을 만들고 끝날 때까지 상태·로그를 가져온 뒤 출력·tok/s·GPU 오프로드를 보여 준다[33m 347[2mms[22m[39m
+ [32m✓[39m src/pages/Round3.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 619[2mms[22m[39m
+   [33m[2m✓[22m[39m 목적·실시간 검색을 보내고 수치 출처·동일 비교 그룹과 제외 사유를 렌더한다 (모의 API)[33m 366[2mms[22m[39m
+ [32m✓[39m src/components/Guide.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 2473[2mms[22m[39m
+   [33m[2m✓[22m[39m shows revision, publish date, status, applicability and still-pending role reviews on every section[33m 748[2mms[22m[39m
+   [33m[2m✓[22m[39m maps each candidate to its configuration key and keeps verified, NOT_TESTED and unsupported apart[33m 667[2mms[22m[39m
+   [33m[2m✓[22m[39m restores a withdrawn earlier revision on screen with its reason, links back to the replacement and returns to the current one[33m 335[2mms[22m[39m
+ [32m✓[39m src/api/client.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 83[2mms[22m[39m
+ [32m✓[39m src/pages/ChatWaiting.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 815[2mms[22m[39m
+   [33m[2m✓[22m[39m 서버 확인 오프라인에서도 대기 작업·메시지를 보존하고 사용자 취소만 전송한다[33m 469[2mms[22m[39m
+ [32m✓[39m src/pages/PlanPage.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 463[2mms[22m[39m
+ [32m✓[39m src/api/rerun.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m src/pages/ConnectPage.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 396[2mms[22m[39m
+ [32m✓[39m src/components/WorkloadStep.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[32m 242[2mms[22m[39m
+ [32m✓[39m src/pages/HistoryPage.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 4422[2mms[22m[39m
+   [33m[2m✓[22m[39m follows owner history pagination before selecting an existing job[33m 560[2mms[22m[39m
+   [33m[2m✓[22m[39m restores a running job directly by ID even when the history list is unavailable[33m 423[2mms[22m[39m
+   [33m[2m✓[22m[39m recovers failed terminal logs and results independently without creating a job[33m 504[2mms[22m[39m
+   [33m[2m✓[22m[39m restores chat messages and sends to the same existing job[33m 454[2mms[22m[39m
+   [33m[2m✓[22m[39m uses a confirmed terminal cancel response rather than leaving the job running[33m 590[2mms[22m[39m
+   [33m[2m✓[22m[39m recovers closed chat retrieval without creating or sending any work[33m 313[2mms[22m[39m
+   [33m[2m✓[22m[39m restores the tail of a finished conversation beyond the server page boundary[33m 314[2mms[22m[39m
+ [32m✓[39m src/components/Guidebook.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 195[2mms[22m[39m
+ [32m✓[39m src/AppRecovery.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 1414[2mms[22m[39m
+   [33m[2m✓[22m[39m keeps the nine-step journey and opens guide and owner history independently without creating work[33m 405[2mms[22m[39m
+   [33m[2m✓[22m[39m restores the same running chat across remount from an ID-only URL without new consent or job[33m 954[2mms[22m[39m
+ [32m✓[39m src/pages/GuidePage.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 1705[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m17 passed[39m[22m[90m (17)[39m
+[2m      Tests [22m [1m[32m131 passed[39m[22m[90m (131)[39m
+[2m   Start at [22m 08:51:45
+[2m   Duration [22m 7.48s[2m (tests 45%, environment 37%, transform 10%, import 7%)[22m
+
+[2mEnvironment [22m [33mjsdom was created 17 times[39m[2m · 14.82s total, 37% of tracked time[22m
+[2m            [22m [2mcreate it once per worker with [22m[33mpool: 'vmThreads'[39m[2m (keeps per-file isolation) or [22m[33misolate: false[39m[2m (shares it across files)[22m
+[2m            [22m [2mlearn more: https://vitest.dev/guide/improving-performance#test-environments[22m
+
+
+> web@0.0.0 build
+> tsc -b && vite build
+
+vite v8.3.7 building client environment for production...
+transforming...
+✓ 51 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:   0.29 kB
+dist/assets/index-B1IvF5lz.css   22.31 kB │ gzip:   5.30 kB
+dist/assets/index-CxlgSQ9U.js   425.64 kB │ gzip: 126.65 kB
+
+✓ built in 204ms

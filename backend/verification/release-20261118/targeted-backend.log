@@ -1,0 +1,7 @@
+
+[notice] A new release of pip is available: 26.2.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Python 3.13.18
+{"dependency_versions": {"fastapi": "0.163.1", "pydantic": "2.14.3", "uvicorn": "0.54.0", "jsonschema": "4.26.0", "sqlalchemy": "2.0.57", "alembic": "1.20.1", "psycopg": "3.3.9", "cryptography": "50.0.2", "huggingface_hub": "2.4.0", "httpx2": "2.16.0", "duckdb": "1.5.6", "pytest": "9.2.0", "httpx": "0.28.1", "openapi-spec-validator": "0.8.5"}, "licenses": {"fastapi": "MIT", "pydantic": "MIT", "sqlalchemy": ["MIT"], "alembic": "MIT", "psycopg": "LGPL-3.0-only"}}
+......................                                                   [100%]
+22 passed in 32.82s

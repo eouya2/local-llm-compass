@@ -1,0 +1,6 @@
+Windows / Python 3.14.5 / source 23997f95
+PYTHONPATH=agent/src python -m pytest agent/tests/test_runner_process.py --collect-only -q
+agent/tests/test_runner_process.py:360: in <module>
+    (0, False, 'failed', -signal.SIGKILL)
+E   AttributeError: module 'signal' has no attribute 'SIGKILL'
+no tests collected, 1 error in 0.70s

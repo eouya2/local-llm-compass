@@ -1,0 +1,7 @@
+______________ test_paired_gguf_draft_is_planned_and_leased[cuda] ______________
+E   AssertionError: assert {'generation_tokens_per_second': 41.5, 'prompt_tokens_per_second': None, 'job_id': 'job_d562a5668d514e1899f9c0b6321de51b', 'measured_at': '2026-11-18T08:45:35.381227Z'} is None
+_____________ test_paired_gguf_draft_is_planned_and_leased[metal] ______________
+E   AssertionError: assert {'generation_tokens_per_second': 41.5, 'prompt_tokens_per_second': None, 'job_id': 'job_0fa10ce567ae457e9defb6d2a90ea62e', 'measured_at': '2026-11-18T08:45:37.033363Z'} is None
+FAILED tests/test_llama_speculative_database.py::test_paired_gguf_draft_is_planned_and_leased[cuda]
+FAILED tests/test_llama_speculative_database.py::test_paired_gguf_draft_is_planned_and_leased[metal]
+2 failed, 10 passed in 21.54s
