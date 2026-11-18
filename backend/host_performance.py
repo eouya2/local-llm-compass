@@ -8,7 +8,7 @@ import math
 from typing import get_args
 
 import catalog as c
-from capabilities import utc
+from capabilities import candidate_speculative, utc
 import models as m
 
 PREFIX = "Performance: "
@@ -36,21 +36,25 @@ def parse_performance(message):
     return backend, generation, rate(pairs.get("prompt_tokens_per_second"))
 
 
-def candidate_key(candidate):
-    configuration = candidate["configuration"]
-    return (configuration["model_id"], configuration["model_revision"], candidate["runtime"]["backend"],
-            configuration["context_length"])
+def measurement_key(configuration, runtime, speculative):
+    return (c.canonical(m.Configuration.model_validate(configuration).model_dump()),
+            runtime["profile_id"], runtime["backend"], c.canonical(speculative))
 
 
 def observations(connection, owner_id, host_id, model_ids):
-    """Latest measurement per (model, revision, runtime backend, context) on this host.
+    """Latest measurement per full configuration, pinned runtime and draft grant on this host.
 
     Eligible: succeeded jobs, and chat sessions the owner ended (cancelled) that still logged a
     measurement. Single-mode cancelled/failed/timed-out jobs never count.
     """
-    rows = c.execute(connection, """SELECT j.id AS job_id,j.configuration,r.created_at,l.redacted_message
+    from job_control import plan_speculative
+
+    rows = c.execute(connection, """SELECT j.id AS job_id,j.configuration,r.created_at,l.redacted_message,
+        pinned.runtime,p.changes
         FROM jobs j JOIN job_results r ON r.job_id=j.id
+        JOIN installation_plans p ON p.id=j.plan_id
         JOIN job_logs l ON l.job_id=j.id AND l.redacted_message LIKE 'Performance: %'
+        JOIN leases pinned ON pinned.id=l.lease_id AND pinned.job_id=j.id
         WHERE j.host_id=:host AND j.owner_id=:owner AND j.configuration->>'model_id' = ANY(:models)
           AND (r.status='succeeded' OR (r.status='cancelled' AND j.input->>'mode'='chat'))
         ORDER BY r.created_at DESC,j.id DESC,l.sequence DESC""",
@@ -62,8 +66,18 @@ def observations(connection, owner_id, host_id, model_ids):
         if parsed is None or not isinstance(configuration.get("context_length"), int):
             continue
         backend, generation, prompt = parsed
-        key = (configuration.get("model_id"), configuration.get("model_revision"), backend,
-               configuration["context_length"])
+        runtime, lease_draft = row["runtime"], plan_speculative(row["changes"])
+        if not isinstance(runtime, dict) or backend != runtime.get("backend"):
+            continue
+        grant = None if lease_draft is None else {
+            "draft_model_id": lease_draft["draft_model"]["model_id"],
+            "draft_model_revision": lease_draft["draft_model"]["revision"],
+            "num_draft_tokens": lease_draft["num_draft_tokens"]}
+        declared = dict(token.split("=", 1) for token in row["redacted_message"][len(PREFIX):].split() if "=" in token)
+        expected = "none" if grant is None else f"draft:{grant['draft_model_id']}/{grant['num_draft_tokens']}"
+        if declared.get("speculative") != expected:
+            continue
+        key = measurement_key(configuration, runtime, grant)
         found.setdefault(key, {"generation_tokens_per_second": generation, "prompt_tokens_per_second": prompt,
                                "job_id": row["job_id"], "measured_at": utc(row["created_at"])})
     return found
@@ -76,8 +90,15 @@ def annotate(connection, owner_id, host_id, response):
     if host_id is not None and candidates:
         found = observations(connection, owner_id, host_id,
                              {candidate["configuration"]["model_id"] for candidate in candidates})
+    snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id AND owner_id=:owner",
+                         id=response["recommendation_id"], owner=owner_id).scalar_one_or_none()
     for candidate in candidates:
-        candidate["observed_performance"] = found.get(candidate_key(candidate))
+        try:
+            grant = candidate_speculative(snapshot, candidate["candidate_id"]) if candidate.get("speculative") else None
+            key = measurement_key(candidate["configuration"], candidate["runtime"], grant)
+            candidate["observed_performance"] = found.get(key)
+        except (KeyError, TypeError, ValueError):
+            candidate["observed_performance"] = None
     return response
 
 

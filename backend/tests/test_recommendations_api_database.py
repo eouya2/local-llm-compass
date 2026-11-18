@@ -58,6 +58,37 @@ def request_for(backend, item):
             "priority": "memory", "min_context_tokens": 1024, "purpose": "docs", "live_search": False}
 
 
+def test_legacy_cpu_recommendation_remains_readable_without_rewriting_its_snapshot(backend, monkeypatch):
+    item = fixture(backend)
+    monkeypatch.setattr(api, "recommendation_engine", lambda: (engine, REV))
+    created = call(backend, "POST", "/recommendations", request_for(backend, item))
+    assert created.status_code == 201, created.text
+    original_id = created.json()["recommendation_id"]
+    identifier = "legacy_" + uuid4().hex
+    with backend.engine.begin() as connection:
+        snapshot = sql(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
+                       id=original_id).scalar_one()
+        runtime = next(e["runtime"] for e in snapshot.pop("runtimes") if e["device_id"] == "cpu")
+        # #63 stored the single CPU runtime separately; its public candidates had no runtime field.
+        snapshot["runtime"] = runtime
+        snapshot["response"]["recommendation_id"] = identifier
+        for candidate in snapshot["response"]["candidates"]:
+            candidate.pop("runtime")
+        sql(connection, """INSERT INTO recommendations(id,owner_id,host_id,report_id,workload,priority,status,
+            algorithm_revision,catalog_revision,decision_snapshot)
+            SELECT :id,owner_id,host_id,report_id,workload,priority,status,algorithm_revision,catalog_revision,
+            CAST(:value AS jsonb) FROM recommendations WHERE id=:original""",
+            id=identifier, original=original_id, value=json.dumps(snapshot))
+    response = call(backend, "GET", f"/recommendations/{identifier}")
+    assert response.status_code == 200, response.text
+    assert response.json()["candidates"][0]["runtime"] == {
+        "profile_id": runtime["profile_id"], "backend": "cpu", "device_id": "cpu"}
+    assert call(backend, "GET", f"/recommendations/{identifier}", token="bob").status_code == 404
+    with backend.engine.connect() as connection:
+        assert sql(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
+                   id=identifier).scalar_one() == snapshot
+
+
 def test_recommendation_snapshot_plan_consent_and_claim(backend, monkeypatch):
     monkeypatch.setenv("RUNNER_LIFECYCLE_POLICY", policy())
     item = fixture(backend)
