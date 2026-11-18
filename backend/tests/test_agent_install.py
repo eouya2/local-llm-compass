@@ -87,6 +87,16 @@ def test_script_has_no_query_code_or_untrusted_origin(http, bundle, monkeypatch)
         assert client.get("/agent/install.sh").status_code == 503
 
 
+def test_app_script_is_the_same_pinned_installer_in_self_enrolling_mode(http, bundle):
+    client, _ = http
+    install, app_script = client.get("/agent/install.sh").text, client.get("/agent/app.sh").text
+    assert "mode='install'" in install and "mode='app'" in app_script and "@@" not in app_script
+    # Only the mode differs: same runtime pin, wheels and continuation (self-enrolment is in the latter).
+    assert app_script.replace("mode='app'", "mode='install'") == install
+    assert "def self_enroll" in app_script and "compass_agent tui" in app_script
+    assert client.get("/agent/app.sh?code=x").status_code == 400
+
+
 @pytest.mark.parametrize("upgrade", [False, True])
 def test_real_install_temporary_home_heartbeat_and_cleanup(http, monkeypatch, tmp_path, upgrade):
     if os.environ.get("AGENT_INSTALL_SMOKE") != "1":

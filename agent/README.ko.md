@@ -130,6 +130,18 @@ agent/.venv/bin/llm-compass-agent connect \
 
 `--job-workspace`는 이미 존재하는 사용자 소유 디렉터리여야 하며 지정하지 않으면 작업을 claim하지 않습니다(기존 진단 전용 동작). `cache/`에 검증된 runtime archive(GPU 추가 압축 파일 포함)·GGUF를 작업 간 재사용하고 `jobs/cpu-run-*` 또는 `jobs/gpu-run-*`에 작업별 private 실행 디렉터리를 만듭니다. `agent[plan]` 의존성이 없으면 `job_dependencies_missing`으로 enrollment 전에 종료합니다. `--once`에서는 작업을 claim하지 않습니다.
 
+**터미널 사용 경로.** `모델 사용 시작 → 사용`에서 용도·우선순위·모델을 고른 뒤 첫 메시지를 입력합니다. 캐시나 이력만으로 모델을 선택하지 않습니다. `구동 확인`은 실시간 검색 없이 카탈로그에서 모델별 가벼운 설정을 제시하고, 동의 후 기본 예제에 한 번만 응답한 뒤 모델을 내립니다. `내 모델·이력`에서만 명시적으로 진행 중인 대화로 돌아오거나 같은 모델 revision·양자화로 새 대화/구동 확인을 준비합니다. 재시작은 새 추천·계획·동의를 요구하며 이전 승인이나 종료된 job을 되살리지 않습니다. 같은 모델의 이전 설정이 없으면 지원 설정을 다시 고르게 하고 다른 모델로 자동 대체하지 않습니다.
+
+**진단 재사용.** 서버의 최신 소유 호스트 보고서 ID를 읽고 추천·사용 범위 API가 freshness를 판정합니다. 유효한 보고서는 앱을 다시 열어도 재사용하며, 없거나 만료되면 새 진단을 수행합니다. 장비·가용 메모리 변경은 메뉴의 `하드웨어 재진단`으로 즉시 반영할 수 있습니다. 오래된 추천은 설치 계획 생성 단계에서도 서버가 거부합니다.
+
+**학습·도구 상태.** 화면 상단의 LoRA·QLoRA는 각각 `GET /hosts/{host_id}/workload-availability?report_id=...`의 읽기 전용 판정을 표시합니다. 현재 고정 데이터셋·장비·런타임·메모리에서 실측 지원 후보가 있는 학습만 선택할 수 있습니다. 진단 결과에서 미실측·관측 부족·메모리 부족을 구분합니다. 구동 관리 에이전트의 연결과 로컬 모델 응답은 파일/명령 도구 에이전트의 연결이 아닙니다. 현재 채팅은 로컬 파일 읽기·수정·셸 명령을 수행하지 않으며 이 범위를 대화 화면에도 표시합니다.
+
+**오프라인 가이드북.** 메뉴 또는 F1로 별도 독서 화면을 열고 Esc로 닫습니다. 모델이나 입력 중 메시지를 끝내지 않습니다. `compass_agent.guidebook.load_guidebook()`은 wheel에 포함된 한국어 장을 읽습니다. 편집 원본은 `backend/guidebook.ko.json`이고 `scripts/sync-guidebook.py`가 backend·agent 패키지 리소스를 동기화합니다. 웹의 독립 가이드북 API도 같은 내용을 제공하며 모델·작업·동의를 생성하지 않습니다.
+
+**캐시 관리.** 설치 앱은 `<agent-root>/jobs/cache`만, 직접 `connect --job-workspace`를 쓴 경우에는 그 workspace의 `cache`만 다운로드 캐시입니다. 설정·독립 Python/에이전트 venv·사용 이력·학습 어댑터는 삭제 대상이 아닙니다. `cache_manager.inspect_cache(root)`는 이름·버전·모델/런타임 종류·논리 바이트·부분 다운로드와 `busy`를 반환하고, `delete_cache(root, entry_ids)`는 사용자 확인 뒤 명시적으로 선택한 항목만 삭제합니다(`['*']`는 현재 전체 항목). 화면은 실제 제거 파일의 논리 크기를 표시하며 hard link나 열린 파일이 있으면 그만큼 디스크가 즉시 반환된다고 보장하지 않습니다.
+
+모든 다운로드와 `LocalExecutor`의 작업 시작부터 프로세스 정리까지 `cache_in_use(root)` 공유 잠금을 유지합니다. 삭제는 같은 `.activity.lock`에 배타적 비차단 잠금을 요구하므로 실행/대화/학습 중에는 `cache_busy`입니다. 프로세스 정리가 불확실하면 worker는 보호 scope를 보존합니다. 잠금 파일·안전 검증 밖 파일·symlink를 재귀 삭제하지 않으며, 과거 provenance가 없는 캐시는 미확인 항목으로 표시하고 캐시 hit 자체를 무효화하지 않습니다.
+
 **주기와 스레드.** heartbeat가 `active`이고 실행 중인 작업이 없을 때만 주기마다 최대 한 번 `POST /api/v1/runners/{runner_id}/jobs/claim` `{}`을 보냅니다. 작업은 별도 worker 스레드에서 실행되어 heartbeat는 원래 주기를 유지하고, lease 갱신 스레드는 `min(heartbeat 주기, 남은 lease/2)`마다 `POST /api/v1/jobs/{job_id}/lease` `{"lease_id"}`를 보내 `expires_at` 전에 갱신합니다. claim 응답이 비정상이거나 실패하면 진단 목록 실패처럼 세션을 끝냅니다.
 
 **실행 전 agent 검사(서버 권한만으로 실행하지 않음).** 다음 중 하나라도 어긋나면 다운로드·실행 없이 `running`(progress 0) 이벤트 뒤 고정 code의 `failed` 결과를 보냅니다(queued→failed 전이가 없기 때문).
@@ -140,8 +152,8 @@ agent/.venv/bin/llm-compass-agent connect \
 | `job.configuration.backend == "llama.cpp"` | `JOB_BACKEND_UNSUPPORTED` |
 | 이 장비의 HW-01 os/architecture에 맞는 패키지 내 runtime profile(CPU·GPU)이 하나 이상 존재 | `RUNTIME_PLATFORM_UNSUPPORTED` |
 | `lease.runtime.profile_id`가 이 플랫폼의 profile이고, `lease.runtime`이 그 profile에서 만든 v2 값과 **정확히** 같음(`license`=profile `license.spdx_id`, `accelerator`·`extra_artifacts` 포함, true≠1 구분) | `RUNTIME_PROFILE_MISMATCH` |
-| `lease.model`: 정확한 8개 필드, `format=gguf`, `gated=false`, sha256 checksum, 40/64-hex revision, source는 그 revision에 고정된 Hugging Face 파일 URL `https://huggingface.co/<owner>/<repo>/resolve/<revision>/<경로>.gguf`(query·userinfo·fragment·`..`·dot 파일 없음), configuration의 model_id/revision 일치. 큐레이션 카탈로그와 서버가 Hugging Face에서 발견해 추가한 모델(C9)을 같은 규칙으로 검사하며 agent는 모델 목록을 따로 대조하지 않습니다. MLX(`format=mlx`)는 `files` 목록의 canonical digest가 checksum과 같고 `config.json`과 최상위 `*.safetensors`가 있어야 함([RUNTIME_PROFILES](../docs/RUNTIME_PROFILES.ko.md)) | `MODEL_NOT_ALLOWED` |
-| `model.size_bytes` ≤ 실행기 artifact 절대 상한(48 GiB, [크기 상한과 디스크 여유 공간](#크기-상한과-디스크-여유-공간)) | `MODEL_TOO_LARGE` |
+| `lease.model`: `format=gguf`, `gated=false`, SHA-256과 고정 revision. 단일 파일은 revision 고정 Hugging Face `resolve` URL·파일 checksum을 사용. 분할 GGUF는 `tree/<revision>` source와 정렬된 전체 `files`(최대 512개)를 사용하며 canonical manifest digest·크기 합·같은 접두사의 `-00001-of-000NN.gguf` 완전 집합을 검사. query·userinfo·fragment·dot 경로는 허용하지 않음. MLX는 같은 manifest 결합과 `config.json`·최상위 safetensors를 요구 | `MODEL_NOT_ALLOWED` |
+| `model.size_bytes` ≤ 모델 전체 상한 256 GiB. runtime archive 상한 48 GiB와 별개이며 장비 메모리에 적합하다는 뜻이 아님 | `MODEL_TOO_LARGE` |
 | `job.input`: prompt 1..4096자(NUL 없음), max_tokens 1..1024, dataset=null, 선택 `mode` ∈ `single`(기본)·`chat`, 선택 `idle_timeout_seconds` 60..3600(기본 600), 그 밖의 키 없음 | `JOB_INPUT_INVALID` |
 | `configuration.context_length`: 256..32768, 256 배수, max_tokens보다 큼 | `JOB_CONTEXT_UNSUPPORTED` |
 | 위 값으로 만든 실행 요청이 실행기 schema 검사를 통과 | `JOB_REQUEST_INVALID` |
@@ -153,12 +165,14 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 
 **GPU 실행.** CPU는 이전과 같이 `--device none --gpu-layers 0 --no-op-offload`로 실행합니다. GPU 요청은 `--device <accelerator.device> --gpu-layers 999`(op offload 허용)로 실행하고, `extra_artifacts`(CUDA runtime 라이브러리)를 runtime archive와 같은 `runtime/`에 풀어(서로 덮어쓰면 `archive_path_collision`) Linux에서는 entrypoint 디렉터리와 추가 압축 파일의 라이브러리 디렉터리만 `LD_LIBRARY_PATH`로 줍니다. 추가 압축 파일의 모든 파일은 대상 os/architecture의 공유 라이브러리 헤더여야 합니다. 성공은 llama 로그에서 요청 device의 `using device <device> (`와 마지막 `offloaded N/N layers to GPU`(N>0)를 모두 확인한 경우만입니다. GPU 작업 안에서 CPU로 대체 실행하지 않습니다.
 
-1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 `llama-completion` 실행 → 50%. 캐시에 완성본이 없는 artifact는 받기 전에 `<workspace>/cache` volume의 여유 공간이 `크기 + max(1 GiB, 10%)` 이상인지 확인합니다.
+1. 0% `running` 이벤트 → 고정 runtime archive를 HTTPS로 받아 크기·SHA-256 확인 후 cache(`model_cache.acquire_runtime`, 모델과 같은 규칙) → 20% → GGUF 취득·검증 → 40% → 작업별 snapshot·추출 후 같은 archive의 `llama-server` 실행 → 50%. 템플릿이 있으면 전체 사용자 대화를 한 번에 렌더링하고, 없으면 raw completion endpoint를 사용합니다. system-only prefix를 거부하는 Qwen3.6도 템플릿을 교체하지 않습니다. 캐시에 완성본이 없는 artifact는 받기 전에 `<workspace>/cache` volume의 여유 공간이 `크기 + max(1 GiB, 10%)` 이상인지 확인합니다.
 2. 실행 기본값: threads=가장 빠른 코어 계층의 물리 코어 수(macOS `hw.perflevel0`, 그 외 SMT를 뺀 물리 코어, 최대 256), seed=1, 실행 timeout 600초(`--job-timeout`, 최대 3600), 출력 로그 합계 1 MiB, artifact당 다운로드 기한 600초 또는 `크기 / 512 KiB/s` 중 긴 쪽(`--job-download-timeout`이 최솟값). 스레드를 코어 수 전부로 늘리면 오히려 느려집니다. M5 Max(6+12코어)에서 18스레드는 상위 6코어보다 Qwen3-0.6B 4.7배, 8B 1.8배 느렸습니다.
 
 **학습(LoRA/QLoRA).** `lora`/`qlora` 작업은 고정 MLX 런타임의 학습 API를 사용합니다. `input: null`과 동의한 데이터셋 revision·파일별 SHA-256을 받아, 해당 작업의 유효한 lease로만 데이터를 내려받습니다. rank·학습 층 수·batch·반복 횟수·시퀀스 길이를 그대로 적용하고, 학습 전후 검증 손실·답변·키워드 적중·MLX 메모리·시간을 `training_metrics`로 저장합니다. adapter 두 파일은 각각 실제 SHA-256과 크기를 기록하고 PC의 private 작업 디렉터리에 남습니다. 취소·기한·출력 한도는 추론과 같은 `ProcessRunner`로 강제합니다. 예제는 8bit base의 LoRA와 4bit base의 QLoRA이며, 동일 사실을 반복한 **암기 확인용**입니다. CUDA·CPU 학습은 미검증이므로 리소스 부족으로 단정하지 않고 지원 후보에서 제외합니다.
 
 **모델별 샘플링.** 대화 세션은 `Lease.model.generation_defaults`를 검증한 뒤 실행 요청에 포함합니다. 모델이 게시한 temperature·top_p·top_k·min_p·반복/등장 페널티를 적용하고, 세션 manifest와 `Chat sampling:` 로그에 실제 값과 출처만 남깁니다. llama.cpp의 반복 페널티는 `repeat_penalty`, MLX는 `repetition_penalty`로 전달합니다. 게시된 값이 없으면 출처가 표시된 프리셋을 사용하며 최적값으로 주장하지 않습니다. 단발 측정 작업은 여전히 greedy입니다.
+
+**단발 GGUF 실행.** CPU·GPU 모두 작업별 loopback 서버·비공개 API key로 한 요청을 처리하고 정상 종료합니다. 실제 Jinja 템플릿을 사용하되 텍스트 출력 API에 필요 없는 tool-response parser 탐색은 `--skip-chat-parsing`으로 끕니다. thinking switch가 있는 템플릿은 `enable_thinking=false`를 전달하고, 해당 변수가 없는 `/no_think` 템플릿은 완전한 system+user 대화로 렌더링합니다. [b12110 순수 텍스트 parser 경로](https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/common/chat.cpp#L1550-L1576), [CLI의 증분 system 렌더링](https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/tools/completion/completion.cpp#L238-L270).
 
 3. 종료 후 log 업로드: 요약 1건(profile, model@revision, context, max_tokens, threads, exit code, 소요 시간, 출력 bytes), GPU면 `GPU offload: device <dev>, N/M layers`, 성공한 실행의 `Performance:` 1건, stdout 앞부분 최대 2,000자 미리보기. 미리보기는 workspace·home·작업 경로를 `[local path]`로 바꾼 뒤 제어 문자와 chat 표식(맨 앞의 빈 `<think></think>`, 끝의 `[end of text]`)을 제거하고 자릅니다(output artifact checksum은 원본 stdout 기준). prompt·stderr·로컬 경로·토큰은 올리지 않습니다. 실패 시 `Job failed: CODE` error 항목이 추가됩니다.
 
@@ -199,15 +213,26 @@ runtime profile 표는 `contracts/runtime-profiles.json`의 바이트 동일 사
 
 진행 이벤트가 409이면 취소인지 lease 상실인지 즉시 lease 갱신으로 확인합니다. 첫 `running` 이벤트가 취소로 거부되면 실행하지 않고 `cancelled`(queued→cancelled)를 보냅니다.
 
-**전송 안전성.** 기존 호출과 같이 timeout·redirect 거부·응답 64 KiB·엄격한 JSON 검사를 적용하고, 작업 POST 본문은 64 KiB, log는 1..100건·항목당 4,096자로 보내기 전에 제한합니다. POST마다 새 Idempotency-Key를 만들고, timeout·연결 끊김·503에 한해 **같은 key와 같은 본문**으로 최대 3회 보내 서버가 저장한 응답을 재생하게 합니다(중복 적용 없음). event/result sequence는 하나의 증가 카운터, LogEntry.sequence는 작업별 1부터의 별도 카운터입니다. 401은 공유 credential을 지워 세션 전체를 끝냅니다.
+**전송 안전성.** 기존 호출과 같이 timeout·redirect 거부·응답 64 KiB(파일 집합을 포함하는 claim·lease 갱신만 8 MiB)·엄격한 JSON 검사를 적용하고, 작업 POST 본문은 64 KiB, log는 1..100건·항목당 4,096자로 보내기 전에 제한합니다. POST마다 새 Idempotency-Key를 만들고, timeout·연결 끊김·503에 한해 **같은 key와 같은 본문**으로 최대 3회 보내 서버가 저장한 응답을 재생하게 합니다(중복 적용 없음). event/result sequence는 하나의 증가 카운터, LogEntry.sequence는 작업별 1부터의 별도 카운터입니다. 401은 공유 credential을 지워 세션 전체를 끝냅니다.
 
 stdout에는 `agent-job-v1` 줄이 추가됩니다: `claimed`, `running`(progress), `refused`, `succeeded`, `failed`, `cancelled`, `lease_lost`, `session_lost`, `start_unconfirmed`(첫 이벤트 미확인), `logs_unreported`, `result_unreported`, `stop_pending`, `stop_confirmed`, `stop_unconfirmed`, `cleanup_failed`, `agent_error`. 서버의 작업 상태가 권위 값입니다.
 
 **검증(2026-11-13, M5 Max macOS arm64).** 단위 테스트는 loopback 서버와 가짜 실행기 seam으로 정상 실행, 작업 없음, runtime 불일치·모델/입력/context 거부 20종, 실행 timeout, 실행 중 서버 취소(그 사이 heartbeat 계속), lease 갱신 409, 실행 중 401, 로컬 종료, 출력·log 크기 한도, 응답 유실 시 같은 key 재전송·1회 적용, 짧은 lease의 만료 전 갱신을 검사합니다(실제 다운로드 없음). 실제 검증은 임시 디렉터리의 stdlib fake backend(claim/lease/events/logs/result·idempotency 재생·sequence·lease 만료 구현)에 위 `connect --job-workspace`를 연결해, upstream에서 받은 b12110 macOS archive(SHA-256 `4f5b8de1…`, 기존 M5 보관본과 동일)와 CI 모델 `stories260K`(`270cba1b…`)로 CPU 추론을 실행했습니다: claim → event 0/20/40/50 → heartbeat·lease 갱신 → logs 2건 → result `succeeded`/`PASSED`(seq 5), 실제 context 256·`offloaded 0/6 layers`, 실행 후 runtime/model 사본 제거·cache 유지. 실제 llama 프로세스에 대한 서버 취소·lease 상실·SIGTERM 중단과 Linux 장비 실행은 이번 검증에 포함되지 않았고, 실제 BE claim/lease/logs 구현과의 연동도 아직 확인하지 않았습니다.
 
+**제품 경로 실장비 검증(2026-11-17).** 실제 TUI에서 진단 → 추천 → 고정 계획·동의 → 다운로드 검증 → GPU 추론 → 서버 결과 저장까지 확인했습니다. 외부 모델을 mock으로 대체하지 않았습니다.
+
+| 장비·런타임 | 고정 모델 | 결과 | 생성 토큰 | 생성 속도 | 로컬 작업 이력 ID |
+| --- | --- | --- | --- | --- | --- |
+| M5 Max 128 GiB, mlx-lm 0.32.2 | [Qwen3-4B-Instruct-2507 native MLX NVFP4](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-nvfp4/tree/111ab717db337468c86004a79bd9df19c6e3986d) | succeeded / PASSED | 9 | 213.77 tok/s | `job_38e4b2dcad9f4f70afa47618ee863a7f` |
+| GB10 SM 12.1, driver 615.71.09, llama.cpp b12110 CUDA 13 | [Qwen3.6-27B NVFP4 GGUF 변환(CodeFault), A 파일](https://huggingface.co/CodeFault/Nvidia-Qwen3.6-27B-NVFP4-GGUF/tree/7b924fe25de894eed88c29138e57d408761f5fc3) | succeeded / PASSED, CUDA0 66/66 layers | 55 | 16.44 tok/s | `job_96a4ff32935749f7bfddd76e2033cea5` |
+
+두 실행 모두 설정 문맥 16,384·최대 생성 256의 짧은 한국어 응답 검사입니다. 전체 16K 입력 점유·장시간 안정성·정확도 평가가 아니며 모델·장비·질문이 달라 속도 우열 비교도 아닙니다. NVFP4가 다른 양자화보다 빠르거나 정확하다는 결론은 내리지 않습니다. GB10은 먼저 `llama-completion`의 system-only 템플릿 초기화에서 실패했고, 실제 템플릿을 보존한 전체 대화 서버 경로로 수정한 뒤 재실행해 통과했습니다.
+
+대형 모델은 별도로 실제 HF metadata·모든 weight header를 검증해 등록했으며, 아래 두 모델의 전체 weights 다운로드·추론은 하지 않았습니다. `lmstudio-community/Qwen3-Next-80B-A3B-Instruct-MLX-4bit`(전체 79.67B, 파일 41.78 GiB)는 M5 추천 후보에 나타났습니다. `ggml-org/gpt-oss-120b-GGUF` MXFP4(파일 59.03 GiB)는 GB10 추천에서 보수적 추정 예산 초과로 제외됐습니다(CUDA 최소 141.5 GiB > 당시 예산 약 117 GiB). 이것은 실장비 실행 불가를 확정한 결과가 아닙니다. TUI에서 해당 제외 사유를 확인했고, 별도로 API 중단 시 진행 표시 종료·메뉴 복귀·API 복구 후 재진단도 실제 터미널에서 확인했습니다.
+
 #### 대화 모드 (C3 chat session)
 
-`job.input.mode="chat"`이면 모델을 한 번 올린 채 대화 한 건 전체를 처리합니다(`chat_session.py`). 실행 전 검사·다운로드·검증·staging은 단일 실행과 같고, 요청에는 `session {"mode":"chat","idle_timeout_seconds","max_session_seconds"}`가 digest에 묶여 들어갑니다. `mode`가 없거나 `single`인 작업은 이전과 바이트까지 같은 요청을 만듭니다.
+`job.input.mode="chat"`이면 모델을 한 번 올린 채 대화 한 건 전체를 처리합니다(`chat_session.py`). 실행 전 검사·다운로드·검증·staging은 단일 실행과 같고, 요청에는 `session {"mode":"chat","idle_timeout_seconds","max_session_seconds"}`가 digest에 묶여 들어갑니다. `mode` 생략과 `single`은 같은 단발 요청을 만들며 대화 세션을 유지하지 않습니다.
 
 - **llama.cpp(CPU·Metal·CUDA·Vulkan):** 같은 archive의 `llama-server`를 `127.0.0.1`·`--port 0`(서버가 고른 포트를 로그에서 읽음)·작업별 0600 API key 파일·`--no-webui --no-slots --parallel 1 --cache-ram 0 --log-verbosity 4`로 띄웁니다(b12110은 `using device`·`offloaded N/M` 줄을 verbosity 4에서만 기록하며, 이 수준에서도 메시지·답 본문은 로그에 남지 않음을 실측으로 확인했습니다. 턴당 약 5 KB). lease에 draft가 있으면 단일 실행과 같은 `--model-draft … --spec-type draft-simple`과 draft tokenizer 검사를 적용합니다. 첫 턴 전에 로그로 `n_ctx_slot`=요청 context와 GPU면 target(및 draft) 전체 offload를 확인합니다(불일치 시 `RUNTIME_CONFIGURATION_MISMATCH`/`GPU_UNAVAILABLE`/`GPU_OFFLOAD_INCOMPLETE`).
 - **MLX:** 고정 interpreter에 wheel을 설치한 뒤 `mlx_lm.server`(mlx-lm 0.32.2)를 얇은 wrapper로 실행합니다. 0.32.2 서버에는 API key와 실제 포트 출력이 없어(`--port 0`이면 `port 0`만 기록), wrapper가 127.0.0.1의 임의 포트에 bind해 포트를 로그로 알리고 `/health` 외 모든 경로에 같은 Bearer key를 요구하며, 서버와 같은 chat template 적용으로 토큰 수를 세는 `/compass/token-count`를 추가합니다. 0.32.2는 모델을 생성 스레드에서 늦게 올리므로 1 token warm-up으로 로드와 GPU를 확인합니다. `--max-kv-size`가 없어 context 한도는 아래 토큰 계산으로 지킵니다.
@@ -408,7 +433,7 @@ agent/.venv/bin/llm-compass-runner cleanup --job "$JOB_DIR"
 
 ### 승인된 공개 모델 다운로드·캐시
 
-동일한 전체 요청을 먼저 검토하고 승인한 뒤 실행합니다. 기존 CPU 개발 요청의 **공개 단일 GGUF·최대 48 GiB** 범위이며, 받기 전에 캐시 volume의 여유 공간을 확인합니다(아래 [크기 상한과 디스크 여유 공간](#크기-상한과-디스크-여유-공간)). gated token·분할 모델·제품 서버 동의를 지원한다고 해석하지 않습니다.
+동일한 전체 요청을 먼저 검토하고 승인한 뒤 실행합니다. 공개 단일 또는 완전한 분할 GGUF를 합계 **256 GiB**까지 취득하며, 받기 전에 캐시 volume의 여유 공간을 확인합니다. gated token이나 개발 승인을 제품 서버 동의로 대체하는 기능은 없습니다.
 
 ```sh
 agent/.venv/bin/llm-compass-runner fetch-model \
@@ -418,7 +443,9 @@ agent/.venv/bin/llm-compass-runner fetch-model \
   --timeout 60 --attempts 3
 ```
 
-출력 JSON의 `model_path`를 위 `run --model`의 `MODEL_GGUF`로 지정합니다. 개발 CLI에서는 runtime archive를 별도로 확보해야 합니다(`connect --job-workspace`는 `model_cache.acquire_runtime`으로 같은 검증 규칙을 적용해 직접 받습니다). `fetch-model`은 모델을 실행하지 않습니다. Python에서는 `model_cache.acquire_model(spec, cache_root, approved_digest=..., cancel_event=...)`을 사용합니다.
+출력 JSON의 `model_path`는 단일 모델이면 경로 문자열, 분할 모델이면 manifest 순서의 경로 배열입니다. 분할 모델의 개발 `run`에는 `--model <경로>`를 그 순서대로 반복합니다. 개발 CLI는 runtime archive를 별도로 확보하며 `connect --job-workspace`는 직접 받습니다. `fetch-model`은 실행하지 않습니다. Python API는 `model_cache.acquire_model(spec, cache_root, approved_digest=..., cancel_event=...)`입니다.
+
+분할 모델은 파일마다 독립된 SHA-256 cache entry를 사용하고, 모든 shard를 검증한 뒤에만 실행합니다. 작업의 private `model/` 아래 원래 상대 경로를 보존하며 첫 shard를 `llama-completion`/`llama-server`의 `--model`에 전달합니다. 나머지 shard도 크기·hash·파일 identity를 검사하고, 단일 추론은 실행 전후, 채팅은 실행 전후와 각 응답 전후 모든 파일 identity를 확인합니다. 한 파일이라도 없거나 변조되면 실행/응답을 성공으로 기록하지 않습니다. 취소·부분 다운로드·재사용은 단일 파일과 같은 검증 경로를 사용합니다.
 
 | 경계 | 동작 |
 | --- | --- |
@@ -443,7 +470,7 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 
 | 경계 | 값·동작 | 실행기 오류 / 작업 failure_code |
 | --- | --- | --- |
-| artifact 절대 상한 | runtime archive·모델 각각 `download_bytes`/`installed_bytes` ≤ **48 GiB**(51,539,607,552 bytes, `runner_contract.MAX_ARTIFACT_BYTES`). 장비의 디스크·메모리와 무관한 고정값 | `artifact_size_limit` / 작업 모델은 lease 검사에서 `MODEL_TOO_LARGE` |
+| 크기 상한 | runtime archive·dependency는 `download_bytes`/`installed_bytes` ≤ **48 GiB**(`MAX_ARTIFACT_BYTES`), 모델은 전체 합계 ≤ **256 GiB**(`MAX_MODEL_BYTES`), 모델 파일 최대 **512개**. 장비 디스크·메모리와 별개의 보안 경계 | `artifact_size_limit` / 작업 모델은 `MODEL_TOO_LARGE` |
 | 다운로드 전 여유 공간 | 매 다운로드 시도 직전 캐시 디렉터리가 있는 volume의 사용자 기록 가능 공간(`shutil.disk_usage(...).free`)이 `남은 크기 + max(1 GiB, 남은 크기의 10%)` 미만이면 네트워크 요청 없이 거부(남은 크기 = 전체 크기 − 보존된 partial 크기). 이때 partial은 보존 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
 | 이미 완성된 캐시 | 크기·SHA-256 재검증에 통과한 entry는 새 공간이 필요 없으므로 여유 공간을 확인하지 않음 | — |
 | 받는 중 디스크 부족 | 쓰기·fsync의 `ENOSPC`/`EDQUOT`도 같은 코드로 보고하고 재시도하지 않음. 자신의 `.partial-*` staging과 이어받던 partial을 삭제 | `artifact_insufficient_storage` / `ARTIFACT_INSUFFICIENT_STORAGE` |
@@ -451,9 +478,9 @@ agent/.venv/bin/llm-compass-runner fetch-model \
 | 작업 디렉터리 | `LlamaRunner.start()`는 snapshot·추출 전에 `runtime(+추가 압축 파일) download+installed bytes + 로그 한도 + 1 MiB`를 확인. 모델은 hard link면 새 공간이 필요 없음. link가 불가능해 복사할 때만(EXDEV·EPERM·EACCES·EMLINK·미지원) 복사 직전 작업 volume에 `모델 크기 + max(1 GiB, 10%)`를 다시 확인하고, 복사 중 `ENOSPC`도 같은 코드 | `insufficient_workspace` / `INSUFFICIENT_WORKSPACE` |
 | 작업용 모델 공간(작업 경로 사전 확인) | `connect --job-workspace`는 `jobs/`가 `cache/`와 다른 filesystem이면 복사가 확실하므로 다운로드 전에 `jobs/` volume의 `모델 크기 + max(1 GiB, 10%)`를 확인. 같은 filesystem은 캐시 공개가 이미 hard link를 요구하므로 link를 전제로 캐시 공간만 확인 | `insufficient_workspace` / `INSUFFICIENT_WORKSPACE` |
 
-- 48 GiB는 70B Q4_K_M급(약 40 GiB) 단일 파일 GGUF까지 수용하면서, 작업 snapshot의 고정 읽기 budget(모델 2회 + runtime archive 10회, 128 GiB)을 runtime archive 3 GiB 미만에서 넓히지 않고 유지하도록 정했습니다. 이 상한은 해당 모델이 이 장비의 메모리에서 실행 가능하다는 뜻이 아니며, 메모리 적합성은 추천 단계에서 판단합니다.
+- 모델 상한과 runtime archive 상한은 독립적입니다. native snapshot 읽기 budget은 대상·초안 모델 각각 최대 256 GiB와 runtime archive/추가 archive의 검사·추출 패스에 비례하여 계산하므로 과거 128 GiB budget으로 큰 모델을 잘못 거부하지 않습니다. 이 상한은 장비에서 실행 가능하다는 뜻이 아니며 메모리 적합성은 추천 단계에서 판단합니다.
 - 여유 공간은 측정 시점 값이며 예약이 아닙니다. 다른 프로세스가 그 사이 공간을 쓰면 다운로드 중 `ENOSPC`로 실패할 수 있고, 그때도 부분 파일은 남기지 않습니다. 측정값·경로는 결과나 로그에 기록하지 않고 비교 결과 코드만 남깁니다.
-- runtime archive(`acquire_runtime`)도 같은 상한·여유 공간 규칙을 따릅니다. 작업 경로는 runtime → 모델 순서로 각각 확인합니다.
+- runtime archive(`acquire_runtime`)는 독립된 48 GiB 상한과 같은 여유 공간 규칙을 따릅니다. 작업 경로는 runtime → 모델의 모든 파일 순서로 확인합니다.
 - M5 Max(2026-11-13) 실측: `Qwen3-1.7B-Q4_K_M.gguf`(ggml-org/Qwen3-1.7B-GGUF @ `daeb8e2d`, 1,282,439,264 bytes, Apache-2.0)를 임시 캐시에 `fetch-model`로 1회 시도에 받아 SHA-256 일치(최대 RSS 약 41 MB, 33초). 같은 요청에서 여유 공간을 512 MiB로 강제하면 필요량 2,356,181,088 bytes 미만이라 exit 2 `artifact_insufficient_storage`, 캐시 디렉터리는 비어 있었습니다. 받은 뒤 여유 공간을 0으로 강제해도 cache hit(attempts 0)였습니다. b12110 runtime은 `acquire_runtime`으로 받았고 `run`(context 2048, max_tokens 32, threads 8)은 exit 0 `succeeded`, 실제 context 2048로 문장을 생성했습니다. 1회 실행 값이며 다른 장비의 다운로드·실행이나 성능 benchmark를 뜻하지 않습니다. 검증 후 임시 디렉터리는 삭제했습니다.
 - 같은 날 M5 Max에서 모델 staging을 다시 실측했습니다(1회씩, 다른 쓰기가 있는 volume이라 여유 공간 차이는 근사값). hard link: staging 0.695초(1.28 GB 전체 재해시와 runtime 추출 포함), 캐시 파일과 작업 파일이 같은 inode·`st_nlink=2`, staging 전후 여유 공간 감소 40.4 MiB(runtime 추출분), `run` exit 0 `succeeded`·context 2048. `os.link`를 EXDEV로 강제한 복사 fallback: 1.016초, 다른 inode·`st_nlink=1`, 감소 1,263.3 MiB, 같은 결과. 두 경우 모두 `cleanup` 후 캐시 파일 `st_nlink=1`로 남았습니다.
 

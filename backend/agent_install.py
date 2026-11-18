@@ -145,10 +145,14 @@ def wheel(filename: str):
 
 @router.get("/agent/install.command")
 @router.get("/agent/install.sh")
+@router.get("/agent/app.sh")
 def installer(request: Request):
     if request.query_params:
         raise HTTPException(400, "Install codes belong only in the exchange request body")
     script = (ROOT / "agent-install.sh").read_text()
+    # app.sh: the terminal app asks this server for the one-time code itself (same local owner as the
+    # browser UI) and opens after installing; install.sh/.command keep the hidden code prompt.
+    script = script.replace("@@MODE@@", "app" if request.url.path.endswith("/app.sh") else "install")
     pins = json.loads((ROOT / "agent-runtime-pins.json").read_text())
     cases = []
     bundle = manifest()
