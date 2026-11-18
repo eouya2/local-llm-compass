@@ -262,6 +262,17 @@ def _doctor(args):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["tui"]:
+        # The terminal app owns its arguments (see compass_agent.tui.main).
+        try:
+            from .tui import main as tui_main
+        except ModuleNotFoundError as error:
+            if (error.name or "").split(".")[0] not in ("textual", "rich"):
+                raise
+            print("The terminal app needs the 'tui' extra (Textual); reinstall with the app installer.", file=sys.stderr)
+            return 2
+        return tui_main(argv[1:])
     parser = argparse.ArgumentParser(description="Diagnose hardware, connect the agent or prepare offline install plans")
     commands = parser.add_subparsers(dest="command", required=True)
     detect = commands.add_parser("detect", help="Read Fastfetch inventory and save a report")
@@ -331,6 +342,8 @@ def main(argv=None):
     service = commands.add_parser("service", help="Run an explicitly installed user service until credential expiry")
     service.add_argument("--config", required=True, type=Path)
     service.add_argument("--enroll", action="store_true", help="Read enrollment JSON from stdin and save a private credential")
+    commands.add_parser("tui", help="Terminal app: diagnose, recommend, consent, run and train on this PC",
+                        add_help=False)
     args = parser.parse_args(argv)
     if args.command == "service":
         from .service import run

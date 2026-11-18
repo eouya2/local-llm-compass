@@ -4,6 +4,9 @@ set -eu
 set +x
 umask 077
 server='@@ORIGIN@@'
+# install: the browser's one-time code is typed into a hidden prompt.
+# app: the terminal app on this PC asks the local server for that code itself, then opens.
+mode='@@MODE@@'
 case "$(uname -s)" in Darwin) os=macos;; Linux) os=linux;; *) echo 'Unsupported OS; use macOS, Linux or WSL.' >&2; exit 1;; esac
 case "$(uname -m)" in arm64|aarch64) arch=arm64;; x86_64|amd64) arch=x86_64;; *) echo 'Unsupported CPU architecture.' >&2; exit 1;; esac
 target="$os-$arch"
@@ -38,6 +41,12 @@ verify() {
 cat > "$stage/install.py" <<'COMPASS_INSTALL_PY'
 @@INSTALLER@@
 COMPASS_INSTALL_PY
+if [ "$mode" = app ] && [ -f "$root/installed-v1" ] && [ -x "$root/venv/bin/python" ] \
+    && "$root/venv/bin/python" -c 'import compass_agent.tui' 2>/dev/null \
+    && ! "$root/venv/bin/python" "$stage/install.py" "$server" "$root" --check-stopped 2>/dev/null; then
+  # Never reinstall over a running agent: open the app against it.
+  echo 'Agent already running on this PC; opening the terminal app.'
+else
 if [ -e "$root" ]; then
   [ -f "$root/installed-v1" ] && [ -x "$root/venv/bin/python" ] || { echo 'Existing incomplete installation preserved; inspect its directory before removing it.' >&2; exit 1; }
   "$root/venv/bin/python" "$stage/install.py" "$server" "$root" --check-stopped
@@ -69,7 +78,28 @@ if [ "$new" = 1 ]; then
   mkdir "$root/jobs"
   : > "$root/installed-v1"
 fi
-"$root/venv/bin/python" "$stage/install.py" "$server" "$root"
+if [ "$mode" = app ]; then
+  COMPASS_INSTALL_SELF_ENROLL=1 "$root/venv/bin/python" "$stage/install.py" "$server" "$root"
+else
+  "$root/venv/bin/python" "$stage/install.py" "$server" "$root"
+fi
 complete=1
 echo 'Agent service started. Check the browser for server-confirmed online status.'
 echo 'Active heartbeats renew credentials; after expiry or revocation, issue a new install code to reconnect.'
+fi
+if [ "$mode" = app ]; then
+  launcher="$base/llm-compass"
+  rm -f "$launcher"
+  cat > "$launcher" <<'COMPASS_LAUNCHER'
+#!/bin/sh
+root="$(cd "$(dirname "$0")" && pwd)/agent"
+exec "$root/venv/bin/python" -m compass_agent tui --agent-root "$root" "$@"
+COMPASS_LAUNCHER
+  chmod 700 "$launcher"
+  trap - EXIT HUP INT TERM
+  cleanup
+  if ( : < /dev/tty ) 2>/dev/null; then
+    exec "$launcher" < /dev/tty
+  fi
+  echo "Open a terminal and run: $launcher"
+fi

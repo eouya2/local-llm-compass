@@ -79,3 +79,61 @@ def test_loaded_launch_agent_without_plist_still_blocks_update(tmp_path, monkeyp
     with pytest.raises(ValueError):
         CHECK_SERVICE(tmp_path)
     assert data.read_bytes() == b"preserve existing data"
+
+
+SELF_ENROLL = CHECK_PROCESS.__globals__["self_enroll"]
+
+
+@pytest.fixture
+def owner_server():
+    """Stand-in for the local web proxy: records owner POSTs; host 'host_gone' no longer exists."""
+    import json
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    calls = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            calls.append((self.path, body, bool(self.headers.get("Idempotency-Key")), self.headers.get("Authorization")))
+            if self.path == "/api/v1/hosts":
+                status, value = 201, {"host_id": "host_new"}
+            elif self.path == "/api/v1/hosts/host_gone/install-command":
+                status, value = 404, {"message": "Host not found"}
+            else:
+                status, value = 201, {"install_code": "lc_install_" + self.path.split("/")[4]}
+            data = json.dumps(value).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", calls
+    server.shutdown()
+
+
+def test_app_mode_reuses_this_pcs_host_and_never_sends_a_token(tmp_path, owner_server):
+    server, calls = owner_server
+    (tmp_path / "credential.json").write_text(f'{{"server_url": "{server}", "host_id": "host_saved", "credential": "x"}}')
+    assert SELF_ENROLL(server, tmp_path) == "lc_install_host_saved"
+    assert calls == [("/api/v1/hosts/host_saved/install-command", {}, True, None)]
+
+
+def test_app_mode_registers_this_pc_when_its_host_is_gone_or_unknown(tmp_path, owner_server, monkeypatch):
+    server, calls = owner_server
+    monkeypatch.setenv("COMPASS_HOST_NAME", "studio")
+    (tmp_path / "credential.json").write_text(f'{{"server_url": "{server}", "host_id": "host_gone"}}')
+    assert SELF_ENROLL(server, tmp_path) == "lc_install_host_new"
+    # A config saved for another server is ignored.
+    (tmp_path / "credential.json").write_text('{"server_url": "http://127.0.0.1:1", "host_id": "host_saved"}')
+    assert SELF_ENROLL(server, tmp_path) == "lc_install_host_new"
+    assert [(path, body) for path, body, _, _ in calls] == [
+        ("/api/v1/hosts/host_gone/install-command", {}), ("/api/v1/hosts", {"name": "studio"}),
+        ("/api/v1/hosts/host_new/install-command", {}),
+        ("/api/v1/hosts", {"name": "studio"}), ("/api/v1/hosts/host_new/install-command", {})]

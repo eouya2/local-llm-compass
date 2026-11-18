@@ -7,10 +7,12 @@ import os
 from pathlib import Path
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
 from urllib.parse import urlsplit
+import uuid
 import warnings
 
 
@@ -68,13 +70,57 @@ def check_existing_service(root):
             raise ValueError("Existing user service is not confirmed stopped; installation preserved.")
 
 
+def owner_post(server, path, body):
+    """POST as the local owner: the web proxy authorizes header-less loopback requests exactly as it
+    does for the browser UI on this PC (single local owner); no owner token is held here."""
+    parsed = urlsplit(server)
+    connection_type = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+    connection = connection_type(parsed.hostname, parsed.port, timeout=20)
+    try:
+        connection.request("POST", path, json.dumps(body), {"Content-Type": "application/json",
+                           "Accept": "application/json", "Idempotency-Key": uuid.uuid4().hex})
+        response = connection.getresponse()
+        data = response.read(65537)
+        if response.status not in (200, 201) or len(data) > 65536:
+            raise ValueError(f"Local server refused {path.rsplit('/', 1)[-1]} (HTTP {response.status}); "
+                             "use the install command from the web page instead.")
+        return json.loads(data)
+    finally:
+        connection.close()
+
+
+def self_enroll(server, root):
+    """App mode: issue this PC's one-time install code here instead of asking the user to copy it.
+
+    A previous installation's host is reused so its job history stays with this PC."""
+    host_id = None
+    config = root / "credential.json"
+    if config.is_file() and not config.is_symlink():
+        try:
+            saved = json.loads(config.read_text(encoding="utf-8"))
+            if saved.get("server_url") == server and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", saved["host_id"]):
+                host_id = saved["host_id"]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            host_id = None
+    if host_id is not None:
+        try:
+            return owner_post(server, f"/api/v1/hosts/{host_id}/install-command", {})["install_code"]
+        except ValueError:
+            pass  # The host is gone (or not this owner's): register this PC again.
+    name = (os.environ.get("COMPASS_HOST_NAME") or platform.node().split(".")[0]).strip() or "this-pc"
+    host_id = owner_post(server, "/api/v1/hosts", {"name": name[:128]})["host_id"]
+    return owner_post(server, f"/api/v1/hosts/{host_id}/install-command", {})["install_code"]
+
+
 def main():
     server, root = sys.argv[1], Path(sys.argv[2])
     if sys.argv[3:] == ["--check-stopped"]:
         check_existing_service(root)
         return
     check_existing_process(root)
-    if os.environ.get("COMPASS_INSTALL_CODE_STDIN") == "1":
+    if os.environ.get("COMPASS_INSTALL_SELF_ENROLL") == "1":
+        code = self_enroll(server, root)
+    elif os.environ.get("COMPASS_INSTALL_CODE_STDIN") == "1":
         code = sys.stdin.readline(256).strip()
     else:
         with warnings.catch_warnings():
