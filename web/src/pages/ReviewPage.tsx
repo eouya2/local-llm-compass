@@ -18,7 +18,7 @@ export default function ReviewPage({ hostName, report, preferences, onEdit, onNe
     <section className="review-section"><h2>추천 설정</h2><dl className="summary-list">{[
       ['사용 경험', preferences.experience ? experienceLabels[preferences.experience] : unknown, STEP.experience],
       ['작업 유형', preferences.workload ? workloadLabels[preferences.workload] : unknown, STEP.workload],
-      ['사용 목적', purposeLabels[preferences.purpose ?? 'chat_ko'], STEP.workload],
+      ['사용 목적', purposeLabels[preferences.purpose ?? 'chat'], STEP.workload],
       ['추천 우선순위', preferences.priority ? priorityLabels[preferences.priority] : unknown, STEP.priority],
     ].map(([label, value, step]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><button type="button" aria-label={`${label} 수정`} onClick={() => onEdit(Number(step))}>수정</button></div>)}
       <div><dt>{preferences.workload === 'lora' || preferences.workload === 'qlora' ? '학습 후보 최소 시퀀스' : '최소 문맥 길이'}</dt><dd>{(preferences.workload === 'lora' || preferences.workload === 'qlora' ? 256 : MIN_CONTEXT_TOKENS).toLocaleString('ko-KR')} 토큰</dd></div>

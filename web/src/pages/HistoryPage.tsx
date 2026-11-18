@@ -119,8 +119,8 @@ function RerunPanel({ job, jobFailureCode, recommendation, candidate, onRerun }:
   const recommended = outcome?.value.kind === 'recommended' ? outcome.value : null
   const summary = recommended ? summarizeReport(recommended.report) : null
   return <section className="card" aria-label="같은 설정으로 다시">
-    <h3>같은 설정으로 다시</h3>
-    <p className="description">이전 결과를 그대로 다시 실행하지 않습니다. 먼저 이 PC를 다시 진단하고 같은 조건으로 추천을 다시 받습니다. 설치 계획에는 다시 동의해야 합니다. 실행 중이거나 중지·정리가 확인되지 않은 작업은 재실행하지 않습니다.</p>
+    <h3>같은 모델로 새로 시작</h3>
+    <p className="description">이전 작업이나 끝난 대화를 다시 활성화하지 않습니다. 먼저 이 PC를 새로 진단하고 같은 모델 고정 버전·정확한 런타임·문맥 설정을 찾습니다. 다른 모델로 자동 대체하지 않으며 새 설치 계획에 다시 동의해야 합니다. 실행 중이거나 중지·정리가 확인되지 않은 작업은 재실행하지 않습니다.</p>
     {!TERMINAL.includes(job.status) || ['LEASE_EXPIRED', 'RUNNER_CLEANUP_FAILED'].includes(jobFailureCode ?? '')
       ? <p className="notice">기존 작업의 중지·정리가 확인되지 않아 다시 실행을 준비할 수 없습니다.</p>
       : !recommendation || !candidate
@@ -134,8 +134,7 @@ function RerunPanel({ job, jobFailureCode, recommendation, candidate, onRerun }:
       {recommended.candidate
         ? <>
           <p className="notice" role="status">같은 설정을 지금도 추천합니다: {recommended.candidate.configuration.model_id} · <RuntimeBadge runtime={recommended.candidate.runtime} /> · 문맥 {recommended.candidate.configuration.context_length.toLocaleString('ko-KR')} 토큰 · 예상 메모리 {formatBytes(recommended.candidate.estimated_memory_bytes)}</p>
-          {recommended.candidate.configuration.backend_version !== candidate?.configuration.backend_version && <p className="field-help">실행 엔진 버전이 바뀌었습니다: {candidate?.configuration.backend_version} → {recommended.candidate.configuration.backend_version}</p>}
-          {(recommended.candidate.speculative?.draft_model_id ?? null) !== (candidate?.speculative?.draft_model_id ?? null) && <p className="field-help">추측 디코딩 초안 모델이 바뀌었습니다: {candidate?.speculative?.draft_model_id ?? '없음'} → {recommended.candidate.speculative?.draft_model_id ?? '없음'}</p>}
+          <p className="field-help">기존 작업은 기록으로 남고, 새 계획에 동의한 뒤 별도 작업으로 시작합니다.</p>
           <div className="button-group"><button type="button" className="confirm-button" onClick={() => proceed(outcome.host, recommended)}>설치 계획으로 →</button></div>
         </>
         : <>
@@ -279,9 +278,10 @@ function JobDetail({ jobId, hostName, onRerun }: { jobId: string; hostName: stri
       {configuration.training && <Row label="고정 학습 설정">{configuration.training.iters}회 · rank {configuration.training.lora_rank} · {configuration.training.num_layers} 레이어 · 최대 시퀀스 {configuration.training.max_seq_length}</Row>}
       {candidate?.speculative && <Row label="추측 디코딩">초안 모델 {candidate.speculative.draft_model_id} · 초안 토큰 {candidate.speculative.num_draft_tokens}개</Row>}
       {candidate && <Row label="예상 메모리">{formatBytes(candidate.estimated_memory_bytes)} · {memoryEvidenceNote(candidate.evidence)}</Row>}
-      {job.input && <Row label="실행 방식">{job.input.mode === 'chat' ? '대화 모드' : '한 번 실행'} · 최대 생성 토큰 {job.input.max_tokens}</Row>}
+      {job.input && <Row label="실행 방식">{job.input.mode === 'chat' ? '계속 대화' : '구동 확인'} · 최대 생성 토큰 {job.input.max_tokens}</Row>}
       {job.retry_of_job_id && <Row label="재시도 원본">{job.retry_of_job_id}</Row>}
     </section>
+    {detail && finished && result && <RerunPanel job={job} jobFailureCode={failureCode} recommendation={detail.recommendation} candidate={candidate} onRerun={onRerun} />}
 
     <section className="card" aria-label="상태와 결과">
       <h3>상태와 결과</h3>
@@ -323,7 +323,6 @@ function JobDetail({ jobId, hostName, onRerun }: { jobId: string; hostName: stri
     {metadataError !== null && <ErrorNotice error={metadataError} title="추천·설치 계획 기록을 불러오지 못했습니다. 상태·로그·대화는 별도로 복원합니다." onRetry={() => setMetadataAttempt(value => value + 1)} />}
 
     <EvidenceBundle job={job} />
-    {detail && finished && result && <RerunPanel job={job} jobFailureCode={failureCode} recommendation={detail.recommendation} candidate={candidate} onRerun={onRerun} />}
     {detail && <details className="card guide-details" open={failureCode !== null}>
       <summary>이 설정의 맞춤 가이드</summary>
       <Guide configuration={configuration} candidate={candidate} plan={detail.plan} report={detail.report} failureCode={failureCode} />
@@ -358,7 +357,7 @@ export default function HistoryPage({ onRerun, onBack, selectedJobId = null, onS
 
   const job = jobs?.find(item => item.job_id === selected) ?? null
   return <section className="history-page">
-    <p className="page-description">이 소유자가 실행한 작업입니다. 작업을 고르면 설정·결과·성능·오류 해결 방법을 보고, 증적 번들을 내려받거나 같은 설정으로 다시 실행할 수 있습니다.</p>
+    <p className="page-description">실행 중인 대화는 작업을 열어 이어갑니다. 끝난 대화는 기록만 열며, 같은 모델로 새로 시작하려면 상세의 새 진단·새 계획·새 동의 절차를 사용합니다. 다른 모델로 자동 바꾸거나 끝난 작업을 되살리지 않습니다.</p>
     <section className="card" aria-label="작업 목록">
       <h3>작업 목록</h3>
       <form onSubmit={event => { event.preventDefault(); selectJob(jobIdInput.trim()) }}>
@@ -375,7 +374,7 @@ export default function HistoryPage({ onRerun, onBack, selectedJobId = null, onS
             <span className="history-model">{item.configuration.model_id}</span>
             <span>{item.configuration.backend} · 문맥 {item.configuration.context_length.toLocaleString('ko-KR')}{item.input?.mode === 'chat' ? ' · 대화' : ''}</span>
             <span>{hosts.get(item.host_id) ?? item.host_id}</span>
-            <span className={`history-status status-${item.status}`}>{statusLabels[item.status]}</span>
+            <span className={`history-status status-${item.status}`}>{statusLabels[item.status]} · {item.input?.mode === 'chat' && !TERMINAL.includes(item.status) ? '대화 이어가기' : '기록·같은 모델 다시 사용'}</span>
           </button>
         </li>)}</ul>
         <p className="field-help">서버가 작업 생성 시각을 제공하지 않아 작업 식별값 순서로 표시합니다. 각 작업의 시각은 상세의 로그에 있습니다.</p>

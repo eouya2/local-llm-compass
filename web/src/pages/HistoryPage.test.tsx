@@ -205,3 +205,24 @@ it('restores the tail of a finished conversation beyond the server page boundary
   expect(within(conversation).getAllByRole('listitem')).toHaveLength(202)
   expect(mock.posts('/api/v1/jobs')).toHaveLength(0)
 })
+
+it.each([true, false])('prepares a fresh exact-model rerun without creating work; exact match=%s', async matches => {
+  const candidate = readyRecommendation.candidates[0]
+  const freshCandidate = matches ? candidate : { ...candidate, configuration: { ...candidate.configuration, model_id: 'different-model' } }
+  const fresh = { ...readyRecommendation, recommendation_id: 'rec_new', input: { ...readyRecommendation.input, report_id: 'report_new' }, candidates: [freshCandidate] }
+  const mock = mockApi([
+    ...completed,
+    { method: 'GET', path: '/api/v1/hosts/host_1', reply: { body: onlineHost } },
+    { method: 'POST', path: '/api/v1/hosts/host_1/diagnostics', reply: { body: { diagnostic_id: 'diag_new', host_id: 'host_1', status: 'queued', report_id: null } } },
+    { method: 'GET', path: '/api/v1/hosts/host_1/diagnostics/diag_new', reply: { body: { diagnostic_id: 'diag_new', host_id: 'host_1', status: 'succeeded', report_id: 'report_new' } } },
+    { method: 'GET', path: '/api/v1/hosts/host_1/capabilities/report_new', reply: { body: { ...capability, report: { ...capability.report, report_id: 'report_new' } } } },
+    { method: 'POST', path: '/api/v1/recommendations', reply: { body: fresh } },
+  ])
+  const rerun = vi.fn()
+  render(<HistoryPage selectedJobId="job_1" onRerun={rerun} onBack={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: '다시 진단하고 같은 설정 찾기' }))
+  fireEvent.click(await screen.findByRole('button', { name: matches ? '설치 계획으로 →' : '새 추천 결과 보기' }))
+  expect(rerun).toHaveBeenCalledWith(expect.objectContaining({ recommendation: fresh, candidate: matches ? candidate : null, diagnosis: expect.objectContaining({ reportId: 'report_new' }) }))
+  expect(mock.posts(/installation-plans|consents|\/jobs$/)).toHaveLength(0)
+  expect(mock.posts('/api/v1/recommendations')[0].body).toMatchObject({ report_id: 'report_new', purpose: 'chat' })
+})

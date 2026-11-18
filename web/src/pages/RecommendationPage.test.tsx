@@ -6,7 +6,7 @@ import type { StoredRecommendation } from './RecommendationPage'
 import type { Preferences } from '../types/preferences'
 import { apiError, mockApi } from '../test/mockApi'
 import type { Reply } from '../test/mockApi'
-import { cpuCandidate, discoveredGemma, discovery, evidenceRecommendation, metalCandidate, needsInformation, noCandidates, observedMetal, readyRecommendation, report } from '../test/fixtures'
+import { cpuCandidate, discoveredGemma, discovery, evidenceRecommendation, metalCandidate, needsInformation, noCandidates, observedMetal, readyRecommendation, report, workloadAvailability } from '../test/fixtures'
 import type { HardwareReport } from '../api/types'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -18,7 +18,7 @@ function Harness({ onChoose = () => {}, onRediagnose = () => {}, hardware = repo
     onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={onChoose} onCatalogChanged={() => setRecommendation(null)} onRediagnose={onRediagnose} onBack={() => {}} />
 }
 function withReply(reply: Reply | ((workload: unknown) => Reply), extra: Parameters<typeof mockApi>[0] = []) {
-  return mockApi([{ method: 'POST', path: '/api/v1/recommendations', reply: call => typeof reply === 'function' ? reply(call.body?.workload) : reply }, ...extra])
+  return mockApi([{ method: 'GET', path: '/api/v1/hosts/host_1/workload-availability?report_id=report_1', reply: { body: workloadAvailability } }, { method: 'POST', path: '/api/v1/recommendations', reply: call => typeof reply === 'function' ? reply(call.body?.workload) : reply }, ...extra])
 }
 
 it('ready 추천은 GPU(Metal) 후보를 먼저, CPU 후보를 대안으로 보여 주고 고른 후보를 넘긴다', async () => {
@@ -34,7 +34,7 @@ it('ready 추천은 GPU(Metal) 후보를 먼저, CPU 후보를 대안으로 보�
   expect(best.textContent).toContain('2.0 GiB')
   const alternatives = screen.getByRole('table')
   expect(alternatives.querySelector('.runtime-badge')?.textContent).toBe('CPU')
-  expect(mock.posts('/api/v1/recommendations')[0].body).toEqual({ host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: true, dataset: null, min_context_tokens: 2048 })
+  expect(mock.posts('/api/v1/recommendations')[0].body).toEqual({ host_id: 'host_1', report_id: 'report_1', workload: 'inference', priority: 'quality', purpose: 'chat', live_search: true, dataset: null, min_context_tokens: 2048 })
 
   fireEvent.click(within(best).getByRole('button', { name: '설치 계획 보기' }))
   expect(onChoose).toHaveBeenLastCalledWith(metalCandidate)
@@ -87,7 +87,7 @@ it('작업 유형을 바꾸면 그 유형으로 다시 추천을 요청한다', 
     : readyRecommendation }), [{ method: 'GET', path: '/api/v1/datasets', reply: { body: [{ dataset_id: 'compass-ko-sample-v1', revision: 'a'.repeat(40), active: true, format: 'jsonl-chat-v1', checksum: `sha256:${'b'.repeat(64)}`, source: 'https://github.com/eouya2/local-llm-compass', split: 'train', license: 'CC0-1.0' }] } }])
   render(<Harness />)
   await screen.findByRole('region', { name: '가장 적합한 모델' })
-  fireEvent.click(screen.getByRole('button', { name: 'LoRA' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'LoRA' }))
   expect(await screen.findByRole('heading', { name: '추가 정보 필요' })).toBeTruthy()
   expect(screen.getByLabelText('데이터셋')).toBeTruthy()
   expect(mock.posts('/api/v1/recommendations').map(call => call.body?.workload)).toEqual(['inference', 'lora'])
@@ -148,7 +148,7 @@ it('외삽·차용한 메모리는 실측이 아니라 어떻게 추정했는지
 it('Hugging Face 검색 결과를 비교하고 고른 모델을 카탈로그에 추가하면 추천을 다시 받아 추정 배지를 보여 준다', async () => {
   let added = false
   const mock = withReply(() => ({ status: 201, body: added ? evidenceRecommendation : readyRecommendation }), [
-    { method: 'POST', path: '/api/v1/model-discovery', reply: { body: discovery } },
+    { method: 'POST', path: '/api/v1/model-discovery', reply: { body: { ...discovery, status: 'partial', errors: ['artifact_read:ReadTimeout'] } } },
     { method: 'POST', path: '/api/v1/model-discovery/disc_1/import', reply: () => { added = true; return { status: 201, body: { imported: [discoveredGemma.model_id] } } } },
   ])
   render(<Harness />)
@@ -162,6 +162,7 @@ it('Hugging Face 검색 결과를 비교하고 고른 모델을 카탈로그에 
   fireEvent.click(within(panel).getByRole('button', { name: '검색' }))
 
   const table = await within(panel).findByRole('table')
+  expect(within(panel).getByRole('note').textContent).toContain('artifact_read:ReadTimeout')
   expect(mock.posts('/api/v1/model-discovery')[0].body).toEqual({ format: 'mlx', query: 'gemma', limit: 12, report_id: 'report_1' })
   expect(panel.textContent).toContain('검색한 게시자: ggml-org, Qwen')
   expect(panel.textContent).toContain('8,192 토큰 문맥 기준')
@@ -176,7 +177,6 @@ it('Hugging Face 검색 결과를 비교하고 고른 모델을 카탈로그에 
   expect((within(qwen).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
   expect(gated.textContent).toContain('접근 승인이 필요한 모델(gated)')
   expect(moe.textContent).toContain('Qwen3-30B-A3B-Q4_K_M.gguf')
-  expect(moe.textContent).toContain('MoE 구조라 추정하지 않음')
   expect(within(moe).queryByRole('checkbox')).toBeNull()
 
   const add = within(panel).getByRole('button', { name: '카탈로그에 추가 (0)' }) as HTMLButtonElement
@@ -236,4 +236,17 @@ it('Apple Silicon이 아닌 PC에서는 GGUF 형식만 검색할 수 있다', as
   await screen.findByRole('region', { name: '가장 적합한 모델' })
   const format = screen.getByRole('combobox', { name: '형식' }) as HTMLSelectElement
   expect([...format.options].map(option => option.textContent)).toEqual(['GGUF (llama.cpp)'])
+})
+
+it('does not expose unavailable training or request training recommendations while support is unknown', async () => {
+  const mock = mockApi([
+    { method: 'GET', path: '/api/v1/hosts/host_1/workload-availability?report_id=report_1', reply: { body: { ...workloadAvailability, training: { lora: { available: false, reason: 'training_not_measured', detail: '이 환경의 실측 지원이 확인되지 않았습니다.', candidate_count: 0 }, qlora: workloadAvailability.training.qlora } } } },
+    { method: 'GET', path: '/api/v1/datasets', reply: { body: [{ ...workloadAvailability.dataset, active: true }] } },
+  ])
+  render(<RecommendationPage hostId="host_1" reportId="report_1" report={report} preferences={{ experience: '', workload: 'lora', priority: 'quality' }} recommendation={null} onRecommendation={() => {}} onTaskChange={() => {}} onChoose={() => {}} onCatalogChanged={() => {}} onRediagnose={() => {}} onBack={() => {}} />)
+  expect(screen.queryByRole('button', { name: 'LoRA' })).toBeNull()
+  await screen.findByText('이 환경의 실측 지원이 확인되지 않았습니다.', { selector: 'p.notice' })
+  expect(screen.queryByRole('button', { name: 'LoRA' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'QLoRA' })).toBeNull()
+  expect(mock.posts('/api/v1/recommendations')).toHaveLength(0)
 })

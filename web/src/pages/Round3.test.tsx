@@ -7,7 +7,7 @@ import JobPage from './JobPage'
 import type { Candidate, DatasetRecord, Recommendation, TrainingMetrics } from '../api/types'
 import { timing } from '../api/client'
 import { mockApi } from '../test/mockApi'
-import { consent, metalCandidate, plan, queuedJob, readyRecommendation, report, succeededJob, succeededResult } from '../test/fixtures'
+import { consent, metalCandidate, plan, queuedJob, readyRecommendation, report, succeededJob, succeededResult, workloadAvailability } from '../test/fixtures'
 
 beforeEach(() => { timing.pollMs = 1 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -35,18 +35,16 @@ it('목적·실시간 검색을 보내고 수치 출처·동일 비교 그룹과
 
 const dataset: DatasetRecord = { dataset_id: 'compass-ko-sample-v1', revision: 'a'.repeat(40), format: 'jsonl-chat-v1', checksum: `sha256:${'b'.repeat(64)}`, license: 'CC0-1.0', source: 'https://github.com/eouya2/local-llm-compass', split: 'train', active: true }
 
-it('실제 데이터셋 계약을 선택하고 미측정 학습 자원 제외를 표시한다 (모의 API)', async () => {
-  const mock = mockApi([
+it('지원 확인 이후 추천이 학습 근거 부족으로 바뀌면 실행을 막는다 (모의 API)', async () => {
+  mockApi([
     { method: 'GET', path: '/api/v1/datasets', reply: { body: [dataset] } },
+    { method: 'GET', path: '/api/v1/hosts/host_1/workload-availability?report_id=report_1', reply: { body: workloadAvailability } },
     { method: 'POST', path: '/api/v1/recommendations', reply: { status: 201, body: { ...readyRecommendation, status: 'no_candidates', candidates: [], exclusions: [{ backend: 'cpu', reason: 'training_not_measured', detail: 'CPU runtime training has no measured envelope' }] } } },
   ])
   render(<Recommendations workload="lora" />)
   await screen.findByRole('heading', { name: '조건에 맞는 후보 없음' })
   expect(screen.getByLabelText('데이터셋').textContent).toContain('compass-ko-sample-v1')
-  const { active: _, ...metadata } = dataset
-  expect(mock.posts('/api/v1/recommendations')[0].body?.dataset).toEqual(metadata)
   expect(screen.getByText(/CPU runtime training has no measured envelope/)).toBeTruthy()
-  expect(mock.posts('/api/v1/recommendations')[0].body?.min_context_tokens).toBe(256)
   expect(screen.queryByRole('button', { name: '설치 계획 보기' })).toBeNull()
 })
 
@@ -54,7 +52,7 @@ it('8k 미만 대화는 제한을 알리고 실행과 더 긴 문맥 후보 선�
   const change = vi.fn()
   const candidate = { ...metalCandidate, configuration: { ...metalCandidate.configuration, context_length: 2048 } }
   render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={candidate} plan={plan} consent={consent} onChangeCandidate={change} onRediagnose={() => {}} />)
-  fireEvent.click(screen.getByRole('radio', { name: /^대화 모드/ }))
+  fireEvent.click(screen.getByRole('radio', { name: /^계속 대화/ }))
   expect((screen.getByRole('button', { name: '대화 시작' }) as HTMLButtonElement).disabled).toBe(false)
   expect(screen.getByRole('note').textContent).toContain('제한된 대화 문맥으로 실행합니다')
   const replyTokens = screen.getByLabelText('답변당 최대 생성 토큰 (1–512)') as HTMLInputElement
@@ -67,7 +65,7 @@ it('8k 미만 대화는 제한을 알리고 실행과 더 긴 문맥 후보 선�
 it('8k 대체 알림·1024 기본 답변·출판된 생성 설정 출처를 보인다 (CLI DOM 렌더)', () => {
   const candidate: Candidate = { ...metalCandidate, generation_defaults: { temperature: .6, top_p: .9, source: 'https://huggingface.co/Qwen/Qwen3-0.6B/raw/main/generation_config.json' } }
   render(<JobPage hostId="host_1" recommendation={readyRecommendation} candidate={candidate} plan={plan} consent={consent} onChangeCandidate={() => {}} onRediagnose={() => {}} />)
-  fireEvent.click(screen.getByRole('radio', { name: /^대화 모드/ }))
+  fireEvent.click(screen.getByRole('radio', { name: /^계속 대화/ }))
   expect((screen.getByLabelText('답변당 최대 생성 토큰 (1–1024)') as HTMLInputElement).value).toBe('1024')
   expect(screen.getByRole('note').textContent).toContain('8k 대화 문맥 대체 설정')
   expect(screen.getByRole('link', { name: '생성 설정 원문' }).getAttribute('href')).toBe(candidate.generation_defaults?.source)

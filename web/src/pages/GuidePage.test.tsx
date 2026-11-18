@@ -1,11 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import GuidePage from './GuidePage'
 import { FailureHelp } from '../components/Guide'
 import { GUIDE_KEYS } from '../guide/publishing'
 import { metalCandidate, mlxCandidate, mlxPlan, plan, report } from '../test/fixtures'
+import { mockApi } from '../test/mockApi'
 
-afterEach(cleanup)
+beforeEach(() => { mockApi([{ method: 'GET', path: '/api/v1/guidebook', reply: { body: { schema_version: 'guidebook-v1', title: '로컬 LLM 사용 안내서', chapters: [] } } }]) })
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const noop = () => {}
 

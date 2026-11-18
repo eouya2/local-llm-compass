@@ -32,8 +32,8 @@ const levels = { info: '정보', warning: '경고', error: '오류' }
 const DEFAULT_PROMPT = 'GPU가 언어 모델의 속도를 높이는 이유를 두 문장으로 설명해 주세요.'
 const chatRunning = '대화 중 · 모델을 메모리에 올려 두고 메시지를 기다리고 있습니다'
 const modes: [JobMode, string, string][] = [
-  ['single', '한 번 실행', '프롬프트 하나에 답변 하나를 받고 끝납니다.'],
-  ['chat', '대화 모드', '모델을 띄워 둔 채 여러 번 주고받습니다. 대화 종료를 누르거나 대기 시간이 지나면 끝납니다.'],
+  ['chat', '계속 대화', '모델을 띄워 둔 채 여러 번 주고받습니다. 대화 종료를 누르거나 대기 시간이 지나면 끝납니다.'],
+  ['single', '구동 확인', '프롬프트 하나에 답변 하나를 받고 모델을 내립니다. 지속 대화가 아닌 실행 점검입니다.'],
 ]
 
 function Metric({ label, value, unit }: { label: string; value: string | undefined; unit?: string }) {
@@ -43,9 +43,9 @@ function Metric({ label, value, unit }: { label: string; value: string | undefin
 
 export default function JobPage({ hostId, recommendation, candidate, plan, consent, onChangeCandidate, onRediagnose, onCreated }: Props) {
   const replyLimit = Math.min(1024, Math.floor(candidate.configuration.context_length / 4))
-  const [mode, setMode] = useState<JobMode>('single')
+  const [mode, setMode] = useState<JobMode>('chat')
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT)
-  const [maxTokens, setMaxTokens] = useState(String(Math.min(128, replyLimit)))
+  const [maxTokens, setMaxTokens] = useState(String(replyLimit))
 
   const switchMode = (next: JobMode) => {
     setMode(next)
@@ -219,7 +219,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const mlx = candidate.runtime.backend === 'mlx'
   const fullOffload = offload !== null && offload.offloaded === offload.total && /^\d+$/.test(offload.offloaded)
   return <section className="job-page">
-    <p className="page-description">{training ? '동의한 실측 지원 설정으로 학습합니다. 런타임·모델·체크섬 고정 데이터셋을 준비한 뒤 학습 전후 평가와 어댑터를 보고합니다.' : '동의한 설치 계획으로 이 PC에서 추론 작업을 실행합니다. 대화 모드에서는 모델을 띄워 둔 채 여러 번 질문할 수 있습니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.'}</p>
+    <p className="page-description">{training ? '동의한 실측 지원 설정으로 학습합니다. 런타임·모델·체크섬 고정 데이터셋을 준비한 뒤 학습 전후 평가와 어댑터를 보고합니다.' : '동의한 설치 계획으로 이 PC에서 모델을 띄워 계속 대화합니다. 구동 확인은 답변 하나만 받고 끝납니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.'}</p>
 
     <section className="card">
       <h3>1. 실행 입력</h3>
@@ -231,6 +231,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
         <input type="radio" name="job-mode" value={value} checked={mode === value} onChange={() => switchMode(value)} />
         <span className="choice-content"><strong>{title}</strong><span>{description}</span></span><span className="choice-check">{mode === value ? '✓ 선택됨' : '선택'}</span>
       </label>)}</fieldset>
+      <p className="field-help">이 대화에는 로컬 파일 읽기·수정 또는 셸 명령 실행 도구가 연결되어 있지 않습니다. 런타임 에이전트 연결은 모델의 로컬 도구 연결과 다릅니다.</p>
       <div className="form-field">
         <label htmlFor="job-prompt">{chatInput ? '첫 메시지' : '프롬프트'}</label>
         <textarea id="job-prompt" rows={3} maxLength={4096} value={prompt} disabled={active} onChange={event => setPrompt(event.target.value)} />
@@ -248,7 +249,7 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       </>}
       <div className="button-group">
         {active && job && !chat && <button type="button" className="cancel-button" disabled={job.cancel_requested} onClick={() => void cancel()}>{job.cancel_requested ? '취소 요청됨' : '작업 취소'}</button>}
-        <button type="button" className="confirm-button" disabled={!validInput || submitting || (job !== null && !TERMINAL.includes(job.status))} onClick={() => void run()}>{submitting ? '작업 생성 중…' : pendingCreation ? '같은 작업 생성 다시 시도' : training ? '학습 실행' : chatInput ? (result ? '새 대화 시작' : '대화 시작') : result ? '다시 실행' : '작업 실행'}</button>
+        <button type="button" className="confirm-button" disabled={!validInput || submitting || (job !== null && !TERMINAL.includes(job.status))} onClick={() => void run()}>{submitting ? '작업 생성 중…' : pendingCreation ? '같은 작업 생성 다시 시도' : training ? '학습 실행' : chatInput ? (result ? '새 대화 시작' : '대화 시작') : result ? '구동 다시 확인' : '구동 확인'}</button>
       </div>
       {pendingCreation && !submitting && <p className="notice">작업 생성 여부가 확인되지 않았습니다. 입력을 잠근 채 같은 요청만 다시 전달합니다. 확인 전에는 새 작업을 만들지 않습니다.</p>}
       {error !== null && <ErrorNotice error={error} title={job ? '작업 상태를 확인하지 못했습니다.' : '작업을 시작하지 못했습니다.'}>

@@ -4,7 +4,7 @@
 import type {
   CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, Discovery, DiscoveryCreate, DiscoveryImport, ErrorBody,
   DatasetRecord, ErrorDetail, EvidenceBundle, Host, InstallCommand, Job, JobCreate, JobResult, LogEntry, ManualHardware, Plan, Recommendation, RecommendationCreate,
-  Snapshot, SnapshotRecommendationCreate,
+  Guidebook, Snapshot, SnapshotRecommendationCreate, WorkloadAvailability,
 } from './types'
 
 export const API_BASE = '/api/v1'
@@ -94,6 +94,9 @@ export const api = {
     call<Diagnostic>('GET', `/hosts/${id(hostId)}/diagnostics/${id(diagnosticId)}`, undefined, signal),
   getCapabilityReport: (hostId: string, reportId: string, signal?: AbortSignal) =>
     call<CapabilityReport>('GET', `/hosts/${id(hostId)}/capabilities/${id(reportId)}`, undefined, signal),
+  getWorkloadAvailability: (hostId: string, reportId: string, signal?: AbortSignal) =>
+    call<WorkloadAvailability>('GET', `/hosts/${id(hostId)}/workload-availability?report_id=${id(reportId)}`, undefined, signal),
+  getGuidebook: (signal?: AbortSignal) => call<Guidebook>('GET', '/guidebook', undefined, signal),
   listDatasets: (signal?: AbortSignal) => call<DatasetRecord[]>('GET', '/datasets', undefined, signal),
   /** Manual, user-reported hardware for a non-executable preview (never an observation). */
   createSnapshot: (manual: ManualHardware) => call<Snapshot>('POST', '/hardware-snapshots', { manual }),

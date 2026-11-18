@@ -68,7 +68,7 @@ it('진단 요청 오류를 보여 주고 다시 시도할 수 있다', async ()
 })
 
 const snapshotBody = { snapshot_id: 'snap_1', owner_id: 'owner', executable: false }
-const previewInput = { host_id: null, report_id: null, snapshot_id: 'snap_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: false, min_context_tokens: 2048 }
+const previewInput = { host_id: null, report_id: null, snapshot_id: 'snap_1', workload: 'inference', priority: 'quality', purpose: 'chat', live_search: false, min_context_tokens: 2048 }
 
 function openManualForm() {
   render(<HardwarePage hostId="host_1" diagnosis={null} onDiagnosed={() => {}} onBack={() => {}} onNext={() => {}} />)
@@ -89,7 +89,7 @@ it('수동 입력 사양으로 미리보기 추천을 보여 주되 설치·실�
   const result = await screen.findByRole('region', { name: '미리보기 추천 결과' })
   expect(mock.posts('/api/v1/hardware-snapshots')[0].body).toEqual({ manual: { os: 'macos', architecture: 'aarch64', ram_total_bytes: 32 * 2 ** 30, gpu_name: 'Apple M5 Max', provenance: 'user_report' } })
   const request = mock.posts('/api/v1/recommendations')[0].body
-  expect(request).toEqual({ snapshot_id: 'snap_1', workload: 'inference', priority: 'quality', purpose: 'chat_ko', live_search: false, min_context_tokens: 2048 })
+  expect(request).toEqual({ snapshot_id: 'snap_1', workload: 'inference', priority: 'quality', purpose: 'chat', live_search: false, min_context_tokens: 2048 })
   expect(result.textContent).toContain('사용자가 입력한 값(관측값 아님)')
   expect(result.textContent).toContain('에이전트를 연결하고 실제 하드웨어 진단을 마친 뒤에만 가능합니다')
   expect(result.textContent).toContain('미리보기 후보는 설치·실행할 수 없습니다')

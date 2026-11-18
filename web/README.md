@@ -4,8 +4,8 @@ React 19 + Vite + TypeScript. The browser flow is: connect this PC (host + agent
 hardware diagnosis by the agent → experience / purpose / workload / priority → recommendation (GPU
 candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → server installation plan
 (an MLX plan also lists its Python wheels and model files as a breakdown; sizes are the plan
-package change's own totals, which already include extra artifacts) → consent → inference job with logs,
-output preview, tokens/sec and GPU offload, or a chat session (대화 모드) with per-reply tokens/sec.
+package change's own totals, which already include extra artifacts) → consent → continuous model chat
+(계속 대화, the default), or an explicit one-response runtime check (구동 확인) with logs and performance.
 
 The main menu also opens the contextual Korean guide and owner-scoped job history. History follows
 all job-list pages and can reopen an existing job directly, even if the list request is unavailable.
@@ -15,6 +15,11 @@ or chat without creating another job. Finished conversations drain every 200-mes
 Evidence export downloads the server's allowlisted JSON manifest, not model weights or adapter bytes.
 Re-execution obtains a fresh diagnosis/recommendation and requires a new plan and consent; it never
 automatically retries a job whose process stop is unconfirmed.
+The rerun match includes model revision, runtime profile/device/version, context, quantization,
+training recipe and speculative configuration. A missing match never silently selects another model.
+Live chat history reopens the existing session; ended jobs remain read-only records.
+Model chat is text-only: the runtime/diagnostic agent does not give the model local file or shell tools.
+Cache inspection/deletion is a local-terminal operation, not a remote browser file-management feature.
 
 ## API
 
@@ -25,6 +30,11 @@ automatically retries a job whose process stop is unconfirmed.
   execution uses a new key. The browser sends no `Authorization` header: the web container's nginx adds
   the local owner credential, and only accepts the page from `http://127.0.0.1:$WEB_PORT` or
   `http://localhost:$WEB_PORT`.
+- `GET /hosts/{id}/workload-availability?report_id=...` checks the current diagnosis without creating
+  work. Workload choices and recommendation tabs expose LoRA/QLoRA only for available measured
+  candidates; loading/errors fail closed for training, with concrete unavailability explanations.
+  Fresh requests use canonical `purpose: "chat"` for Korean/general chat. Retired `chat_ko` is
+  accepted only as historical response data and normalized only when preparing a new rerun request.
 - Connect requests `POST /hosts/{id}/install-command`. After explicit installation consent it shows
   the OS-specific generic command and download, plus a ten-minute single-use code entered at the
   installer's hidden prompt (never in shell command/history or downloaded files). Nothing is stored.
@@ -92,6 +102,17 @@ Run the full stack with Compose from the repository root and open `http://127.0.
 `npm run dev` serves the UI alone; it has no API behind it.
 
 ## Guide (FE-06)
+The independent guidebook calls authenticated `GET /api/v1/guidebook` without needing a selected model,
+host or diagnosis. Its canonical source is `backend/guidebook.ko.json`:
+`{schema_version:"guidebook-v1", title, chapters:[{chapter_id,title,markdown}]}`.
+It covers the product workflow, chat/runtime-tool boundaries, terms, measured support, history,
+cache scope and troubleshooting by reusing existing guide material. After editing that JSON, run
+`python3 scripts/sync-guidebook.py` to update byte-identical agent and backend package resources
+(`agent/src/compass_agent/guidebook.ko.json` and `backend/compass_guidebook/guidebook.ko.json`).
+`compass_agent.guidebook.load_guidebook()` reads packaged chapters without networking; the owner API
+loads the backend resource via `importlib.resources`, including from an installed wheel.
+Existing configuration/failure revision guides below remain independent of this shared handbook.
+
 
 The guide (`src/components/Guide.tsx`, `src/pages/GuidePage.tsx`) renders reviewed Korean content keyed
 by section (`section.*`), configuration (`config.<inference|lora|qlora>.<cpu|metal|mlx|cuda|vulkan>`,

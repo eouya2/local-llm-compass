@@ -273,6 +273,14 @@ const GB10_FAILURE_TEXT: Record<string, { body: RevisionBody; reason: string }> 
     reason: 'CUDA 학습 런타임에 Linux aarch64(GB10) 프로필이 추가되어 wheel 태그 검사가 x86_64·aarch64를 모두 받으므로 “x86_64” 설명이 사실과 달라졌습니다.' },
 }
 const GB10_APPLICABILITY_REASON = '적용 조건에 DGX Spark GB10(Linux aarch64) CUDA 학습 경로가 빠져 있었습니다(제품 런타임 실측 95d796e).'
+const MODEL_LIMIT_UPDATE: Origin = { at: '2026-11-18', commit: null }
+const MODEL_LIMIT_REASON = '모델 파일 상한은 runner_contract.MAX_MODEL_BYTES의 256 GiB이며 런타임 아카이브 상한 48 GiB와 다릅니다.'
+const OLD_MODEL_LIMIT_TEXT: Record<string, RevisionBody> = {
+  MODEL_TOO_LARGE: { title: '모델 파일이 너무 큼', text: '모델 파일이 에이전트의 상한 48 GiB(51,539,607,552 bytes)를 넘습니다.',
+    action: '48 GiB 이하인 더 작은 모델이나 더 낮은 양자화 후보를 고르세요. 이 상한은 메모리에 들어간다는 보장이 아닙니다.' },
+  DRAFT_MODEL_NOT_ALLOWED: { title: '허용되지 않은 초안 모델', text: '초안 모델의 형식이 본 모델과 다르거나(MLX↔MLX, GGUF↔GGUF여야 함), 고정 정보가 규칙에 맞지 않거나 48 GiB를 넘습니다.',
+    action: '다시 추천받아 같은 형식의 초안 모델이 붙은 후보를 고르거나, 초안 모델이 없는 후보를 고르세요.' },
+}
 
 export function failureKey(code: string) {
   return `failure.${code}`
@@ -304,6 +312,10 @@ function failureHistory(entry: typeof FAILURES[number]): Revision[] {
   const gb10Text = GB10_FAILURE_TEXT[code]
   const gb10Changed = gb10Text !== undefined || isCudaTrainingCode(code) || isTrainingCode(code)
   const first = ADDED_IN_FE06.includes(code) ? FE06 : ADDED_IN_4D3FF87.includes(code) ? R4D3FF87 : code === 'ARTIFACT_UPLOAD_FAILED' ? ARTIFACT_UPLOAD : A39C739
+  if (OLD_MODEL_LIMIT_TEXT[code]) return history(failureKey(code), [
+    withdraw(draft(first, OLD_MODEL_LIMIT_TEXT[code], failureApplicability(code)), MODEL_LIMIT_REASON, MODEL_LIMIT_UPDATE.at),
+    draft(MODEL_LIMIT_UPDATE, current, failureApplicability(code)),
+  ])
   const drafts: Draft[] = replaced ? [withdraw(draft(A39C739, replaced.body, failureApplicability(code, true)), replaced.reason, R4D3FF87.at)] : []
   const beforeGb10 = draft(replaced ? R4D3FF87 : first, gb10Text?.body ?? current, failureApplicability(code, true))
   drafts.push(...gb10Changed
