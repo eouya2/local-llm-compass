@@ -17,6 +17,8 @@ from urllib.parse import urlsplit
 
 
 _MAX_RESPONSE_BYTES = 64 * 1024
+# Only lease grants carry complete target/draft model manifests (up to 512 files each).
+_MAX_LEASE_RESPONSE_BYTES = 8 * 1024 * 1024
 # Backend body limit (catalog.body); the upload response echoes the report.
 _MAX_UPLOAD_BYTES = 1024 * 1024
 _PAGE_SIZE = 100
@@ -423,13 +425,14 @@ class AgentClient:
         runtime, model}. Only the envelope is checked here; the job worker
         decides whether the job content may be executed.
         """
-        return self._lease(self._replayable(self._runner_path("jobs/claim"), {}, attempts))
+        return self._lease(self._replayable(
+            self._runner_path("jobs/claim"), {}, attempts, limit=_MAX_LEASE_RESPONSE_BYTES))
 
     def renew_lease(self, job_id, lease_id, attempts=JOB_ATTEMPTS):
         """Extend the lease; the reply must be the same job and lease."""
         self._job_ids(job_id, lease_id)
         lease = self._lease(self._replayable("/api/v1/jobs/" + job_id + "/lease",
-                                             {"lease_id": lease_id}, attempts))
+                                             {"lease_id": lease_id}, attempts, limit=_MAX_LEASE_RESPONSE_BYTES))
         if lease is None or lease["job"]["job_id"] != job_id or lease["lease_id"] != lease_id:
             raise ConnectionFailure("invalid_response", 200)
         return lease

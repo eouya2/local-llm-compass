@@ -1,4 +1,33 @@
 {
+  "WorkloadSupport": {
+    "available": false,
+    "reason": "training_not_measured",
+    "detail": "일치하는 학습 실측 설정이 없습니다. 학습 불가능 판정이 아닙니다.",
+    "candidate_count": 0
+  },
+  "TrainingAvailability": {
+    "lora": {"available": false, "reason": "training_not_measured", "detail": "일치하는 학습 실측 설정이 없습니다.", "candidate_count": 0},
+    "qlora": {"available": false, "reason": "training_not_measured", "detail": "일치하는 학습 실측 설정이 없습니다.", "candidate_count": 0}
+  },
+  "LocalAgentAvailability": {
+    "connected": false, "model_chat": false, "local_tools": false,
+    "detail": "연결된 로컬 에이전트가 없습니다. LLM 파일·명령 도구 루프는 구현되어 있지 않습니다."
+  },
+  "WorkloadAvailability": {
+    "host_id": "host-1", "report_id": "report-1", "dataset": null,
+    "training": {
+      "lora": {"available": false, "reason": "dataset_unavailable", "detail": "기본 데이터셋을 확인할 수 없습니다.", "candidate_count": 0},
+      "qlora": {"available": false, "reason": "dataset_unavailable", "detail": "기본 데이터셋을 확인할 수 없습니다.", "candidate_count": 0}
+    },
+    "local_agent": {"connected": false, "model_chat": false, "local_tools": false, "detail": "로컬 에이전트 미연결. LLM 파일·명령 도구는 지원하지 않습니다."}
+  },
+  "GuideChapter": {
+    "chapter_id": "overview", "title": "시작하기", "markdown": "모델 실행 전에도 안내서를 읽을 수 있습니다."
+  },
+  "Guidebook": {
+    "schema_version": "guidebook-v1", "title": "로컬 LLM 안내서",
+    "chapters": [{"chapter_id": "overview", "title": "시작하기", "markdown": "모델 실행 전에도 안내서를 읽을 수 있습니다."}]
+  },
   "Dataset": {
     "dataset_id": "example-contract-only",
     "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -1775,6 +1804,8 @@
   },
   "Discovery": {
     "discovery_id": "disc_0123456789abcdef0123456789abcdef",
+    "status": "completed",
+    "errors": [],
     "format": "gguf",
     "query": "qwen3",
     "publishers": [

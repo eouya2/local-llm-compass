@@ -5,7 +5,7 @@ import pytest
 
 from compass_agent.gguf_metadata import chat_template
 from compass_agent.job_worker import _output, performance_line
-from compass_agent.runner import performance, prompt_arguments, prompt_format
+from compass_agent.runner import performance, prompt_format
 
 QWEN3_LIKE = "{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>{%- endif %}"
 
@@ -66,18 +66,14 @@ def test_metadata_read_is_bounded(tmp_path):
         chat_template(write(tmp_path, data), budget=1024)
 
 
-@pytest.mark.parametrize("template,expected,arguments", [
-    (None, {"mode": "raw", "thinking": "not_applicable"}, ["--no-conversation"]),
-    ("{{ messages }}", {"mode": "chat_template", "thinking": "not_applicable"},
-     ["--conversation", "--single-turn", "--jinja"]),
-    (QWEN3_LIKE, {"mode": "chat_template", "thinking": "disabled"},
-     ["--conversation", "--single-turn", "--jinja", "--system-prompt", "/no_think"]),
-    ("{% if '/no_think' in system %}", {"mode": "chat_template", "thinking": "disabled"},
-     ["--conversation", "--single-turn", "--jinja", "--system-prompt", "/no_think"]),
+@pytest.mark.parametrize("template,expected", [
+    (None, {"mode": "raw", "thinking": "not_applicable"}),
+    ("{{ messages }}", {"mode": "chat_template", "thinking": "not_applicable"}),
+    (QWEN3_LIKE, {"mode": "chat_template", "thinking": "disabled"}),
+    ("{% if '/no_think' in system %}", {"mode": "chat_template", "thinking": "disabled"}),
 ])
-def test_prompt_format_follows_the_embedded_template(template, expected, arguments):
+def test_prompt_format_follows_the_embedded_template(template, expected):
     assert prompt_format(template) == expected
-    assert prompt_arguments(expected) == arguments
 
 
 LOG = """0.03.620.430 I load_tensors: offloaded 29/29 layers to GPU

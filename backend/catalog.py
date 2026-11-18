@@ -248,8 +248,8 @@ def record(connection, kind, identifier, revision):
     return serialize_record(kind, row)
 
 
-def register(connection, kind, payload, *, owner_id=None):
-    """Internal SQL path, also used by explicit operator provisioning of the example dataset."""
+def register(connection, kind, payload, *, owner_id=None, reuse_existing_artifact=False):
+    """Register immutably; discovery may reuse an identical artifact after acquiring the model lock."""
     singular, _, _ = KINDS[kind]
     identifier, revision = payload[singular + "_id"], payload["revision"]
     if kind == "models":
@@ -266,6 +266,11 @@ def register(connection, kind, payload, *, owner_id=None):
     exists = execute(connection, f"SELECT 1 FROM {singular}_revisions WHERE {singular}_id=:id AND revision=:rev", id=identifier, rev=revision).first()
     if exists:
         current = record(connection, kind, identifier, revision)
+        if reuse_existing_artifact and kind == "models" and all(
+                current[field] == payload[field] for field in ("checksum", "size_bytes", "source")):
+            # Another discovery may have won while INSERT waited. Preserve its metadata and
+            # inactive state rather than comparing mutable HF counters/timestamps or replacing it.
+            return current
         if {key: value for key, value in current.items() if key != "active"} != payload:
             raise HTTPException(409, "Immutable catalog metadata differs")
         return current  # Never reactivate a previously deactivated revision.

@@ -18,7 +18,9 @@ from urllib.parse import unquote, urlsplit
 from jsonschema import FormatChecker
 
 from .planning_validation import CONTRACTS, PlanError, StrictValidator, canonical_digest, load_json
-from .runner_contract import MAX_ARTIFACT_BYTES, MAX_DRAFT_TOKENS, MIN_DRAFT_TOKENS, session_schema
+from .runner_contract import (
+    MAX_ARTIFACT_BYTES, MAX_MODEL_BYTES, MAX_MODEL_FILES, MAX_DRAFT_TOKENS, MIN_DRAFT_TOKENS, session_schema,
+)
 
 MLX_ADAPTER = "mlx-lm-generate-0.32.2"
 # A chat request (``session``) serves one conversation with mlx-lm's own HTTP server (chat_session).
@@ -35,7 +37,6 @@ MLX_REQUEST_KINDS = {
     JOB_MLX_REQUEST: ("server_job_lease", "agent-job-mlx-execution-v1", "agent_checked_server_lease"),
 }
 MAX_WHEELS = 64
-MAX_MODEL_FILES = 64
 PYTHON_LICENSE = "PSF-2.0"
 # Each wheel declares its own licence in its METADATA; the agent does not restate it.
 WHEEL_LICENSE = "LicenseRef-PyPI-wheel-METADATA"
@@ -45,7 +46,7 @@ _PYTHON_ARCHIVE = re.compile(
 _PYPI_WHEEL = re.compile(r"https://files\.pythonhosted\.org/packages/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{60}/"
                          r"[A-Za-z0-9._+-]+\.whl\Z")
 _HF_REPO = r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*"
-_HF_TREE = re.compile(r"https://huggingface\.co/(" + _HF_REPO + r")/tree/([a-f0-9]{40})\Z")
+_HF_TREE = re.compile(r"https://huggingface\.co/(" + _HF_REPO + r")/tree/([a-f0-9]{40}(?:[a-f0-9]{24})?)\Z")
 _HF_GGUF = re.compile(r"https://huggingface\.co/(" + _HF_REPO + r")/resolve/([a-f0-9]{40})/(.{1,256}\.gguf)\Z")
 _MODEL_PATH = re.compile(r"(?!.*(^|/)\.{1,2}(/|$))[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\Z")
 _CHECKSUM = re.compile(r"sha256:[a-f0-9]{64}\Z")
@@ -93,7 +94,7 @@ def gguf_repo(source, revision):
     return match[1] if match and match[2] == revision and _MODEL_PATH.fullmatch(match[3]) else None
 
 
-def check_model_files(repo, revision, files, size_bytes, checksum):
+def check_model_files(repo, revision, files, size_bytes, checksum, *, gguf=False):
     """Raise PlanError unless ``files`` is the exact pinned manifest behind ``checksum``.
 
     Paths are unique, sorted and relative; each source is that repository's
@@ -108,21 +109,26 @@ def check_model_files(repo, revision, files, size_bytes, checksum):
     total = 0
     for item in files:
         if (not isinstance(item, dict) or item.keys() != _FILE_KEYS
-                or not isinstance(item["path"], str) or len(item["path"]) > 256
+                or not isinstance(item["path"], str) or len(item["path"]) > (1024 if gguf else 256)
                 or not _MODEL_PATH.fullmatch(item["path"])
                 or (previous is not None and item["path"] <= previous)
                 or item["source"] != f"https://huggingface.co/{repo}/resolve/{revision}/{item['path']}"
                 or not isinstance(item["checksum"], str) or not _CHECKSUM.fullmatch(item["checksum"])
-                or type(item["size_bytes"]) is not int or not 0 < item["size_bytes"] <= MAX_ARTIFACT_BYTES):
+                or type(item["size_bytes"]) is not int or not 0 < item["size_bytes"] <= MAX_MODEL_BYTES):
             raise PlanError("invalid_model_files")
         previous = item["path"]
         total += item["size_bytes"]
+    if total > MAX_MODEL_BYTES:
+        raise PlanError("artifact_size_limit")
     if total != size_bytes:
         raise PlanError("model_size_mismatch")
     if model_checksum(repo, revision, files) != checksum:
         raise PlanError("model_checksum_mismatch")
     paths = {item["path"] for item in files}
-    if "config.json" not in paths or not any("/" not in path and path.endswith(".safetensors") for path in paths):
+    if len({path.casefold() for path in paths}) != len(paths):
+        raise PlanError("invalid_model_files")
+    if not gguf and ("config.json" not in paths
+                     or not any("/" not in path and path.endswith(".safetensors") for path in paths)):
         raise PlanError("invalid_model_files")
 
 
@@ -201,7 +207,7 @@ def request_schema():
         "repo": {"type": "string", "maxLength": 256},
         "source": {"type": "string", "maxLength": 4096},
         "checksum": checksum,
-        "size_bytes": {"type": "integer", "minimum": 1, "maximum": MAX_ARTIFACT_BYTES},
+        "size_bytes": {"type": "integer", "minimum": 1, "maximum": MAX_MODEL_BYTES},
         "license": {"$ref": "#/$defs/text"},
         "gated": {"const": False},
         "files": {"type": "array", "minItems": 1, "maxItems": MAX_MODEL_FILES, "items": _object({

@@ -555,35 +555,6 @@ def test_extra_archives_are_required_for_a_gpu_request(tmp_path, monkeypatch):
         LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec))
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
-@pytest.mark.parametrize("gpu", [False, True])
-def test_chat_model_runs_one_templated_turn_without_thinking_on_cpu_and_gpu(tmp_path, monkeypatch, gpu):
-    import hashlib
-
-    from compass_agent import runner as runner_module
-    from test_gguf_metadata import QWEN3_LIKE, _string, gguf
-
-    spec, runtime, model, *extra = gpu_request(tmp_path) if gpu else request(tmp_path)
-    data = gguf([("tokenizer.chat_template", 8, _string(QWEN3_LIKE))])
-    model.write_bytes(data)
-    checksum = "sha256:" + hashlib.sha256(data).hexdigest()
-    spec["model_artifact"].update(checksum=checksum, download_bytes=len(data), installed_bytes=len(data))
-    spec["model_layout"]["files"][0].update(checksum=checksum, size_bytes=len(data))
-    _linux(monkeypatch, runner_module)
-    _fake_process(monkeypatch, runner_module)
-    runner = LlamaRunner(spec, runtime, model, tmp_path, approved_digest=validate_request(spec),
-                         extra_paths=extra)
-    runner.start()
-    argv = runner._process._argv
-    assert "--no-conversation" not in argv
-    index = argv.index("--conversation")
-    assert argv[index:index + 5] == ["--conversation", "--single-turn", "--jinja", "--system-prompt", "/no_think"]
-    assert argv[argv.index("--seed") + 1] == "1"
-    runner.logs()["stderr"].write_text(GPU_LOG if gpu else "generate: n_ctx = 256, n_batch = 256\n")
-    manifest = runner.wait()
-    assert manifest["state"] == "succeeded"
-    assert manifest["prompt_format"] == {"mode": "chat_template", "thinking": "disabled"}
-    runner.close()
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Native staging is POSIX-only")
@@ -849,7 +820,6 @@ def test_server_run_fails_without_full_offload_an_answer_or_the_requested_contex
 @pytest.mark.parametrize("change,code", [
     (lambda spec: spec["runtime_environment"].update(entrypoint="bin/llama-completion"), "invalid_runner_entrypoint"),
     (lambda spec: spec.update(adapter=GPU_ADAPTER), "invalid_runner_request"),
-    (lambda spec: spec.pop("speculative"), "invalid_runner_request"),
     (lambda spec: spec["speculative"].update(num_draft_tokens=9), "invalid_runner_request"),
     (lambda spec: spec["speculative"]["draft"].update(id="model"), "invalid_runner_request"),
     (lambda spec: spec["speculative"]["draft"].update(architecture="aarch64"), "artifact_platform_mismatch"),

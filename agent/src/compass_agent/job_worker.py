@@ -36,9 +36,9 @@ from .mlx_contract import (
 )
 from .cuda_training_contract import build_cuda_training_request, is_cuda_training_request
 from .runner_contract import (
-    ADAPTER, COMPLETION, GPU_ADAPTER, GPU_SERVER_ADAPTER, JOB_GPU_REQUEST, JOB_REQUEST, MAX_ARTIFACT_BYTES,
+    COMPLETION, GPU_SERVER_ADAPTER, JOB_GPU_REQUEST, JOB_REQUEST, MAX_MODEL_BYTES,
     MAX_DRAFT_TOKENS, MAX_IDLE_SECONDS, MAX_SESSION_SECONDS, MIN_DRAFT_TOKENS, MIN_IDLE_SECONDS, REQUEST_KINDS,
-    SERVER, SERVER_ADAPTER, check_native_target, is_chat_request, native_platform, validate_request,
+    SERVER, SERVER_ADAPTER, check_gguf_files, check_native_target, is_chat_request, native_platform, validate_request,
 )
 
 PROFILES = CONTRACTS / "runtime-profiles.json"
@@ -307,11 +307,11 @@ def _leased_model_ok(model, mlx, cuda_training=False):
     """Shape of a leased GGUF model, or of an MLX model with its pinned ``files`` (checked separately).
 
     Curated and server-discovered models pass the same checks: nothing here consults a model
-    table. A GGUF source must be the revision-pinned Hugging Face ``resolve`` URL of one ``.gguf``
-    file at the leased revision; its checksum and size then pin the bytes.
+    table. A single GGUF uses its revision-pinned ``resolve`` URL; a split model uses
+    a pinned tree URL and a complete checksum-bound manifest.
     """
     keys = _MLX_MODEL_KEYS if mlx or cuda_training else _MODEL_KEYS
-    return (isinstance(model, dict) and keys <= model.keys() <= (keys | {"generation_defaults"})
+    return (isinstance(model, dict) and keys <= model.keys() <= _OPTIONAL_MODEL_KEYS
             and _generation_defaults_ok(model.get("generation_defaults"))
             and model["format"] == ("safetensors-snapshot" if cuda_training else "mlx" if mlx else "gguf")
             and model["gated"] is False
@@ -320,7 +320,8 @@ def _leased_model_ok(model, mlx, cuda_training=False):
             and isinstance(model["checksum"], str) and bool(_CHECKSUM.fullmatch(model["checksum"]))
             and _https(model["source"]) and _text(model["license"])
             and _int(model["size_bytes"]) and model["size_bytes"] > 0
-            and (mlx or cuda_training or gguf_repo(model["source"], model["revision"]) is not None))
+            and (mlx or cuda_training or (model.get("files") is not None and _gguf_files_ok(model))
+                 or gguf_repo(model["source"], model["revision"]) is not None))
 
 
 def _generation_defaults_ok(value):
@@ -357,6 +358,15 @@ def _mlx_files_ok(model):
     return True
 
 
+def _gguf_files_ok(model):
+    try:
+        check_gguf_files({"source": model["source"], "version": model["revision"],
+                          "installed_bytes": model["size_bytes"], "checksum": model["checksum"]}, model["files"])
+    except (PlanError, KeyError, TypeError):
+        return False
+    return True
+
+
 def _check_speculative(speculative, model, mlx):
     """Refuse a lease's ``speculative`` block unless it is a usable pinned draft of the target's format.
 
@@ -370,7 +380,7 @@ def _check_speculative(speculative, model, mlx):
             or not MIN_DRAFT_TOKENS <= speculative["num_draft_tokens"] <= MAX_DRAFT_TOKENS):
         raise JobRefused("SPECULATIVE_CONFIG_INVALID")
     draft = speculative["draft_model"]
-    if (not _leased_model_ok(draft, mlx) or draft["size_bytes"] > MAX_ARTIFACT_BYTES
+    if (not _leased_model_ok(draft, mlx) or draft["size_bytes"] > MAX_MODEL_BYTES
             or (mlx and not _mlx_files_ok(draft))):
         raise JobRefused("DRAFT_MODEL_NOT_ALLOWED")
     if mlx:
@@ -438,7 +448,7 @@ def authorize(lease, profiles, platform, settings):
     if (not _leased_model_ok(model, mlx, cuda_training) or configuration.get("model_id") != model["model_id"]
             or configuration.get("model_revision") != model["revision"]):
         raise JobRefused("MODEL_NOT_ALLOWED")
-    if model["size_bytes"] > MAX_ARTIFACT_BYTES:
+    if model["size_bytes"] > MAX_MODEL_BYTES:
         raise JobRefused("MODEL_TOO_LARGE")
     if (mlx or cuda_training) and not _mlx_files_ok(model):
         raise JobRefused("MODEL_NOT_ALLOWED")
@@ -508,23 +518,21 @@ def _model_artifact(model, artifact_id, common):
 def build_request(runtime, model, supplied, context, platform, settings, speculative=None, session=None):
     """Map a checked lease onto the runner's `agent-job-cpu-run-v1` / `agent-job-gpu-run-v1` request.
 
-    ``speculative`` (the lease's ``{draft_model, num_draft_tokens}``) adds the draft GGUF and
-    switches the run to llama-server, the profile entrypoint's sibling in the same archive;
-    ``session`` (a chat job) also runs llama-server, for the whole conversation (chat_session).
+    Every leased GGUF run uses the profile entrypoint's llama-server sibling.
+    This renders the complete conversation together, including templates that
+    reject a system-only prefix. ``speculative`` adds a draft; ``session`` keeps
+    the server alive for the conversation (chat_session).
     """
     common = {"gated": False, "access_conditions": None, "os": platform[0],
               "architecture": platform[1], "requires": []}
     size = model["size_bytes"]
     accelerator = runtime["accelerator"]
     kind = JOB_REQUEST if accelerator is None else JOB_GPU_REQUEST
-    if speculative is None and session is None:
-        adapter, entrypoint = ADAPTER if accelerator is None else GPU_ADAPTER, runtime["entrypoint"]
-    else:
-        directory, _, program = runtime["entrypoint"].rpartition("/")
-        if program != COMPLETION:
-            raise PlanError("invalid_runner_entrypoint")
-        adapter = SERVER_ADAPTER if accelerator is None else GPU_SERVER_ADAPTER
-        entrypoint = (directory + "/" if directory else "") + SERVER
+    directory, _, program = runtime["entrypoint"].rpartition("/")
+    if program != COMPLETION:
+        raise PlanError("invalid_runner_entrypoint")
+    adapter = SERVER_ADAPTER if accelerator is None else GPU_SERVER_ADAPTER
+    entrypoint = (directory + "/" if directory else "") + SERVER
     request = {
         "schema_version": kind, "scope": REQUEST_KINDS[kind][0],
         "adapter": adapter,
@@ -546,6 +554,11 @@ def build_request(runtime, model, supplied, context, platform, settings, specula
                        "timeout_seconds": settings.run_timeout_seconds,
                        "log_limit_bytes": settings.log_limit_bytes},
     }
+    if model.get("files") is not None:
+        request["model_files"] = json.loads(json.dumps(model["files"]))
+        request["model_layout"]["files"] = [
+            {**{key: item[key] for key in ("path", "checksum", "size_bytes")}, "role": "weights"}
+            for item in model["files"]]
     if accelerator is not None:
         request["accelerator"] = accelerator
         request["runtime_extras"] = [{
@@ -559,6 +572,8 @@ def build_request(runtime, model, supplied, context, platform, settings, specula
     if speculative is not None:
         request["speculative"] = {"draft": _model_artifact(speculative["draft_model"], "draft-model", common),
                                   "num_draft_tokens": speculative["num_draft_tokens"]}
+        if speculative["draft_model"].get("files") is not None:
+            request["speculative"]["draft_files"] = json.loads(json.dumps(speculative["draft_model"]["files"]))
     if session is not None:
         request["session"] = dict(session)
         if model.get("generation_defaults") is not None:
@@ -585,6 +600,11 @@ class LocalExecutor:
         self.cache = self.workspace / "cache"
         self.jobs = self.workspace / "jobs"
         self.settings = settings
+
+    def cache_scope(self):
+        from .cache_manager import cache_in_use
+
+        return cache_in_use(self.cache)
 
     def acquire_runtime(self, spec, digest, cancel_event):
         from .model_cache import acquire_runtime
@@ -776,6 +796,7 @@ class JobWorker:
         self._state_path = None if state_path is None else Path(state_path)
         self._pending_stops = self._load_pending_stops()
         self._confirm_lock = threading.Lock()
+        self._unconfirmed_cache_scopes = []
 
     @property
     def busy(self):
@@ -1049,6 +1070,7 @@ class JobWorker:
     def _execute(self, run):
         keeper = threading.Thread(target=self._keep, args=(run,), name="compass-lease", daemon=True)
         self._emit(job_event(run.job_id, "claimed"))
+        cache_scope = None
         try:
             try:
                 spec, digest = authorize(run.lease, self._profiles, self._platform, self._settings)
@@ -1081,6 +1103,16 @@ class JobWorker:
                 self._finish(run, "failed", "NOT_TESTED", refusal, [self._entry(
                     run, "error", "Agent refused the job before any download or execution: " + refusal)])
                 return
+            acquire_scope = getattr(self._executor, "cache_scope", None)
+            if acquire_scope is not None:
+                cache_scope = acquire_scope()
+                try:
+                    cache_scope.__enter__()
+                except PlanError as error:
+                    cache_scope = None
+                    self._finish(run, "failed", "NOT_TESTED", "ARTIFACT_CACHE_FAILED", [
+                        self._entry(run, "error", "Cannot safely use the download cache: " + error.code)])
+                    return
             if is_chat_request(spec):
                 manifest, error, server, stats = self._chat(run, spec, digest)
                 self._chat_conclude(run, spec, manifest, error, server, stats)
@@ -1100,6 +1132,12 @@ class JobWorker:
             run.wake.set()
             if keeper.is_alive():
                 keeper.join()
+            if cache_scope is not None:
+                if run.cleaned:
+                    cache_scope.__exit__(None, None, None)
+                else:
+                    # Uncertain process cleanup must not make its cache look idle.
+                    self._unconfirmed_cache_scopes.append(cache_scope)
 
     def _gpu_ready(self, spec):
         try:

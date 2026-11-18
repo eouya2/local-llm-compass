@@ -10,6 +10,7 @@ the next attempt re-hashes and resumes with an HTTP Range request.
 
 from contextlib import contextmanager
 from copy import deepcopy
+from functools import wraps
 import errno
 import hashlib
 import http.client
@@ -28,6 +29,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from .artifact_io import CHUNK_BYTES, ReadBudget, open_regular
+from .cache_manager import cache_in_use, record_provenance
 from .planning_validation import PlanError, canonical_digest
 from .runner_contract import validate_request
 
@@ -576,6 +578,60 @@ def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event,
     raise PlanError("model_download_failed")
 
 
+def _acquisition_activity(function):
+    """Validate before any mutation, then protect the whole file set from deletion."""
+    @wraps(function)
+    def protected(spec, cache_root, *, approved_digest, cancel_event=None,
+                  timeout_seconds=60, max_attempts=3, **options):
+        snapshot, timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+        if cancel_event is not None and cancel_event.is_set():
+            raise PlanError("model_download_cancelled")
+        with cache_in_use(cache_root) as root:
+            try:
+                _record_request_provenance(snapshot, root, function.__name__, options)
+            except OSError:
+                # Advisory metadata must not invalidate old verified bytes or
+                # require a re-download for a full-volume cache hit.
+                pass
+            return function(snapshot, root, approved_digest=approved_digest,
+                            cancel_event=cancel_event, timeout_seconds=timeout,
+                            max_attempts=max_attempts, **options)
+    return protected
+
+
+def _record_request_provenance(snapshot, root, operation, options):
+    if operation == "acquire_runtime":
+        index = options.get("extra_index")
+        extras = snapshot.get("runtime_extras", [])
+        if index is not None and (type(index) is not int or not 0 <= index < len(extras)):
+            raise PlanError("invalid_runner_request")
+        artifact = snapshot["runtime_artifact"] if index is None else extras[index]
+        artifacts, kind = [artifact], "runtime"
+        name, version = artifact.get("name", artifact.get("role", "Runtime")), artifact.get("version")
+        if version is None and artifact.get("source", "").endswith(".whl"):
+            from .mlx_contract import wheel_identity
+            name, version, _ = wheel_identity(artifact["source"])
+        elif version is None and "cpython-" in artifact.get("source", ""):
+            from .mlx_contract import python_version
+            name, version = "CPython", python_version(artifact["source"])
+    else:
+        draft = options.get("draft", False)
+        if draft and "speculative" not in snapshot:
+            raise PlanError("invalid_runner_request")
+        model = snapshot["speculative"]["draft"] if draft else snapshot.get("model")
+        artifact = (snapshot["speculative"]["draft"] if draft else snapshot.get("model_artifact")) or model
+        files = (snapshot.get("speculative", {}).get("draft_files") if draft else snapshot.get("model_files"))
+        if operation == "acquire_model_files":
+            files = (model or {}).get("files")
+        artifacts = files or [dict(artifact, id="model") if draft else artifact]
+        kind = "model"
+        name = artifact.get("name") or artifact.get("model_id") or artifact.get("id") or "Model"
+        version = artifact.get("version") or artifact.get("revision")
+    record_provenance(root, artifacts, kind=kind, name=name, version=version,
+                      group_id=canonical_digest(artifact).removeprefix("sha256:"))
+
+
+@_acquisition_activity
 def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
                   timeout_seconds=60, max_attempts=3, draft=False):
     """Acquire public pinned GGUF bytes, requiring approval even on cache hits.
@@ -601,6 +657,10 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
     chmod is not an ACL guarantee. The private root must not be concurrently
     modified by an untrusted same-user process; this is not sandbox containment.
 
+    Acquisitions hold the persistent shared ``cache_in_use`` activity lock for the
+    entire file set, including verification, retries and partial cleanup. Explicit
+    cache deletion therefore fails immediately while acquisition is active.
+
     Publication requires same-volume hard-link support and atomically creates a
     complete FILE without replacing an existing file. An entry directory can
     briefly be empty; readers fail closed rather than trusting incomplete entries.
@@ -621,7 +681,7 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
     preserved and require deliberate operator remediation. Cleanup failures are
     errors, never successful results. No model parsing or execution occurs here.
 
-    Size is capped by the request contract (``MAX_ARTIFACT_BYTES``). Before each
+    Model aggregate size is capped at ``MAX_MODEL_BYTES`` (runtime archives keep their separate cap). Before each
     download attempt the cache volume must have ``required_free_bytes(size - n)``
     available (missing bytes plus max(1 GiB, 10% of them); ``n`` = kept partial),
     else ``artifact_insufficient_storage`` with nothing fetched (the partial is
@@ -633,7 +693,22 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
     is keyed as if it were a target ``model_artifact`` (same pin, ``id`` "model"),
     so a GGUF already cached as some job's target is only re-verified.
     """
-    snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+    snapshot, finite_timeout = spec, timeout_seconds
+    files = (snapshot.get("speculative", {}).get("draft_files") if draft else snapshot.get("model_files"))
+    if files is not None:
+        paths = []
+        hits = attempts = 0
+        for item in files:
+            _https_url(item["source"])
+            result = _acquire_checked(item, "model.file", "model_path", item["size_bytes"], cache_root,
+                                      finite_timeout, cancel_event, max_attempts)
+            paths.append(result["model_path"])
+            hits += result["cache_hit"]
+            attempts += result["attempts"]
+        artifact = snapshot["speculative"]["draft"] if draft else snapshot["model_artifact"]
+        return {"model_path": paths, "cache_hit": hits == len(files), "cache_hits": hits,
+                "attempts": attempts, "checksum": artifact["checksum"],
+                "size_bytes": artifact["installed_bytes"], "server_consent_verified": False}
     if draft:
         if "speculative" not in snapshot:
             raise PlanError("invalid_runner_request")
@@ -662,6 +737,7 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
                             cancel_event, max_attempts)
 
 
+@_acquisition_activity
 def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
                     timeout_seconds=60, max_attempts=3, extra_index=None):
     """Acquire the request's pinned runtime archive bytes under acquire_model's rules.
@@ -676,7 +752,7 @@ def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
     selects one ``runtime_extras`` archive of a GPU request instead (its own
     cache entry, keyed by that artifact's digest).
     """
-    snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+    snapshot, finite_timeout = spec, timeout_seconds
     if extra_index is None:
         artifact = snapshot["runtime_artifact"]
     else:
@@ -689,6 +765,7 @@ def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
                             cache_root, finite_timeout, cancel_event, max_attempts)
 
 
+@_acquisition_activity
 def acquire_model_files(spec, cache_root, *, approved_digest, cancel_event=None,
                         timeout_seconds=60, max_attempts=3, draft=False):
     """Acquire every pinned file of an MLX request's model under acquire_model's rules.
@@ -702,7 +779,7 @@ def acquire_model_files(spec, cache_root, *, approved_digest, cancel_event=None,
     ``draft`` selects the speculative draft model instead; a file pinned
     identically for both (or for an earlier job's target) shares one cache entry.
     """
-    snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
+    snapshot, finite_timeout = spec, timeout_seconds
     model = (snapshot.get("speculative") or {}).get("draft") if draft else snapshot.get("model")
     files = (model or {}).get("files")
     if not isinstance(files, list) or not files:

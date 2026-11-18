@@ -2,7 +2,8 @@
 import copy
 from concurrent.futures import ThreadPoolExecutor
 import json
-from threading import Barrier
+from threading import Barrier, Event
+from time import monotonic, sleep
 from uuid import uuid4
 
 from cryptography.fernet import Fernet
@@ -11,6 +12,7 @@ import pytest
 
 from app import app
 import catalog
+import live_recommendations as live
 from catalog_seed import load_demo_models, load_example, provision_demo_models, provision_example
 from contract import ROOT
 import test_database
@@ -63,6 +65,69 @@ def test_model_registration_revisions_evidence_and_immutable_conflict(http):
     assert post(client, "/models", payload | {"license": "changed-license"}).status_code == 409
     with db.connect() as connection:
         assert sql(connection, "SELECT count(*) FROM model_revisions WHERE model_id=:id", id=payload["model_id"]).scalar_one() == 2
+
+
+def test_concurrent_live_imports_reuse_the_first_immutable_snapshot(db, monkeypatch):
+    first = next(record for record in load_demo_models() if record["format"] == "gguf") | {
+        "model_id": "hf-race-" + uuid4().hex, "origin": "discovered", "checksum": "sha256:" + uuid4().hex * 2,
+        "hf": {"repo": "Qwen/Fixture", "url": "https://huggingface.co/Qwen/Fixture",
+               "downloads": 1, "likes": 0, "fetched_at": "2026-11-15T00:00:00Z"}}
+    second = copy.deepcopy(first)
+    second["hf"].update(downloads=2, fetched_at="2026-11-15T00:00:01Z")
+    inserted, release, second_started = Event(), Event(), Event()
+    second_pid = []
+    original_register = catalog.register
+
+    def pause_first(connection, kind, payload, **kwargs):
+        value = original_register(connection, kind, payload, **kwargs)
+        if payload["hf"]["fetched_at"] == first["hf"]["fetched_at"]:
+            inserted.set()
+            assert release.wait(10)
+        return value
+
+    monkeypatch.setattr(catalog, "register", pause_first)
+
+    def import_record(payload, competing=False):
+        with db.begin() as connection:
+            if competing:
+                second_pid.append(sql(connection, "SELECT pg_backend_pid()").scalar_one())
+                second_started.set()
+            return live.register_records(connection, [payload], {})
+
+    with ThreadPoolExecutor(2) as workers:
+        initial = workers.submit(import_record, first)
+        competing = None
+        try:
+            if not inserted.wait(5):
+                initial.result(timeout=1)
+                pytest.fail("First import did not reach the paused registration")
+            competing = workers.submit(import_record, second, True)
+            assert second_started.wait(5)
+            with db.connect() as observer:
+                deadline = monotonic() + 5
+                while not sql(observer, "SELECT cardinality(pg_blocking_pids(:pid))>0", pid=second_pid[0]).scalar_one():
+                    assert monotonic() < deadline, "Second import did not reach the database lock"
+                    sleep(0.01)
+        finally:
+            release.set()
+        assert initial.result(timeout=5) == {first["model_id"]: []}
+        assert competing.result(timeout=5) == {first["model_id"]: []}
+
+    with db.begin() as connection:
+        saved = catalog.record(connection, "models", first["model_id"], first["revision"])
+        assert saved["hf"] == first["hf"] and saved["active"]
+        assert sql(connection, "SELECT count(*) FROM model_revisions WHERE model_id=:id",
+                   id=first["model_id"]).scalar_one() == 1
+        with pytest.raises(catalog.HTTPException) as rejected:
+            catalog.register(connection, "models", second)
+        assert rejected.value.status_code == 409
+        with pytest.raises(catalog.HTTPException) as changed_bytes:
+            catalog.register(connection, "models", second | {"checksum": "sha256:" + "0" * 64},
+                             reuse_existing_artifact=True)
+        assert changed_bytes.value.status_code == 409
+        sql(connection, "UPDATE model_revisions SET active=false WHERE model_id=:id", id=first["model_id"])
+        inactive = catalog.register(connection, "models", second, reuse_existing_artifact=True)
+        assert not inactive["active"] and inactive["hf"] == first["hf"]
 
 
 def test_demo_models_use_the_catalog_contract(http):

@@ -15,9 +15,10 @@ from types import SimpleNamespace
 import pytest
 
 from compass_agent import model_cache
+from compass_agent.cache_manager import LOCK_NAME, METADATA_NAME
 from compass_agent.artifact_io import CHUNK_BYTES
 from compass_agent.planning_validation import PlanError, canonical_digest
-from compass_agent.runner_contract import MAX_ARTIFACT_BYTES, validate_request
+from compass_agent.runner_contract import MAX_ARTIFACT_BYTES, MAX_MODEL_BYTES, validate_request
 from test_runner import request
 
 
@@ -105,9 +106,14 @@ def assert_failure(code, acquisition, **options):
     return error.value
 
 
+def cache_payloads(root):
+    """Persistent coordination/provenance are not download payloads."""
+    return [path for path in root.iterdir() if path.name not in (LOCK_NAME, METADATA_NAME)]
+
+
 def assert_empty_cache(acquisition):
     root = acquisition[2]
-    assert not root.exists() or list(root.iterdir()) == []
+    assert not root.exists() or cache_payloads(root) == []
 
 
 def test_approval_mismatch_has_no_network_or_directory_side_effects(acquisition):
@@ -149,7 +155,7 @@ def test_acquisition_publishes_verified_bytes_and_hit_needs_no_network(acquisiti
     assert result["attempts"] == 1
     assert result["server_consent_verified"] is False
     assert response.closed
-    assert list(root.iterdir()) == [path.parent]
+    assert cache_payloads(root) == [path.parent]
     if os.name == "posix":
         assert stat.S_IMODE(root.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
@@ -205,11 +211,12 @@ def test_integrity_failure_never_retries_or_publishes(acquisition, monkeypatch, 
     assert_empty_cache(acquisition)
 
 
-def test_inconsistent_single_file_sizes_rejected_before_network(acquisition):
+def test_inconsistent_single_file_sizes_rejected_before_network(acquisition, monkeypatch):
+    transport(monkeypatch, acquisition, Response(acquisition[1]))
     acquisition[0]["model_artifact"]["download_bytes"] += 1
     with pytest.raises(PlanError):
         acquire(acquisition)
-    assert not acquisition[2].exists()
+    assert not acquisition[3]
 
 
 def test_transient_read_disconnect_restarts_from_zero(acquisition, monkeypatch):
@@ -222,7 +229,7 @@ def test_transient_read_disconnect_restarts_from_zero(acquisition, monkeypatch):
     assert result["model_path"].read_bytes() == data
     assert result["size_bytes"] == len(data)
     assert failed.closed and complete.closed
-    assert list(acquisition[2].iterdir()) == [result["model_path"].parent]
+    assert cache_payloads(acquisition[2]) == [result["model_path"].parent]
 
 
 def test_midstream_cancel_cleans_up_and_next_run_is_clean(acquisition, monkeypatch):
@@ -257,7 +264,7 @@ def test_exhausted_transient_failures_are_sanitized_and_keep_only_a_private_part
     assert all(response.closed for response in responses)
     # Each attempt got a 200 (no range support), so the kept prefix is the last 7-byte read.
     partial = partial_path(acquisition)
-    assert list(acquisition[2].iterdir()) == [partial]
+    assert cache_payloads(acquisition[2]) == [partial]
     assert partial.read_bytes() == acquisition[1][:7]
     if os.name == "posix":
         assert stat.S_IMODE(partial.stat().st_mode) == 0o600
@@ -272,7 +279,7 @@ def test_timed_out_download_keeps_its_prefix_for_resume(acquisition, monkeypatch
 
     transport(monkeypatch, acquisition, Stalled(acquisition[1]))
     assert_failure("model_download_timeout", acquisition, max_attempts=1)
-    assert list(acquisition[2].iterdir()) == [partial_path(acquisition)]
+    assert cache_payloads(acquisition[2]) == [partial_path(acquisition)]
     assert partial_path(acquisition).read_bytes() == acquisition[1][:7]
 
 
@@ -318,7 +325,7 @@ def test_corrupt_existing_cache_fails_closed_without_deletion(acquisition, monke
     assert path.read_bytes() == damaged
     assert sentinel.read_bytes() == b"keep"
     assert len(acquisition[3]) == 1
-    assert list(acquisition[2].iterdir()) == [path.parent]
+    assert cache_payloads(acquisition[2]) == [path.parent]
 
 
 def symlink_or_skip(path, target, *, directory=False):
@@ -372,7 +379,7 @@ def test_foreign_partial_and_unrelated_files_survive_failure(acquisition, monkey
     assert_failure("artifact_size_mismatch", acquisition)
     assert marker.read_bytes() == b"foreign partial"
     assert unrelated.read_bytes() == b"keep"
-    assert set(root.iterdir()) == {foreign, unrelated}
+    assert set(cache_payloads(root)) == {foreign, unrelated}
 
 
 def test_keyboard_interrupt_removes_only_owned_staging(acquisition, monkeypatch):
@@ -514,7 +521,7 @@ def test_cancel_interrupts_a_socket_waiting_for_headers(tmp_path, monkeypatch):
         assert finished.wait(3), "Cancellation must interrupt the socket, not wait for timeout"
         assert len(errors) == 1 and isinstance(errors[0], PlanError)
         assert errors[0].code == "model_download_cancelled"
-        assert list(root.iterdir()) == []
+        assert cache_payloads(root) == []
     finally:
         cancelled.set()
         peer.close()
@@ -558,7 +565,7 @@ def test_corrupt_runtime_download_is_never_published(tmp_path, monkeypatch):
     with pytest.raises(PlanError) as error:
         model_cache.acquire_runtime(spec, tmp_path / "cache", approved_digest=validate_request(spec))
     assert error.value.code == "artifact_checksum_mismatch"
-    assert list((tmp_path / "cache").iterdir()) == []
+    assert cache_payloads(tmp_path / "cache") == []
 
 
 def disk(monkeypatch, free):
@@ -613,7 +620,7 @@ def test_runtime_archive_has_the_same_free_space_rule(tmp_path, monkeypatch):
     with pytest.raises(PlanError) as error:
         model_cache.acquire_runtime(spec, tmp_path / "cache", approved_digest=validate_request(spec))
     assert error.value.code == "artifact_insufficient_storage"
-    assert list((tmp_path / "cache").iterdir()) == []
+    assert cache_payloads(tmp_path / "cache") == []
 
 
 @pytest.mark.parametrize("stage", ["write", "fsync"])
@@ -716,9 +723,10 @@ def test_artifact_size_ceiling_boundary(tmp_path, key):
             spec["model_layout"]["files"][0]["size_bytes"] = size
         return spec
 
-    validate_request(sized(MAX_ARTIFACT_BYTES))
+    maximum = MAX_MODEL_BYTES if key == "model_artifact" else MAX_ARTIFACT_BYTES
+    validate_request(sized(maximum))
     with pytest.raises(PlanError) as error:
-        validate_request(sized(MAX_ARTIFACT_BYTES + 1))
+        validate_request(sized(maximum + 1))
     assert error.value.code == "artifact_size_limit"
 
 

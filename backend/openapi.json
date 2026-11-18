@@ -5506,6 +5506,485 @@
         "x-required-permissions": []
       }
     },
+    "/api/v1/hosts/{host_id}/workload-availability": {
+      "get": {
+        "operationId": "get_hosts_host_id_workload-availability",
+        "summary": "/hosts/{host_id}/workload-availability",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner_references",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Read-only response; no recommendation snapshot, job, consent or download is created",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadAvailability"
+                },
+                "example": {
+                  "host_id": "host-1",
+                  "report_id": "report-1",
+                  "dataset": null,
+                  "training": {
+                    "lora": {
+                      "available": false,
+                      "reason": "dataset_unavailable",
+                      "detail": "기본 데이터셋을 확인할 수 없습니다.",
+                      "candidate_count": 0
+                    },
+                    "qlora": {
+                      "available": false,
+                      "reason": "dataset_unavailable",
+                      "detail": "기본 데이터셋을 확인할 수 없습니다.",
+                      "candidate_count": 0
+                    }
+                  },
+                  "local_agent": {
+                    "connected": false,
+                    "model_chat": false,
+                    "local_tools": false,
+                    "detail": "로컬 에이전트 미연결. LLM 파일·명령 도구는 지원하지 않습니다."
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "host_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/guidebook": {
+      "get": {
+        "operationId": "get_guidebook",
+        "summary": "/guidebook",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "self",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "200": {
+            "description": "Read-only response; no recommendation snapshot, job, consent or download is created",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guidebook"
+                },
+                "example": {
+                  "schema_version": "guidebook-v1",
+                  "title": "로컬 LLM 안내서",
+                  "chapters": [
+                    {
+                      "chapter_id": "overview",
+                      "title": "시작하기",
+                      "markdown": "모델 실행 전에도 안내서를 읽을 수 있습니다."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "x-required-permissions": []
+      }
+    },
     "/api/v1/hardware-snapshots": {
       "post": {
         "operationId": "post_hardware-snapshots",
@@ -15891,6 +16370,8 @@
                 },
                 "example": {
                   "discovery_id": "disc_0123456789abcdef0123456789abcdef",
+                  "status": "completed",
+                  "errors": [],
                   "format": "gguf",
                   "query": "qwen3",
                   "publishers": [
@@ -16524,6 +17005,74 @@
             "maximum": 64,
             "title": "Bits Per Weight",
             "type": "number"
+          },
+          "active_parameters": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740992,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MoE only: parameters one token runs through (non-expert tensors + routed experts x experts_used / experts). Null for a dense model",
+            "title": "Active Parameters"
+          },
+          "attention_layers": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attention Layers"
+          },
+          "recurrent_state_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Recurrent State Bytes"
+          },
+          "cache_type": {
+            "default": "attention",
+            "enum": [
+              "attention",
+              "hybrid",
+              "unknown"
+            ],
+            "title": "Cache Type",
+            "type": "string"
+          },
+          "is_moe": {
+            "default": false,
+            "title": "Is Moe",
+            "type": "boolean"
+          },
+          "tensor_types": {
+            "description": "GGUF tensor types observed across all shards; empty for MLX",
+            "items": {
+              "maximum": 43,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 44,
+            "title": "Tensor Types",
+            "type": "array"
           }
         },
         "required": [
@@ -16654,6 +17203,17 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "model_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateModelInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "metrics": {
             "items": {
@@ -16849,6 +17409,86 @@
           "quality"
         ],
         "title": "CandidateEvidence",
+        "type": "object"
+      },
+      "CandidateModelInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Repo"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740992,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parameters"
+          },
+          "active_parameters": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740992,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Active Parameters"
+          },
+          "size_bytes": {
+            "maximum": 274877906944,
+            "minimum": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "quantization": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantization"
+          }
+        },
+        "required": [
+          "name",
+          "size_bytes"
+        ],
+        "title": "CandidateModelInfo",
         "type": "object"
       },
       "CandidateRuntime": {
@@ -18086,7 +18726,7 @@
             "title": "Quantization"
           },
           "size_bytes": {
-            "maximum": 9223372036854775807,
+            "maximum": 274877906944,
             "minimum": 0,
             "title": "Size Bytes",
             "type": "integer"
@@ -18171,7 +18811,7 @@
                 "items": {
                   "$ref": "#/components/schemas/LeaseModelFile"
                 },
-                "maxItems": 64,
+                "maxItems": 512,
                 "minItems": 1,
                 "type": "array"
               },
@@ -18180,7 +18820,7 @@
               }
             ],
             "default": null,
-            "description": "Discovered MLX snapshots only; curated snapshots use pinned manifests",
+            "description": "Pinned discovered snapshot or complete split GGUF manifest",
             "title": "Files"
           },
           "generation_defaults": {
@@ -18272,6 +18912,24 @@
             "title": "Excluded",
             "type": "array"
           },
+          "status": {
+            "enum": [
+              "completed",
+              "partial"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Errors",
+            "type": "array"
+          },
           "fetched_at": {
             "format": "date-time",
             "title": "Fetched At",
@@ -18285,6 +18943,8 @@
           "publishers",
           "found",
           "excluded",
+          "status",
+          "errors",
           "fetched_at"
         ],
         "title": "Discovery",
@@ -18292,6 +18952,8 @@
         "examples": [
           {
             "discovery_id": "disc_0123456789abcdef0123456789abcdef",
+            "status": "completed",
+            "errors": [],
             "format": "gguf",
             "query": "qwen3",
             "publishers": [
@@ -19703,6 +20365,86 @@
         "title": "GenerationDefaults",
         "type": "object"
       },
+      "GuideChapter": {
+        "additionalProperties": false,
+        "properties": {
+          "chapter_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Chapter Id",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Title",
+            "type": "string"
+          },
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chapter_id",
+          "title",
+          "markdown"
+        ],
+        "title": "GuideChapter",
+        "type": "object",
+        "examples": [
+          {
+            "chapter_id": "overview",
+            "title": "시작하기",
+            "markdown": "모델 실행 전에도 안내서를 읽을 수 있습니다."
+          }
+        ]
+      },
+      "Guidebook": {
+        "additionalProperties": false,
+        "properties": {
+          "schema_version": {
+            "const": "guidebook-v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Title",
+            "type": "string"
+          },
+          "chapters": {
+            "items": {
+              "$ref": "#/components/schemas/GuideChapter"
+            },
+            "minItems": 1,
+            "title": "Chapters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "title",
+          "chapters"
+        ],
+        "title": "Guidebook",
+        "type": "object",
+        "examples": [
+          {
+            "schema_version": "guidebook-v1",
+            "title": "로컬 LLM 안내서",
+            "chapters": [
+              {
+                "chapter_id": "overview",
+                "title": "시작하기",
+                "markdown": "모델 실행 전에도 안내서를 읽을 수 있습니다."
+              }
+            ]
+          }
+        ]
+      },
       "HFSource": {
         "additionalProperties": false,
         "properties": {
@@ -19764,6 +20506,117 @@
             "version": "0.1.0"
           }
         ]
+      },
+      "HistoricalRecommendationInput": {
+        "additionalProperties": false,
+        "description": "Read immutable snapshots without treating retired purposes as new creation inputs.",
+        "properties": {
+          "host_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Host Id"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Report Id"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Snapshot Id"
+          },
+          "workload": {
+            "enum": [
+              "inference",
+              "lora",
+              "qlora"
+            ],
+            "title": "Workload",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "quality",
+              "speed",
+              "memory"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "chat_ko",
+            "enum": [
+              "chat_ko",
+              "chat",
+              "coding",
+              "reasoning",
+              "docs"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "live_search": {
+            "default": true,
+            "title": "Live Search",
+            "type": "boolean"
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dataset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "min_context_tokens": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Context Tokens"
+          }
+        },
+        "required": [
+          "workload",
+          "priority"
+        ],
+        "title": "HistoricalRecommendationInput",
+        "type": "object"
       },
       "Host": {
         "additionalProperties": false,
@@ -21047,7 +21900,7 @@
       },
       "LeaseModel": {
         "additionalProperties": false,
-        "description": "The immutable catalog revision referenced by the job configuration.\n\ngguf: one file at `source`. mlx and safetensors-snapshot: `files` lists every snapshot file;\n`checksum` is its canonical manifest digest. GGUF leases carry no `files` key.",
+        "description": "The immutable catalog revision referenced by the job configuration.\n\nSingle GGUF: file source/checksum. Split GGUF and snapshots: a pinned tree source and\ncomplete ``files`` bound to the canonical manifest digest.",
         "properties": {
           "model_id": {
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
@@ -21070,7 +21923,7 @@
             "type": "string"
           },
           "size_bytes": {
-            "maximum": 9223372036854775807,
+            "maximum": 274877906944,
             "minimum": 0,
             "title": "Size Bytes",
             "type": "integer"
@@ -21102,7 +21955,7 @@
                 "items": {
                   "$ref": "#/components/schemas/LeaseModelFile"
                 },
-                "maxItems": 64,
+                "maxItems": 512,
                 "minItems": 1,
                 "type": "array"
               },
@@ -21111,7 +21964,7 @@
               }
             ],
             "default": null,
-            "description": "Required for snapshot formats; absent for gguf",
+            "description": "Required for snapshots and split GGUF; absent for single GGUF",
             "title": "Files"
           },
           "generation_defaults": {
@@ -21159,17 +22012,10 @@
                 "files": {
                   "type": "array",
                   "minItems": 1,
-                  "maxItems": 64,
+                  "maxItems": 512,
                   "items": {
                     "$ref": "#/components/schemas/LeaseModelFile"
                   }
-                }
-              }
-            },
-            "else": {
-              "properties": {
-                "files": {
-                  "type": "null"
                 }
               }
             }
@@ -21522,6 +22368,7 @@
             "default": "disabled",
             "enum": [
               "completed",
+              "partial",
               "disabled",
               "unavailable"
             ],
@@ -21562,10 +22409,86 @@
             ],
             "default": null,
             "title": "Message"
+          },
+          "searched": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Searched",
+            "type": "integer"
+          },
+          "inspected": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Inspected",
+            "type": "integer"
+          },
+          "accepted": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "failed": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "cached": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Cached",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
           }
         },
         "title": "LiveSearchStatus",
         "type": "object"
+      },
+      "LocalAgentAvailability": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "model_chat": {
+            "title": "Model Chat",
+            "type": "boolean"
+          },
+          "local_tools": {
+            "const": false,
+            "default": false,
+            "title": "Local Tools",
+            "type": "boolean"
+          },
+          "detail": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connected",
+          "model_chat",
+          "detail"
+        ],
+        "title": "LocalAgentAvailability",
+        "type": "object",
+        "examples": [
+          {
+            "connected": false,
+            "model_chat": false,
+            "local_tools": false,
+            "detail": "연결된 로컬 에이전트가 없습니다. LLM 파일·명령 도구 루프는 구현되어 있지 않습니다."
+          }
+        ]
       },
       "LogEntry": {
         "additionalProperties": false,
@@ -21784,7 +22707,7 @@
             "title": "Quantization"
           },
           "size_bytes": {
-            "maximum": 9223372036854775807,
+            "maximum": 274877906944,
             "minimum": 0,
             "title": "Size Bytes",
             "type": "integer"
@@ -21869,7 +22792,7 @@
                 "items": {
                   "$ref": "#/components/schemas/LeaseModelFile"
                 },
-                "maxItems": 64,
+                "maxItems": 512,
                 "minItems": 1,
                 "type": "array"
               },
@@ -21878,7 +22801,7 @@
               }
             ],
             "default": null,
-            "description": "Discovered MLX snapshots only; curated snapshots use pinned manifests",
+            "description": "Pinned discovered snapshot or complete split GGUF manifest",
             "title": "Files"
           },
           "generation_defaults": {
@@ -21968,7 +22891,7 @@
             "title": "Quantization"
           },
           "size_bytes": {
-            "maximum": 9223372036854775807,
+            "maximum": 274877906944,
             "minimum": 0,
             "title": "Size Bytes",
             "type": "integer"
@@ -22053,7 +22976,7 @@
                 "items": {
                   "$ref": "#/components/schemas/LeaseModelFile"
                 },
-                "maxItems": 64,
+                "maxItems": 512,
                 "minItems": 1,
                 "type": "array"
               },
@@ -22062,7 +22985,7 @@
               }
             ],
             "default": null,
-            "description": "Discovered MLX snapshots only; curated snapshots use pinned manifests",
+            "description": "Pinned discovered snapshot or complete split GGUF manifest",
             "title": "Files"
           },
           "generation_defaults": {
@@ -22558,6 +23481,13 @@
             },
             "title": "Benchmarks",
             "type": "array"
+          },
+          "coverage": {
+            "default": 0.0,
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Coverage",
+            "type": "number"
           }
         },
         "required": [
@@ -22578,7 +23508,7 @@
             "type": "string"
           },
           "input": {
-            "$ref": "#/components/schemas/RecommendationCreate"
+            "$ref": "#/components/schemas/HistoricalRecommendationInput"
           },
           "status": {
             "enum": [
@@ -22771,9 +23701,8 @@
             "type": "string"
           },
           "purpose": {
-            "default": "chat_ko",
+            "default": "chat",
             "enum": [
-              "chat_ko",
               "chat",
               "coding",
               "reasoning",
@@ -24597,6 +25526,39 @@
           }
         ]
       },
+      "TrainingAvailability": {
+        "additionalProperties": false,
+        "properties": {
+          "lora": {
+            "$ref": "#/components/schemas/WorkloadSupport"
+          },
+          "qlora": {
+            "$ref": "#/components/schemas/WorkloadSupport"
+          }
+        },
+        "required": [
+          "lora",
+          "qlora"
+        ],
+        "title": "TrainingAvailability",
+        "type": "object",
+        "examples": [
+          {
+            "lora": {
+              "available": false,
+              "reason": "training_not_measured",
+              "detail": "일치하는 학습 실측 설정이 없습니다.",
+              "candidate_count": 0
+            },
+            "qlora": {
+              "available": false,
+              "reason": "training_not_measured",
+              "detail": "일치하는 학습 실측 설정이 없습니다.",
+              "candidate_count": 0
+            }
+          }
+        ]
+      },
       "TrainingEvalResult": {
         "additionalProperties": false,
         "properties": {
@@ -24903,6 +25865,124 @@
         "examples": [
           {
             "user_id": "user-1"
+          }
+        ]
+      },
+      "WorkloadAvailability": {
+        "additionalProperties": false,
+        "properties": {
+          "host_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Host Id",
+            "type": "string"
+          },
+          "report_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Report Id",
+            "type": "string"
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dataset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "training": {
+            "$ref": "#/components/schemas/TrainingAvailability"
+          },
+          "local_agent": {
+            "$ref": "#/components/schemas/LocalAgentAvailability"
+          }
+        },
+        "required": [
+          "host_id",
+          "report_id",
+          "dataset",
+          "training",
+          "local_agent"
+        ],
+        "title": "WorkloadAvailability",
+        "type": "object",
+        "examples": [
+          {
+            "host_id": "host-1",
+            "report_id": "report-1",
+            "dataset": null,
+            "training": {
+              "lora": {
+                "available": false,
+                "reason": "dataset_unavailable",
+                "detail": "기본 데이터셋을 확인할 수 없습니다.",
+                "candidate_count": 0
+              },
+              "qlora": {
+                "available": false,
+                "reason": "dataset_unavailable",
+                "detail": "기본 데이터셋을 확인할 수 없습니다.",
+                "candidate_count": 0
+              }
+            },
+            "local_agent": {
+              "connected": false,
+              "model_chat": false,
+              "local_tools": false,
+              "detail": "로컬 에이전트 미연결. LLM 파일·명령 도구는 지원하지 않습니다."
+            }
+          }
+        ]
+      },
+      "WorkloadSupport": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "detail": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Detail",
+            "type": "string"
+          },
+          "candidate_count": {
+            "minimum": 0,
+            "title": "Candidate Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "reason",
+          "detail",
+          "candidate_count"
+        ],
+        "title": "WorkloadSupport",
+        "type": "object",
+        "examples": [
+          {
+            "available": false,
+            "reason": "training_not_measured",
+            "detail": "일치하는 학습 실측 설정이 없습니다. 학습 불가능 판정이 아닙니다.",
+            "candidate_count": 0
           }
         ]
       },

@@ -50,13 +50,13 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 
 ### 추정식 (`estimators`, C8)
 
-최상위 `estimators`(`version: estimate-v1`)는 같은 생성기가 같은 증적에서 맞춘 추정식이다. 측정하지 않은 카탈로그 모델(예: Hugging Face에서 가져온 모델, C6 `architecture` 필요)에 서버가 추정 option을 만들 때 쓴다(`backend/RECOMMENDATIONS.md`). 실측 option이 있는 모델에는 쓰지 않는다.
+최상위 `estimators`(`version: estimate-v1`)는 같은 생성기가 같은 증적에서 맞춘 추정식이다. C6 `architecture`가 있는 실행 가능 모델의 미측정 문맥에 서버가 메모리 option을 보충한다(`backend/RECOMMENDATIONS.md`). 유효한 동일 설정의 기존 실측은 보존하며 성능 수치가 없어도 메모리 적합성을 평가한다.
 
 | 값 | 내용 |
 | --- | --- |
-| `memory["<platform_id>/<backend>"]` | 필요량 = `weights_factor` × 파일 바이트 + `overhead_bytes` + `kv_factor` × KV 바이트/토큰 × 문맥. 그 플랫폼 option과 같은 측정(draft 없음)으로 맞춘 식, × `margin`(1.2) 후 `round_bytes`(0.5 GiB) 올림 |
-| `speed["<platform_id>/<backend>"]` | 생성 tok/s ~ 파일 바이트(`latency` / `bandwidth` / `power`), 그 플랫폼 실측 `speed`와 같은 `comparison_group`. 같은 장비 계열의 속도 실측이 없는 플랫폼은 없음 |
-| `quality` | 정답률 = `intercept` + `per_log_parameter` × ln(파라미터 수), [0, 1]. 실측 `quality`와 같은 `comparison_group` |
+| `memory["<platform_id>/<backend>"]` | 전체 파일 상주량 + attention KV + hybrid recurrent state + 보정 overhead. `margin`(1.2) 후 `round_bytes`(0.5 GiB) 올림. MoE도 전체 expert 파일을 사용하며 미확인 cache layout은 추측하지 않음 |
+| `speed["<platform_id>/<backend>"]` | 보정 범위의 dense·검증된 비트 설정에만 적용. MoE/hybrid·대형·미보정 FP4/IQ/Q2/Q3의 tok/s는 null |
+| `quality` | 보정 범위의 dense 모델에만 로그 파라미터 추정식을 적용. 전체 파라미터 크기를 MoE 품질 실측으로 바꾸지 않음 |
 | `validation` | 식마다 leave-one-model-out 오차(선택한 식과 다른 후보 식). 모든 행은 `docs/evidence/hw05/ESTIMATOR_VALIDATION.json` |
 
 식의 형태는 leave-one-out 평균 절대 오차가 가장 작은 것을 고른다. 근거(`reference`)는 검증 보고서다. 생성 시 spec의 `architectures`(`docs/evidence/hw05/MODEL_ARCHITECTURE.json`)와 `estimator_validation`이 필요하다.
@@ -69,18 +69,18 @@ Windows 네이티브는 HW-04 실행기가 지원하지 않아 option이 없습�
 
 |키|내용|
 |---|---|
-|`publishers`|형식별 검색 게시자. GGUF: ggml-org, Qwen, unsloth, bartowski, lmstudio-community와 원 개발사(google, microsoft, mistralai, ibm-granite, HuggingFaceTB, deepseek-ai). MLX: mlx-community, lmstudio-community|
+|`publishers`|형식별 명시적 허용 게시자. GGUF에는 검토한 NVFP4 변환 게시자 CodeFault·RecursiveSI도 포함하며 임의의 fork를 허용하지 않음|
 |`licenses`|허용 라이선스 태그(apache-2.0, mit, bsd-2-clause, bsd-3-clause)|
-|`quantizations`|GGUF 선호 순서(1.5B 미만은 Q8_0 우선)와 MLX `-4bit`/`-8bit` 규칙|
-|`max_artifact_bytes`|agent `MAX_ARTIFACT_BYTES`(48 GiB)와 같은 크기 상한|
-|`runtimes`|llama.cpp b12110·mlx-lm 0.32.2가 읽는 아키텍처 이름, MoE 계열, 제외 계열과 근거 URL|
+|`quantizations`|GGUF의 검증 가능한 양자화 대안. MLX는 이름 접미사가 아니라 config와 실제 safetensors의 mode/bits/group/scale을 검증|
+|`max_artifact_bytes`|모델 전체 256 GiB 상한. 런타임 archive의 48 GiB 상한과 별개이며 장비 메모리 적합성을 뜻하지 않음|
+|`runtimes`|고정 llama.cpp·mlx-lm의 아키텍처, MoE·hybrid cache layout, 제외 계열과 근거 URL|
 
-`architectures`와 재귀/하이브리드/diffusion 제외 목록은 고정 소스에서 생성합니다(`moe_architectures`, `non_generative`만 수동). 방법은 [`backend/MODEL_DISCOVERY.md`](../backend/MODEL_DISCOVERY.md).
+아키텍처 목록은 고정 소스에 근거하며 알려진 hybrid는 attention layer와 recurrent state를 별도로 계산합니다. 구체적인 생성·검증 절차와 분할 GGUF/NVFP4 경계는 [`backend/MODEL_DISCOVERY.md`](../backend/MODEL_DISCOVERY.md), [`backend/RECOMMENDATIONS.md`](../backend/RECOMMENDATIONS.md)를 참고합니다.
 
 ## 실시간 목적 추천과 HF 토큰 (C11/C12)
 
-추천 요청은 `purpose`(`chat_ko` 기본, `chat`, `coding`, `reasoning`, `docs`)와 `live_search`(기본 true)를 받습니다. 보고서의 실행 가능한 형식만 검색합니다(Apple: MLX 먼저, 그다음 GGUF; 나머지: GGUF). 형식별 `trendingScore`와 다운로드 전역 상위 80개씩을 조회한 뒤 허용 게시자만 엄격히 걸러 각 형식 최대 6개 저장소를 상세 확인합니다. 모든 게시자를 빠짐없이 조회하는 검색이나 전체 HF 순위가 아닌 제한 표본입니다. 성능 수치를 먼저 확인하고 수치가 없는 모델의 큰 파일은 읽지 않습니다. `live_search.status`와 `message`에서 완료·비활성·장애 및 이 범위를 확인합니다.
+추천은 `purpose`(`chat` 기본, `coding`, `reasoning`, `docs`)와 `live_search`(기본 true)를 받습니다. 대화는 한국어·일반 대화를 합친 하나의 용도이며 새 요청에 `chat_ko`를 쓰지 않습니다. 기존 이력의 `chat_ko` 입력은 읽기 전용으로 보존하고 다시 실행할 때만 새 `chat` 요청을 만듭니다. 공식 HF API에서 실행 가능한 형식의 다운로드·인기·목적·가용 메모리별 파라미터 구간·NVFP4/MXFP4 쿼리를 검색합니다. 목록당 최대 80개, 형식당 최대 64개 허용 저장소의 제한 표본이며 양자화·게시자 대안을 하나로 줄이지 않습니다. 품질·속도 수치가 없어도 검증된 파일과 메모리 근거가 있으면 후보입니다. `live_search.status`/카운터/`message`가 제한·부분 완료·장애를 표시하며 전체 HF 최적 모델을 보장하지 않습니다.
 
 토큰 없이 공개 모델을 검색할 수 있습니다. 필요하면 https://huggingface.co/join 에서 가입한 다음 Settings → Access Tokens(https://huggingface.co/settings/tokens) → New token → Read를 선택합니다. `.env`에 `HF_TOKEN=...`을 넣고 `docker compose up -d --force-recreate api`로 API 컨테이너를 재시작합니다. 공식 단계 확인: https://huggingface.co/docs/hub/security-tokens . 토큰은 서버의 HF 요청에만 쓰며 웹·agent에는 보내지 않습니다. 토큰이 있어도 gated·비허용 라이선스 모델은 제외합니다.
 
-실시간 수집은 25초 공유 기한과 개별 요청 최대 5초 제한을 적용하며 백오프 재시도를 하지 않습니다(이미 진행 중인 요청은 제한 시간까지 마무리하므로 종료에 최대 약 5초가 더 걸릴 수 있음). Leaderboard는 느린 원격 SQL API 대신 공식 1.1MB archived Parquet을 dataset revision·LFS SHA256으로 고정 검증해 DuckDB로 로컬 조회합니다(파일 4MiB 상한, 1 thread/64MB, 확장 자동 설치·로드 없음). 장애 시 부분 모델은 등록하지 않고 `unavailable`과 실패 단계/종류를 보여 주며 자체 실측 모델만 유지합니다. 수치 출처와 목적별 가중치는 [`backend/RECOMMENDATIONS.md`](../backend/RECOMMENDATIONS.md)를 참고하세요.
+공유 수집 기한은 90초이며 검색·메타데이터·성능 자료의 상한 있는 캐시는 최대 5분 유지합니다. 개별 요청 timeout과 이미 진행 중인 요청의 마무리 때문에 응답이 기한보다 조금 늦을 수 있습니다. 완료된 모델 검증은 `partial`에서도 보존·등록하고 선택적 성능 자료 장애로 지우지 않습니다. 리더보드는 공식 archived Parquet의 revision·LFS SHA256을 검증해 DuckDB로 조회합니다(4MiB 상한, 1 thread/64MB, 확장 자동 설치·로드 없음). 점수는 출처·비교군·벤치마크 집합이 같은 범위에서만 비교합니다. 사용자 최소 문맥은 유지하면서 큰 모델의 짧은 문맥과 작은 모델의 긴 문맥을 함께 남깁니다. 상세 근거는 [`backend/RECOMMENDATIONS.md`](../backend/RECOMMENDATIONS.md)에 있습니다.

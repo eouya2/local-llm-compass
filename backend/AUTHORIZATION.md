@@ -21,6 +21,8 @@
 | POST | /api/v1/hosts/{host_id}/diagnostics/{diagnostic_id}/cancel | user | owner | - |
 | POST | /api/v1/hosts/{host_id}/capabilities | agent | host_scope | - |
 | GET | /api/v1/hosts/{host_id}/capabilities/{report_id} | user | owner | - |
+| GET | /api/v1/hosts/{host_id}/workload-availability | user | owner_references | - |
+| GET | /api/v1/guidebook | user | self | - |
 | POST | /api/v1/hardware-snapshots | user | server_owner | - |
 | GET | /api/v1/hardware-snapshots/{snapshot_id} | user | owner | - |
 | GET | /api/v1/models | user | catalog | - |

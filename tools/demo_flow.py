@@ -258,6 +258,9 @@ def discover(api, args):
     found = api.post("/model-discovery", {"format": args.format, "query": args.query, "limit": args.limit,
                                           "report_id": report_id}, timeout=args.discovery_timeout)
     print(f"publishers: {', '.join(found['publishers'])}")
+    print(f"search: {found['status']}")
+    if found["errors"]:
+        print("incomplete: " + "; ".join(found["errors"]))
     for record in found["found"]:
         architecture, estimate = record.get("architecture") or {}, record.get("estimate") or {}
         parameters = architecture.get("parameters")

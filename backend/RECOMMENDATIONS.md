@@ -8,6 +8,18 @@ Refs #9, #52. 웹의 API 기준은 상대 경로 `/api/v1`이다. POST는 `Idemp
 
 llama.cpp 추론을 CPU와 GPU(Apple Metal, NVIDIA CUDA)에서, Apple Silicon에서는 MLX(mlx-lm) 추론도 추천한다. 각 후보의 `runtime`(`profile_id`, `backend`=cpu|metal|cuda|vulkan|mlx, `device_id`="cpu" 또는 보고서 장치 id)으로 GPU와 CPU를 구별한다. 순서는 MLX, llama.cpp GPU, CPU다. MLX는 `backend`="mlx", `backend_version`=mlx-lm 버전, 모델 `format`="mlx"이며 llama.cpp는 GGUF다. Vulkan에는 REC-07 runner가 없다. 학습은 config-v1의 `training`과 배치 크기를 손실 없이 보존한다. 실측이 없는 플랫폼/런타임은 `training_not_measured`로 제외한다. 호스트 보고서는 관측 출처와 범위를 그대로 저장한다.
 
+## 실행 전 작업 가용성 (읽기 전용)
+
+`GET /api/v1/hosts/{host_id}/workload-availability?report_id=...`는 소유 사용자만 조회하며 추천과 같은 최신·신선 보고서 검사를 적용한다(타인/다른 host의 보고서는 404, 이전·만료 보고서는 409). 추천 snapshot·멱등 기록·작업·계획·동의를 만들거나 모델 검색·다운로드를 하지 않는다.
+
+응답은 `host_id`, `report_id`, `dataset`, `training.{lora,qlora}`, `local_agent`다. 학습 항목은 `{available,reason,detail,candidate_count}`이며, `available:true`는 기본 `compass-ko-sample-v1`의 단일 활성 revision과 실제 제공 파일을 확인하고 현재 활성·무게이트 카탈로그/고정 런타임으로 **기존 measured-only 선택기와 출력 검증에서 선택된 후보가 있을 때만** 반환한다. 기본 최소 문맥은 터미널 학습 진입과 같은 256 토큰이며 모델·배치·rank·학습 설정·데이터 checksum·runtime bundle·장치 일치 및 메모리 예산 검사는 원래 admission 정책을 그대로 따른다. 설치 완료나 학습 성공 보증이 아니며 실행 직전에 추천·계획·동의가 다시 필요하다.
+
+`reason`은 관측 부족(`training_information_missing`), 적용 런타임 없음(`training_runtime_unavailable`), 기본 데이터/모델 카탈로그 없음(`dataset_unavailable`/`training_catalog_unavailable`), 근거·엔진 설정 이용 불가(`training_evidence_unavailable`), 실측 후보 없음(`training_not_measured`), 실측 메모리 예산 초과(`insufficient_resources`)를 구별한다. 미실측·현재 미지원은 장비가 본질적으로 학습할 수 없다는 뜻이 아니다. 학습 적합성과 에이전트 연결 여부는 별개다.
+
+`local_agent.connected`는 기존 호스트 API와 같은 heartbeat·활성 agent·유효하고 철회되지 않은 access credential 조건이다. `model_chat`는 연결된 agent와 적용 가능한 추론 런타임이 있다는 뜻이지 모델이 이미 올라와 있다는 뜻이 아니다. `local_tools`는 항상 false다. 현재 제품은 실행·진단 에이전트이며 모델에 로컬 파일 읽기·명령 실행 도구를 제공하는 LLM 도구 루프는 구현되어 있지 않다.
+
+`GET /api/v1/guidebook`는 인증된 사용자가 모델·진단 없이 읽는 한국어 안내서다. `{schema_version:"guidebook-v1",title,chapters:[{chapter_id,title,markdown}]}`를 반환하며 추천이나 작업을 생성하지 않는다.
+
 ## 추천 엔진 연결
 
 백엔드는 #69의 `rec08_selector.recommend_with_trace(request, catalog, platforms)`를 호출한다. 로컬 Python 환경에서 저장소 루트 기준 `python -m pip install ./recommendation`으로 선택기를 설치한다. 소스 트리 밖에서 실행할 때는 `REC08_PLATFORMS_PATH`에 REC-06 카탈로그 파일 경로를 지정하고 같은 디렉터리의 LICENSE 사본을 함께 제공한다. 선택기 모듈이 없거나 지정한 설정을 읽거나 검증할 수 없으면 503을 반환한다.
@@ -49,13 +61,12 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 
 ## 측정하지 않은 모델의 추정 (C8, `evidence`)
 
-`REC08_CPU_INPUTS`의 선택 `estimators`(`estimate-v1`, `tools/build_rec08_cpu_inputs.py`가 같은 HW-05 증적에서 맞춤; 식과 leave-one-out 검증은 `docs/evidence/hw05/MODEL_MATRIX.ko.md`)가 있으면, 대상 런타임 형식의 활성 카탈로그 모델 중 C6 `architecture`(`parameters`, `layers`, `kv_heads`, `head_dim`, `context_length`, `bits_per_weight`)가 있고 그 플랫폼·`backend`의 REC08 option이 하나도 없는 모델에 option을 만든다(`recommendation_adapter.synthesize`). 실측 option이 있는 모델은 그 플랫폼·런타임에서 항상 실측만 쓴다. 이 런타임의 실측 option이 없는 플랫폼에는 만들지 않는다.
+`REC08_CPU_INPUTS`의 선택 `estimators`(`estimate-v1`, `tools/build_rec08_cpu_inputs.py`가 같은 HW-05 증적에서 맞춤; 식과 leave-one-out 검증은 `docs/evidence/hw05/MODEL_MATRIX.ko.md`)가 있으면, 대상 런타임 형식의 활성 모델에 메모리 추정 option을 만든다(`recommendation_adapter.synthesize`). 같은 모델·revision·checksum·런타임·문맥·배치에 유효한 기존 option이 있으면 보존하고, 실측이 없는 문맥만 보충한다. 품질·속도 수치의 유무는 메모리 추정 자격과 무관하다. 이 런타임의 실측 보정 근거가 전혀 없는 플랫폼에는 만들지 않는다.
 
-- 문맥: 2048/8192/16384/32768 중 모델 기본 문맥(최대 32768) 이하. `max_context_tokens`도 같은 상한.
-- 메모리: `memory["<platform_id>/<backend>"]` 식(파일 크기 → 필요량 + KV 바이트/토큰 × 문맥, KV = 2 × layers × kv_heads × head_dim × 2) × 1.2를 0.5 GiB로 올린 값, `memory_confidence: low`.
-- 속도: 그 플랫폼 장비 계열의 속도 실측이 있으면(`speed["<platform_id>/<backend>"]`) 실측과 **같은 비교군**의 tok/s, `estimated: true`. 실측 option에도 속도가 없는 플랫폼(NVIDIA 외장 GPU)은 없다.
-- 품질: 파라미터 수의 로그 추세로 계산한 정답률(실측과 같은 평가 비교군), `estimated: true`. Qwen3 실측으로 맞춘 추세라 다른 계열에는 검증되지 않은 추정이다.
-- 근거: `platform_conditions`·유효기간은 그 플랫폼·런타임의 실측 option을 그대로 쓰고 모델의 Hugging Face URL(없으면 `source`)을 더한다. speculative는 붙이지 않는다. 대상에 추정 option이 섞이면 `quality_rank`/`speed_rank`를 그 대상의 모든 모델에 대해 생성기와 같은 규칙(파일 크기 내림/오름)으로 다시 매긴다.
+- 문맥: 2048/8192/16384/32768, 사용자가 요구한 최솟값과 모델 native ceiling(최대 32768)을 포함한다. 최솟값은 hard constraint이며 더 짧은 설정으로 낮추지 않는다.
+- 메모리: 파일 전체 상주량 + attention KV + recurrent state + 보정 overhead에 여유를 적용하고 0.5 GiB로 올린다. attention KV는 `2 × attention_layers × kv_heads × head_dim × 2` 바이트/토큰이며 hybrid는 attention layer 수와 별도 recurrent state를 사용한다. MoE도 모든 expert의 파일 바이트가 필요하다. 알 수 없는 hybrid cache layout을 dense attention으로 대체하지 않는다.
+- 속도·품질: 보정 표본 범위 안의 dense 모델(0.6–14B, 검증된 비트 설정)에만 기존 추정식을 적용한다. MoE·hybrid·대형 모델·미보정 FP4/IQ/Q2/Q3 등은 `null`로 남긴다. 활성 파라미터 비율을 파일 크기에 곱해 임의의 MoE tok/s를 만들지 않는다.
+- 근거: `platform_conditions`·유효기간은 유효한 보정 option에서 받고 모델의 Hugging Face URL을 더한다. speculative는 붙이지 않는다. 자원 적합성과 실행 성공·품질·속도 검증은 다른 주장이다.
 
 실측값과 추정값은 같은 단위·비교군이면 함께 정렬된다. 추천 응답의 모든 후보에는 `evidence: {memory: "measured"|"estimated", memory_basis: "measured"|"extrapolated"|"borrowed"|"fitted"|null, speed: "measured"|"estimated"|null, quality: …}`가 있고(값이 없으면 null, 추정 도입 전에 저장된 추천은 `evidence` 자체가 null, 출처 구분 전에 저장된 추천은 `memory_basis`가 null), reasons는 추정값을 쓴 경우 그 사실을 밝힌다. 대상별 근거 출처는 `engine_decision.rec08.targets[].evidence`에 보존한다.
 
@@ -75,33 +86,34 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 
 ## 목적별 실시간 추천 (C11)
 
-`RecommendationCreate`의 `purpose`는 `chat_ko`(기본), `chat`, `coding`, `reasoning`, `docs`이고 `live_search`는 기본 true다. 위의 기본 엔진 순서는 비교 가능한 실측이 없을 때의 선호다. 같은 HW-05 장비·프롬프트·생성 토큰 수의 tok/s가 있으면 speed 우선순위는 실제 속도를 엔진 사이에서도 비교하며, quality는 같은 모델·문맥의 엔진 중 실측이 빠른 것을 먼저 둔다. MLX가 항상 더 빠르다는 가정은 하지 않는다.
+`RecommendationCreate`의 `purpose`는 한국어·일반 대화를 합친 `chat`(기본), `coding`, `reasoning`, `docs`이고 `live_search`는 기본 true다. 새 요청의 `chat_ko`는 거부한다. 저장된 과거 응답의 `input`은 읽기 전용 `HistoricalRecommendationInput`으로 당시의 `chat_ko`를 그대로 읽으며 snapshot·동의 digest를 고쳐 쓰지 않는다. 위의 기본 엔진 순서는 비교 가능한 실측이 없을 때의 선호다. 같은 HW-05 장비·프롬프트·생성 토큰 수의 tok/s가 있으면 speed 우선순위는 실제 속도를 엔진 사이에서도 비교하며, quality는 같은 모델·문맥의 엔진 중 실측이 빠른 것을 먼저 둔다. MLX가 항상 더 빠르다는 가정은 하지 않는다.
 
-검색은 형식별 `trendingScore`와 다운로드 전역 상위 80개씩을 한 번씩 조회한 다음 허용 게시자만 엄격히 필터링한다(Apple의 MLX+GGUF는 총 4회 목록 요청). Apple은 실행 가능한 MLX를 먼저, 이후 GGUF를 찾는다. 목적 쿼리는 대화/문서 `instruct`, 코딩 `coder`, 추론 `reasoning`이다. 형식마다 최대 6개 저장소를 확인하는 제한 표본이며 모든 허용 게시자의 완전 탐색이 아니다.
+공식 Hugging Face API에서 형식별 다운로드·인기·목적 쿼리와 가용 메모리별 파라미터 구간(0–8/8–32/32–80/80–200/200–600B), `nvfp4`/`mxfp4` 쿼리를 수집한다. 구간 상한은 메모리 기반 검색 envelope이며 적합 판정은 실제 파일 크기와 cache 추정으로 다시 한다. 각 목록은 최대 80개, 허용 게시자 저장소는 형식당 최대 64개를 계열별로 분산 검사한다. MLX 이름의 4bit/8bit 접미사를 요구하지 않으며 같은 모델의 양자화·게시자·GGUF/MLX 대안을 제거하지 않는다. 제한 표본이지 HF 전체 탐색은 아니다.
 
-메타데이터는 요청 안에서 공유한다. 느린 datasets-server SQL/filter 대신 공식 archived leaderboard의 고정 revision Parquet(현재 약 1.1MB, 상한 4MiB)을 한 번 받아 LFS SHA256 검증 후 로컬 DuckDB로 조회한다(1 thread, 메모리 64MB, 매개변수화한 로컬 파일 조회만 허용, 확장 자동 설치·로드 비활성). 수치 없는 모델은 큰 토크나이저/GGUF 파일을 읽기 전에 제외한다. 수치가 확인된 새 레코드는 동일한 라이선스·아키텍처·파일 해시 검증 후 자동 등록하므로 바로 설치 계획을 만들 수 있다. 기존 수동 검색/가져오기 API는 유지한다.
+검색·모델 메타데이터·성능 자료는 5분 TTL의 상한 있는 프로세스 캐시를 쓴다. 정책 변경은 모델 캐시 키에 반영하며 미완료 저장소나 오류를 성공으로 캐시하지 않는다. 파일·라이선스·아키텍처·해시 검증을 마친 모델은 성능 수치가 없어도 등록한다. 선택적 카드/리더보드 장애는 실행 가능한 모델을 지우지 않는다. 리더보드는 공식 archived Parquet의 고정 revision·LFS SHA256 검증 후 로컬 DuckDB로 조회한다(4MiB 상한, 1 thread/64MB, 확장 자동 설치·로드 없음). 기존 수동 검색/가져오기 API도 유지한다.
 
 모든 후보는 `source: curated|live`, `metrics[]`, `purpose_score`를 포함한다. metric은 `{benchmark,value(0..1),source,url,comparison_group}`이다. `source`는 정확한 파일의 자체 실측 `measured`, 같은 평가 하네스의 HF Open LLM Leaderboard v2 행 `leaderboard`, 모델 카드의 자기보고 표 `model_card`를 구별한다. 자체 실측의 `global_mmlu_ko_en`은 한국어만의 정확도가 아니라 ko200+en200 혼합 정확도다. 출처나 평가 조건이 다른 수치를 하나의 평균에 섞지 않는다. leaderboard는 base repo가 정확히 일치하는 Original·unflagged·unmerged 행에서 bf16을 우선하고 없으면 fp16을 사용하며, 같은 정밀도의 최신 제출일에 행이 둘 이상이면 모호하므로 제외한다. Raw 정확도(0..1)와 보정 점수(0..100)는 별도 비교군이고 정밀도가 달라도 비교군이 다르다. 보관된 과거 평가이므로 최신 revision/양자화 파일의 재측정으로 해석하면 안 된다.
 
 카드 파서는 알려진 벤치마크의 숫자와 해당 모델 이름이 정확히 대응하는 행/열만 읽는다. 이미지·산문·코드·추정 컬럼·중복 셀·스케일 불명확한 0..1 숫자는 읽지 않는다. HumanEval+와 HumanEval, GPQA Diamond와 GPQA 등 변형을 합치지 않는다. 표마다 별도 비교군이므로 서로 다른 카드/표의 실험 설정을 같다고 가정하지 않는다. base_model은 허용 게시자의 단일 repo ID만 허용하며 링크나 remote code를 실행하지 않는다.
 
-목적 점수는 해당 비교군에서 확인한 벤치마크만으로 가중 평균한다. 가중치는 다음과 같으며 누락된 항목은 분모에서도 제외한다. `purpose_score.benchmarks`는 실제 범위다. 없는 수치를 0점이나 목적 적합도로 만들어 채우지 않는다.
+목적 점수는 해당 비교군에서 확인한 벤치마크만으로 가중 평균한다. 누락 항목은 분모에서도 제외하며 `purpose_score.coverage`는 전체 목적 가중치 중 확인된 비율이다. `purpose_score.benchmarks`는 실제 범위이며, 적은 범위의 높은 점수를 완전한 평가와 같은 근거로 해석하지 않는다. 없는 수치는 0점이나 목적 적합도로 채우지 않는다.
 
 | 목적 | 벤치마크: 가중치 |
 | --- | --- |
-| chat | IFEval:3, MMLU-PRO:2, BBH:2 |
-| chat_ko | chat 항목 + KMMLU:3, 자체 Global-MMLU ko+en:3 |
+| chat (한국어·일반 대화) | IFEval:3, MMLU-PRO:2, BBH:2, KMMLU:3, 자체 Global-MMLU ko+en:3 |
 | coding | HumanEval:3, MBPP:2, LiveCodeBench:3, BBH:1 |
 | reasoning | MATH Lvl 5:3, GPQA:3, GSM8K:2, MATH:2 |
 | docs | IFEval:3, MUSR:2, MMLU-PRO:2 |
 
-quality 정렬은 출처·설정·실제 벤치마크 범위가 모두 같은 비교군 중 가장 많은 모델을 포함한 군을 우선한다(동률: 자체 실측, leaderboard, 카드 순). 다른 군은 그 점수와 직접 비교하지 않고 기존 REC-08 품질 근거/추정 순서를 유지한다. 관련 벤치마크가 없으면 `purpose_score:null`일 수 있다. 성능 수치 자체가 없으면 `no_performance_figures`로 제외한다. 다른 목적의 자체 실측만 있더라도 수치 보유 모델로는 남지만, 그 수치를 코딩/추론 점수로 바꾸지는 않는다.
+quality 정렬은 목적 가중치 coverage와 출처를 이용해 후보의 참고 점수를 고르되, **출처·comparison_group·벤치마크 집합이 모두 같은 후보끼리만** 점수를 비교한다. raw와 정규화 점수도 다른 비교군이다. 비교군 사이의 숫자로 전역 우열을 만들지 않는다. 비교 불가·미측정 후보의 순서는 전체 파라미터·비트·문맥 등의 용량 대안에 따른 불확실한 tie-break이며 품질 실측 순위가 아니다(`matched_setup_partial_order_capacity_tiebreak`). GPU 후보를 CPU보다 먼저 둔다. `purpose_score:null`인 모델도 메모리·런타임 조건을 만족하면 남긴다.
 
-응답의 `exclusions`는 `{model_id|null,repo|null,reason,backend|null,detail|null}`이고, `notices`는 사용자에게 보여 줄 안내다. `live_search`는 `{status:completed|disabled|unavailable,formats,fetched_at|null,message|null}`로 검색 범위와 장애를 드러낸다. HF 장애/요청 기한 초과 때 부분 등록 없이 자체 실측 모델만 사용한다. 토큰은 선택 `HF_TOKEN`이며 가입/발급/서버 재시작 절차는 [`config/README.ko.md`](../config/README.ko.md)에 있다. 비교를 위한 사용자 PC 추론은 하지 않는다.
+응답의 `exclusions`는 `{model_id|null,repo|null,reason,backend|null,detail|null}`이다. `live_search`는 `{status:completed|partial|disabled|unavailable,formats,fetched_at|null,message|null,searched,inspected,accepted,failed,cached,truncated}`로 제한 범위와 누락을 드러낸다. 일부 저장소·선택적 성능 자료가 실패하면 `partial`과 완전히 검증된 결과를 함께 보존한다. `completed`도 제한 표본의 완료이지 전체 HF 탐색을 뜻하지 않는다. 토큰은 선택 `HF_TOKEN`이며 공개·ungated 모델은 키 없이 검색한다([설정](../config/README.ko.md)). 추천을 위해 사용자 PC에서 모델 추론을 몰래 실행하지 않는다.
+
+메모리 때문에 모든 최소 문맥 충족 설정이 제외된 모델은 runtime backend별로 `insufficient_resources`와 최소 예상 필요량·실제 예산을 남긴다. TUI 안내에는 최대 5건을 표시하며 전체 세부 사항은 응답 `exclusions`에 있다. 보정 표본 밖의 대형 MoE·새 양자화는 보수적 추정이므로 이 제외를 실제 실행 불가의 증명으로 표현하지 않는다.
 
 ### 수집과 DB 잠금의 경계
 
-추론 추천은 짧은 사전 트랜잭션에서 기존 멱등 응답을 확인하고 소유한 최신 보고서·활성 카탈로그를 캡처한 뒤 트랜잭션을 닫는다. HF 검색·모델 카드·archive·파일 헤더 수집은 DB connection이나 host/user 잠금을 보유하지 않은 상태에서 실행한다. 25초 수집 기한과 출처/체크섬 검증은 그대로다. 따라서 수집 중에도 runner의 진단 polling과 heartbeat를 처리할 수 있다.
+추론 추천은 짧은 사전 트랜잭션에서 기존 멱등 응답을 확인하고 소유한 최신 보고서·활성 카탈로그를 캡처한 뒤 닫는다. HF 검색·모델 카드·archive·파일 헤더 수집은 DB connection이나 host/user 잠금 없이 수행하며 공유 기한은 90초다. 수집 중에도 runner 진단 polling과 heartbeat를 처리한다.
 
 수집 후 짧은 최종 트랜잭션에서 활성 사용자·호스트 소유권·최신 보고서의 동일성과 신선도·카탈로그 동일성·멱등 키를 다시 확인한 다음, 발견 모델 등록과 추천 snapshot/응답 저장을 한 번에 commit한다. 보고서 또는 카탈로그가 바뀌면 409이며 새 모델·추천·멱등 응답을 부분 저장하지 않는다. 실패를 피하려고 보고서 검증이나 잠금 timeout을 완화하지 않는다.
 
@@ -109,6 +121,21 @@ quality 정렬은 출처·설정·실제 벤치마크 범위가 모두 같은 �
 
 ## 대화 문맥과 샘플링 (C12)
 
-대화 목적은 먼저 최소 16,384 토큰을 요구하고 실제 메모리 예산에 맞지 않으면 최소 8,192를 재평가한다. 이마저 불가능하면 사용자가 명시한 최솟값(미지정이면 2,048)까지 낮출 수 있지만 `notices`에 짧은 대화만 가능하고 긴 대화는 지원되지 않음을 명시한다. 명시한 최솟값보다 낮추지 않는다. 자원 부족을 숨기거나 작은 모델을 일괄 거절하지 않는다. 문맥은 메모리·모델 native limit·근거 옵션을 통과한 실제 후보 값이다.
+사용자가 확인한 최솟값(미지정이면 2,048)은 그대로 지키며 16,384 확보 여부를 전체 후보의 입장 조건으로 삼지 않는다. 따라서 작은 모델의 긴 문맥과 큰 모델의 8,192 등 짧은 문맥 대안을 함께 보여 준다. 권장 문맥보다 짧은 설정은 안내로 구별하며 모든 후보의 문맥이 짧다고 주장하지 않는다. 각 설정은 실제 메모리·모델 native limit·근거 검사를 통과해야 한다.
 
 `JobInput.max_tokens` 기본값은 1,024이며 대화에서는 처음 입력과 후속 메시지 모두 문맥의 1/4 이하로 제한한다. `generation_defaults`는 모델의 공식 generation_config 또는 허용 base repo에서 읽은 데이터다. Qwen3 비생각 모드는 카드의 0.7/0.8/20/0을 쓴다. 잘못되거나 미지원인 선택 설정은 생략하며 top_k=0, 양수 repetition_penalty(1 미만 포함)는 보존한다. 공식 설정이 없으면 `generation_defaults:null`과 이유에서 런타임 기본 프리셋임을 표시한다. 이를 모델별 '최적' 설정이나 품질 검증으로 표현하지 않는다.
+
+## 대형 아티팩트와 FP4 실행 경계
+
+모델은 전체 256 GiB·최대 512파일, 런타임 archive는 기존 48 GiB로 각각 제한한다. 이 상한이 장비 RAM/VRAM 적합성을 뜻하지 않는다. 분할 GGUF는 전체 shard 집합의 고정 revision·경로·크기·SHA256을 canonical manifest digest로 묶고, 계획·동의·배정·다운로드·실행까지 같은 집합을 사용한다. shard 원래 이름을 유지하고 첫 shard를 실행기에 넘기며 모든 파일의 변조를 검사한다. 단일 GGUF는 기존 직접 URL·파일 SHA256을 유지한다. DB migration `0014_model_file_sets`가 GGUF/MLX/safetensors-snapshot의 파일 집합을 허용한다.
+
+| 형식 | 현재 실행 경계 |
+| --- | --- |
+| GGUF NVFP4 | 고정 llama.cpp b12110의 CPU/CUDA 경로. Metal은 tensor type 40 또는 NVFP4 quantization이면 후보에서 제외 |
+| GGUF MXFP4 | 고정 llama.cpp가 해석하는 별도 형식. NVFP4와 동일하게 취급하지 않음 |
+| MLX NVFP4/MXFP4/MXFP8 | 고정 mlx-lm/MLX가 읽는 실제 quantization metadata·group size·scale dtype을 검증하는 별도 MLX snapshot 경로 |
+| NVIDIA ModelOpt NVFP4 safetensors | TensorRT-LLM/vLLM용 snapshot을 llama.cpp 모델이라고 실행하지 않음. 해당 실행기는 현재 제품에 없음 |
+
+NVFP4라는 이름만으로 Blackwell W4A4 Tensor Core 성능을 보장하지 않는다. W4A16 변환·혼합 tensor·커널·장치 조건이 다르며, 검증하지 않은 FP4 tok/s나 품질 수치는 만들지 않는다. GB10은 SM 12.1이고 RTX 5090 계열과 SM 번호가 다르다. 지원 소스와 실제 장비 실행 검증은 별개다.
+
+공식 근거: [고정 GGUF 타입](https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/ggml/include/ggml.h#L391-L436), [Metal NVFP4 제외](https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/ggml/src/ggml-metal/ggml-metal-device.m#L1513-L1524), [MLX quantize](https://ml-explore.github.io/mlx/build/html/python/_autosummary/mlx.core.quantize.html), [NVIDIA Spark NVFP4 recipe](https://build.nvidia.com/spark/nvfp4-quantization/instructions), [CUDA GPU compute capability](https://developer.nvidia.com/cuda-gpus).

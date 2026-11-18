@@ -63,7 +63,8 @@ def record_files(record):
         return None
     try:
         files = [m.LeaseModelFile.model_validate(item).model_dump() for item in record["files"]]
-    except ValueError:
+        m.LeaseModel.model_validate({key: record[key] for key in LEASE_FIELDS} | {"files": files})
+    except (ValueError, TypeError, KeyError):
         return None
     entry = {"repo": match.group(1), "revision": record["revision"], "files": files}
     if (digest(entry) != record["checksum"] or sum(item["size_bytes"] for item in files) != record["size_bytes"]
@@ -88,9 +89,9 @@ def files_for(record, manifests=None):
 
 
 def dispatchable(record):
-    """Single GGUF file or a separately pinned MLX/native safetensors snapshot."""
-    return record["format"] == "gguf" or (
-        record["format"] in {"mlx", "safetensors-snapshot"} and files_for(record) is not None)
+    """A genuine single GGUF file, complete split GGUF, or pinned safetensors snapshot."""
+    return ((record["format"] == "gguf" and not record.get("files")) or (
+        record["format"] in {"gguf", "mlx", "safetensors-snapshot"} and files_for(record) is not None))
 
 
 def lease_model(record):
@@ -99,7 +100,7 @@ def lease_model(record):
     value = {key: record[key] for key in LEASE_FIELDS}
     if record.get("generation_defaults") is not None:
         value["generation_defaults"] = record["generation_defaults"]
-    if value["format"] in {"mlx", "safetensors-snapshot"}:
+    if value["format"] in {"mlx", "safetensors-snapshot"} or record.get("files") is not None:
         files = files_for(record)
         if files is None:
             raise ValueError("Snapshot model has no matching pinned manifest")

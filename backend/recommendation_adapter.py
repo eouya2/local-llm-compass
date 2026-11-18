@@ -5,11 +5,11 @@ first, then the platform's CPU target. Every target's request, catalog and trace
 target that cannot be measured is skipped with a recorded reason and never blocks the CPU result.
 A target only considers catalog models of the format its runtime executes (MLX: mlx, llama.cpp: gguf).
 
-C8: a catalog model of the target's format with `architecture` but no REC08 option for a platform and
-backend gets options synthesized from the inputs' `estimators` (fitted on the same HW-05 evidence):
-estimated memory (`low`), and speed/quality in the measured comparison groups marked `estimated`.
-Measured options always win for a model they cover; a platform/runtime without any measured option
-gets nothing synthesized.
+C8: catalog models get missing context options from the inputs' memory estimators and current runtime
+calibration templates, independently of model performance figures. Exact measured configurations win;
+stale or mismatched evidence never suppresses an estimate. Hybrid caches require their actual attention
+layer count and recurrent state size; unknown cache layouts are reported rather than fitted as dense.
+Speed/quality fits are limited to the dense calibration range and otherwise remain explicitly unknown.
 """
 from datetime import date
 from functools import lru_cache
@@ -40,6 +40,17 @@ SPECULATIVE_RUNTIMES = frozenset({"mlx", "cpu", "metal", "cuda", "vulkan"})
 # C8: contexts synthesized for estimated options (up to the model's native context and the option limit).
 ESTIMATED_CONTEXTS = (2048, 8192, 16384, 32768)
 MAX_OPTION_CONTEXT = 32768
+# Parameter/bit range of the dense HW-05 calibration records in examples/demo-models.json.
+DENSE_PARAMETER_RANGE = (596_049_920, 14_768_307_200)
+DENSE_BITS_RANGE = (4.0, 9.0)
+
+
+def quantization_backend_problem(record, backend):
+    # The pinned llama.cpp loader knows NVFP4, but its Metal backend has no NVFP4 kernels.
+    if backend == "metal" and (40 in (record.get("architecture") or {}).get("tensor_types", [])
+                               or str(record.get("quantization") or "").upper() == "NVFP4"):
+        return "quantization_backend_unsupported"
+    return None
 
 
 class InputSpeed(m.Contract):
@@ -376,11 +387,14 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     candidates, evidence, grants, dropped, sources = [], [], {}, [], {}
     configuration_backend, model_format = engine(runtime)
     # A runtime only runs its own model format: MLX snapshots on MLX, GGUF files on llama.cpp.
-    permitted = request.get("performance_model_ids")
+    unsupported = [{"model_id": record["model_id"], "reason": reason, "backend": backend,
+                    "detail": "고정 llama.cpp Metal 런타임은 NVFP4를 지원하지 않습니다. CPU/CUDA 대안을 확인하세요."}
+                   for record in models if record["format"] == model_format
+                   and (reason := quantization_backend_problem(record, backend)) is not None]
+    if unsupported:
+        entry["runtime_exclusions"] = unsupported
     records = {(record["model_id"], record["revision"], record["checksum"]): record for record in models
-               if record["format"] == model_format
-               and (request["workload"] != "inference"
-                    or permitted is None or record["model_id"] in permitted)}
+               if record["format"] == model_format and quantization_backend_problem(record, backend) is None}
     workload = request["workload"]
     training_request = workload in ("lora", "qlora")
     if training_request:
@@ -390,9 +404,8 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             "unmeasured_configuration": "not_evaluated_without_an_exact_measured_run_plan",
         }
     calculations = {}
-    measured_options = [option for option in inputs.options
-                        if (option.model_id, option.model_revision, option.model_checksum) in records
-                        and option.backend == backend and option.runtime_checksum == runtime["checksum"]
+    calibration_options = [option for option in inputs.options
+                        if option.backend == backend and option.runtime_checksum == runtime["checksum"]
                         and option.platform_id in platform_ids
                         and same_cpu(option.cpu_model, cpu_model)
                         and (option.cuda_inference_device is None
@@ -400,19 +413,37 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                         and option.collected <= evidence_as_of <= option.expires
                         and (option.training.workload if option.training else "inference") == workload
                         and (option.training is None or option.training.dataset_revision == request.get("dataset_revision"))
+                        and (not training_request
+                             or (option.model_id, option.model_revision, option.model_checksum) in records)
                         and (not training_request or (
                             option.speculative is None and option.cpu_model is not None
                             and option.training.num_layers == 8 and option.training.lora_rank == 8
                             and option.batch_size == 2
                             and ((runtime["name"] == "mlx-lm"
-                                  and records[(option.model_id, option.model_revision, option.model_checksum)]["quantization"]
-                                      == ("8bit" if workload == "lora" else "4bit"))
+                                  and records.get((option.model_id, option.model_revision, option.model_checksum), {}).get(
+                                      "quantization") == ("8bit" if workload == "lora" else "4bit"))
                                  or (runtime["name"] == "pytorch"
                                      and cuda_measurement_matches(option, runtime, request,
                                          records[(option.model_id, option.model_revision, option.model_checksum)],
                                          report, selection)))))
+                        and option.context_tokens <= option.max_context_tokens
                         and (training_request or option.batch_size == min(option.context_tokens, 512))]
-    estimated_options = [] if training_request else synthesize(inputs, records.values(), backend, measured_options)
+    measured_options = [option for option in calibration_options
+                        if (option.model_id, option.model_revision, option.model_checksum) in records
+                        and (not training_request or option.training is not None)
+                        and option.context_tokens <= (
+                            (records[(option.model_id, option.model_revision, option.model_checksum)].get("architecture")
+                             or {}).get("context_length", option.max_context_tokens))]
+    measured_ids = {option.model_id for option in measured_options}
+    unknown = [{"model_id": record["model_id"], "reason": "memory_estimate_unknown"}
+               for record in records.values() if record["model_id"] not in measured_ids
+               and record.get("architecture") is not None
+               and (architecture_of(record) is None or cache_layout(architecture_of(record)) is None)
+               ] if not training_request else []
+    if unknown:
+        entry["estimate_unknown"] = unknown
+    estimated_options = [] if training_request else synthesize(
+        inputs, records.values(), backend, calibration_options, request["min_context_tokens"], measured_options)
     options = [(option, False) for option in measured_options] + [(option, True) for option in estimated_options]
     if estimated_options:
         options = with_policy_ranks(options, records)
@@ -480,8 +511,9 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         if gpu:
             return entry | {"status": "skipped", "reason": "no_option_evidence"}, None
         response = NeedsInformation(**identity, status="needs_information",
-            missing_fields=["exact_cpu_model_evidence"],
-            question="현재 플랫폼·런타임에 맞는 모델 근거를 확인해 주세요.").model_dump(mode="json")
+            missing_fields=["model_cache_layout"] if unknown else ["exact_cpu_model_evidence"],
+            question="모델 캐시 구조·상태 크기 근거를 확인해 주세요." if unknown else
+                     "현재 플랫폼·런타임에 맞는 모델 근거를 확인해 주세요.").model_dump(mode="json")
         return entry | {"status": "needs_information", "response": response}, response
     snapshot = selector.CatalogSnapshot(revision=identity["catalog_revision"], placeholder=False,
         evidence_as_of=evidence_as_of, target=target, candidates=candidates, evidence=evidence)
@@ -496,6 +528,13 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     }))
     result = selector.recommend_with_trace(engine_request, snapshot, platforms)
     response = result.response.model_dump(mode="json")
+    if not training_request and response["status"] == "ready":
+        for choice in (response["selected"], *response["alternatives"]):
+            provenance = sources[choice["candidate_id"]]
+            if provenance["speed"] is None:
+                choice["reasons"].append("이 모델·양자화의 생성 속도는 검증된 추정 범위 밖이거나 실측 근거가 없어 알 수 없습니다.")
+            if provenance["quality"] is None:
+                choice["reasons"].append("이 모델·양자화의 품질은 검증된 추정 범위 밖이거나 평가 근거가 없어 알 수 없습니다.")
     if training_request and response["status"] == "no_candidates" and any(
             "memory_exceeds_budget" in item["rules"] for item in result.trace["candidates"]):
         response["reasons"].insert(0, "insufficient_resources: 실측 학습 메모리가 이 장치의 가용 예산을 초과합니다.")
@@ -506,69 +545,114 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
 
 
 def architecture_of(record):
-    """The C6 `architecture` fields estimators need, or None when absent or unusable."""
+    """Normalize architecture metadata without inventing a cache layout or active MoE size."""
     value = record.get("architecture")
     if not isinstance(value, dict):
         return None
     shape = {key: value.get(key) for key in ("parameters", "layers", "kv_heads", "head_dim", "context_length")}
     bits = value.get("bits_per_weight")
+    active = value.get("active_parameters")
+    cache_type = value.get("cache_type", "attention")
+    attention_layers = value.get("attention_layers")
+    recurrent = value.get("recurrent_state_bytes")
+    is_moe = value.get("is_moe", False)
     if (any(type(item) is not int or item <= 0 for item in shape.values())
-            or type(bits) not in (int, float) or not math.isfinite(bits) or bits <= 0):
+            or type(bits) not in (int, float) or not math.isfinite(bits) or bits <= 0
+            or active is not None and (type(active) is not int or not 0 < active < shape["parameters"])
+            or cache_type not in ("attention", "hybrid", "unknown") or type(is_moe) is not bool
+            or attention_layers is not None and (
+                type(attention_layers) is not int or not 0 <= attention_layers <= shape["layers"])
+            or recurrent is not None and (type(recurrent) is not int or recurrent < 0)):
         return None
-    return shape | {"bits_per_weight": float(bits)}
+    return shape | {"bits_per_weight": float(bits), "active_parameters": active,
+                    "is_moe": is_moe or active is not None, "cache_type": cache_type,
+                    "attention_layers": attention_layers, "recurrent_state_bytes": recurrent}
+
+
+def cache_layout(architecture):
+    """(attention layers, fixed per-sequence recurrent bytes), or unknown; never guess hybrid state."""
+    kind = architecture["cache_type"]
+    if kind == "attention":
+        if architecture["attention_layers"] not in (None, architecture["layers"]):
+            return None
+        if architecture["recurrent_state_bytes"] not in (None, 0):
+            return None
+        return architecture["layers"], 0
+    if kind == "hybrid" and architecture["attention_layers"] is not None and (
+            architecture["recurrent_state_bytes"] is not None):
+        return architecture["attention_layers"], architecture["recurrent_state_bytes"]
+    return None
+
+
+def dense_calibration(architecture, record):
+    """The dense fit is not a calibrated performance claim for MoE, hybrid or larger/low-bit models."""
+    return (record.get("quantization") in {"Q4_K_M", "Q8_0", "4bit", "8bit"}
+            and not architecture["is_moe"] and architecture["cache_type"] == "attention"
+            and DENSE_PARAMETER_RANGE[0] <= architecture["parameters"] <= DENSE_PARAMETER_RANGE[1]
+            and DENSE_BITS_RANGE[0] <= architecture["bits_per_weight"] <= DENSE_BITS_RANGE[1])
 
 
 def estimate(estimators, platform_id, backend, record, architecture, context):
-    """(memory_bytes, InputSpeed | None, InputQuality | None) from the C8 estimators, or None without a
-    memory estimator for this platform/backend. KV per token as KV_BYTES_PER_TOKEN: 2 x layers x KV heads
-    x head dim x 2 bytes (fp16 cache)."""
+    """Fit full resident weights + actual fp16 attention KV + fixed recurrent state, then add margin.
+
+    Non-calibrated architectures retain memory estimates only. Missing hybrid cache metadata means
+    unknown fit, not a dense-cache approximation. Every MoE expert remains resident.
+    """
     key = f"{platform_id}/{backend}"
     memory = estimators.memory.get(key)
-    if memory is None:
+    layout = cache_layout(architecture)
+    if memory is None or layout is None:
         return None
-    kv_per_token = 2 * architecture["layers"] * architecture["kv_heads"] * architecture["head_dim"] * 2
-    need = (memory.weights_factor * record["size_bytes"] + memory.overhead_bytes
-            + memory.kv_factor * kv_per_token * context)
+    attention_layers, recurrent = layout
+    kv_per_token = 2 * attention_layers * architecture["kv_heads"] * architecture["head_dim"] * 2
+    need = (max(1.0, memory.weights_factor) * record["size_bytes"] + max(0, memory.overhead_bytes)
+            + memory.kv_factor * kv_per_token * context + recurrent)
     memory_bytes = math.ceil(max(need, 1) * memory.margin / memory.round_bytes) * memory.round_bytes
     speed = quality = None
-    if (estimator := estimators.speed.get(key)) is not None:
-        value = estimator.tokens_per_second(record["size_bytes"])
-        if value is not None and math.isfinite(value) and round(value, 2) > 0:
-            speed = InputSpeed(tokens_per_second=round(value, 2), comparison_group=estimator.comparison_group,
-                               reference=estimator.reference, estimated=True)
-    if (estimator := estimators.quality) is not None:
-        quality = InputQuality(score=round(estimator.score(architecture["parameters"], architecture["bits_per_weight"]), 4),
-                               comparison_group=estimator.comparison_group, reference=estimator.reference,
-                               estimated=True)
+    if dense_calibration(architecture, record):
+        if (estimator := estimators.speed.get(key)) is not None:
+            value = estimator.tokens_per_second(record["size_bytes"])
+            if value is not None and math.isfinite(value) and round(value, 2) > 0:
+                speed = InputSpeed(tokens_per_second=round(value, 2), comparison_group=estimator.comparison_group,
+                                   reference=estimator.reference, estimated=True)
+        if (estimator := estimators.quality) is not None:
+            quality = InputQuality(
+                score=round(estimator.score(architecture["parameters"], architecture["bits_per_weight"]), 4),
+                comparison_group=estimator.comparison_group, reference=estimator.reference, estimated=True)
     return memory_bytes, speed, quality
 
 
-def synthesize(inputs, records, backend, measured_options):
-    """C8 estimated options for the target: every record with `architecture` that has no REC08 option for
-    a platform and backend gets one per ESTIMATED_CONTEXTS context up to its native context, on each
-    platform whose measured options (already filtered for this runtime) provide the template: runtime,
-    validity dates and platform_conditions references (+ the model's source). A record the options do not
-    describe validly (identity, source URL) is left out rather than failing the recommendation."""
+def synthesize(inputs, records, backend, calibration_options, min_context_tokens=2048, measured_options=None):
+    """Fill missing per-context configurations using current runtime templates, not user metric coverage.
+
+    Include the requested minimum rounded up to the runtime's 256-token step, natural context points,
+    and the native ceiling rounded down. Only already validated measured options cover a configuration.
+    """
     if inputs.estimators is None:
         return []
-    measured_options = [option for option in measured_options
-                        if option.training is None and option.cuda_inference_device is None]
     templates = {}
-    for option in sorted(measured_options, key=lambda item: (item.platform_id, item.model_id, item.context_tokens)):
-        templates.setdefault(option.platform_id, option)
-    covered = {(option.model_id, option.model_revision, option.model_checksum, option.platform_id)
-               for option in inputs.options if option.backend == backend and option.training is None}
+    for option in sorted(calibration_options, key=lambda item: (item.platform_id, item.model_id, item.context_tokens)):
+        if option.training is None and option.cuda_inference_device is None:
+            templates.setdefault(option.platform_id, option)
+    if measured_options is None:
+        measured_options = calibration_options
+    covered = {(option.model_id, option.model_revision, option.model_checksum, option.platform_id,
+                option.context_tokens, option.batch_size)
+               for option in measured_options if option.backend == backend and option.training is None}
     result = []
+    minimum = max(256, math.ceil(min_context_tokens / 256) * 256)
     for record in sorted(records, key=lambda item: (item["model_id"], item["revision"])):
         architecture = architecture_of(record)
-        if architecture is None:
+        if architecture is None or cache_layout(architecture) is None:
             continue
-        native = min(architecture["context_length"], MAX_OPTION_CONTEXT)
+        native = min(architecture["context_length"], MAX_OPTION_CONTEXT) // 256 * 256
+        contexts = sorted({*ESTIMATED_CONTEXTS, minimum, native})
         source = (record.get("hf") or {}).get("url") or record.get("source")
         for platform_id, template in sorted(templates.items()):
-            if (record["model_id"], record["revision"], record["checksum"], platform_id) in covered:
-                continue
-            for context in (context for context in ESTIMATED_CONTEXTS if context <= native):
+            for context in (context for context in contexts if 256 <= context <= native):
+                if (record["model_id"], record["revision"], record["checksum"], platform_id,
+                        context, min(context, 512)) in covered:
+                    continue
                 values = estimate(inputs.estimators, platform_id, backend, record, architecture, context)
                 if values is None:
                     break
@@ -793,10 +877,15 @@ def estimate_record(record, report, context_length, inputs_path=None, platforms_
         return None
     if inputs.estimators is None or None in (base["os"], base["architecture"]) or base["execution_context"] == "container":
         return None
-    context = min(context_length, architecture["context_length"], MAX_OPTION_CONTEXT)
+    native = min(architecture["context_length"], MAX_OPTION_CONTEXT) // 256 * 256
+    context = min(math.ceil(context_length / 256) * 256, native)
+    if context < 256:
+        return None
     for selection in runtimes:
         runtime = selection["runtime"]
         backend = runtime["backend"]
+        if quantization_backend_problem(record, backend) is not None:
+            continue
         if backend not in RUNNERS or engine(runtime)[1] != record.get("format"):
             continue
         if backend == "cpu":
@@ -810,7 +899,11 @@ def estimate_record(record, report, context_length, inputs_path=None, platforms_
         for platform_id in selector.matching_platforms(platforms, selector.Target(**fields)):
             if not any(option.platform_id == platform_id and option.backend == backend
                        and option.runtime_checksum == runtime["checksum"] and option.training is None
-                       and option.cuda_inference_device is None for option in inputs.options):
+                       and option.cuda_inference_device is None
+                       and same_cpu(option.cpu_model, observed(report["cpu"]["model"], str))
+                       and option.collected <= date.today() <= option.expires
+                       and option.context_tokens <= option.max_context_tokens
+                       and option.batch_size == min(option.context_tokens, 512) for option in inputs.options):
                 continue
             values = estimate(inputs.estimators, platform_id, backend, record, architecture, context)
             if values is None:

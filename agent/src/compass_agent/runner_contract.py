@@ -11,6 +11,7 @@ into the same runtime directory as the main runtime archive.
 """
 
 import platform
+import re
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
@@ -22,7 +23,7 @@ from .planning_validation import (
 
 ADAPTER = "llama-completion-cpu-b12110"
 GPU_ADAPTER = "llama-completion-gpu-b12110"
-# A request with ``speculative`` runs llama-server from the same archive (target + draft model).
+# The server adapter supports one generation, optional draft decoding, or a chat session.
 SERVER_ADAPTER = "llama-server-cpu-b12110"
 GPU_SERVER_ADAPTER = "llama-server-gpu-b12110"
 COMPLETION, SERVER = "llama-completion", "llama-server"
@@ -31,12 +32,10 @@ MIN_DRAFT_TOKENS, MAX_DRAFT_TOKENS = 1, 8
 MIN_IDLE_SECONDS, MAX_IDLE_SECONDS = 60, 3600
 MAX_SESSION_SECONDS = 24 * 3600
 SOURCE_REVISION = "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
-# Absolute per-artifact ceiling, independent of this machine's disk and memory
-# (acquisition checks free space; recommendation checks memory). 48 GiB admits
-# single-file CPU GGUF models up to a 70B Q4_K_M (~40 GiB) while the runner's
-# staging read budget (2x model + 10x runtime archive, runner_artifacts._budget)
-# stays under its fixed 128 GiB limit for runtime archives below 3 GiB.
+# Runtime/archive expansion remains independently bounded; model weights may be larger.
 MAX_ARTIFACT_BYTES = 48 * 1024 ** 3
+MAX_MODEL_BYTES = 256 * 1024 ** 3
+MAX_MODEL_FILES = 512
 DEVELOPMENT_REQUEST = "development-cpu-run-v1"
 JOB_REQUEST = "agent-job-cpu-run-v1"
 DEVELOPMENT_GPU_REQUEST = "development-gpu-run-v1"
@@ -119,7 +118,7 @@ def request_schema(gpu=False):
         "model_layout": {"allOf": [
             {"$ref": "#/$defs/model_layout"},
             {"properties": {"kind": {"const": "single_file"}, "complete": {"const": True},
-                            "files": {"minItems": 1, "maxItems": 1},
+                            "files": {"minItems": 1, "maxItems": MAX_MODEL_FILES},
                             "weight_map": {"type": "null"}}}]},
         "build": _object({
             "source_revision": {"const": SOURCE_REVISION},
@@ -144,12 +143,43 @@ def request_schema(gpu=False):
         "draft": {"allOf": [_model_artifact(), {"properties": {"id": {"const": "draft-model"}}}]},
         "num_draft_tokens": {"type": "integer", "minimum": MIN_DRAFT_TOKENS, "maximum": MAX_DRAFT_TOKENS},
     })
+    schema["properties"]["model_files"] = model_files_schema()
+    schema["properties"]["speculative"]["properties"]["draft_files"] = model_files_schema()
     # Optional: a chat session (absent = one generation); always llama-server.
     schema["properties"]["session"] = session_schema()
     schema["properties"]["generation_defaults"] = generation_defaults_schema()
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$defs"] = definitions
     return schema
+
+
+def model_files_schema():
+    return {"type": "array", "minItems": 2, "maxItems": MAX_MODEL_FILES, "items": _object({
+        "path": {"type": "string", "maxLength": 1024},
+        "source": {"type": "string", "maxLength": 4096},
+        "checksum": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "size_bytes": {"type": "integer", "minimum": 1, "maximum": MAX_MODEL_BYTES},
+    })}
+
+
+def native_model_files(spec, draft=False):
+    """The complete split manifest, or None for a genuine single GGUF."""
+    return spec.get("speculative", {}).get("draft_files") if draft else spec.get("model_files")
+
+
+def check_gguf_files(artifact, files):
+    from .mlx_contract import check_model_files, model_repo
+
+    repo = model_repo(artifact["source"], artifact["version"])
+    if repo is None:
+        raise PlanError("invalid_model_source")
+    check_model_files(repo, artifact["version"], files, artifact["installed_bytes"],
+                      artifact["checksum"], gguf=True)
+    parts = [re.fullmatch(r"(.+)-([0-9]{5})-of-([0-9]{5})\.gguf", item["path"]) for item in files]
+    if (not all(parts) or len(files) < 2
+            or any(part[1] != parts[0][1] or int(part[3]) != len(files) or int(part[2]) != index
+                   for index, part in enumerate(parts, 1))):
+        raise PlanError("invalid_model_files")
 
 
 def generation_defaults_schema():
@@ -186,8 +216,8 @@ def is_chat_request(spec):
 
 
 def is_server_request(spec):
-    """A request with a draft model or a chat session runs llama-server instead of llama-completion."""
-    return isinstance(spec, dict) and ("speculative" in spec or "session" in spec)
+    """Whether the explicitly selected native adapter runs llama-server."""
+    return isinstance(spec, dict) and spec.get("adapter") in {SERVER_ADAPTER, GPU_SERVER_ADAPTER}
 
 
 def runtime_archives(spec):
@@ -228,18 +258,30 @@ def validate_request(spec):
            for item in (*archives, *models)):
         raise PlanError("artifact_platform_mismatch")
     server = is_server_request(spec)
-    if spec["adapter"] != ((GPU_SERVER_ADAPTER if gpu else SERVER_ADAPTER) if server
-                           else (GPU_ADAPTER if gpu else ADAPTER)):
+    if ("speculative" in spec or "session" in spec) and not server:
         raise PlanError("invalid_runner_request")
     if gpu:
         prefix, os_name = GPU_BACKENDS[spec["accelerator"]["backend"]]
         if not spec["accelerator"]["device"].startswith(prefix) or model["os"] != os_name:
             raise PlanError("invalid_runner_accelerator")
     for artifact in (*archives, *models):
-        if not 0 < artifact["installed_bytes"] <= MAX_ARTIFACT_BYTES:
+        maximum = MAX_ARTIFACT_BYTES if artifact in archives else MAX_MODEL_BYTES
+        if not 0 < artifact["installed_bytes"] <= maximum:
             raise PlanError("artifact_size_limit")
-        if artifact["download_bytes"] > MAX_ARTIFACT_BYTES:
+        if artifact["download_bytes"] > maximum:
             raise PlanError("artifact_size_limit")
+    for index, artifact in enumerate(models):
+        files = native_model_files(spec, draft=index == 1)
+        if files is not None:
+            check_gguf_files(artifact, files)
+            if artifact["download_bytes"] != artifact["installed_bytes"]:
+                raise PlanError("artifact_size_mismatch")
+        if index == 0:
+            expected = ([{**{key: item[key] for key in ("path", "checksum", "size_bytes")}, "role": "weights"}
+                         for item in files] if files else None)
+            layout = spec["model_layout"]["files"]
+            if (expected is not None and layout != expected) or (expected is None and len(layout) != 1):
+                raise PlanError("invalid_model_files")
     for source in (*(item["source"] for item in archives), *(item["source"] for item in models),
                    spec["build"]["provenance_url"]):
         try:

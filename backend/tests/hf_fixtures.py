@@ -70,9 +70,11 @@ def gguf_kv(key, value):
 
 
 def gguf(architecture="qwen3", parameters=8190735360, layers=36, heads=32, kv_heads=8, key_length=128,
-         context=40960, template=True, vocabulary=200, extra=None, version=3):
+         context=40960, template=True, vocabulary=200, extra=None, version=3, expert_parameters=0,
+         tensor_prefix="", tensor_type=0):
     """A GGUF header (no tensor data): metadata like llama.cpp's converter writes, a string vocabulary
-    and float scores (skipped arrays), the chat template, and tensor infos adding up to `parameters`."""
+    and float scores (skipped arrays), the chat template, and tensor infos adding up to `parameters`
+    (`expert_parameters` of them in a routed-expert `ffn_gate_exps` tensor)."""
     metadata = {"general.architecture": architecture, "general.name": "Synthetic",
                 f"{architecture}.block_count": layers, f"{architecture}.context_length": context,
                 f"{architecture}.embedding_length": heads * (key_length or 128),
@@ -85,11 +87,15 @@ def gguf(architecture="qwen3", parameters=8190735360, layers=36, heads=32, kv_he
     metadata |= extra or {}
     metadata = {key: value for key, value in metadata.items() if value is not None}
     side = 1024
-    tensors = [("token_embd.weight", (side, parameters // side)), ("output_norm.weight", (parameters % side or side,))]
-    if parameters % side == 0:
+    dense = parameters - expert_parameters
+    tensors = [("token_embd.weight", (side, dense // side)), ("output_norm.weight", (dense % side or side,))]
+    if dense % side == 0:
         tensors = tensors[:1]
-    infos = b"".join(gguf_string(name) + struct.pack("<I", len(dims)) + struct.pack(f"<{len(dims)}Q", *dims)
-                     + struct.pack("<IQ", 0, 0) for name, dims in tensors)
+    if expert_parameters:
+        assert expert_parameters % side == 0
+        tensors.append(("blk.0.ffn_gate_exps.weight", (side, expert_parameters // side)))
+    infos = b"".join(gguf_string(tensor_prefix + name) + struct.pack("<I", len(dims)) + struct.pack(f"<{len(dims)}Q", *dims)
+                     + struct.pack("<IQ", tensor_type, 0) for name, dims in tensors)
     assert sum(math.prod(dims) for _, dims in tensors) == parameters
     return (b"GGUF" + struct.pack("<IQQ", version, len(tensors), len(metadata))
             + b"".join(gguf_kv(key, value) for key, value in metadata.items()) + infos)
@@ -106,15 +112,22 @@ def safetensors(tensors):
 
 
 def mlx_snapshot(body, *, model_type="qwen3", bits=4, layers=36, kv_heads=8, head_dim=128, hidden=4096,
-                 experts=0, template=True, weights=8_000_000_000):
+                 experts=0, experts_per_token=None, template=True, weights=8_000_000_000,
+                 mode="affine", group_size=64, config_extra=None):
     """(files, parameters) for a recorded MLX repo: synthetic config/tokenizer JSON bodies padded to the
     recorded sibling sizes, and safetensors headers of packed `bits` weights (+ scales/biases) whose
-    unpacked element count is `parameters` (≈ weights)."""
+    unpacked element count is `parameters` (≈ weights). With `experts_per_token` the packed weights are
+    routed experts (`mlp.switch_mlp.gate_proj`)."""
     config = {"model_type": model_type, "num_hidden_layers": layers, "num_attention_heads": hidden // head_dim,
               "num_key_value_heads": kv_heads, "head_dim": head_dim, "hidden_size": hidden,
-              "max_position_embeddings": 40960, "quantization": {"group_size": 64, "bits": bits}}
+              "max_position_embeddings": 40960,
+              "quantization": {"group_size": group_size, "bits": bits, "mode": mode}}
+    config.update(config_extra or {})
     if experts:
         config["num_experts"] = experts
+    if experts_per_token:
+        config["num_experts_per_tok"] = experts_per_token
+    projection = "mlp.switch_mlp.gate_proj" if experts_per_token else "mlp"
     tokenizer = {"chat_template": "{{ messages }}"} if template else {}
     files, parameters = {}, 0
     safetensor_files = [s["rfilename"] for s in body["siblings"] if s["rfilename"].endswith(".safetensors")]
@@ -122,18 +135,30 @@ def mlx_snapshot(body, *, model_type="qwen3", bits=4, layers=36, kv_heads=8, hea
         path = item["rfilename"]
         if path.endswith(".safetensors"):
             index = safetensor_files.index(path)
-            packed = weights * bits // 32 // len(safetensor_files)
-            files[path] = safetensors({f"model.layers.{index}.mlp.weight": ("U32", (packed,)),
-                                       f"model.layers.{index}.mlp.scales": ("BF16", (packed // 8,)),
-                                       f"model.layers.{index}.mlp.biases": ("BF16", (packed // 8,)),
-                                       f"model.layers.{index}.norm.weight": ("BF16", (hidden,))})
-            parameters += packed * 32 // bits + hidden
+            columns = 1024
+            rows = max(1, weights // columns // len(safetensor_files))
+            packed_columns = columns * bits // 32
+            tensors = {f"model.layers.{index}.{projection}.weight": ("U32", (rows, packed_columns)),
+                       f"model.layers.{index}.{projection}.scales": ("BF16" if mode == "affine" else "U8", (rows, columns // group_size)),
+                       f"model.layers.{index}.norm.weight": ("BF16", (hidden,))}
+            if mode == "affine":
+                tensors[f"model.layers.{index}.{projection}.biases"] = ("BF16", (rows, columns // group_size))
+            files[path] = safetensors(tensors)
+            parameters += rows * packed_columns * 32 // bits + hidden
         elif item.get("lfs") is None:
             content = {"config.json": config, "tokenizer_config.json": tokenizer}.get(path, {"file": path})
             raw = json.dumps(content).encode("utf-8")
             if len(raw) > item["size"]:
                 raise ValueError(f"{path}: synthetic content larger than the recorded size")
             files[path] = raw + b" " * (item["size"] - len(raw))
+    if "model.safetensors.index.json" in files:
+        weight_map = {name: path for path in safetensor_files
+                      for name in json.loads(files[path][8:]) if name != "__metadata__"}
+        path = "model.safetensors.index.json"
+        raw = json.dumps({"weight_map": weight_map}).encode()
+        size = sibling(body, path)["size"]
+        files[path] = raw + b" " * max(0, size - len(raw))
+        sibling(body, path)["size"] = len(files[path])
     return files, parameters
 
 

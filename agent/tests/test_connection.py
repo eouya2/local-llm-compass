@@ -569,3 +569,49 @@ def test_stop_confirmation_reply_must_record_this_job_stop(endpoint, payload):
     client.resume(credential())
     assert_failure("invalid_response", lambda: client.confirm_stop("job-1", "lease-1"), 200)
 
+
+
+@pytest.mark.parametrize("method", ["claim", "renew"])
+def test_lease_transport_accepts_complete_512_file_target_and_draft(endpoint, method):
+    from compass_agent.mlx_contract import model_checksum
+    from test_job_worker import make_job
+
+    revision, repo = "a" * 40, "org/large"
+    prefix = "/".join(["x" * 180] * 5) + "/model"
+    files = [{"path": f"{prefix}-{index:05d}-of-00512.gguf",
+              "source": f"https://huggingface.co/{repo}/resolve/{revision}/{prefix}-{index:05d}-of-00512.gguf",
+              "checksum": "sha256:" + "b" * 64, "size_bytes": 1} for index in range(1, 513)]
+    model = {"model_id": "large", "revision": revision, "format": "gguf", "gated": False,
+             "source": f"https://huggingface.co/{repo}/tree/{revision}", "license": "Apache-2.0",
+             "checksum": model_checksum(repo, revision, files), "size_bytes": 512, "files": files}
+    payload = {"job": make_job(), "lease_id": "lease-1", "expires_at": "2099-01-01T00:00:00Z",
+               "runtime": {}, "model": model,
+               "speculative": {"draft_model": model, "num_draft_tokens": 4}}
+    assert len(json.dumps(payload).encode()) > 2 * 1024 * 1024
+    target = endpoint({"payload": payload})
+    client = client_at(target)
+    client.resume(credential())
+    result = client.claim_job() if method == "claim" else client.renew_lease("job-1", "lease-1")
+    assert result["model"]["files"] == files
+    assert result["speculative"]["draft_model"]["files"] == files
+    client.close()
+
+
+@pytest.mark.parametrize("method", ["claim", "renew"])
+def test_lease_transport_keeps_a_finite_separate_reply_cap(endpoint, method):
+    target = endpoint({"length": connection._MAX_LEASE_RESPONSE_BYTES + 1, "body": b"{}"})
+    client = client_at(target)
+    client.resume(credential())
+    call = client.claim_job if method == "claim" else lambda: client.renew_lease("job-1", "lease-1")
+    assert_failure("response_too_large", call, 200)
+    client.close()
+
+
+def test_nonlease_heartbeat_retains_original_64_kib_reply_cap(endpoint):
+    payload = runner()
+    payload["padding"] = "x" * (64 * 1024)
+    target = endpoint({"payload": payload})
+    client = client_at(target)
+    client.resume(credential())
+    assert_failure("response_too_large", client.heartbeat, 200)
+    client.close()

@@ -13,7 +13,7 @@ import capabilities
 import catalog
 from catalog_seed import provision_demo_models
 from contract import ROOT
-from hf_fixtures import FakeHub, serving
+from hf_fixtures import FakeHub, gguf, serving
 import gpu_reports
 import job_control
 import model_manifests
@@ -22,7 +22,7 @@ import recommendation_adapter
 import recommendations_api
 import test_database
 from test_database import sql
-from test_model_discovery import gguf_hub, mlx_hub
+from test_model_discovery import artifact_hub, gguf_hub, mlx_hub, split_artifacts
 
 pytestmark = pytest.mark.database
 db = test_database.db
@@ -70,7 +70,7 @@ def test_search_stores_the_result_and_import_adds_discovered_catalog_records(htt
     body = m.Discovery.model_validate(response.json()).model_dump()
     assert body["format"] == "gguf" and body["query"] == "qwen3" and body["publishers"] == ["Qwen", "unsloth"]
     assert body["discovery_id"].startswith("disc_") and body["fetched_at"].endswith("Z")
-    assert len(body["found"]) == 7 and [item["reason"] for item in body["excluded"]] == ["moe_not_estimated"]
+    assert len(body["found"]) == 9 and body["excluded"] == []
     assert all(not item["in_catalog"] and item["estimate"] is None and item["origin"] == "discovered"
                for item in body["found"])
     with db.connect() as connection:
@@ -95,6 +95,12 @@ def test_search_stores_the_result_and_import_adds_discovered_catalog_records(htt
     for model_id in (FOUR, SMALL):
         assert listed[model_id] == {key: value for key, value in expected[model_id].items()
                                     if key not in ("in_catalog", "estimate")} | {"active": True}
+    # A MoE record round-trips with its active parameters (whole file resident, a fraction run per token).
+    moe = next(item for item in body["found"] if item["architecture"]["active_parameters"] is not None)
+    assert import_models(client, body["discovery_id"], [moe["model_id"]]).status_code == 201
+    listed = {item["model_id"]: item for item in client.get("/api/v1/models", params={"limit": 100}).json()}
+    assert listed[moe["model_id"]]["architecture"] == moe["architecture"]
+    assert 0 < moe["architecture"]["active_parameters"] < moe["architecture"]["parameters"]
     # Recommendations consider active discovered records like any other catalog row.
     with db.connect() as connection:
         considered = {record["model_id"] for record in recommendations_api.active_models(connection)}
@@ -193,8 +199,11 @@ def test_report_id_adds_c8_estimates_for_that_host(http, monkeypatch):
         estimate = item["estimate"]
         assert (estimate["platform_id"], estimate["backend"], estimate["context_length"]) == (
             "apple-metal", "metal", 16384)
-        assert estimate["memory_bytes"] > item["size_bytes"] and estimate["generation_tokens_per_second"] > 0
-        assert 0 < estimate["quality_score"] < 1
+        assert estimate["memory_bytes"] > item["size_bytes"]
+        if item["quantization"] in {"Q4_K_M", "Q8_0"} and not item["architecture"].get("is_moe"):
+            assert estimate["generation_tokens_per_second"] > 0 and 0 < estimate["quality_score"] < 1
+        else:
+            assert estimate["generation_tokens_per_second"] is None and estimate["quality_score"] is None
     # bob cannot use alice's report.
     actor = http[1]
     actor[0] = catalog.Principal("bob", permissions=frozenset({"catalog:write"}))
@@ -269,3 +278,43 @@ def test_stored_discovered_revisions_are_immutable(http):
         sql(connection, """INSERT INTO model_revisions(model_id,revision,license_id,source,checksum,format,size_bytes,
             gated,origin) VALUES ('bad-discovered',:rev,'mit','https://example.com/model',:digest,'gguf',1,false,
             'discovered')""", rev="c" * 40, digest="sha256:" + "c" * 64)
+
+
+def test_split_gguf_survives_import_and_lease_with_all_pinned_shards(http):
+    client, _, db = http
+    repo, hub = artifact_hub(split_artifacts())
+    hub.lists[("Qwen", "gguf")] = [{"id": repo, "downloads": 1}]
+    hub.lists[("unsloth", "gguf")] = []
+    with serving(hub):
+        response = search(client)
+    assert response.status_code == 200
+    body = response.json()
+    [record] = body["found"]
+    assert record["size_bytes"] == 160 * 1024**3 and len(record["files"]) == 2
+    assert import_models(client, body["discovery_id"], [record["model_id"]]).status_code == 201
+    with db.connect() as connection:
+        lease = job_control.lease_model(connection, {
+            "model_id": record["model_id"], "model_revision": record["revision"], "backend": "llama.cpp"})
+    assert lease["files"] == record["files"]
+    assert lease["checksum"] == record["checksum"] and lease["source"] == record["source"]
+
+
+def test_partial_search_imports_complete_artifacts_without_the_failed_variant(http):
+    client, _, _ = http
+    repo, hub = artifact_hub([
+        ("ready-Q4_K_M.gguf", gguf(tensor_type=12), 10**9),
+        ("unfinished-Q8_0.gguf", gguf(tensor_type=8), 2 * 10**9),
+    ])
+    hub.fail = lambda request: httpx2.Response(503) if request.url.path.endswith("/unfinished-Q8_0.gguf") else None
+    with serving(hub):
+        response = search(client, {"format": "gguf", "query": "qwen3", "limit": 30})
+    assert response.status_code == 200
+    body = m.Discovery.model_validate(response.json()).model_dump()
+    assert body["status"] == "partial"
+    assert f"{repo}: artifact_read:http_503" in body["errors"]
+    ready = next(record for record in body["found"] if record["source"].endswith("/ready-Q4_K_M.gguf"))
+    assert not any(record["source"].endswith("/unfinished-Q8_0.gguf") for record in body["found"])
+    imported = import_models(client, body["discovery_id"], [ready["model_id"]])
+    assert imported.status_code == 201 and imported.json()["imported"] == [ready["model_id"]]
+    listed = {record["model_id"]: record for record in client.get("/api/v1/models", params={"limit": 100}).json()}
+    assert listed[ready["model_id"]]["checksum"] == ready["checksum"]

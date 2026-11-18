@@ -101,3 +101,49 @@ def mutate(change):
 def test_invalid_manifest_table_fails_closed(table):
     with pytest.raises(ValueError):
         model_manifests.load(table)
+
+
+def split_record():
+    revision, repo = "a" * 40, "org/large-model"
+    files = [{"path": f"weights/model-{index:05d}-of-00002.gguf",
+              "source": f"https://huggingface.co/{repo}/resolve/{revision}/weights/model-{index:05d}-of-00002.gguf",
+              "checksum": "sha256:" + str(index) * 64, "size_bytes": 40 * 1024 ** 3}
+             for index in (1, 2)]
+    return {"model_id": "large-split", "revision": revision, "format": "gguf", "license": "Apache-2.0",
+            "gated": False, "source": f"https://huggingface.co/{repo}/tree/{revision}", "files": files,
+            "size_bytes": sum(item["size_bytes"] for item in files),
+            "checksum": model_manifests.digest({"repo": repo, "revision": revision, "files": files})}
+
+
+def test_large_split_gguf_lease_preserves_every_pin():
+    record = split_record()
+    assert model_manifests.dispatchable(record)
+    leased = model_manifests.lease_model(record)
+    assert leased["files"] == record["files"]
+    assert leased["checksum"] == record["checksum"]
+    assert leased["size_bytes"] == 80 * 1024 ** 3
+
+
+@pytest.mark.parametrize("change", [
+    lambda record: record["files"].pop(),
+    lambda record: record["files"][1].update(checksum="sha256:" + "0" * 64),
+    lambda record: record["files"][1].update(source="https://huggingface.co/org/large-model/resolve/main/file.gguf"),
+    lambda record: record["files"].reverse(),
+])
+def test_split_gguf_invalid_manifest_cannot_dispatch(change):
+    record = split_record()
+    change(record)
+    assert not model_manifests.dispatchable(record)
+    with pytest.raises(ValueError):
+        model_manifests.lease_model(record)
+
+
+def test_rehashed_incomplete_gguf_split_is_not_a_complete_model():
+    record = split_record()
+    record["files"].pop()
+    record["size_bytes"] = record["files"][0]["size_bytes"]
+    record["checksum"] = model_manifests.digest(
+        {"repo": "org/large-model", "revision": record["revision"], "files": record["files"]})
+    assert not model_manifests.dispatchable(record)
+    with pytest.raises(ValueError):
+        model_manifests.lease_model(record)

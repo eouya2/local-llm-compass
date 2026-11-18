@@ -12,7 +12,11 @@
       "mistralai",
       "ibm-granite",
       "HuggingFaceTB",
-      "deepseek-ai"
+      "deepseek-ai",
+      "openai",
+      "nvidia",
+      "CodeFault",
+      "RecursiveSI"
     ],
     "mlx": [
       "mlx-community",
@@ -31,30 +35,53 @@
       "Q5_K_M",
       "Q4_K_S",
       "Q6_K",
-      "Q8_0"
-    ],
-    "gguf_small": [
       "Q8_0",
-      "Q4_K_M",
-      "Q5_K_M",
-      "Q4_K_S",
-      "Q6_K"
-    ],
-    "mlx_default": "4bit",
-    "mlx_small": "8bit",
-    "small_model_parameters": 1500000000
+      "Q2_K",
+      "Q2_K_S",
+      "Q3_K_S",
+      "Q3_K_M",
+      "Q3_K_L",
+      "IQ2_XXS",
+      "IQ2_XS",
+      "IQ2_S",
+      "IQ2_M",
+      "IQ3_XXS",
+      "IQ3_XS",
+      "IQ3_S",
+      "IQ3_M",
+      "IQ4_XS",
+      "IQ4_NL",
+      "Q4_0",
+      "Q4_1",
+      "Q5_0",
+      "Q5_1",
+      "MXFP4",
+      "MXFP4_MOE",
+      "NVFP4",
+      "Q2_0",
+      "Q2_K_XL",
+      "Q3_K_XL",
+      "Q4_K_XL",
+      "Q5_K_XL",
+      "Q6_K_XL",
+      "Q8_K_XL"
+    ]
   },
-  "max_artifact_bytes": 51539607552,
-  "max_artifact_bytes_reference": "agent/src/compass_agent/runner_contract.py MAX_ARTIFACT_BYTES (48 GiB)",
+  "max_artifact_bytes": 274877906944,
+  "max_artifact_bytes_reference": "MAX_MODEL_BYTES (256 GiB total); separate runtime/archive security limit remains 48 GiB",
   "runtimes": {
     "gguf": {
       "name": "llama.cpp",
       "version": "b12110",
       "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
       "references": [
-        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/src/llama-arch.cpp"
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/src/llama-arch.cpp",
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/ggml/include/ggml.h",
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/src/models/qwen3next.cpp",
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/src/models/qwen35.cpp",
+        "https://github.com/ggml-org/llama.cpp/blob/cd959bae99ff4bed22bef2604f45241c09bbb8c8/src/llama-hparams.cpp"
       ],
-      "derivation": "architectures = LLM_ARCH_NAMES of src/llama-arch.cpp at tag b12110, minus moe_architectures and excluded_architectures; recurrent/hybrid/diffusion = names llm_arch_is_recurrent/_hybrid/_diffusion return true for; non_generative and moe_architectures are curated (always-MoE families; any GGUF with <arch>.expert_count > 0 is MoE too). Regenerate: python backend/model_discovery.py config/model-discovery.json --llama-arch <llama-arch.cpp> --mlx-models <mlx_lm/models> --mlx-utils <mlx_lm/utils.py>",
+      "derivation": "architectures = pinned LLM_ARCH_NAMES minus MoE, explicitly interpreted Qwen hybrid families, and exclusions; unsupported recurrent/hybrid/diffusion and non-generative families remain excluded. hybrid_architectures use pinned qwen3next/qwen35 loaders and llama-hparams cache dimensions. Tensor encodings are checked against pinned ggml.h. Regenerate: python backend/model_discovery.py config/model-discovery.json --llama-arch <llama-arch.cpp> --mlx-models <mlx_lm/models> --mlx-utils <mlx_lm/utils.py>",
       "architectures": [
         "apertus",
         "arcee",
@@ -175,6 +202,7 @@
         "qwen3vlmoe",
         "smallthinker"
       ],
+      "hybrid_architectures": ["qwen3next", "qwen35", "qwen35moe"],
       "excluded_architectures": {
         "non_generative": [
           "bert",
@@ -226,9 +254,6 @@
           "nemotron_h",
           "nemotron_h_moe",
           "plamo2",
-          "qwen35",
-          "qwen35moe",
-          "qwen3next",
           "qwen4exp"
         ],
         "diffusion": [
@@ -245,9 +270,12 @@
       "source_revision": "93e6d4a6447b3080861985947f0820e76fcb957d",
       "references": [
         "https://github.com/ml-explore/mlx-lm/tree/93e6d4a6447b3080861985947f0820e76fcb957d/mlx_lm/models",
-        "https://github.com/ml-explore/mlx-lm/blob/93e6d4a6447b3080861985947f0820e76fcb957d/mlx_lm/utils.py"
+        "https://github.com/ml-explore/mlx-lm/blob/93e6d4a6447b3080861985947f0820e76fcb957d/mlx_lm/utils.py",
+        "https://github.com/ml-explore/mlx-lm/blob/93e6d4a6447b3080861985947f0820e76fcb957d/mlx_lm/models/qwen3_next.py",
+        "https://github.com/ml-explore/mlx-lm/blob/93e6d4a6447b3080861985947f0820e76fcb957d/mlx_lm/models/qwen3_5.py",
+        "https://github.com/ml-explore/mlx-lm/blob/93e6d4a6447b3080861985947f0820e76fcb957d/mlx_lm/models/gated_delta.py"
       ],
-      "derivation": "architectures = model types mlx-lm 0.32.2 loads (mlx_lm/models/*.py defining class Model, plus MODEL_REMAPPING keys of mlx_lm/utils.py), minus moe_architectures and excluded_architectures; recurrent_or_hybrid = modules keeping recurrent state (ArraysCache/MambaCache) and remapped types pointing at them; moe_architectures are curated always-MoE families (any config with num_experts/num_local_experts/n_routed_experts > 0 is MoE too)",
+      "derivation": "architectures = pinned mlx-lm Model modules plus MODEL_REMAPPING, minus MoE, interpreted Qwen3Next/Qwen3.5 hybrids, and exclusions. Other ArraysCache/MambaCache families remain excluded. Native packed affine and floating modes are checked against config and safetensors dtype/shape; root model*.safetensors selection follows pinned utils.py.",
       "architectures": [
         "afm7",
         "apertus",
@@ -320,7 +348,6 @@
         "qwen2_5_vl",
         "qwen2_vl",
         "qwen3",
-        "qwen3_5_moe",
         "qwen3_vl",
         "seed_oss",
         "smollm3",
@@ -366,6 +393,7 @@
         "qwen3_moe",
         "qwen3_vl_moe"
       ],
+      "hybrid_architectures": ["qwen3_next", "qwen3_5", "qwen3_5_moe"],
       "excluded_architectures": {
         "non_generative": [],
         "recurrent_or_hybrid": [
@@ -388,8 +416,6 @@
           "nemotron_h",
           "olmo_hybrid",
           "plamo2",
-          "qwen3_5",
-          "qwen3_next",
           "recurrent_gemma",
           "rwkv7"
         ]

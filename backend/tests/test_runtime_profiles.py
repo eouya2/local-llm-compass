@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 import models as m
 import runtime_profiles
+from model_manifests import digest
 from contract import ROOT
 
 VENDOR = ROOT / "vendor/runtime-profiles"
@@ -277,10 +278,12 @@ def mlx_model(**changes):
               "checksum": "sha256:" + "1" * 64, "size_bytes": 10},
              {"path": "model.safetensors", "checksum": "sha256:" + "2" * 64, "size_bytes": 90,
               "source": "https://huggingface.co/o/r/resolve/" + "a" * 40 + "/model.safetensors"}]
-    return EXAMPLES["LeaseModel"] | {"format": "mlx", "size_bytes": 100, "files": files} | changes
+    return EXAMPLES["LeaseModel"] | {"format": "mlx", "revision": "a" * 40,
+        "source": "https://huggingface.co/o/r/tree/" + "a" * 40, "size_bytes": 100, "files": files,
+        "checksum": digest({"repo": "o/r", "revision": "a" * 40, "files": files})} | changes
 
 
-def test_lease_model_files_exist_only_for_mlx():
+def test_single_file_and_manifest_leases_keep_their_distinct_bindings():
     gguf = m.LeaseModel.model_validate(EXAMPLES["LeaseModel"]).model_dump()
     assert "files" not in gguf and gguf == EXAMPLES["LeaseModel"]
     assert m.LeaseModel.model_validate(mlx_model()).model_dump() == mlx_model()
