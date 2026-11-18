@@ -1,13 +1,8 @@
 name: Backend contract
 
 on:
+  # Automatic runs are off (Actions billing limit); run scripts/test-local.sh instead.
   workflow_dispatch:
-  pull_request:
-    branches: [main, develop]
-    paths: ["backend/**", ".github/workflows/backend-contract.yml"]
-  push:
-    branches: [main, develop]
-    paths: ["backend/**", ".github/workflows/backend-contract.yml"]
 
 permissions:
   contents: read
@@ -29,6 +24,8 @@ jobs:
       - name: Install contract dependencies
         working-directory: backend
         run: python -m pip install -e '.[test]'
+      - name: Ops and release tooling (scripts/*.py, stdlib only)
+        run: python -m pytest tests/ops -q --junitxml=backend/test-results/ops.xml
       - name: Validate OpenAPI, authorization policies and fixtures
         working-directory: backend
         run: python -m pytest tests -m 'not database' -q --junitxml=test-results/contract.xml
@@ -36,5 +33,5 @@ jobs:
         if: always()
         with:
           name: backend-contract-report
-          path: backend/test-results/contract.xml
+          path: backend/test-results/*.xml
           retention-days: 7

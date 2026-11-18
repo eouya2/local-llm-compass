@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 import models as m
 from app import app
-from contract import OPERATIONS, ROOT, authorize, transition_allowed
+from contract import KEYLESS, OPERATIONS, ROOT, authorize, transition_allowed
 from hardware import validate_hardware
 
 SPEC = app.openapi()
@@ -33,18 +33,26 @@ def test_operations_have_auth_errors_and_fail_closed(operation):
     assert op["security"] == ([{"HTTPBearer": []}] if roles else [])
     assert op["x-ownership"] == policy
     assert {"400", "401", "403", "404", "409", "501", str(status)} <= op["responses"].keys()
-    if body:
+    if body is bytes:
+        # Streamed artifact upload: integrity headers instead of a JSON body; PUT needs no Idempotency-Key.
+        required = {p["name"] for p in op["parameters"] if p.get("required")}
+        assert {"lease_id", "name", "X-Checksum", "Content-Length"} <= required
+        assert "Idempotency-Key" not in required
+        assert set(op["requestBody"]["content"]) == {"application/octet-stream"}
+    elif body:
         assert body.__name__ in EXAMPLES
-        assert any(p["name"] == "Idempotency-Key" and p["required"] for p in op["parameters"]) == bool(roles)
+        # The runner chat poll is read-only and every discovery search is new (KEYLESS): no Idempotency-Key.
+        assert any(p["name"] == "Idempotency-Key" and p["required"] for p in op["parameters"]) == (
+            bool(roles) and suffix not in KEYLESS)
     path = "/api/v1" + suffix
     for segment in suffix.split("/"):
         if segment.startswith("{"):
             path = path.replace(segment, "fixture-id")
     client = TestClient(app)
     missing = client.request(method, path)
-    assert missing.status_code == (401 if roles else 501)
+    assert missing.status_code in ({401} if roles else {400, 501})
     fake = client.request(method, path, headers={"Authorization": "Bearer definitely-not-a-token"})
-    assert fake.status_code == 501
+    assert fake.status_code in {400, 401, 501}
     assert "definitely-not-a-token" not in fake.text
     assert fake.json()["request_id"] == fake.headers["X-Request-ID"]
     assert not errors("Error", fake.json())

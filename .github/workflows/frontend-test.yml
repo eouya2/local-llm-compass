@@ -1,17 +1,8 @@
 name: Frontend tests
 
 on:
+  # Automatic runs are off (Actions billing limit); run scripts/test-local.sh instead.
   workflow_dispatch:
-  pull_request:
-    branches: [main, develop]
-    paths:
-      - "web/**"
-      - ".github/workflows/frontend-test.yml"
-  push:
-    branches: [main, develop]
-    paths:
-      - "web/**"
-      - ".github/workflows/frontend-test.yml"
 
 permissions:
   contents: read

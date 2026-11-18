@@ -16,7 +16,7 @@ BE-03 브랜치의 catalog 구현/실DB 테스트와 인증 공급자 미연결 
 - runner 등록은 host 소유 사용자만 가능하다. 서버는 host에 묶인 일회용 enrollment secret(최소 256bit 무작위, 해시 저장, 10분 만료 제안)을 반환한다.
 - `/runners/{runner_id}/enrollment`만 Bearer 대신 본문 secret으로 인증한다. 공개 등록 아님. 소유자가 로컬 runner에 전달한 secret을 1회 원자적으로 소비하고 1시간 만료 scoped credential을 발급한다. 만료/사용됨/잘못됨 모두 401. 인증 성공 전 runner 존재 여부를 노출하지 않는다.
 - enrollment 응답 유실 시 자동 재사용하지 않고 소유자가 기존 runner를 폐기하고 새로 등록한다. secret/credential 응답은 no-store, 로그 금지.
-- credential 갱신은 M1에서 소유자 재등록 방식으로 제한한다. revoke 즉시 token·배정 lease를 무효화하고, 해당 runner의 이후 요청은 401. 작업 정리는 아래 연결 끊김 규칙 적용.
+- 유효한 heartbeat는 같은 scoped access token의 만료를 연장하고 `credential_expires_at`을 반환한다. 동일 key 재생은 재연장하지 않는다. 만료·폐기 후에는 소유자 재등록이 필요하다. revoke 즉시 token·배정 lease를 무효화하고 해당 runner의 이후 요청은 401이다. 작업 정리는 아래 연결 끊김 규칙을 적용한다.
 - user 토큰은 runner API에, agent/worker 토큰은 사용자 API에 사용할 수 없다. role/scope 오류 403.
 - runner lifecycle 브랜치는 scoped agent/worker credential의 발급·검증·폐기와 heartbeat를 구현한다. 사용자 로그인·검증기는 연동 대기 중이며 미검증 사용자 Bearer에는 501을 반환한다. 구현 및 설정은 [RUNNER_LIFECYCLE.md](RUNNER_LIFECYCLE.md)를 따른다.
 
@@ -33,7 +33,7 @@ BE-03 브랜치의 catalog 구현/실DB 테스트와 인증 공급자 미연결 
 - 모델·데이터셋은 ID+revision별 immutable metadata다. 동일 조합의 다른 metadata는 409. 새 등록은 active=true, 비활성화는 active=false로 전환한다. 반복 비활성화는 현재 결과를 반환한다. 새 추천/작업에는 활성 항목만 허용하며, 과거 snapshot과 정확한 revision 조회는 보존한다.
 - 400 입력 형식·schema·교차 필드 오류, 401 인증 실패, 403 역할/scope 불허, 404 없음/타인 소유, 409 상태·중복 키·동의·lease 충돌.
 - catalog·capability·runner lifecycle의 DB/암호화 key 이용 불가는 원문을 노출하지 않는 503/UNAVAILABLE이다.
-- 모든 응답에 서버 생성 UUID `X-Request-ID`. 오류 본문 `request_id`와 같아야 한다. 클라이언트 헤더로 덮어쓰지 않는다.
+- 모든 응답에 서버 생성 UUID `X-Request-ID`. 오류 본문 `request_id`와 같아야 한다. 클라이언트 헤더로 덮어쓰지 않는다: web(nginx)이 클라이언트 값을 버리고 자기 `$request_id`를 api에 넘기며, api는 그 값이 UUID 형식일 때만 UUID로 정규화해 쓰고 아니면 새로 만든다. 같은 ID가 nginx 접근 로그(`rid=`), api 접근 로그(JSON 한 줄, query string 없음·토큰/홈 경로 마스킹)와 `audit_events.request_id`에 남는다(INF-06, `docs/OPERATIONS.ko.md`).
 - 오류 details는 JSON Pointer field와 안정된 code(REQUIRED/INVALID_VALUE/CONFLICT)만 반환한다. 원문 데이터·토큰·경로·스택은 반환하지 않는다.
 - 목록은 limit 1..100(기본 50), after_id 이후 ID 오름차순. 빈 배열로 마지막 페이지 표시. 소유권 필터를 먼저 적용한다. 카탈로그 목록은 active 항목의 (ID, revision) 순 opaque cursor와 X-Next-Cursor를 사용한다. cursor는 사용자/필터에 묶고 마지막 페이지에서는 헤더를 생략한다. 로그는 after_sequence 이후 순서대로 조회한다.
 
@@ -57,10 +57,10 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 - live 업로드는 report_kind=observation만 허용한다. example은 계약 테스트 전용이다.
 - `hardware.validate_hardware`가 JSON Schema → date-time/URI format → HW 의미 검사를 순서대로 수행한다. PR #35의 e5af805 checker를 고정해 local_probe/reference·관찰 범위와 immutable model revision을 검사한다.
 - unknown은 null을 유지한다. GPU inventory partial/unknown을 GPU 없음으로 바꾸지 않는다. memory pool은 ID 기준이고 CPU RAM과 공유 GPU 메모리를 합산하지 않는다.
-- 수동 입력 snapshot은 provenance=user_report이고 executable=false다. 입력값 null은 unknown이며 0으로 치환하지 않는다. 관측 보고서를 덮어쓰지 않는다.
-- 추천은 host_id+report_id 또는 snapshot_id 중 하나만 받는다. host 없이도 정보 부족 응답을 받을 수 있다. 실제 실행은 host에 묶인 최신 observation 기반 추천으로 다시 계산한다.
+- 수동 입력 snapshot은 provenance=user_report이고 executable=false다. 입력값 null은 unknown이며 0으로 치환하지 않는다. 관측 보고서를 덮어쓰지 않는다. **구현됨**(`hardware_snapshots.py`): `POST /hardware-snapshots`(user, 서버가 owner 지정, Idempotency-Key 재생)와 `GET /hardware-snapshots/{id}`(본인만, 그 외 404). 행은 불변 이력이다.
+- 추천은 host_id+report_id 또는 snapshot_id 중 하나만 받는다. snapshot 추천은 **실행 불가 미리보기**다. os·architecture·ram_total_bytes 중 null이 있으면 엔진·실시간 검색 없이 `needs_information`과 그 필드명을 돌려준다. 모두 있으면 값을 HW-01 `reported`(관측 아님) 사실로 만든 미리보기 보고서로 REC-08을 실행한다(가용 메모리=입력 총 RAM 가정, macOS/aarch64는 Apple GPU·통합 메모리로 간주, 그 외 GPU는 VRAM 입력이 없어 평가하지 않음). 저장 snapshot의 `preview_report`는 `reported`로 남고 응답 `notices`에 미리보기·가정을 밝힌다. 추천 행의 host_id/report_id가 NULL이므로 계획 생성(404)·DB plan 트리거·job 생성이 모두 거부한다. 실제 실행은 host에 묶인 최신 observation 기반 추천으로 다시 계산한다.
 - workload(inference/lora/qlora), priority(quality/speed/memory), backend/config 필드는 REC-07 리뷰 대상 제안이다. needs_information/no_candidates는 정상 응답이고 통신 오류와 다르다.
-- 추천 snapshot에는 algorithm_revision과 catalog_revision을 고정한다. backend는 추천 알고리즘·점수 계산을 재구현하지 않는다. Configuration은 config-v1 schema, backend_version과 model_revision을 포함한다. 실제 backend별 필수 학습 설정은 REC-07 합의 후 확장한다.
+- 추천 snapshot에는 algorithm_revision과 catalog_revision을 고정한다. backend는 추천 알고리즘·점수 계산을 재구현하지 않는다. Configuration은 config-v1 schema, backend_version과 model_revision을 포함한다. 학습은 `training={dataset_revision,lora_rank,num_layers,iters,max_seq_length}`와 공통 `batch_size`를 동의 digest까지 보존한다.
 - 실행 검증 PASSED/FAILED/NOT_TESTED는 job 상태와 별개다. estimated_memory_bytes는 추정이며 실측으로 표시하지 않는다.
 - `examples/api.json`은 개별 DTO fixture 모음이다. 서로 연결된 실행 시나리오나 실제 장비/설치 증거가 아니다.
 
@@ -70,11 +70,11 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 - canonical digest 대상은 PlanCreate 전체(host_id, recommendation_id, candidate_id, configuration, version, changes)다. UTF-8, 객체 키 정렬, 공백 없는 JSON, 리스트 순서 유지, NaN 금지. `contract.plan_digest`가 검증된 DTO에서 계산한다. backend_version, model_revision, context/batch/quantization과 package/image/model 변경 버전도 digest에 포함된다. 클라이언트 계산 digest는 신뢰하지 않는다.
 - consent는 정확한 plan/version/digest에 대한 소유자 동의다. plan 변경/만료/다른 host이면 409이며 다시 표시하고 동의받는다.
 - consent 상태는 active/revoked/expired/superseded. revoke는 소유자만 수행하고 감사 이벤트를 남긴다. 반복 철회는 revoked 응답을 반환한다. 미시작 작업을 취소하고 진행 작업에는 취소 요청을 전파한다. 이미 수행한 설치를 자동 롤백하거나 즉시 정리 완료로 주장하지 않는다. 이후 생성/claim은 거부한다.
-- job 생성 시 소유권, 최신 host observation(10분 이내), 추천 후보/설정 일치, plan/consent 유효성, 고정 런타임 프로필 대응을 검사한다. claim 시 runner 연결/역할, 취소 요청 없음, 활성 모델, plan/consent 유효성을 재검사하고 런타임 프로필은 그 시점 최신 report로 고른다(신선도는 생성 시 확인). 수동 snapshot만으로 job 생성 불가.
+- job 생성 시 소유권, 최신 host observation(10분 이내), 추천 후보/설정 일치, plan/consent 유효성, 후보가 고른 런타임 프로필이 최신 report에서 여전히 선택되는지 검사한다. claim 시 runner 연결/역할, 취소 요청 없음, 활성 모델, plan/consent 유효성을 재검사하고 계획(또는 후보)에 묶인 런타임이 그 시점 최신 report에서 여전히 선택되는지 확인한다(신선도는 생성 시 확인). 수동 snapshot만으로 job 생성 불가.
 - 설치/모델 다운로드도 동의된 계획 범위에서만 실행한다. 임의 명령 문자열을 API로 실행하지 않는다.
 - queued → running → succeeded/failed/cancelled/timed_out. queued → cancelled/timed_out도 가능. terminal 상태는 되돌리지 않는다.
 - cancel은 요청 상태 cancel_requested=true와 완료 cancelled를 구분한다. lease 이력이 전혀 없는 queued만 즉시 취소하고, 과거/해제된 lease라도 있거나 running이면 실제 중지 확인 전 완료를 확정하지 않는다. runner 폐기의 released_at은 stop ACK가 아니다. 이미 terminal이면 같은 결과를 반환한다.
-- claim은 상태를 바꾸므로 GET 대신 POST. host/runner에 맞는 queued job 1개를 원자 배정하고 runner offline 기준(`offline_after_seconds`, 제안 60초)과 같은 TTL의 lease를 발급한다. 응답은 job·lease와 함께 고정 런타임 프로필(runtime)과 모델 revision(model)을 담고, 없음은 job/lease_id/expires_at/runtime/model 모두 null인 200.
+- claim은 상태를 바꾸므로 GET 대신 POST. host/runner에 맞는 queued job 1개를 원자 배정하고 runner offline 기준(`offline_after_seconds`, 제안 60초)과 같은 TTL의 lease를 발급한다. 응답은 job·lease와 함께 후보가 고른 고정 런타임 프로필(runtime: GPU 후보는 `accelerator`와 `extra_artifacts`를 가진 GPU 프로필, MLX 후보는 wheel `extra_artifacts`를 가진 MLX 프로필, CPU 후보는 CPU 프로필)과 모델 revision(model; MLX는 고정 manifest의 `files` 포함)을 담고, 없음은 job/lease_id/expires_at/runtime/model 모두 null인 200.
 - lease 갱신은 20초 주기 제안. runner_id+job_id+lease_id가 일치하고 유효할 때만 허용한다. 취소 요청 뒤에도 갱신은 성공하며 응답의 job.cancel_requested로 중지를 알린다. 늦은 이벤트/갱신은 409. event sequence는 lease 안에서 단조 증가하며 같은 sequence 다른 payload는 409. 로그 sequence는 작업별 별도 카운터다.
 - heartbeat 20초, 60초 무응답이면 offline. lease 만료 시 job은 timed_out. 중복 실행 방지를 위해 자동 재배정하지 않는다. runner는 갱신 실패 시 로컬 실행을 중지하고 수동 재시도는 새 작업으로 생성한다.
 - job events는 running 진행 상황만 갱신한다. terminal 결과는 POST /jobs/{job_id}/result에서 활성 lease·sequence·본문 job_id=경로 job_id를 확인한 뒤 상태 변경과 결과/artifact 참조를 원자 저장한다. runner는 timed_out을 선언하지 못하며 서버가 lease 만료로 생성한다. 동일 key 재전송은 최초 결과 재생, 다른 늦은 보고는 409다.
@@ -85,10 +85,10 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 ## 첫 학습 데이터
 
 dataset_id/revision/format/checksum/license/source/split 모두 필수. revision은 40/64자리 소문자 hex 고정 식별자 제안이다.
-format=jsonl-text-v1, UTF-8 JSONL 각 행은 non-empty/non-whitespace text만 허용한다. 메타데이터만 등록하며 API는 원문 학습 데이터를 보관하지 않는다.
+`format=jsonl-text-v1`은 `TrainingRow`의 `{"text":"..."}` 행만, `format=jsonl-chat-v1`은 `ChatTrainingRow`의 `{"messages":[{"role":"user","content":"..."},{"role":"assistant","content":"..."}]}` 행만 허용한다. 두 형식은 별개이며 서로의 별칭이 아니다. chat은 system/user/assistant role과 비어 있지 않은 content를 사용하며 user·assistant를 포함하고 assistant 답변으로 끝나야 한다. DATASET_DIR 파일은 선언된 형식으로 각 JSONL 행을 검증한 뒤 제공한다. 메타데이터 등록 API는 원문을 받지 않는다.
 checksum은 원본 파일 bytes SHA-256. dataset_id+revision은 immutable하며 다른 metadata로 덮어쓰기 시 409.
-학습 job은 Dataset 전체 snapshot 필수, inference에는 dataset 금지. 실행기는 실제 checksum/각 행 schema/동의된 출처를 다시 검사한다.
-추천 입력에도 선택적 dataset metadata를 받는다. 학습 정보가 없으면 needs_information으로 추가 입력을 요청할 수 있지만, ready 학습 추천에는 immutable dataset metadata가 필수다. inference 추천에는 dataset을 붙이지 않는다. 추천과 job은 동일한 dataset ID/revision을 보존하며 다른 dataset으로 실행하려면 새 추천·계획·동의를 사용한다. 이 보완도 REC-07 리뷰 대상 초안이다.
+학습 job은 Dataset 전체 snapshot 필수, inference에는 dataset 금지다. 생성 시 전체 파일 checksum·size 및 원본 manifest bytes digest를 `dataset_manifest`에 고정한다. runner는 같은 소유자·host·runner의 활성 training lease로만 파일을 받으며, 실제 응답 바이트와 lease의 integrity metadata를 다시 대조한다.
+추천에 dataset이 없으면 needs_information이며 ready 학습 추천에는 immutable dataset metadata가 필수다. 실측 option은 요청 dataset revision과 같아야 한다. 다른 dataset이면 새 추천·계획·동의가 필요하다. 성공 학습 결과에는 구조화된 전후 비교 `training_metrics`가 필수이고 추론 결과에는 금지한다. 자세한 wire와 결과 해석은 TRAINING.ko.md를 참고한다.
 license/source 문자열이 존재한다는 것이 라이선스 진위·접근 허가·checksum 일치의 증거는 아니다.
 
 ## 완료 전 검토

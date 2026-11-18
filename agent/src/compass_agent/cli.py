@@ -181,10 +181,12 @@ def _job_factory(args):
     settings = JobSettings(**options)
     executor = LocalExecutor(workspace.resolve(), settings)
     profiles = load_profiles()
+    # Stops the server is still owed survive an agent restart (job_worker.JobWorker._pending_stops).
+    state_path = workspace.resolve() / "pending-stops.json"
 
     def create(client, emit, stop, renew_interval):
         return JobWorker(client, executor, settings, emit=emit, stop=stop,
-                         renew_interval=renew_interval, profiles=profiles)
+                         renew_interval=renew_interval, profiles=profiles, state_path=state_path)
 
     return create
 
@@ -322,10 +324,17 @@ def main(argv=None):
     connect.add_argument("--job-timeout", default=600, type=_bounded_int("job-timeout", 1, 3600),
                          help="Seconds the inference process may run (1..3600, default: 600)")
     connect.add_argument("--job-download-timeout", default=600.0, type=positive_timeout,
-                         help="Total seconds per pinned runtime/model acquisition (default: 600)")
+                         help="Minimum seconds per pinned runtime/model acquisition; large files get "
+                              "at least size / 512 KiB/s (default: 600)")
     connect.add_argument("--job-threads", type=_bounded_int("job-threads", 1, 256),
-                         help="CPU threads for inference (default: logical CPU count, at most 256)")
+                         help="CPU threads for inference (default: physical cores of the fastest core tier, 'hw.perflevel0' on macOS, at most 256)")
+    service = commands.add_parser("service", help="Run an explicitly installed user service until credential expiry")
+    service.add_argument("--config", required=True, type=Path)
+    service.add_argument("--enroll", action="store_true", help="Read enrollment JSON from stdin and save a private credential")
     args = parser.parse_args(argv)
+    if args.command == "service":
+        from .service import run
+        return run(args.config, enroll=args.enroll)
     if args.command == "doctor":
         return _doctor(args)
     if args.command == "connect":

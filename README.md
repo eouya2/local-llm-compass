@@ -30,7 +30,7 @@
 | 실행 검증 | 소형 모델로 짧은 추론 또는 학습 실행 | 실제 성공·실패, 실행 로그, 소요 시간·메모리 측정값, 학습 adapter |
 | 가이드·이력 확인 | 환경에 맞는 안내와 이전 결과 조회 | 한국어 설치·실행·오류 해결 가이드, 재실행 가능한 설정과 검증 기록 |
 
-첫 범위는 소형 모델과 단일 장비 검증입니다. 학습 입력은 형식·출처·라이선스·revision·checksum을 기록한 작은 예제 데이터셋을 선택하는 방식이며, 기본 형식은 각 행에 비어 있지 않은 `text`가 있는 JSONL입니다. 임의 데이터 업로드·자동 정제, 다중 GPU 분산 학습, 전체 파라미터 학습, 원격 GPU 대여, 다중 사용자 공개 서비스는 후속 확장으로 둡니다.
+첫 범위는 소형 모델과 단일 장비 검증입니다. 학습 입력은 형식·출처·라이선스·revision·checksum을 기록한 작은 예제 데이터셋을 선택하는 방식입니다. `jsonl-text-v1`의 `text` 행과 `jsonl-chat-v1`의 `messages` 대화 행을 구분하며, 제공 샘플은 후자입니다. 임의 데이터 업로드·자동 정제, 다중 GPU 분산 학습, 전체 파라미터 학습, 원격 GPU 대여, 다중 사용자 공개 서비스는 후속 확장으로 둡니다.
 
 ### 핵심 기능과 첫 버전의 완성 모습
 
@@ -93,32 +93,27 @@ docker compose up --build --wait
 브라우저에서 <http://localhost:8080> 을 엽니다. 종료는 `docker compose down`, DB까지 지우려면 `docker compose down --volumes`입니다.
 
 - **공개 포트:** `web`만 `127.0.0.1:8080`에 공개합니다(8080이 이미 쓰이면 `.env`의 `WEB_PORT`로 변경, 브라우저·agent도 같은 포트 사용). `api`(8000)와 `db`(5432)는 컨테이너 내부 네트워크에만 있습니다. api는 시작할 때 `alembic upgrade head`를 적용합니다.
-- **경로:** web(nginx)이 `/api/`와 `/health`, `/health/ready`를 경로 그대로 api에 전달하고 나머지는 SPA로 응답합니다. agent는 `http://127.0.0.1:8080`을 서버 주소로 사용합니다. 현재 web 화면은 API를 호출하지 않는 mock 데이터 화면이며, API 연결 시 상대 경로 `/api/v1`을 사용합니다.
-- **owner 토큰(D1):** `Authorization` 헤더가 없는 `/api/` 요청에만 nginx가 `Bearer $LOCAL_OWNER_TOKEN`을 붙입니다. agent의 runner 자격 증명은 그대로 통과합니다. 토큰은 응답·접근 로그에 남기지 않습니다. 같은 PC의 다른 프로세스도 이 포트에 헤더 없이 요청하면 owner로 전달되는 로컬 단일 사용자 구조입니다. 백엔드의 owner 토큰 검증은 #59에서 추가됩니다.
+- **경로:** web(nginx)이 `/api/`와 `/health`, `/health/ready`를 경로 그대로 api에 전달하고 나머지는 SPA로 응답합니다. 웹은 상대 경로 `/api/v1`으로 실제 API를 호출하며, agent는 `http://127.0.0.1:8080`을 서버 주소로 사용합니다.
+- **owner 토큰(D1):** `Authorization` 헤더가 없는 `/api/` 요청에만 nginx가 `Bearer $LOCAL_OWNER_TOKEN`을 붙이고 백엔드가 검증합니다. agent의 runner 자격 증명은 그대로 통과합니다. 토큰은 응답·접근 로그에 남기지 않습니다. 같은 PC의 다른 프로세스도 이 포트에 헤더 없이 요청하면 owner로 전달되는 로컬 단일 사용자 구조입니다.
 - **브라우저 보호:** Host가 `localhost`·`127.0.0.1`·`[::1]`과 `WEB_PORT`(기본 8080)의 조합이 아니면 421(DNS rebinding 차단), `/api/` 요청의 `Origin`이 이 세 출처가 아니거나 `Sec-Fetch-Site`가 `cross-site`·`same-site`이면 403입니다. 다른 localhost 포트의 페이지도 same-site이므로 함께 거부합니다. `WEB_PORT`가 1–65535의 숫자가 아니면 web 컨테이너가 시작을 거부합니다.
 - **선택 설정:** `RUNNER_LIFECYCLE_POLICY`를 생략하면 [runner 등록 문서](backend/RUNNER_LIFECYCLE.md)의 로컬 검증값을 사용합니다. `CATALOG_DATA_KEY`는 key version `local-v1`의 Fernet 키로 쓰입니다.
 - **검증:** 기동 후 `python3 -m pip install -r tests/integration/requirements.txt && python3 -m pytest tests/integration`으로 smoke test를 실행합니다. `bash tests/integration/check_persistence.sh`는 DB에 표식 행을 넣고 모든 컨테이너를 다시 만든 뒤(`down`, 볼륨 유지) 행이 남아 있는지와 api가 다시 준비되는지 확인합니다.
 
 ### 지금 실행할 수 있는 하드웨어 진단
 
-Python 3.9 이상과 Fastfetch가 설치된 macOS/Linux에서 저장소 루트 기준:
+웹의 **이 PC 연결**에서 host를 만든 뒤 10분 일회용 코드를 발급하고, 해당 OS의 명령을 복사하거나 `.command`/`.sh`를 다운로드해 실행합니다. 코드는 셸 명령이 아니라 터미널의 숨김 입력창에 입력합니다. 설치기는 고정 SHA-256의 독립 CPython·venv·서버 제공 agent wheel과 고정 의존성을 사용자 디렉터리에 설치하고 진단/작업용 사용자 서비스를 시작합니다. 수동 패키지 설치는 필요하지 않습니다.
 
-```sh
-python3 -m venv agent/.venv
-agent/.venv/bin/python -m pip install -e './agent[memory]'
-mkdir -p artifacts/hardware
-agent/.venv/bin/llm-compass-agent detect --output artifacts/hardware/report.json
-```
+브라우저는 직접 셸을 실행할 수 없습니다. macOS 파일은 실행 권한/Gatekeeper 승인이 필요할 수 있고 Windows는 WSL 안에서 실행합니다. macOS/Linux glibc arm64·x86_64만 지원하며 curl·tar·인터넷이 필요합니다. 연결 중에는 heartbeat가 자격 증명을 갱신하며(기본 유효기간 1시간), 일시적인 네트워크·서버 장애에는 서비스가 재등록 없이 지수 백오프로 다시 연결합니다. 만료·폐기된 자격 증명은 자동으로 복구하지 않으므로 새 코드를 발급해 다시 실행합니다. macOS는 launchd, Linux/WSL은 `systemd --user`가 있으면 사용자 서비스로, 없으면 로그인 세션 한정 백그라운드 프로세스로 실행합니다. 실행 중인 agent를 덮어쓰지 않고, 이미 종료된 프로세스의 기록만 정리합니다. 설치 API·경로·정확한 제한은 [runner 설치 설명](backend/RUNNER_LIFECYCLE.md#한-명령-설치-c14)을 따릅니다.
 
-Windows 사용법·오류 코드·테스트는 [감지기 안내](agent/README.ko.md), 실제 측정 근거는 [M5 Max](docs/evidence/hw02/M5_MAX.ko.md)와 [Spark·WSL2 기록](docs/evidence/hw02/REMOTE.ko.md)에 있습니다. OS·CPU·RAM·GPU 기본 정보에 psutil 가용 RAM, NVML/AMD 메모리 API, Apple 공유 pool 연결, 제한된 runtime 설치 정보를 보강합니다. 도구 부재·불명확한 경계는 unknown이며 모든 모델 실행 상태는 `NOT_TESTED`입니다. `--inventory-only`로 Fastfetch만 사용할 수 있습니다. CPU-only·Apple·NVIDIA·Spark·AMD·Intel·WSL fixture 검사와 실제 장비 검증은 구분합니다.
+에이전트를 아직 설치하지 않았다면 연결 화면의 **에이전트 없이 사양 입력으로 미리보기**에서 OS·아키텍처·RAM을 직접 입력해 실행 불가 미리보기 추천을 볼 수 있습니다. 입력값은 사용자 보고값으로 저장되며 설치·실행·동의 단계로 이어지지 않습니다.
 
 ### 진단 전 준비와 agent 연결
 
-우선 **웹 UI + 네이티브 로컬 agent**를 제공합니다. 진단 도구 준비와 추천 이후 모델 실행 환경 설치는 별개입니다. Fastfetch·psutil·필요한 Python 실행 환경을 사용자용 패키지에 포함하는 방향은 INF-08에서 검토하며, 현재 검증된 범용 설치 파일이 배포되었다는 뜻은 아닙니다. 모든 제조사 probe나 CUDA·ROCm·PyTorch를 진단 선행 설치로 요구하지 않습니다. macOS 진단은 Docker 없이 실행하고, Compose의 web/api/db 구조는 유지합니다. 설치형 데스크톱 앱은 공통 UI/agent를 재사용하는 후속 선택지입니다.
+**웹 UI + 네이티브 로컬 agent**를 제공합니다. 설치기에 독립 Python과 psutil을 포함하며 Fastfetch가 없으면 진단의 해당 항목은 unknown으로 남습니다. CUDA·ROCm·PyTorch나 드라이버를 진단 선행 설치로 요구하지 않습니다. macOS agent는 호스트에서 실행하고 Compose의 web/api/db 구조는 유지합니다.
 
 이 브랜치의 `llm-compass-agent doctor`는 설치된 Fastfetch·psutil의 준비 상태를 로컬 JSON으로 반환합니다. `connect`는 고정 BE 계약의 일회용 enrollment와 인증 heartbeat를 수행하는 foreground 클라이언트입니다. 상태는 [로컬 온보딩 스키마](contracts/agent-onboarding.schema.json)로 분리하며 HW-01 보고서나 서버의 host 상태로 덮어쓰지 않습니다.
 
-**제품 서버 연결은 아직 미완료입니다.** 등록·heartbeat는 BE #47에서 구현 중이며, 이 client를 해당 revision의 로컬 서버에 연결해 등록·heartbeat·secret 재사용 거부·폐기 후 `offline`을 확인했습니다. 다만 사용자 신원은 테스트용 주입이었고 제품 사용자 인증·HTTPS는 정해지지 않았습니다. 등록 API가 없는 서버의 501은 `not_implemented`로 표시하고 종료합니다. 로컬 준비 완료/heartbeat 성공은 GPU 접근·모델 실행·설치 동의가 아니고, 이 클라이언트는 진단 자동 배정·보고서 업로드나 모델 실행을 하지 않습니다. FE 설치 화면, INF 배포 패키지, 실제 인증·lifecycle/보고서 연결 완료 전에는 #13을 닫지 않습니다. 실행법과 검증 경계는 [agent 안내](agent/README.ko.md)를 따릅니다.
+등록·heartbeat·일회용 코드 소비는 실제 DB 기반 인증 경로입니다. 브라우저는 host의 서버 연결 상태를 확인합니다. 준비 완료/heartbeat 성공은 GPU 접근·모델 실행 성공이나 설치 동의를 뜻하지 않습니다. agent의 진단 업로드와 동의받은 leased 작업 실행도 각각 별도 검증합니다. [agent 안내](agent/README.ko.md)와 [runner lifecycle](backend/RUNNER_LIFECYCLE.md)을 참고하세요.
 
 ### 설치하지 않고 계획 생성하기
 
@@ -126,7 +121,7 @@ HW-03은 [로컬 설치 계획 CLI](agent/README.ko.md#hw-03-로컬-설치-계�
 
 `preflight`는 이미 확보한 artifact의 실제 SHA-256·크기, archive/model layout·wheel metadata/의존성·OCI platform을 읽기 전용으로 검사하고 로컬 workspace의 디스크 여유를 확인합니다. 검토한 plan digest와 연결하며, 입력·파일·원본 관측이 부족하면 부분 성공을 전체 준비 완료로 승격하지 않습니다. 다운로드·추출·설치·바이너리 실행은 하지 않습니다. `verified`도 로컬 파일 검사 결과일 뿐 해당 GPU에서의 실행 성공이나 서버 동의가 아닙니다.
 
-**로컬 계획 완성 ≠ 서버 동의·실행 승인.** 현재 BE 계약에는 전체 artifact/target 결합이 없어 API 제출을 차단하며, training 매핑도 합의 전입니다. 기존 BE 형태의 preview와 전체 로컬 계획 hash를 구분합니다. 현재 구현·입력 형식·재검증·한계는 위 CLI 안내를 따릅니다.
+**로컬 계획 완성 ≠ 서버 동의·실행 승인.** 독립 HW-03 CLI의 preview/hash는 제품 서버의 동의를 대신하지 않습니다. 제품 실행은 등록된 모델·런타임·데이터셋의 고정 artifact를 포함한 서버 계획, 사용자 동의와 유효한 작업 lease를 별도로 검증합니다. 독립 CLI의 입력 형식·재검증·한계는 위 안내를 따릅니다.
 
 ### 개발용 CPU 실행기 검증
 
@@ -134,8 +129,33 @@ HW-04의 첫 경로로 [명시적 로컬 CPU 실행기](agent/README.ko.md#hw-04
 
 공개 단일 모델은 별도 [`fetch-model` 명령](agent/README.ko.md#승인된-공개-모델-다운로드캐시)으로 취득할 수 있습니다. 전체 개발 요청 승인, 고정 revision·checksum·실제 크기 검증, 모델별 캐시, 중단 파일 정리와 제한된 재시도를 제공합니다. M5에서 실제 다운로드 → 캐시 재사용 → CPU 실행 → 작업 정리를 확인했습니다. [취득 검증 기록](docs/evidence/hw04/MODEL_CACHE_M5.json). 현재 공개 단일 GGUF·artifact당 최대 48 GiB 범위이며, 받기 전에 캐시 volume에 `크기 + max(1 GiB, 10%)` 여유 공간이 있는지 확인합니다([크기 상한과 디스크 여유 공간](agent/README.ko.md#크기-상한과-디스크-여유-공간)). 개발 CLI의 runtime 자동 다운로드와 gated 접근은 제외합니다.
 
-**개발용 실행 승인과 제품 서버 동의는 별개입니다.** HW-03 preview를 실행 승인으로 받지 않으며 추천/API에 연결하지 않았습니다. 현재 runner는 macOS/Linux의 신뢰된 로컬 실행 파일만 대상으로 하고 native Windows는 실행 전 거부합니다. MLX·CUDA·AMD 가속, runtime·분할 모델 다운로드/gated token, 학습·dataset, 서버 plan/hash/동의 통합은 아직 구현되지 않았습니다. 고정 소형 CI 샘플의 성공을 전체 HW-04/05 또는 모든 장비의 모델 지원 완료로 표시하지 않습니다.
+**개발용 실행 승인과 제품 서버 동의는 별개입니다.** 이 절의 개발 CLI는 단일 GGUF·CPU 실행 검증용입니다. 제품 agent에는 별도의 leased llama.cpp/MLX 추론·MLX 학습 경로가 있으며, 아래 범위를 따릅니다. 고정 소형 샘플의 성공을 모든 장비·모델의 지원 완료로 표시하지 않습니다.
 
+### 현재 모델 실행·학습 경로
+
+- **엔진·추천:** 같은 하드웨어에서 측정한 속도·메모리와 품질 근거를 사용합니다. Apple Silicon은 MLX를 먼저 비교하며 GGUF/Metal로 무조건 고정하지 않습니다. 목적별 Hugging Face 실시간 검색·고정 revision 등록, 측정/추정/미확인 수치의 구분과 `HF_TOKEN` 설정은 [추천 API](backend/RECOMMENDATIONS.md)·[설정 안내](config/README.ko.md)를 따릅니다.
+- **LoRA/QLoRA:** 측정된 M5 Max·MLX 조합에서 작은 CC0 예제 데이터셋(`jsonl-chat-v1`)을 선택해 실제 `mlx_lm` 학습을 실행합니다. 데이터셋 revision·파일 SHA-256, rank/layer/batch/sequence/iteration 설정을 고정하고 검증 손실·메모리·시간·학습 전후 응답을 결과에 보존합니다. 학습된 어댑터 파일은 lease가 유효할 때 서버에 SHA-256 검증 업로드되어 작업 이력에서 내려받을 수 있습니다([어댑터 저장](backend/ARTIFACTS.md)). 실행 방법과 지원 제외 이유는 [학습 안내](backend/TRAINING.ko.md), 프레임워크 재측정은 [4종 M5 학습 기록](docs/evidence/hw04/TRAINING_M5_MLX.json), 설치기→진단→동의→실제 작업→결과 API 검증은 [제품 LoRA·QLoRA 기록](docs/evidence/hw04/TRAINING_JOB_M5.json)에 있습니다. 예제 평가는 훈련 사실 암기 검사이며 일반화 성능이 아닙니다.
+- **지원 판정:** 추론 성공이나 VRAM 여유만으로 학습을 허용하지 않습니다. 일치하는 학습 측정·런타임·데이터셋 근거가 없는 CPU/CUDA/AMD 조합은 이유와 함께 제외합니다. 드라이버 설치·시스템 패키지 변경은 수행하지 않습니다.
+- **대화:** 실행 가능한 context와 응답용 여유를 함께 계산합니다. 공개 생성 설정은 출처와 함께 적용하고, 없으면 명시한 fallback을 사용합니다. [제품 채팅 기록](docs/evidence/hw05/CHAT_JOB_M5.json)은 Qwen3 14B MLX에서 문맥 16,384·응답 한도 1,024로 실제 한국어 두 턴과 프로젝트 이름 기억을 확인한 결과입니다. 전체 문맥 부하나 언어 품질 벤치마크는 아닙니다. 낮은 context에는 경고하며, 생성 설정을 ‘최적값’으로 보증하지 않습니다. 오프라인·조회 실패는 가짜 답변으로 표시하지 않고 기존 작업을 유지하며 재연결·명시적 취소를 안내합니다.
+- **한국어 맞춤 가이드:** 선택한 OS·실행기·모델·설정에 맞춘 설치·실행·결과 해석·오류 해결 안내와 실패 코드별 조치를 제공합니다. 각 콘텐츠는 revision·발행일·철회 사유·적용 조건·검증 수준(verified/estimated/NOT_TESTED/unsupported)을 기록하며, 하드웨어·추천 역할의 사람 검수는 기록 전까지 `pending`으로 표시합니다([발행 절차](docs/GUIDE_PUBLISHING.ko.md)).
+- **작업 복구:** lease가 만료된 작업은 실행하던 agent가 프로세스 정리를 확인한 뒤 서버에 중지를 알리고(`stop-confirmation`), 그 다음에야 재시도할 수 있습니다. 운영 중 장애 대응·백업/복구·릴리스 절차는 [운영 안내](docs/OPERATIONS.ko.md)·[릴리스 안내](docs/RELEASE.ko.md)를 따릅니다.
+
+### 최종 검증 현황
+
+2026-11-16 최종 통합 브랜치 기준입니다. "실제"는 실기기·실제 스택에서 실행한 결과이고, fixture·모의 응답은 따로 표시합니다.
+
+| 영역 | 확인한 범위 | 근거 |
+| --- | --- | --- |
+| 전체 사용자 여정(브라우저) | 실제: 컨테이너 Chromium으로 PC 등록 → 설치 코드로 실제 설치 → 진단 → 추천 → 동의 → MLX 추론(빈 캐시에서 모델 다운로드)·LoRA → 이력·증적 v2·어댑터 다운로드, 데스크톱·모바일 레이아웃·키보드 초점 | [브라우저 기록](docs/evidence/fe05/BROWSER_JOURNEY_M5.json) |
+| 설치·사용자 서비스 | 실제: macOS launchd, Linux `systemd --user`(arm64 컨테이너), DGX Spark 설치·같은 버전 갱신 | [OS 서비스 기록](docs/evidence/inf/OS_USER_SERVICE_INSTALL.json) |
+| 재연결·복구 | 실제: API 중단 후 재등록 없는 자동 재접속, lease 만료 → 중지 확인 → 재시도 성공, 전체 컨테이너 재생성 후 결과·어댑터 동일과 Mac·Spark 에이전트 자동 재접속, 계획에 없던 실제 네트워크 단절(GB10 학습 중 약 47분) 후 같은 자격 증명으로 자동 재접속·지연 중지 확인 | [복구 기록](docs/evidence/hw04/RESILIENCE_M5.json), [재생성 기록](docs/evidence/inf/RECREATE_RECONNECT_M5.json) |
+| 학습(Apple) | 실제: M5 Max MLX LoRA·QLoRA 제품 작업, 어댑터 서버 저장·다운로드 SHA-256 일치 | [학습 작업](docs/evidence/hw04/TRAINING_JOB_M5.json), [어댑터](docs/evidence/hw04/ADAPTER_DOWNLOAD_M5.json) |
+| 학습(NVIDIA GB10) | 실제: DGX Spark에서 서버 lease 제품 작업으로 진단 → 추천 → 동의 → CUDA LoRA(bf16)·QLoRA(NF4) → 어댑터 업로드·다운로드 SHA-256 일치, 전후 평가·새 base 재로딩. 작업 중 찾은 mmap 로드 지연(작업 423초 → 88초)과 어댑터의 로컬 경로 노출을 고치고 다시 실측 | [제품 작업](docs/evidence/hw04/CUDA_TRAINING_SPARK_JOB.json), [LoRA 실측](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json), [QLoRA 실측](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json) |
+| 추천 정확도 | 실측 결과 재연(오프라인): 실측·외삽·적합 경로의 메모리 판정 오허용 0건, 다른 장비군 차용 2건 | [정확도 평가](docs/evidence/hw05/RECOMMENDATION_ACCURACY.json) |
+| 운영·릴리스 | 실제: DB 중단·에이전트 오프라인·디스크 부족·산출물 손상 런북, 백업 → 새 볼륨 복구, 릴리스 번들 설치·업그레이드·롤백 | [운영](docs/evidence/inf/OPERATIONS_RUNBOOK_M5.json), [릴리스](docs/evidence/inf/RELEASE_RC_M5.json) |
+| 수동 사양 미리보기 | 실제 스택: 스냅샷 생성·조회, 실행 불가 미리보기 추천, 계획 생성 거부 | [미리보기 기록](docs/evidence/snapshot/MANUAL_PREVIEW_COMPOSE.json) |
+
+**검증하지 못한 범위:** x86_64 NVIDIA 외장 GPU의 CUDA 학습(장비 없음, `NOT_TESTED`), AMD GPU 가속, Windows 네이티브 실행, Safari·Firefox 브라우저, 하드웨어·추천 역할의 사람 검수 기록, GitHub Actions 실행 기록(결제 제한).
 
 ### 팀 간에 주고받을 공통 데이터
 
@@ -162,7 +182,7 @@ M1에서 이 데이터의 필수 필드·버전·오류 형식·고정 예제와
 | CPU | 호스트 llama.cpp + GGUF 소형 모델 | 첫 실제 학습 대상에서 제외; 작업별 가능성 판단은 제공 | 최소 필수 실제 실행 경로. 대상 OS·아키텍처를 M1에서 정하고 실측 기록 |
 | Apple Silicon | macOS 네이티브 MLX-LM | MLX-LM의 LoRA / 양자화 모델 LoRA | 장비·모델 지원 조합을 확보하면 검증. Docker VM 감지를 Mac GPU 증거로 쓰지 않음 |
 | 일반 NVIDIA dGPU | Linux 우선, WSL2 별도 검증; worker의 llama.cpp CUDA 백엔드 | PyTorch + Transformers + PEFT, QLoRA에는 bitsandbytes 추가 | 전용 VRAM을 host RAM과 분리하고 단일 GPU의 드라이버·컨테이너 접근·각 작업을 검증. 네이티브 Windows 실행은 첫 범위 밖 |
-| NVIDIA DGX Spark 등 ARM64 SoC | ARM64 패키지와 실제 OS/runtime가 맞을 때 조건부 추론 | 실제 호환 조합을 확보한 작업만 조건부 검증 | CPU/GPU 공유 memory pool을 중복 합산하지 않고 공식 사양·실측 가용량을 분리 |
+| NVIDIA DGX Spark 등 ARM64 SoC | ARM64 llama.cpp CUDA 추론(GB10 실측) | 고정 aarch64 PyTorch CUDA LoRA·NF4 QLoRA(GB10 실측) | CPU/GPU 공유 memory pool을 중복 합산하지 않고, 학습 예산은 PyTorch 할당 예약 + 프로세스 RSS로 같은 GB10·드라이버·pool 총량에서만 재사용 |
 | AMD integrated/APU | 정확한 GPU/gfx target·OS·driver에 맞는 ROCm/HIP 또는 Vulkan 경로를 조건부 평가 | backend와 모델 형식이 실제로 지원되는 조합만 검증 | CPU와의 공유 memory 관계를 확인하고, WSL guest 관측값을 host 공유 메모리로 확대 해석하지 않음 |
 | AMD discrete GPU | 전용 VRAM 기반 ROCm/HIP 또는 Vulkan 경로를 조건부 평가 | 제품·OS·driver·framework가 맞는 작업만 검증 | 모든 AMD GPU의 추론·학습 지원을 일괄 주장하지 않고 실제 조합별 `NOT_TESTED`/결과를 기록 |
 
@@ -244,10 +264,11 @@ CPU는 GPU가 없는 사용자의 필수 기본 경로이고 Apple, 일반 NVIDI
 | [psutil](https://pypi.org/project/psutil/7.2.2/) | 선택형 가용 RAM 조회 구현 | 7.2.2·BSD 3-clause 기록, M5 Max/Spark/WSL2 실측, cgroup 경계 테스트 |
 | [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) / [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/) | NVIDIA/AMD 메모리 API·driver 보강 구현 | Spark의 NVML driver/메모리 API 오류와 WSL의 AMD SMI 부재 처리 실측; GPU 메모리 조회 성공은 미검증 |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | 필수 CPU 추론 adapter, CUDA 추론 경로 | 연동 코드, 고정 버전·라이선스, 소형 모델 실행 로그 |
-| [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | 실제 Mac 실행 및 adapter 검증 결과, 장비 확보 시 추가 |
-| [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | CUDA LoRA / 4bit QLoRA 학습 경로 | 선택한 모델·GPU·패키지 조합의 학습·저장·재로딩 결과 |
+| [MLX-LM](https://github.com/ml-explore/mlx-lm) | Apple Silicon 추론·LoRA/양자화 LoRA | M5 Max 4종 학습 재측정 및 제품 LoRA·QLoRA 작업 성공, 전후 응답·adapter checksum 기록 |
+| [PEFT](https://github.com/huggingface/peft) + [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) | 제품 CUDA LoRA / NF4 QLoRA 실행기 | DGX Spark GB10에서 제품 실행기로 LoRA·QLoRA 학습·adapter 저장·새 base 재로딩 성공([LoRA](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_LORA.json)·[QLoRA](docs/evidence/hw04/CUDA_TRAINING_SPARK_PRODUCT_QLORA.json)); x86_64 외장 GPU는 미실측 |
+| [huggingface_hub](https://github.com/huggingface/huggingface_hub) | Hugging Face 모델 찾기: 신뢰 게시자 검색·파일 메타데이터·GGUF/safetensors 헤더 Range 읽기 (`backend/model_discovery.py`) | 2.4.x·Apache-2.0 기록, 기록한 HF 응답 기반 테스트, huggingface.co 실제 검색과 curated 10개 재현 |
 
-최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch·psutil의 공통 진단은 연동·실측 증거를 남겼으며 llama.cpp CPU 추론은 별도 실행 목표입니다. Metal은 OS API여서 오픈소스 도입 건수로 세지 않고, `nvidia-ml-py` 공개 래퍼와 드라이버의 NVML도 구분합니다. 목록·dependency 선언만으로 충족 처리하지 않으며 **수업 미사용 여부는 팀 확인이 필요**합니다. 버전·라이선스·실측과 `huggingface_hub` 등 후속 후보는 [오픈소스 기록](docs/OPEN_SOURCE.ko.md)을 참조하세요.
+최소 1개 이상의 **수업에서 다루지 않은 오픈소스를 실제 기능에 연동**하는 것이 목표입니다. Fastfetch·psutil의 공통 진단은 연동·실측 증거를 남겼으며 llama.cpp CPU 추론은 별도 실행 목표입니다. Metal은 OS API여서 오픈소스 도입 건수로 세지 않고, `nvidia-ml-py` 공개 래퍼와 드라이버의 NVML도 구분합니다. 목록·dependency 선언만으로 충족 처리하지 않으며 **수업 미사용 여부는 팀 확인이 필요**합니다. 버전·라이선스·실측과 후속 후보는 [오픈소스 기록](docs/OPEN_SOURCE.ko.md)을 참조하세요.
 
 ## 7. Git Branch·PR·Issue 운영
 
@@ -301,13 +322,13 @@ Issue·PR 템플릿은 준비되어 있습니다. Projects 칸반은 **Todo → 
 | --- | --- | --- |
 | main/develop 계층적 Branch | 팀원별 feature → develop → main 실제 PR·병합 이력 | main/develop에 초기 계획 반영, 팀원별 기능 PR·릴리스 이력 후속 |
 | PR 리뷰 | 타인의 리뷰·수정·승인 기록 | 기준·템플릿 준비, 팀원 초대·실제 리뷰 후속 |
-| 서로 다른 3종 컨테이너 | web/api/PostgreSQL 실제 기동과 healthcheck | Compose 구조 예제만 있음 |
-| 컨테이너 통신 | UI→API→DB 저장·조회 및 내부 연결 증거 | 설계·통합 Issue 준비, 미구현 |
-| 볼륨 | 데이터 저장→볼륨 유지한 down/up→동일 데이터 조회 | 구조 설계, 영속성 실험 미실행 |
-| 수업 외 오픈소스 1개 이상 | 수업 미사용 확인·실제 연동·버전/라이선스·실행 로그 | 후보·활용 계획 준비, 확인·연동 후속 |
-| Actions 테스트 Workflow 5개 이상 | 각각 실제 테스트 run URL·성공·실패 검출·복구 기록 | 파일 5개 준비, 실제 테스트·실행 증적 없음 |
+| 서로 다른 3종 컨테이너 | web/api/PostgreSQL 실제 기동과 healthcheck | 격리된 Compose 프로젝트의 3종 컨테이너 준비 및 실제 agent 작업 성공 |
+| 컨테이너 통신 | UI→API→DB 저장·조회 및 내부 연결 증거 | 실제 브라우저(컨테이너 Chromium)로 PC 등록→설치→진단→추천→동의→MLX 추론·LoRA→이력·증적·어댑터 다운로드까지 nginx→API→DB 경로 검증([기록](docs/evidence/fe05/BROWSER_JOURNEY_M5.json)) |
+| 볼륨 | 데이터 저장→볼륨 유지한 down/up→동일 데이터 조회 | [3종 컨테이너 재생성 후 두 학습 결과·채팅 결과·메시지 전체 JSON 일치](docs/evidence/hw05/RESULT_PERSISTENCE_M5.json), 백업→새 볼륨 복구 검증([운영 기록](docs/evidence/inf/OPERATIONS_RUNBOOK_M5.json)) |
+| 수업 외 오픈소스 1개 이상 | 수업 미사용 확인·실제 연동·버전/라이선스·실행 로그 | Fastfetch·psutil·llama.cpp·MLX-LM·PEFT·bitsandbytes·huggingface_hub를 실제 기능에 연동하고 실측(6절); 수업 미사용 여부는 팀 확인 필요 |
+| Actions 테스트 Workflow 5개 이상 | 각각 실제 테스트 run URL·성공·실패 검출·복구 기록 | 테스트 Workflow 6개와 수동 릴리스 Workflow 준비. 계정 결제 제한으로 자동 실행을 꺼 두었고, 같은 명령을 `scripts/test-local.sh`로 실행해 결과를 PR에 첨부([CI 안내](docs/CI.ko.md)). Actions run 증적은 결제 문제 해결 후 |
 
-현재는 **평가 항목을 개발할 계획과 협업 기반이 갖춰진 상태**이며 항목 전체를 달성한 상태는 아닙니다. [평가 시연 순서와 증적 양식](docs/ASSESSMENT.ko.md)을 사용합니다. 서버 강제 보호와 Projects 미설정은 별도 제약으로 기록하고 실제 PR 리뷰·통합 테스트를 생략하는 근거로 삼지 않습니다.
+제품 기능과 실기기 검증 범위는 [최종 검증 현황](#최종-검증-현황)에 정리했습니다. 남은 평가 항목은 팀원별 PR·리뷰 이력, 오픈소스 수업 미사용 확인, Actions run 증적처럼 사람·계정 조건이 필요한 것입니다. [평가 시연 순서와 증적 양식](docs/ASSESSMENT.ko.md)을 사용합니다.
 
 ## 10. 개발 순서와 문서 지도
 

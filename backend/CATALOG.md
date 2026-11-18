@@ -98,7 +98,7 @@ python -m catalog_seed --deactivate
 동일 seed는 중복 등록되지 않고 비활성 레코드를 재활성화하지 않는다. 사용자 API로 공용 예제를 수정/비활성화할 수 없다.
 직접 DB 자격 증명을 가진 운영 프로비저닝 경계이며 최종 사용자에게 DB 권한을 배포하지 않는다.
 
-## 데모 GGUF 카탈로그
+## 데모 GGUF·MLX 카탈로그
 
 `examples/demo-models.json`의 각 항목은 `POST /api/v1/models` 요청에 사용할 수 있다.
 일괄 등록은 migration이 적용된 데모 DB를 지정해 backend에서 `python -m catalog_seed --demo-models`로 실행한다.
@@ -107,6 +107,12 @@ python -m catalog_seed --deactivate
 크기와 SHA-256은 고정 revision의 Hugging Face 파일 메타데이터에서 확인했다.
 가중치 다운로드와 실기기 실행은 seed에서 수행하지 않는다. `support_evidence`는 실측이 연결되기 전까지 비워 둔다.
 현재 agent 작업 실행기는 1 GiB까지만 허용하므로 1 GiB보다 큰 모델의 실행은 HW 쪽 상한 변경 이후 검증한다.
+
+MLX 항목(`format`="mlx", `quantization`="8bit"/"4bit", `source`=`https://huggingface.co/<repo>/tree/<revision>`)의 `checksum`은 고정 MLX manifest(`vendor/mlx-model-manifests`) 항목의 canonical digest, `size_bytes`는 파일 크기 합이다. seed는 MLX 항목마다 manifest가 이 값을 묶는지 확인하고, 맞지 않으면 등록하지 않는다.
+
+모든 모델 레코드는 선택 필드 `origin`(curated 기본/discovered), `architecture`, `hf`, `files`, `generation_defaults`를 가진다(목록·조회 응답에는 항상 키가 있음). `generation_defaults`는 그 모델이 스스로 권장한 샘플링 값(출처 URL 포함)이며 대화 세션이 이 값을 쓴다. 데모 Qwen3 파일은 카드의 비사고(non-thinking) 권장값(0.7/0.8/20/0)을 담고, 발견된 모델은 generation_config.json(없으면 base 모델 것)에서 읽는다.
+데모 10개는 curated이며 고정 GGUF 헤더·MLX config/safetensors 헤더에서 읽은 `architecture`를 가진다.
+Hugging Face에서 찾아 가져온 레코드(discovered)와 규칙은 `MODEL_DISCOVERY.md`에 있다. discovered MLX는 자기 `files`의 canonical digest가 checksum과 같아야 lease된다.
 
 ## 검증과 남은 작업
 

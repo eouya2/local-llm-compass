@@ -31,7 +31,7 @@ def main():
                 quantization="Q4_K_M", context_tokens=tokens, batch_size=1, training=None,
                 platform_id=profile, platform_conditions={c: ["fixture://rec08/condition"] for c in row.conditions},
                 memory={"bytes": index*2**30, "confidence":"low", "reference":"fixture://rec08/memory"},
-                quality_rank=3-index, speed_rank=index, speed=None, install_items=1,
+                quality_rank=3-index, speed_rank=index, speed=None, quality=None, install_items=1,
             )))
             candidates.extend(expand_candidates(model, [option]))
         target = Target(report_id="fixture-"+name, runtime_id="cpu-fixture", device_id="cpu",

@@ -13,6 +13,7 @@ from app import app
 import catalog
 import job_control
 import models
+import runtime_profiles
 from test_capabilities_database import report
 import test_database
 from test_database import CONFIG, DIGEST, REV, add_job, sql
@@ -45,6 +46,9 @@ def fixture(backend, *, lease=False, training=False, age=0, short_lease=False, p
                             ("job", "host", "runner", "other", "plan", "consent", "recommendation", "model", "lease")})
     item.dataset = "dataset_" + suffix if training else None
     item.config = CONFIG | {"model_id": item.model, "workload": "lora" if training else "inference"}
+    if training:
+        item.config["training"] = {"dataset_revision": REV, "lora_rank": 8, "iters": 120,
+                                   "max_seq_length": 512, "num_layers": 8}
     diagnostic = "diag_" + suffix
     observed = report(diagnostic, age=age)["report"]
     if platform is not None:
@@ -69,11 +73,19 @@ def fixture(backend, *, lease=False, training=False, age=0, short_lease=False, p
             sql(connection, """INSERT INTO dataset_revisions(dataset_id,revision,format,checksum,license_id,source,split)
               VALUES (:id,:rev,'jsonl-text-v1',:digest,'mit','https://example.com/data','train')""",
                 id=item.dataset, rev=REV, digest=DIGEST)
+        # The fixture candidate was evaluated on the platform's CPU runtime profile.
+        runtimes = runtime_profiles.select_runtimes(observed)
+        cpu = [entry for entry in runtimes if entry["device_id"] == "cpu"]
+        snapshot = {"runtimes": runtimes, "response": {"candidates": [
+            {"candidate_id": "candidate1", "runtime": {"profile_id": entry["runtime"]["profile_id"],
+                                                       "backend": "cpu", "device_id": "cpu"}} for entry in cpu]}}
         sql(connection, """INSERT INTO recommendations(id,owner_id,host_id,report_id,dataset_id,dataset_revision,
           workload,priority,status,algorithm_revision,catalog_revision,decision_snapshot)
-          VALUES (:id,'alice',:host,:report,:dataset,:dataset_rev,:workload,'memory','ready',:rev,:rev,'{}')""",
+          VALUES (:id,'alice',:host,:report,:dataset,:dataset_rev,:workload,'memory','ready',:rev,:rev,
+          CAST(:snapshot AS jsonb))""",
             id=item.recommendation, host=item.host, report=observed["report_id"], dataset=item.dataset,
-            dataset_rev=REV if training else None, workload=item.config["workload"], rev=REV)
+            dataset_rev=REV if training else None, workload=item.config["workload"], rev=REV,
+            snapshot=json.dumps(snapshot))
         sql(connection, """INSERT INTO candidates(recommendation_id,id,model_id,model_revision,configuration,
           confidence,reasons,execution_validation) VALUES (:rec,'candidate1',:model,:rev,CAST(:config AS jsonb),
           'unknown','[]','NOT_TESTED')""", rec=item.recommendation, model=item.model, rev=REV,
@@ -262,6 +274,6 @@ def test_terminal_result_and_artifacts_commit_or_rollback_together(backend, stat
     assert request(backend, "GET", f"/{item.job}/result").status_code == 409
     finished = post(backend, item.job, "result", result(item, status=status, artifacts=[artifact]),
                     token=item.runner)
-    assert finished.status_code == 200 and finished.json()["artifacts"] == [artifact] and finished.json()["status"] == status
+    assert finished.status_code == 200 and finished.json()["artifacts"] == [artifact | {"file_name": None, "stored": False}] and finished.json()["status"] == status
     assert request(backend, "GET", f"/{item.job}/result").json() == finished.json()
     assert post(backend, item.job, "retry", {"consent_id": item.consent}).status_code == (202 if status == "failed" else 409)

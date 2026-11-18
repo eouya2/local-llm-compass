@@ -1,10 +1,31 @@
 # CI 운영 가이드
 
-이 문서는 private 저장소 `eouya2/local-llm-compass`의 5인 학생 프로젝트용 CI 기준입니다. HW-02 로컬 감지기와 테스트가 준비됐으며, 나머지 모듈은 아직 초기 틀입니다. 로컬 테스트와 GitHub Actions의 실제 실행 결과는 구분합니다.
+이 문서는 private 저장소 `eouya2/local-llm-compass`의 5인 학생 프로젝트용 CI 기준입니다. 로컬 모듈·계약·Compose 검사, 실제 하드웨어 실행과 GitHub Actions의 실행 결과는 별도 증거로 구분합니다.
 
-## 현재 상태
+## 현재 상태: 자동 실행 중단, 로컬 테스트로 검증
 
-`.github/workflows/`에는 아래 테스트 Workflow 5개가 있습니다. 수동 실행과 함께 `main`·`develop` 대상 PR 및 push에 모듈 경로 필터를 적용했습니다. agent Workflow는 실제 감지기·계약 테스트를 실행하며, 5개 파일이 있다는 것만으로 평가 기준의 5종 테스트 검증을 완료한 것은 아닙니다.
+2026-11-15부터 GitHub Actions의 자동 실행(PR·push)을 껐습니다. 비공개 저장소의 Actions 사용량이 결제 한도에 걸려 job이 시작조차 되지 않았기 때문입니다("recent account payments have failed or your spending limit needs to be increased"). 워크플로 파일은 그대로 두고 트리거만 `workflow_dispatch`(수동 실행)로 남겼습니다. 결제 문제가 풀리면 Actions 탭에서 수동으로 돌릴 수 있습니다.
+
+포함된 Actions compute 할당량은 **계정의 각 결제 주기 시작**에 초기화됩니다. 모든 계정이 매월 1일이거나 실패한 실행을 삭제하면 복원되는 것은 아닙니다. 유효한 결제 수단이 없으면 포함량 소진 후 차단되고, 결제 수단이 있어도 차단 예산이 적용될 수 있습니다. 따라서 위 오류만으로 결제 실패와 예산 소진을 구분하거나 정확한 재개 날짜를 단정하지 않습니다. 저장소 소유자의 Billing에서 주기·결제 상태·예산을 확인해야 하며, 자동 실행 트리거는 별도로 다시 켜야 합니다. [GitHub 공식 과금·초기화 조건](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+
+검증은 같은 명령을 로컬에서 실행하는 `scripts/test-local.sh`로 합니다.
+
+```bash
+scripts/test-local.sh                    # 전체: agent contract backend recommendation web integration
+scripts/test-local.sh agent backend      # 일부만
+```
+
+- 필요한 것: Python 3.13(`PYTHON=...`으로 지정 가능), Node.js 22와 npm(web), Docker(backend, integration).
+- 워크트리마다 `.venv-test/`에 테스트용 가상환경을 만들고, 의존성 파일이 바뀌면 다시 만듭니다.
+- backend는 임시 `postgres:17` 컨테이너에서 `upgrade head → downgrade base → upgrade head` 뒤 전체 테스트를 실행하고 컨테이너를 지웁니다.
+- contract는 먼저 `tests/ops`(운영·릴리스 스크립트 단위 테스트)를, 이어 backend 계약 테스트를 실행합니다.
+- integration은 비어 있는 포트와 새로 만든 비밀값으로 별도 compose 프로젝트를 띄워 smoke 테스트, DB 영속성 확인, 재실행을 한 뒤 컨테이너·볼륨·이미지를 지웁니다. 개발자의 기존 compose 볼륨에는 손대지 않습니다.
+- 로그는 `test-results/local/<suite>.log`에 남고, 마지막에 suite별 결과 표와 커밋을 출력합니다. **PR에는 이 표를 붙입니다.** 같은 표와 전체 commit, worktree 수정 여부는 `test-results/local/summary.md`에도 저장되어 릴리스 gate가 읽습니다.
+- agent는 실행한 운영체제에서만 검사됩니다(Actions는 Linux·macOS·Windows 3종). 다른 OS 결과가 필요한 변경은 해당 장비에서 따로 실행해 기록합니다.
+
+## 워크플로 목록
+
+`.github/workflows/`에는 아래 테스트 Workflow 5개가 있습니다. 지금은 수동 실행 전용입니다. agent Workflow는 실제 감지기·계약 테스트를 실행하며, 5개 파일이 있다는 것만으로 평가 기준의 5종 테스트 검증을 완료한 것은 아닙니다.
 
 | 파일 | 필수 체크로 사용할 고유 job 이름 | 예상 구현 위치 | 핵심 검증 |
 | --- | --- | --- | --- |
@@ -26,17 +47,12 @@ HW-02 구현 커밋 `2283a4f`의 [실제 Agent tests 실행](https://github.com/
 4. 모듈 준비 후 같은 PR에서 해당 Workflow 파일 자체와 사용하는 공통 계약 파일도 경로 필터에 추가합니다. 초기에는 모듈이 없으므로 Workflow 파일만 바꾸는 문서·준비 PR을 제품 테스트 통과로 세지 않습니다.
 5. M3 INF-05에서 다섯 Workflow의 성공·실패 검출·수정 후 복구 증적과 Compose E2E를 모읍니다. 미실행, 취소, 스킵은 통과가 아닙니다.
 
-예시: 현재 frontend Workflow의 자동 트리거는 다음과 같습니다.
+예시: frontend Workflow의 트리거는 다음과 같습니다(자동 실행 중단 이후).
 
 ```yaml
 on:
+  # Automatic runs are off (Actions billing limit); run scripts/test-local.sh instead.
   workflow_dispatch:
-  pull_request:
-    branches: [main, develop]
-    paths: ["web/**", ".github/workflows/frontend-test.yml"]
-  push:
-    branches: [main, develop]
-    paths: ["web/**", ".github/workflows/frontend-test.yml"]
 ```
 
 backend·agent·recommendation은 각각 동일 이름의 폴더를 감시합니다. agent는 `contracts/**`, 런타임 프로필 테스트가 인용하는 `docs/evidence/hw04/**`, 의미 검사기, 계약 테스트와 자기 Workflow 파일도 감시합니다. frontend는 `web/**`, integration은 `compose.yml`, `web/**`, `backend/**`, `tests/integration/**`와 각자의 Workflow 파일을 감시합니다.
@@ -119,4 +135,11 @@ agent Workflow는 Linux·macOS·Windows에서 같은 fixture/오류 테스트와
 
 ## CD와 릴리스
 
-INF-08은 테스트 5종과 별개인 배포 작업입니다. M3에서 검증된 main commit의 버전 태그를 기준으로 이미지와 호스트 agent 패키지, checksum, Compose·설정 예제를 생성하고 깨끗한 환경의 설치·업데이트·이전 버전 복구를 검증합니다. 실제 배포 산출물·대상·권한이 준비되기 전에는 성공만 반환하는 배포 Workflow를 추가하지 않습니다. 구체적 완료 조건은 [단계별 실행 계획](DELIVERY_PLAN.ko.md)을 따릅니다.
+INF-08의 배포 절차는 테스트 5종과 별개이며 [RELEASE.ko.md](RELEASE.ko.md)에 있습니다.
+
+- `scripts/release.py build`는 `test-results/local/summary.md`(이 스크립트가 suite 결과, 전체 commit, worktree 수정 여부를 기록)를 **release gate**로 읽습니다. 6개 suite가 같은 commit, 수정 없는 worktree에서 모두 PASS가 아니면 빌드를 거부하고, `--staging-unverified`로만 `UNVERIFIED_STAGING` 번들을 만듭니다.
+- 번들: web/api 이미지(`docker save`)와 image id, api가 배포하는 agent wheel, 이미지를 쓰는 `compose.yml`, `.env.example`·설정, 운영 스크립트, release note, `release-manifest.json`(version·tag·source commit·image id·파일 checksum·alembic head·CPU 필수/Apple·NVIDIA 조건부/NOT_TESTED 플랫폼 표), `SHA256SUMS`.
+- `install`(깨끗한 설치·백업 후 업데이트)과 `rollback`(이전 번들 + 업데이트 전 백업)은 checksum이나 image id가 다르면 아무것도 바꾸지 않고 거부합니다.
+- `.github/workflows/release.yml`은 수동 실행 전용입니다. `bundle` job이 6개 suite gate → build → verify → 러너에서 깨끗한 설치 → 번들을 workflow artifact로 올립니다. GitHub release를 만드는 `publish` job은 입력 `publish: true`와 보호된 `release` environment 승인이 있어야 실행되며 그 job에만 `contents: write`를 줍니다. registry push는 하지 않습니다.
+- 결제 한도 때문에 이 workflow는 아직 실행하지 않았습니다. 같은 명령의 로컬 실행 기록(gate PASSED인 1.0.0-rc.5의 깨끗한 설치, 0.9.0 → rc.5 업데이트와 migration `0013_artifact_uploads`, MLX LoRA 어댑터의 백업·복구, 롤백, checksum 거부, 이전 rc.2의 업데이트 실패 후 롤백)은 [RELEASE_RC_M5.json](evidence/inf/RELEASE_RC_M5.json)입니다.
+- 운영 도구(`scripts/backup.py`, `restore.py`, `release.py`, `compose_ops.py`)의 단위 테스트 `tests/ops/`는 contract suite(`scripts/test-local.sh contract`, `backend-contract.yml`)에서 Docker 없이 실행합니다.

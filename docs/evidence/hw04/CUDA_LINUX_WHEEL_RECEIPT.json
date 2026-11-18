@@ -1,0 +1,808 @@
+{
+  "schema_version": "cuda-wheel-pin-receipt-v1",
+  "resolution": "pip download in actual Linux x86_64 Python3.13 container, no host markers",
+  "total_download_bytes": 2827989649,
+  "total_unpacked_bytes": 4915235344,
+  "artifact_source": "local profile contains official artifact URL/SHA256/size; all downloaded files matched authoritative metadata",
+  "runtime_execution": "Actual pinned Linux x86_64 CPython + all 58 wheels inspected, installed offline and projected with product functions; synthetic tiny Qwen3 CPU forward/backward and saved-adapter fresh-base reload passed. NVIDIA GPU/NF4/production-model training/resource measurement and server consent/job E2E remain unverified.",
+  "wheels": [
+    {
+      "name": "accelerate",
+      "version": "1.15.0",
+      "filename": "accelerate-1.15.0-py3-none-any.whl",
+      "sha256": "97eacca0b73e45cb867dbf8c5d5d4dc32219544300e0c8992c7334dc2ef33cec",
+      "archive_entries": 90,
+      "unpacked_bytes": 1553934,
+      "max_member_bytes": 199901,
+      "license_expression": null,
+      "license_members": [
+        "accelerate-1.15.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "annotated-doc",
+      "version": "0.0.6",
+      "filename": "annotated_doc-0.0.6-py3-none-any.whl",
+      "sha256": "361ca0950cc7082f53fa69e9328409f40a62c61e57e0a47e1825a08078a58a53",
+      "archive_entries": 8,
+      "unpacked_bytes": 9499,
+      "max_member_bytes": 6500,
+      "license_expression": "MIT",
+      "license_members": [
+        "annotated_doc-0.0.6.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.8.0",
+      "filename": "annotated_types-0.8.0-py3-none-any.whl",
+      "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+      "archive_entries": 7,
+      "unpacked_bytes": 36347,
+      "max_member_bytes": 15009,
+      "license_expression": "MIT",
+      "license_members": [
+        "annotated_types-0.8.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "anyio",
+      "version": "4.16.0",
+      "filename": "anyio-4.16.0-py3-none-any.whl",
+      "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+      "archive_entries": 53,
+      "unpacked_bytes": 553035,
+      "max_member_bytes": 112180,
+      "license_expression": "MIT",
+      "license_members": [
+        "anyio-4.16.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "bitsandbytes",
+      "version": "0.50.2",
+      "filename": "bitsandbytes-0.50.2-py3-none-manylinux_2_24_x86_64.whl",
+      "sha256": "55348a9a4a21bfd99cf8c7b32fe67b4030ae5c2a05738e03c1747f65fa6ec283",
+      "archive_entries": 69,
+      "unpacked_bytes": 129151546,
+      "max_member_bytes": 26535848,
+      "license_expression": "MIT",
+      "license_members": [
+        "bitsandbytes-0.50.2.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "certifi",
+      "version": "2026.10.23",
+      "filename": "certifi-2026.10.23-py3-none-any.whl",
+      "sha256": "e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1",
+      "archive_entries": 12,
+      "unpacked_bytes": 244625,
+      "max_member_bytes": 235863,
+      "license_expression": null,
+      "license_members": [
+        "certifi-2026.10.23.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "click",
+      "version": "8.5.1",
+      "filename": "click-8.5.1-py3-none-any.whl",
+      "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+      "archive_entries": 22,
+      "unpacked_bytes": 449840,
+      "max_member_bytes": 149005,
+      "license_expression": "BSD-3-Clause",
+      "license_members": [
+        "click-8.5.1.dist-info/licenses/LICENSE.txt"
+      ]
+    },
+    {
+      "name": "filelock",
+      "version": "4.2.10",
+      "filename": "filelock-4.2.10-py3-none-any.whl",
+      "sha256": "9479aaeb4db20b5a53e3da28493edd24720b66b8a0b84030aa56ccdf243d6857",
+      "archive_entries": 29,
+      "unpacked_bytes": 1086615,
+      "max_member_bytes": 492778,
+      "license_expression": "MIT",
+      "license_members": [
+        "filelock-4.2.10.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "fsspec",
+      "version": "2026.9.0",
+      "filename": "fsspec-2026.9.0-py3-none-any.whl",
+      "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+      "archive_entries": 62,
+      "unpacked_bytes": 810582,
+      "max_member_bytes": 80278,
+      "license_expression": "BSD-3-Clause",
+      "license_members": [
+        "fsspec-2026.9.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "filename": "h11-0.16.0-py3-none-any.whl",
+      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+      "archive_entries": 17,
+      "unpacked_bytes": 103935,
+      "max_member_bytes": 26863,
+      "license_expression": null,
+      "license_members": [
+        "h11-0.16.0.dist-info/licenses/LICENSE.txt"
+      ]
+    },
+    {
+      "name": "hf-xet",
+      "version": "1.8.0",
+      "filename": "hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "29dab7c904cd1914a0439c6e1306c12c7497c8bd32290fbe563ebf51ca4b6d6d",
+      "archive_entries": 7,
+      "unpacked_bytes": 11727276,
+      "max_member_bytes": 11425664,
+      "license_expression": "Apache-2.0",
+      "license_members": [
+        "hf_xet-1.8.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "httpcore",
+      "version": "1.0.9",
+      "filename": "httpcore-1.0.9-py3-none-any.whl",
+      "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+      "archive_entries": 36,
+      "unpacked_bytes": 288016,
+      "max_member_bytes": 23936,
+      "license_expression": "BSD-3-Clause",
+      "license_members": [
+        "httpcore-1.0.9.dist-info/licenses/LICENSE.md"
+      ]
+    },
+    {
+      "name": "httpx",
+      "version": "0.28.1",
+      "filename": "httpx-0.28.1-py3-none-any.whl",
+      "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+      "archive_entries": 29,
+      "unpacked_bytes": 295303,
+      "max_member_bytes": 65714,
+      "license_expression": null,
+      "license_members": [
+        "httpx-0.28.1.dist-info/licenses/LICENSE.md"
+      ]
+    },
+    {
+      "name": "huggingface_hub",
+      "version": "1.33.0",
+      "filename": "huggingface_hub-1.33.0-py3-none-any.whl",
+      "sha256": "04e434b06e100eddbce9a6e817d72693a7884b10a79bd67ab48080d5c07eb899",
+      "archive_entries": 194,
+      "unpacked_bytes": 3291113,
+      "max_member_bytes": 689592,
+      "license_expression": null,
+      "license_members": [
+        "huggingface_hub-1.33.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "idna",
+      "version": "3.20",
+      "filename": "idna-3.20-py3-none-any.whl",
+      "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+      "archive_entries": 16,
+      "unpacked_bytes": 342091,
+      "max_member_bytes": 237174,
+      "license_expression": "BSD-3-Clause",
+      "license_members": [
+        "idna-3.20.dist-info/licenses/LICENSE.md"
+      ]
+    },
+    {
+      "name": "Jinja2",
+      "version": "3.1.6",
+      "filename": "jinja2-3.1.6-py3-none-any.whl",
+      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+      "archive_entries": 31,
+      "unpacked_bytes": 496892,
+      "max_member_bytes": 74131,
+      "license_expression": null,
+      "license_members": [
+        "jinja2-3.1.6.dist-info/licenses/LICENSE.txt"
+      ]
+    },
+    {
+      "name": "markdown-it-py",
+      "version": "4.3.0",
+      "filename": "markdown_it_py-4.3.0-py3-none-any.whl",
+      "sha256": "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+      "archive_entries": 74,
+      "unpacked_bytes": 258772,
+      "max_member_bytes": 13081,
+      "license_expression": null,
+      "license_members": [
+        "markdown_it_py-4.3.0.dist-info/licenses/LICENSE",
+        "markdown_it_py-4.3.0.dist-info/licenses/LICENSE.markdown-it"
+      ]
+    },
+    {
+      "name": "MarkupSafe",
+      "version": "3.0.4",
+      "filename": "markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "434139499bb20b502ed3baa1f169e618f924a97e7a777fea1a49446d80106cf6",
+      "archive_entries": 14,
+      "unpacked_bytes": 67142,
+      "max_member_bytes": 43920,
+      "license_expression": "BSD-3-Clause",
+      "license_members": [
+        "markupsafe-3.0.4.dist-info/licenses/LICENSE.txt"
+      ]
+    },
+    {
+      "name": "mdurl",
+      "version": "0.1.2",
+      "filename": "mdurl-0.1.2-py3-none-any.whl",
+      "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+      "archive_entries": 11,
+      "unpacked_bytes": 23308,
+      "max_member_bytes": 11374,
+      "license_expression": null,
+      "license_members": [
+        "mdurl-0.1.2.dist-info/LICENSE"
+      ]
+    },
+    {
+      "name": "mpmath",
+      "version": "1.3.0",
+      "filename": "mpmath-1.3.0-py3-none-any.whl",
+      "sha256": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c",
+      "archive_entries": 92,
+      "unpacked_bytes": 1950197,
+      "max_member_bytes": 283512,
+      "license_expression": null,
+      "license_members": [
+        "mpmath-1.3.0.dist-info/LICENSE"
+      ]
+    },
+    {
+      "name": "networkx",
+      "version": "3.7",
+      "filename": "networkx-3.7-py3-none-any.whl",
+      "sha256": "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0",
+      "archive_entries": 604,
+      "unpacked_bytes": 7298220,
+      "max_member_bytes": 139967,
+      "license_expression": "BSD-3-Clause",
+      "license_members": [
+        "networkx-3.7.dist-info/licenses/LICENSE.txt"
+      ]
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.4",
+      "filename": "numpy-2.5.4-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "6ffa07666f8da0eef81d149934a626d0d95fbd6838432a33e66245423a9062c0",
+      "archive_entries": 1044,
+      "unpacked_bytes": 56386428,
+      "max_member_bytes": 24325657,
+      "license_expression": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+      "license_members": [
+        "numpy/_core/include/numpy/random/LICENSE.txt",
+        "numpy/ma/LICENSE",
+        "numpy/random/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/LICENSE.txt",
+        "numpy-2.5.4.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt",
+        "numpy-2.5.4.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING",
+        "numpy-2.5.4.dist-info/licenses/numpy/_core/src/highway/LICENSE",
+        "numpy-2.5.4.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt",
+        "numpy-2.5.4.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE",
+        "numpy-2.5.4.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt",
+        "numpy-2.5.4.dist-info/licenses/numpy/ma/LICENSE",
+        "numpy-2.5.4.dist-info/licenses/numpy/random/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/numpy/random/src/distributions/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/numpy/random/src/philox/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md",
+        "numpy-2.5.4.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md"
+      ]
+    },
+    {
+      "name": "nvidia-cublas",
+      "version": "13.0.0.19",
+      "filename": "nvidia_cublas-13.0.0.19-py3-none-manylinux_2_27_x86_64.whl",
+      "sha256": "f6723af2e8e2600a11dc384037d90d9bf93070e346c24ef2e8f9001658c99896",
+      "archive_entries": 14,
+      "unpacked_bytes": 593170080,
+      "max_member_bytes": 538836848,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_cublas-13.0.0.19.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cuda-cupti",
+      "version": "13.0.48",
+      "filename": "nvidia_cuda_cupti-13.0.48-py3-none-manylinux_2_25_x86_64.whl",
+      "sha256": "417699e216b23d81bc0bbcb7032352f81b9c5372ef73c097a01abb83125a3d09",
+      "archive_entries": 47,
+      "unpacked_bytes": 45238029,
+      "max_member_bytes": 32405040,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_cuda_cupti-13.0.48.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cuda-nvrtc",
+      "version": "13.0.48",
+      "filename": "nvidia_cuda_nvrtc-13.0.48-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+      "sha256": "87e13d186905a35e7c04ad553a2abded0fba22f93b43d02e5da6f6cf73fb4d0a",
+      "archive_entries": 10,
+      "unpacked_bytes": 228003150,
+      "max_member_bytes": 109813296,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_cuda_nvrtc-13.0.48.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cuda-runtime",
+      "version": "13.0.48",
+      "filename": "nvidia_cuda_runtime-13.0.48-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "5b54d12087a1abff81a4cbfa6556876e3afea1fc60da2e0816da374619810c89",
+      "archive_entries": 99,
+      "unpacked_bytes": 7249025,
+      "max_member_bytes": 1361104,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_cuda_runtime-13.0.48.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cudnn-cu13",
+      "version": "9.13.0.50",
+      "filename": "nvidia_cudnn_cu13-9.13.0.50-py3-none-manylinux_2_27_x86_64.whl",
+      "sha256": "2150b4850725d30653ec3e365f0732e3e2e3eb8633cf3bd2d3117628dea8b4f9",
+      "archive_entries": 27,
+      "unpacked_bytes": 468635073,
+      "max_member_bytes": 232810824,
+      "license_expression": "LicenseRef-NVIDIA-Proprietary",
+      "license_members": [
+        "nvidia_cudnn_cu13-9.13.0.50.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cufft",
+      "version": "12.0.0.15",
+      "filename": "nvidia_cufft-12.0.0.15-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "9f160b1f018e80bcb0d7c0fa50564b042fa26b13edc1b1ff14b6375a9edd2812",
+      "archive_entries": 11,
+      "unpacked_bytes": 287646258,
+      "max_member_bytes": 286542352,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_cufft-12.0.0.15.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cufile",
+      "version": "1.15.0.42",
+      "filename": "nvidia_cufile-1.15.0.42-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "c8f9813eff24d61586699c615e39817e2b4e4f642cace32733c2ab6f663a7eab",
+      "archive_entries": 8,
+      "unpacked_bytes": 3321519,
+      "max_member_bytes": 3170800,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_cufile-1.15.0.42.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-curand",
+      "version": "10.4.0.35",
+      "filename": "nvidia_curand-10.4.0.35-py3-none-manylinux_2_27_x86_64.whl",
+      "sha256": "1aee33a5da6e1db083fe2b90082def8915f30f3248d5896bcec36a579d941bfc",
+      "archive_entries": 23,
+      "unpacked_bytes": 134866646,
+      "max_member_bytes": 132698328,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_curand-10.4.0.35.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cusolver",
+      "version": "12.0.3.29",
+      "filename": "nvidia_cusolver-12.0.3.29-py3-none-manylinux_2_27_x86_64.whl",
+      "sha256": "6f54c2eed5edab54c224dd1852dde80ba76b2b78e6d3ce7344fef5dfc66d16ab",
+      "archive_entries": 13,
+      "unpacked_bytes": 237808196,
+      "max_member_bytes": 137006536,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_cusolver-12.0.3.29.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cusparse",
+      "version": "12.6.2.49",
+      "filename": "nvidia_cusparse-12.6.2.49-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "efcf0b01e3a0827c144feff5391456b8a06e9ce63dcd51c0943e32e605251952",
+      "archive_entries": 8,
+      "unpacked_bytes": 156575325,
+      "max_member_bytes": 156214040,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_cusparse-12.6.2.49.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-cusparselt-cu13",
+      "version": "0.8.0",
+      "filename": "nvidia_cusparselt_cu13-0.8.0-py3-none-manylinux2014_x86_64.whl",
+      "sha256": "25e30a8a7323935d4ad0340b95a0b69926eee755767e8e0b1cf8dd85b197d3fd",
+      "archive_entries": 7,
+      "unpacked_bytes": 233662662,
+      "max_member_bytes": 233613145,
+      "license_expression": null,
+      "license_members": [
+        "nvidia/cusparselt/LICENSE.txt"
+      ]
+    },
+    {
+      "name": "nvidia-nccl-cu13",
+      "version": "2.27.7",
+      "filename": "nvidia_nccl_cu13-2.27.7-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "b28a524abd8389b76a4a3f133c76a7aaa7005e47fcaa9d9603b90103927a3f93",
+      "archive_entries": 7,
+      "unpacked_bytes": 210679358,
+      "max_member_bytes": 210652104,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_nccl_cu13-2.27.7.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-nvjitlink",
+      "version": "13.0.39",
+      "filename": "nvidia_nvjitlink-13.0.39-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+      "sha256": "bc3179be558329ef9687884c6faa27cdc0659bdbc642432ec8cc6cc00d182627",
+      "archive_entries": 7,
+      "unpacked_bytes": 98881619,
+      "max_member_bytes": 98802640,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_nvjitlink-13.0.39.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-nvshmem-cu13",
+      "version": "3.3.24",
+      "filename": "nvidia_nvshmem_cu13-3.3.24-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "c14d09571697d2e57cb079c8daec88ab1c68cb3586532bfbd4886125a08339b7",
+      "archive_entries": 64,
+      "unpacked_bytes": 80903781,
+      "max_member_bytes": 41298696,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_nvshmem_cu13-3.3.24.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "nvidia-nvtx",
+      "version": "13.0.39",
+      "filename": "nvidia_nvtx-13.0.39-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+      "sha256": "cc113127785c96db8a0fe715df92db9788777b4b3d1bd713d42f75969201b5ce",
+      "archive_entries": 41,
+      "unpacked_bytes": 587165,
+      "max_member_bytes": 102282,
+      "license_expression": null,
+      "license_members": [
+        "nvidia_nvtx-13.0.39.dist-info/licenses/License.txt"
+      ]
+    },
+    {
+      "name": "packaging",
+      "version": "26.3",
+      "filename": "packaging-26.3-py3-none-any.whl",
+      "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c",
+      "archive_entries": 29,
+      "unpacked_bytes": 499179,
+      "max_member_bytes": 83054,
+      "license_expression": "Apache-2.0 OR BSD-2-Clause",
+      "license_members": [
+        "packaging/licenses/__init__.py",
+        "packaging/licenses/_spdx.py",
+        "packaging-26.3.dist-info/licenses/LICENSE",
+        "packaging-26.3.dist-info/licenses/LICENSE.APACHE",
+        "packaging-26.3.dist-info/licenses/LICENSE.BSD"
+      ]
+    },
+    {
+      "name": "peft",
+      "version": "0.21.2",
+      "filename": "peft-0.21.2-py3-none-any.whl",
+      "sha256": "106ab6077ff72c54d21577f9af5970e34bac7582cb14209f7b2b511e322a4eae",
+      "archive_entries": 257,
+      "unpacked_bytes": 2969354,
+      "max_member_bytes": 173182,
+      "license_expression": null,
+      "license_members": [
+        "peft-0.21.2.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "psutil",
+      "version": "7.2.2",
+      "filename": "psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9",
+      "archive_entries": 18,
+      "unpacked_bytes": 520630,
+      "max_member_bytes": 150904,
+      "license_expression": null,
+      "license_members": [
+        "psutil-7.2.2.dist-info/LICENSE"
+      ]
+    },
+    {
+      "name": "pydantic",
+      "version": "2.14.3",
+      "filename": "pydantic-2.14.3-py3-none-any.whl",
+      "sha256": "3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8",
+      "archive_entries": 112,
+      "unpacked_bytes": 1987038,
+      "max_member_bytes": 144949,
+      "license_expression": "MIT",
+      "license_members": [
+        "pydantic-2.14.3.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.50.4",
+      "filename": "pydantic_core-2.50.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "fb2bb5b557080da398b866408117d98fe9731a12334afd0cdff221b458cdc5dc",
+      "archive_entries": 11,
+      "unpacked_bytes": 5401447,
+      "max_member_bytes": 5038216,
+      "license_expression": "MIT",
+      "license_members": [
+        "pydantic_core-2.50.4.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "Pygments",
+      "version": "2.21.0",
+      "filename": "pygments-2.21.0-py3-none-any.whl",
+      "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+      "archive_entries": 349,
+      "unpacked_bytes": 4621166,
+      "max_member_bytes": 157900,
+      "license_expression": "BSD-2-Clause",
+      "license_members": [
+        "pygments-2.21.0.dist-info/licenses/AUTHORS",
+        "pygments-2.21.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "PyYAML",
+      "version": "6.0.3",
+      "filename": "pyyaml-6.0.3-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "0f29edc409a6392443abf94b9cf89ce99889a1dd5376d94316ae5145dfedd5d6",
+      "archive_entries": 28,
+      "unpacked_bytes": 2877432,
+      "max_member_bytes": 2653048,
+      "license_expression": null,
+      "license_members": [
+        "pyyaml-6.0.3.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "regex",
+      "version": "2026.11.9",
+      "filename": "regex-2026.11.9-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "32183c31b090e1ee2bbb60898d236addc0029bf04a6def37175c2bb5419dcfb5",
+      "archive_entries": 14,
+      "unpacked_bytes": 3058885,
+      "max_member_bytes": 2597464,
+      "license_expression": "Apache-2.0 AND CNRI-Python",
+      "license_members": [
+        "regex-2026.11.9.dist-info/licenses/LICENSE.txt"
+      ]
+    },
+    {
+      "name": "rich",
+      "version": "15.0.0",
+      "filename": "rich-15.0.0-py3-none-any.whl",
+      "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+      "archive_entries": 105,
+      "unpacked_bytes": 1245816,
+      "max_member_bytes": 140235,
+      "license_expression": null,
+      "license_members": [
+        "rich-15.0.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "safetensors",
+      "version": "0.8.0",
+      "filename": "safetensors-0.8.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774",
+      "archive_entries": 15,
+      "unpacked_bytes": 1337729,
+      "max_member_bytes": 1223000,
+      "license_expression": null,
+      "license_members": [
+        "safetensors-0.8.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "setuptools",
+      "version": "84.2.1",
+      "filename": "setuptools-84.2.1-py3-none-any.whl",
+      "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+      "archive_entries": 348,
+      "unpacked_bytes": 3002768,
+      "max_member_bytes": 365819,
+      "license_expression": "MIT",
+      "license_members": [
+        "setuptools/_vendor/importlib_metadata-8.7.1.dist-info/licenses/LICENSE",
+        "setuptools/_vendor/jaraco_context-6.1.0.dist-info/licenses/LICENSE",
+        "setuptools/_vendor/jaraco_functools-4.4.0.dist-info/licenses/LICENSE",
+        "setuptools/_vendor/more_itertools-10.8.0.dist-info/licenses/LICENSE",
+        "setuptools/_vendor/packaging/licenses/__init__.py",
+        "setuptools/_vendor/packaging/licenses/_spdx.py",
+        "setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE",
+        "setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE.APACHE",
+        "setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE.BSD",
+        "setuptools/_vendor/platformdirs-4.4.0.dist-info/licenses/LICENSE",
+        "setuptools/_vendor/tomli-2.4.0.dist-info/licenses/LICENSE",
+        "setuptools/_vendor/wheel-0.46.3.dist-info/licenses/LICENSE.txt",
+        "setuptools/_vendor/zipp-3.23.0.dist-info/licenses/LICENSE",
+        "setuptools-84.2.1.dist-info/licenses/LICENSE",
+        "setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE",
+        "setuptools/_vendor/backports.tarfile-1.2.0.dist-info/LICENSE",
+        "setuptools/_vendor/jaraco.text-4.0.0.dist-info/LICENSE"
+      ]
+    },
+    {
+      "name": "shellingham",
+      "version": "1.5.4",
+      "filename": "shellingham-1.5.4-py2.py3-none-any.whl",
+      "sha256": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+      "archive_entries": 13,
+      "unpacked_bytes": 18479,
+      "max_member_bytes": 4516,
+      "license_expression": null,
+      "license_members": [
+        "shellingham-1.5.4.dist-info/LICENSE"
+      ]
+    },
+    {
+      "name": "sympy",
+      "version": "1.14.0",
+      "filename": "sympy-1.14.0-py3-none-any.whl",
+      "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+      "archive_entries": 1570,
+      "unpacked_bytes": 26841861,
+      "max_member_bytes": 446778,
+      "license_expression": null,
+      "license_members": [
+        "sympy/parsing/latex/LICENSE.txt",
+        "sympy-1.14.0.dist-info/licenses/AUTHORS",
+        "sympy-1.14.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "tokenizers",
+      "version": "0.23.2",
+      "filename": "tokenizers-0.23.2-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "41c2f84d172449b4dadb9cdc508e3e364076613c35b16e76ecfe47a60d1e3305",
+      "archive_entries": 32,
+      "unpacked_bytes": 11701061,
+      "max_member_bytes": 11317624,
+      "license_expression": null,
+      "license_members": []
+    },
+    {
+      "name": "torch",
+      "version": "2.9.1+cu130",
+      "filename": "torch-2.9.1+cu130-cp313-cp313-manylinux_2_28_x86_64.whl",
+      "sha256": "bdec3d5e26a472d292ec48d9d56e3feda86f3e60744cb49c92603502ba34d331",
+      "archive_entries": 12232,
+      "unpacked_bytes": 1176035008,
+      "max_member_bytes": 547757673,
+      "license_expression": null,
+      "license_members": [
+        "torch-2.9.1+cu130.dist-info/licenses/LICENSE",
+        "torch-2.9.1+cu130.dist-info/licenses/NOTICE"
+      ]
+    },
+    {
+      "name": "tqdm",
+      "version": "4.70.1",
+      "filename": "tqdm-4.70.1-py3-none-any.whl",
+      "sha256": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+      "archive_entries": 39,
+      "unpacked_bytes": 233479,
+      "max_member_bytes": 58047,
+      "license_expression": null,
+      "license_members": [
+        "tqdm-4.70.1.dist-info/licenses/LICENCE"
+      ]
+    },
+    {
+      "name": "transformers",
+      "version": "5.17.0",
+      "filename": "transformers-5.17.0-py3-none-any.whl",
+      "sha256": "78ec1ce21579b38dfb83950a0658cd119f87212a2fcfdff478096ce9d6c03801",
+      "archive_entries": 2688,
+      "unpacked_bytes": 49373988,
+      "max_member_bytes": 288236,
+      "license_expression": null,
+      "license_members": [
+        "transformers-5.17.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "triton",
+      "version": "3.5.1",
+      "filename": "triton-3.5.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "f3f4346b6ebbd4fad18773f5ba839114f4826037c9f2f34e0148894cd5dd3dba",
+      "archive_entries": 436,
+      "unpacked_bytes": 619148024,
+      "max_member_bytes": 401118840,
+      "license_expression": null,
+      "license_members": [
+        "triton-3.5.1.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "typer",
+      "version": "0.29.1",
+      "filename": "typer-0.29.1-py3-none-any.whl",
+      "sha256": "00dbc549c13428bec1be55fe1f4d0fb8c6637a310e4f178ef14abe9534ee7b58",
+      "archive_entries": 43,
+      "unpacked_bytes": 471365,
+      "max_member_bytes": 60982,
+      "license_expression": "MIT",
+      "license_members": [
+        "typer-0.29.1.dist-info/licenses/LICENSE",
+        "typer/_click/LICENSE.txt"
+      ]
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.16.0",
+      "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "archive_entries": 5,
+      "unpacked_bytes": 182767,
+      "max_member_bytes": 165012,
+      "license_expression": "PSF-2.0",
+      "license_members": [
+        "typing_extensions-4.16.0.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.5",
+      "filename": "typing_inspection-0.4.5-py3-none-any.whl",
+      "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+      "archive_entries": 9,
+      "unpacked_bytes": 55266,
+      "max_member_bytes": 23278,
+      "license_expression": "MIT",
+      "license_members": [
+        "typing_inspection-0.4.5.dist-info/licenses/LICENSE"
+      ]
+    }
+  ],
+  "software_proof": "CUDA_LINUX_SOFTWARE_PROOF.json"
+}

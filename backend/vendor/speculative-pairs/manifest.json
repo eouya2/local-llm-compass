@@ -1,0 +1,8 @@
+{
+  "repository": "eouya2/local-llm-compass",
+  "branch": "feature/9-llama-speculative",
+  "files": {
+    "speculative-pairs.json": "900a85852362a51ae7af6a620b21cb64d3a6be9d9baffe4c425b3e4b7845b16f",
+    "speculative-pairs.schema.json": "4e24ee33cd5479bbb6d29268c0a19a47ca21f32e6706bd460627600ed133cd27"
+  }
+}

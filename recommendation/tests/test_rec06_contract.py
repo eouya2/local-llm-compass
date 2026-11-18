@@ -49,12 +49,13 @@ class Rec06Tests(unittest.TestCase):
 
     def test_all_platforms_keep_three_workloads_separate(self):
         self.assertEqual(len(self.catalog.platforms), 16)
-        self.assertEqual(len(self.catalog.rows), 48)
+        self.assertEqual(len(self.catalog.rows), 49)
         for platform in self.catalog.platforms:
             with self.subTest(platform=platform.id):
                 rows = [r for r in self.catalog.rows if r.platform_id == platform.id]
                 self.assertEqual({r.workload for r in rows}, {"inference", "lora", "qlora"})
-                self.assertEqual(len(rows), 3)
+                # Apple Metal inference has two backends: MLX-LM and the llama.cpp Metal build.
+                self.assertEqual(len(rows), 4 if platform.id == "apple-metal" else 3)
                 self.assertTrue(all(r.execution_validation == "NOT_TESTED" for r in rows))
 
     def test_required_cpu_does_not_depend_on_optional_mlx(self):
@@ -70,6 +71,19 @@ class Rec06Tests(unittest.TestCase):
         self.assertEqual(len(required), 5)
         self.assertTrue(all(r.rec07_runner == "cpu-native" and r.workload == "inference"
                             for r in required))
+
+    def test_metal_runner_follows_backend(self):
+        row = next(r for r in self.catalog.rows if r.id == "apple-metal-llamacpp-inference")
+        self.assertEqual((row.platform_id, row.backend, row.rec07_runner, row.support),
+                         ("apple-metal", "llama.cpp", "metal-native", "conditional"))
+        for row_id, runner in (("apple-metal-llamacpp-inference", "mlx-native"),
+                               ("apple-metal-inference", "metal-native"),
+                               ("cpu-apple-inference", "metal-native")):
+            with self.subTest(row=row_id):
+                data = deepcopy(self.raw)
+                next(r for r in data["rows"] if r["id"] == row_id)["rec07_runner"] = runner
+                with self.assertRaisesRegex(ValidationError, "runner must match"):
+                    Catalog.model_validate(data)
 
     def test_amd_cannot_borrow_cuda_runner(self):
         data = deepcopy(self.raw)

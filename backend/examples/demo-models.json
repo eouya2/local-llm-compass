@@ -10,7 +10,23 @@
     "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q8_0.gguf",
     "checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 751632384,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 8.5654
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
   },
   {
     "model_id": "qwen3-1-7b",
@@ -23,20 +39,23 @@
     "source": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf",
     "checksum": "sha256:d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
     "access_conditions": null,
-    "support_evidence": []
-  },
-  {
-    "model_id": "smollm3",
-    "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
-    "format": "gguf",
-    "quantization": "Q4_K_M",
-    "size_bytes": 1915305312,
-    "license": "apache-2.0",
-    "gated": false,
-    "source": "https://huggingface.co/ggml-org/SmolLM3-3B-GGUF/resolve/4965cb60b150737b68a0408c36aeefb65078f894/SmolLM3-Q4_K_M.gguf",
-    "checksum": "sha256:8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
-    "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 2031739904,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 5.0496
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
   },
   {
     "model_id": "qwen3-4b",
@@ -49,7 +68,23 @@
     "source": "https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf",
     "checksum": "sha256:ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 4022468096,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.9667
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
   },
   {
     "model_id": "qwen3-8b",
@@ -62,7 +97,23 @@
     "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
     "checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 8190735360,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.9107
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
   },
   {
     "model_id": "qwen3-14b",
@@ -75,6 +126,196 @@
     "source": "https://huggingface.co/ggml-org/Qwen3-14B-GGUF/resolve/af3732ec4e23a1dfff21a0479cd3545ace763e38/Qwen3-14B-Q4_K_M.gguf",
     "checksum": "sha256:5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb",
     "access_conditions": null,
-    "support_evidence": []
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 14768307200,
+      "layers": 40,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.8763
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-0-6b-mlx",
+    "revision": "11de96878523501bcaa86104e3c186de07ff9068",
+    "format": "mlx",
+    "quantization": "8bit",
+    "size_bytes": 649376541,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-0.6B-8bit/tree/11de96878523501bcaa86104e3c186de07ff9068",
+    "checksum": "sha256:33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 596049920,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 8.7157
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-1-7b-mlx",
+    "revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 984013244,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/tree/3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+    "checksum": "sha256:a83a37e994ae412ea771f12f50c6f80a796c2f7ce6d50ccb2fa15eecd151b311",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 1720574976,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.5753
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-4b-mlx",
+    "revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 2278969756,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-4B-4bit/tree/4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "checksum": "sha256:130477bd579e850847691e40ea676a5dce389b7fbc7b8fb14d4987eed796797f",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 4022468096,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.5325
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-8b-mlx",
+    "revision": "545dc4251c05440727734bcd94334791f6ab0192",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 4623782544,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-8B-4bit/tree/545dc4251c05440727734bcd94334791f6ab0192",
+    "checksum": "sha256:b1fefe1bd94e9c2cef28519ac9cd72dc8a149439bc00008365c519183cef19a6",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 8190735360,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.5161
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-14b-mlx",
+    "revision": "a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
+    "format": "mlx",
+    "quantization": "4bit",
+    "size_bytes": 8323868085,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-14B-4bit/tree/a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
+    "checksum": "sha256:afc69da92a41577fd7d13a467bc2103e9cfb0d42f14ef12dfd3bcfb14c05b3c9",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 14768307200,
+      "layers": 40,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 4.509
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-0-6b-cuda-training",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "format": "safetensors-snapshot",
+    "quantization": "bf16",
+    "size_bytes": 1514733679,
+    "license": "Apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca",
+    "checksum": "sha256:5f982016de225716bf39c87c33228541bfb3f4ed2c28f146e887a18c142ea82d",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 751632384,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 16.1221
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca#best-practices"
+    }
   }
 ]

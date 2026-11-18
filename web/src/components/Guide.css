@@ -1,0 +1,35 @@
+/* minmax(0, 1fr): a wide table scrolls inside .guide-scroll instead of widening the column (and the page). */
+.guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.guide-toc ol { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0 0 8px; padding: 0; font-size: 12px; }
+.guide-toc a, .guide a { color: var(--primary); }
+.guide-section { border-top: 1px solid var(--border); padding: 18px 0 6px; scroll-margin-top: 16px; }
+.guide-section h3 { scroll-margin-top: 16px; }
+.guide-list { margin: 10px 0; padding-left: 18px; font-size: 12px; line-height: 1.8; color: #334155; }
+.guide-terms { margin: 0; font-size: 12px; line-height: 1.8; }
+.guide-terms dt { font-weight: 600; color: #172033; margin-top: 12px; }
+.guide-terms dd { margin: 2px 0 0; color: #334155; }
+/* position: relative keeps absolutely positioned sr-only text inside the scroller. */
+.guide-scroll { overflow-x: auto; position: relative; }
+.guide-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.7; }
+.guide-table th, .guide-table td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid #eef0f3; }
+.guide-table thead th { color: var(--muted); font-weight: 550; font-size: 11px; }
+.guide-table tbody th { min-width: 180px; font-weight: 550; }
+.guide-table tbody th > span, .guide-table tbody th > small { display: block; font-weight: 450; color: var(--muted); }
+.guide-table tbody th > small { font-size: 10px; }
+.guide-table td code { display: block; }
+.guide-table tr { scroll-margin-top: 16px; }
+.guide-table tr.is-current { background: #fdf6f3; box-shadow: inset 2px 0 0 #a84b32; }
+.guide-details > summary { font-size: 13px; font-weight: 600; color: #172033; }
+@media (max-width: 760px) { .guide-table tbody th { min-width: 140px; } }
+.revision-meta { margin: 6px 0 10px; font-size: 11px; color: var(--muted); }
+.revision-meta .revision-line { margin: 2px 0; line-height: 1.7; }
+.revision-label { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); font-weight: 600; }
+.revision-label.label-verified { color: #1d6b3a; border-color: #9fd3b2; }
+.revision-label.label-estimated { color: #7a5a00; border-color: #e4cf8a; }
+.revision-label.label-NOT_TESTED { color: #5b6170; border-color: #c9ccd3; }
+.revision-label.label-unsupported { color: #a84b32; border-color: #e3b3a6; }
+.revision-pending { display: inline-block; margin-left: 8px; color: #7a5a00; font-weight: 600; }
+.revision-details > summary { cursor: pointer; }
+.revision-select { display: inline-flex; gap: 6px; align-items: center; margin: 4px 0; font-size: 12px; }
+.withdrawn-notice { margin: 6px 0; }
+.link-button { background: none; border: none; padding: 0; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; }

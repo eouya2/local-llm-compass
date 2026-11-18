@@ -15,9 +15,11 @@ OPERATIONS = [
     ("get", "/hosts", None, list[m.Host], 200, ["user"], "owner_list"),
     ("get", "/hosts/{host_id}", None, m.Host, 200, ["user"], "owner"),
     ("post", "/hosts/{host_id}/runners", m.RunnerCreate, m.RunnerRegistration, 201, ["user"], "owner"),
+    ("post", "/hosts/{host_id}/install-command", m.Empty, m.InstallCommand, 201, ["user"], "owner"),
+    ("post", "/agent/install-exchange", m.InstallExchange, m.InstallEnrollment, 200, [], "one_time_secret"),
     ("post", "/runners/{runner_id}/enrollment", m.Enrollment, m.Credential, 200, [], "one_time_secret"),
     ("post", "/runners/{runner_id}/revoke", m.Empty, m.Ack, 200, ["user"], "owner"),
-    ("post", "/runners/{runner_id}/heartbeat", m.Heartbeat, m.Runner, 200, ["agent", "worker"], "runner_scope"),
+    ("post", "/runners/{runner_id}/heartbeat", m.Heartbeat, m.RunnerHeartbeat, 200, ["agent", "worker"], "runner_scope"),
     ("post", "/hosts/{host_id}/diagnostics", m.Empty, m.Diagnostic, 202, ["user"], "owner"),
     ("get", "/hosts/{host_id}/diagnostics/{diagnostic_id}", None, m.Diagnostic, 200, ["user", "agent"], "owner_or_host_scope"),
     ("get", "/hosts/{host_id}/diagnostics", None, list[m.Diagnostic], 200, ["agent"], "host_scope"),
@@ -55,8 +57,27 @@ OPERATIONS = [
     ("post", "/jobs/{job_id}/result", m.ResultUpload, m.JobResult, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/runners/{runner_id}/jobs/claim", m.Empty, m.Lease, 200, ["agent", "worker"], "runner_scope"),
     ("post", "/jobs/{job_id}/lease", m.JobRenewal, m.Lease, 200, ["agent", "worker"], "assigned_runner"),
+    ("post", "/jobs/{job_id}/stop-confirmation", m.StopConfirmationCreate, m.StopConfirmation, 200,
+     ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/events", m.JobEvent, m.Job, 200, ["agent", "worker"], "assigned_runner"),
+    ("get", "/jobs/{job_id}/dataset/files/{name}", None, bytes, 200, ["agent", "worker"], "assigned_runner"),
+    ("put", "/jobs/{job_id}/artifacts/{artifact_id}", bytes, m.StoredArtifact, 201, ["agent", "worker"], "assigned_runner"),
+    ("get", "/jobs/{job_id}/artifacts/{artifact_id}", None, bytes, 200, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/chat/messages", m.ChatMessageCreate, m.ChatMessage, 201, ["user"], "owner"),
+    ("get", "/jobs/{job_id}/chat/messages", None, m.ChatMessageList, 200, ["user"], "owner"),
+    ("post", "/jobs/{job_id}/chat/next", m.ChatPoll, m.ChatNext, 200, ["agent", "worker"], "assigned_runner"),
+    ("post", "/jobs/{job_id}/chat/messages/{message_id}/reply", m.ChatReply, m.ChatMessage, 201,
+     ["agent", "worker"], "assigned_runner"),
+    ("post", "/model-discovery", m.DiscoveryCreate, m.Discovery, 200, ["user"], "catalog_write"),
+    ("post", "/model-discovery/{discovery_id}/import", m.DiscoveryImport, m.DiscoveryImported, 201, ["user"],
+     "catalog_write"),
 ]
+
+# Runner chat poll: read-only, so it carries no Idempotency-Key and answers 204 when idle.
+POLL = "/jobs/{job_id}/chat/next"
+# Model discovery search: every call is a new search result, so no Idempotency-Key (one is ignored).
+DISCOVERY = "/model-discovery"
+KEYLESS = {POLL, DISCOVERY}
 
 
 def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=True, scope=True,
@@ -78,9 +99,9 @@ def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=Tru
 def plan_digest(plan):
     """Hash the validated proposed consent scope, never a client-supplied digest."""
     payload = m.PlanCreate.model_validate(plan).model_dump()
-    # Legacy plans predate structured artifacts. Preserve their exact digest.
+    # Legacy plans predate structured artifacts (and speculative drafts). Preserve their exact digest.
     for change in payload["changes"]:
-        for field in ("runtime", "model"):
+        for field in ("runtime", "model", "speculative", "installed_bytes"):
             if change[field] is None:
                 del change[field]
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
@@ -96,7 +117,7 @@ def transition_allowed(current, target):
 
 
 ERRORS = {400: "INVALID_REQUEST", 401: "UNAUTHENTICATED", 403: "FORBIDDEN",
-          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED", 503: "UNAVAILABLE"}
+          404: "NOT_FOUND", 409: "CONFLICT", 501: "NOT_IMPLEMENTED", 502: "HF_UNAVAILABLE", 503: "UNAVAILABLE"}
 
 
 def authorization_markdown():
@@ -149,6 +170,58 @@ def openapi_contract():
                   "else": {"properties": {"input": {"type": "null"}}}}
     for name in ("JobCreate", "Job"):
         schemas[name]["allOf"] = [training_rule, input_rule]
+    schemas["Configuration"]["allOf"] = [{
+        "if": {"properties": {"workload": {"const": "inference"}}},
+        "then": {"properties": {"training": {"type": "null"}}},
+        "else": {"required": ["training"], "properties": {"training": {"$ref": "#/components/schemas/TrainingSettings"}}},
+    }]
+    schemas["Lease"]["allOf"] = [{
+        "if": {"properties": {"job": {"type": "object", "properties": {
+            "configuration": {"properties": {"workload": {"enum": ["lora", "qlora"]}}}}}}},
+        "then": {"required": ["dataset_manifest"], "properties": {
+            "dataset_manifest": {"$ref": "#/components/schemas/DatasetManifest"}, "speculative": {"type": "null"}}},
+        "else": {"properties": {"dataset_manifest": {"type": "null"}}},
+    }]
+    schemas["LeaseModel"]["allOf"] = [{
+        "if": {"properties": {"format": {"enum": ["mlx", "safetensors-snapshot"]}}},
+        "then": {"required": ["files"], "properties": {
+            "files": {"type": "array", "minItems": 1, "maxItems": 64,
+                      "items": {"$ref": "#/components/schemas/LeaseModelFile"}}}},
+        "else": {"properties": {"files": {"type": "null"}}},
+    }]
+    schemas["LeaseRuntime"]["allOf"] = [{
+        "if": {"properties": {"name": {"const": "pytorch"}}},
+        "then": {"properties": {
+            "profile_id": {"enum": sorted(m.CUDA_TRAINING_PROFILE_CONTEXTS)},
+            "version": {"const": "2.9.1+cu130"}, "backend": {"const": "cuda"},
+            "entrypoint": {"const": "python/bin/python3.13"},
+            "accelerator": {"allOf": [{"$ref": "#/components/schemas/LeaseAccelerator"},
+                {"properties": {"backend": {"const": "cuda"}, "device": {"const": "CUDA0"},
+                                "vendors": {"const": ["nvidia"]},
+                                "execution_contexts": {"enum": list(m.CUDA_TRAINING_PROFILE_CONTEXTS.values())},
+                                "min_driver_version": {"const": "580.65.06"}}}]},
+            "extra_artifacts": {"type": "array", "minItems": 1, "maxItems": 64,
+                "items": {"allOf": [{"$ref": "#/components/schemas/LeaseExtraArtifact"},
+                                   {"properties": {"role": {"const": "python_wheel"}, "format": {"const": "wheel"}}}]}}
+        }},
+    }]
+    schemas["Lease"]["allOf"].append({
+        "if": {"properties": {"runtime": {"type": "object", "properties": {"name": {"const": "pytorch"}}}}},
+        "then": {"properties": {
+            "model": {"allOf": [{"$ref": "#/components/schemas/LeaseModel"},
+                               {"properties": {"format": {"const": "safetensors-snapshot"}}}]},
+            "speculative": {"type": "null"},
+            "job": {"allOf": [{"$ref": "#/components/schemas/Job"}, {"properties": {
+                "configuration": {"properties": {
+                    "backend": {"const": "pytorch"}, "backend_version": {"const": "2.9.1+cu130"},
+                    "model_id": {"const": "qwen3-0-6b-cuda-training"},
+                    "workload": {"enum": ["lora", "qlora"]}, "batch_size": {"const": 2},
+                    "context_length": {"const": 512},
+                    "training": {"properties": {"lora_rank": {"const": 8}, "num_layers": {"const": 8},
+                                                "iters": {"const": 120}, "max_seq_length": {"const": 512}}},
+                    "quantization": {"enum": ["bf16", "nf4"]}}}}}]},
+        }},
+    })
     lease_fields = {"job": "Job", "lease_id": None, "expires_at": None, "runtime": "LeaseRuntime", "model": "LeaseModel"}
     schemas["Lease"]["oneOf"] = [
         {"properties": {key: {"type": "null"} for key in lease_fields}},
@@ -162,6 +235,11 @@ def openapi_contract():
     examples = json.loads((ROOT / "examples/api.json").read_text(encoding="utf-8"))
     for name, example in examples.items():
         schemas[name]["examples"] = [example]
+    # Wire examples describe the fixed recipe/model pins, not a claim of a completed GPU run.
+    schemas["Configuration"]["examples"].extend(json.loads(
+        (ROOT / "examples/cuda-training-configurations.json").read_text(encoding="utf-8")))
+    schemas["LeaseModel"]["examples"].append(json.loads(
+        (ROOT / "examples/cuda-training-model.json").read_text(encoding="utf-8")))
     headers = {"X-Request-ID": {"schema": {"type": "string", "format": "uuid"}}}
     paths = {"/health": {"get": {"operationId": "health", "security": [], "responses": {
         "200": {"description": "Contract server health; not business readiness", "headers": headers}}}}}
@@ -176,10 +254,14 @@ def openapi_contract():
                          suffix.startswith(("/installation-plans", "/consents")))
         is_lifecycle = suffix in {"/me", "/hosts", "/hosts/{host_id}", "/hosts/{host_id}/runners",
                                   "/runners/{runner_id}/enrollment", "/runners/{runner_id}/heartbeat",
-                                  "/runners/{runner_id}/revoke"}
+                                  "/runners/{runner_id}/revoke", "/hosts/{host_id}/install-command",
+                                  "/agent/install-exchange"}
         is_job_control = suffix.startswith("/jobs") or suffix == "/runners/{runner_id}/jobs/claim"
-        implemented = is_catalog or is_capability or is_lifecycle or is_job_control or suffix.startswith("/recommendations")
-        response_schema = ({"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
+        is_discovery = suffix.startswith(DISCOVERY)
+        implemented = (is_catalog or is_capability or is_lifecycle or is_job_control or is_discovery
+                       or suffix.startswith("/recommendations"))
+        response_schema = ({"type": "string", "format": "binary"} if response is bytes else
+                           {"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
         if is_lifecycle:
             success_description = "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable"
@@ -187,13 +269,17 @@ def openapi_contract():
             success_description = "Persisted response after trusted identity verification"
         else:
             success_description = "Proposed success response (stub returns 501)"
+        media_type = "application/octet-stream" if response is bytes else "application/json"
         responses = {str(status): {"description": success_description, "headers": headers,
-                                   "content": {"application/json": {"schema": response_schema}}}}
-        responses[str(status)]["content"]["application/json"]["example"] = (
-            [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
-            else examples[response.__name__])
+                                   "content": {media_type: {"schema": response_schema}}}}
+        if response is bytes:
+            responses[str(status)]["headers"] = {**headers, "X-Checksum": {"schema": {"type": "string", "pattern": m.Digest.__metadata__[0].pattern}}}
+        else:
+            responses[str(status)]["content"][media_type]["example"] = (
+                [examples[response.__args__[0].__name__]] if getattr(response, "__origin__", None) is list
+                else examples[response.__name__])
         for code, name in ERRORS.items():
-            if code == 503 and not implemented:
+            if (code == 503 and not implemented) or (code == 502 and not is_discovery):
                 continue
             responses[str(code)] = {"description": name, "headers": headers,
                 "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"},
@@ -214,6 +300,7 @@ def openapi_contract():
             if segment.startswith("{"):
                 operation["parameters"].append({"name": segment[1:-1], "in": "path", "required": True,
                     "schema": {"type": "string", "pattern": (r"^[a-f0-9]{40}([a-f0-9]{24})?$" if segment == "{revision}"
+                        else r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" if segment == "{name}"
                         else "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$")}})
         if getattr(response, "__origin__", None) is list:
             operation["parameters"] += [
@@ -226,14 +313,48 @@ def openapi_contract():
             elif suffix in ("/models", "/datasets"):
                 operation["parameters"][-1] = {"name": "cursor", "in": "query", "description": "Opaque cursor scoped to caller and catalog query", "schema": {"type": "string"}}
                 operation["responses"][str(status)]["headers"] = {**headers, "X-Next-Cursor": {"description": "Omitted on last page", "schema": {"type": "string"}}}
-        if request is not None:
+        if suffix == "/jobs/{job_id}/chat/messages" and method == "get":
+            operation["parameters"].append({"name": "after", "in": "query", "description":
+                "Return messages after this message id (oldest first, at most 200)",
+                "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
+        if response is bytes and suffix.startswith("/jobs/{job_id}/dataset/"):
+            operation["parameters"].append({"name": "lease_id", "in": "query", "required": True,
+                "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
+            operation["description"] = "Exact pinned dataset bytes; active assigned runner lease on an owned training job required."
+        elif response is bytes:
+            operation["responses"][str(status)]["headers"]["Content-Disposition"] = {"schema": {"type": "string"}}
+            operation["description"] = ("Verified adapter bytes of an owned job's terminal result (X-Checksum re-hashed "
+                                         "before streaming); 404 for foreign or unreferenced artifacts.")
+        if request is bytes:
+            operation["parameters"] += [
+                {"name": "lease_id", "in": "query", "required": True,
+                 "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}},
+                {"name": "name", "in": "query", "required": True,
+                 "schema": {"type": "string", "pattern": m.ArtifactFileName.__metadata__[0].pattern}},
+                {"name": "X-Checksum", "in": "header", "required": True,
+                 "schema": {"type": "string", "pattern": m.Digest.__metadata__[0].pattern}},
+                {"name": "Content-Length", "in": "header", "required": True,
+                 "schema": {"type": "integer", "minimum": 0, "maximum": 512 * 2**20}}]
+            operation["requestBody"] = {"required": True, "content": {"application/octet-stream": {
+                "schema": {"type": "string", "format": "binary"}}}}
+            operation["responses"]["200"] = {**operation["responses"][str(status)],
+                                             "description": "Identical bytes were already stored (idempotent re-upload)"}
+            operation["description"] = ("Streams one adapter file under the live lease of a running training job. "
+                                        "Hashed while received, fsynced and renamed into place; idempotent for identical "
+                                        "bytes (200), 409 ARTIFACT_CONFLICT for different bytes, 400 ARTIFACT_TOO_LARGE / "
+                                        "ARTIFACT_CHECKSUM_MISMATCH. No Idempotency-Key: PUT replays are naturally idempotent.")
+        if suffix == POLL:
+            operation["description"] += " Read-only poll: no Idempotency-Key needed; 204 when nothing is pending."
+            operation["responses"]["204"] = {"description": "No pending message, or the job's cancel was requested",
+                                             "headers": headers}
+        if request is not None and request is not bytes:
             operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/" + request.__name__}}}}
             operation["requestBody"]["content"]["application/json"]["example"] = examples[request.__name__]
-            if ownership != "one_time_secret":
+            if ownership == "one_time_secret":
+                operation["description"] += " Single-use enrollment secret substitutes for Bearer; expired/used/invalid secret is 401."
+            elif suffix not in KEYLESS:
                 operation["parameters"].append({"name": "Idempotency-Key", "in": "header", "required": True,
                     "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$"}})
-            else:
-                operation["description"] += " Single-use enrollment secret substitutes for Bearer; expired/used/invalid secret is 401."
         paths.setdefault(path, {})[method] = operation
     return {"openapi": "3.1.0", "info": {"title": "Local LLM Compass API contract draft", "version": "0.1.0"},
             "paths": paths, "components": {"schemas": schemas, "securitySchemes": {

@@ -195,14 +195,22 @@ def enroll(runner_id: m.ID, value: EnrollmentPayload, policy: Policy):
 
 
 @router.post("/runners/{runner_id}/heartbeat")
-def heartbeat(runner_id: m.ID, request: Request, actor: c.Actor, value: HeartbeatPayload, _policy: Policy):
+def heartbeat(runner_id: m.ID, request: Request, actor: c.Actor, value: HeartbeatPayload, policy: Policy):
     if actor.runner_id != runner_id:
         raise HTTPException(403, "Runner scope mismatch")
     with c.transaction(actor, roles=("agent", "worker"), heartbeat=True) as connection:
         def update():
+            expiry = c.execute(connection, """UPDATE credentials
+                SET expires_at=GREATEST(expires_at,clock_timestamp()+make_interval(secs=>:ttl))
+                WHERE runner_id=:runner AND secret_hash=:digest AND purpose='access'
+                  AND revoked_at IS NULL AND expires_at>clock_timestamp()
+                RETURNING expires_at""", runner=runner_id, digest=actor.credential_hash,
+                ttl=policy.access_ttl_seconds).scalar_one_or_none()
+            if expiry is None:
+                raise c.unauthenticated()
             row = c.execute(connection, """UPDATE runners SET last_seen_at=clock_timestamp(),state='active'
                 WHERE id=:id RETURNING id AS runner_id,host_id,kind,state""", id=runner_id).mappings().one()
-            return dict(row)
+            return dict(row) | {"credential_expires_at": expiry.isoformat()}
         return c.replayable(connection, request, actor, value, 200, update)
 
 

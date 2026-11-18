@@ -69,7 +69,7 @@ agent의 host/owner에 속한 ready 추천과 후보의 Configuration 전체가 
 
 계획은 30분 제안값으로 만료된다. 동의는 정확한 plan ID/version/digest와 소유자에 묶이고 계획과 같은 시각에 만료된다.
 오래된 version/틀린 digest/만료 계획의 새 동의는 409다. GET은 만료된 active 행을 expired로 표시하고 저장된 감사 이력을 수정하지 않는다.
-시간 만료는 DB의 job/lease gate에서도 expires_at으로 거부한다. 만료 작업 정리 스케줄러는 후속 작업이다.
+시간 만료는 DB의 작업 생성·lease 배정 gate에서도 expires_at으로 거부한다. 이미 claim된 lease의 갱신은 동의 만료로 막지 않는다(JOB_CONTROL.md). 계획의 package 변경 `download_bytes`/`installed_bytes`는 주 archive와 모든 `extra_artifacts`(CUDA 런타임, Python wheel)의 합이다. 만료 작업 정리 스케줄러는 후속 작업이다.
 
 동의 생성/철회는 request ID와 함께 audit_events에 남긴다. 반복 철회는 이벤트를 중복 생성하지 않는다.
 철회·supersede 시 기존 DB trigger가 queued/running 작업에 cancel_requested를 전파한다.

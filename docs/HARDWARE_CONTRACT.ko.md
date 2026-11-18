@@ -1,9 +1,9 @@
-# HW-01 — 하드웨어 정보 계약 v0.1.0
+# HW-01 — 하드웨어 정보 계약 v0.2.0
 
 상태: **backend/recommendation 리뷰 반영 후 #35로 develop 병합, HW-01 #12 완료**. 이 규격을 출력하는 [HW-02 로컬 감지기](../agent/README.ko.md)는 별도 #37에서 보강합니다. 설치·모델 실행·agent lifecycle 연결은 후속 작업입니다. 사용 가능한 장비 목록으로 제품 지원 범위를 제한하지 않습니다.
 
 - 기계가 읽는 규격: [JSON Schema](../contracts/hardware-capability.schema.json), Draft 2020-12
-- 예제: [M5 Max](../contracts/examples/hardware/apple-m5-max.json), [x86_64 WSL + AMD iGPU](../contracts/examples/hardware/wsl-x86-64-amd-igpu.json), [DGX Spark](../contracts/examples/hardware/dgx-spark.json)
+- 예제: [M5 Max](../contracts/examples/hardware/apple-m5-max.json), [x86_64 WSL + AMD iGPU](../contracts/examples/hardware/wsl-x86-64-amd-igpu.json), [DGX Spark](../contracts/examples/hardware/dgx-spark.json) (모두 v0.1.0), [M5 Max 실측 v0.2.0](../contracts/examples/hardware/apple-m5-max-v0.2.0.json) (저장 공간 포함)
 - 다음 작업: [HW-02 #13](https://github.com/eouya2/local-llm-compass/issues/13)
 - 전체 작업 연결: [33개 Issue 의존성 표](ISSUE_DEPENDENCIES.ko.md)
 
@@ -20,13 +20,15 @@
 | WSL·VM·컨테이너 | 현재 환경과 물리 호스트, 관찰 위치·접근 가능한 장치를 구분 | WSL 세대·kernel·guest 배포판·host OS/driver, GPU 전달 여부 |
 | Intel·기타 GPU/새 백엔드 | vendor `intel`/`other`, backend `other`로 정보 보존 | 별도 adapter와 호환성 근거가 생길 때까지 unknown/NOT_TESTED |
 
+실행 환경 `native_host`는 OS가 가상화되지 않았다고 직접 답한 경우에만 관측값으로 기록합니다(macOS `kern.hv_vmm_present=0`, Linux `systemd-detect-virt` → `none`). 이 응답이 없거나 실패하면 VM 신호가 없다는 사실만으로 native로 단정하지 않고 unknown으로 둡니다. container·VM 표식이 하나라도 있으면 그쪽이 우선합니다. Windows의 native 판정은 아직 구현하지 않았습니다.
+
 3개 예제는 현재 사용 가능한 장비를 이해하기 위한 사례입니다. CPU 전용, 일반 NVIDIA dGPU, AMD iGPU/dGPU, 복수 vendor GPU는 별도의 합성 테스트로도 검사합니다. **장비를 스키마로 표현할 수 있다는 사실은 해당 장비의 LLM 추론·학습 지원 보장이 아닙니다.**
 
 ## 2. 보고서 구조
 
 | 필드 | 의미·규칙 |
 | --- | --- |
-| `schema_version` | 현재 `0.1.0`. 필드/단위/의미를 바꾸면 계약 버전과 소비자 테스트를 함께 갱신 |
+| `schema_version` | `0.2.0`(현재 감지기 출력) 또는 `0.1.0`(이전 보고서, 계속 유효). v0.2.0은 v0.1.0에 `storage`만 추가한 호환 확장이며 기존 필드의 이름·단위·의미는 동일 |
 | `report_id`, `report_kind` | 장비 serial/UUID 대신 보고서용 식별자. 예제는 `example`, 실제 보고서는 `observation` |
 | `created_at` | 시간대를 포함한 RFC 3339 시각, UTC `Z` 권장. 동적 메모리는 과거 관측값이므로 실행 직전 다시 수집 |
 | `system` | 관찰 환경 OS/버전/kernel/배포판/CPU 아키텍처, native/WSL/VM/container, 별도 물리 host OS/버전, WSL 세대 |
@@ -36,6 +38,7 @@
 | `gpu_inventory` | 열거 상태 `complete`/`partial`/`unknown`, 장치 목록 및 열거 출처 |
 | `gpu_inventory.devices[]` | vendor·모델·integrated/discrete/SoC·GPU architecture·driver·pool 참조·장치 할당 한도 |
 | `runtimes[]` | library/backend 후보, 설치 여부·버전, 대상 장치, 작업별 실행 증거 |
+| `storage` (v0.2.0) | 모델·런타임을 내려받을 볼륨의 전체/여유 bytes와 저장 매체(`ssd`/`hdd`). v0.1.0에는 없음 |
 | `evidence[]` | 원시 serial·전체 명령 출력을 저장하지 않는 출처·관찰/기록 시각·관찰 범위·문서 URL |
 | `errors[]` | 실패 코드·영향받은 필드 JSON Pointer·정제된 설명 |
 
@@ -68,6 +71,25 @@ HW-02는 같은 scope의 RAM total/available과 pool을 함께 갱신하며, Lin
 WSL2의 systemd virtualization marker `wsl`은 guest 식별자입니다. 일치하는 WSL2 kernel을 확인해도 cgroup 검사를 건너뛰지 않으며, 모든 경계·상위 한도가 확인된 경우에만 guest MemAvailable을 관측합니다. 실제 container marker·유한 한도·숨겨진 cgroup root는 여전히 unknown입니다. 이 값으로 Windows host RAM이나 AMD GPU 메모리를 채우지 않습니다.
 
 runtime 설치 정보는 현재 격리 Python의 distribution metadata/PATH 명령 범위만 관측합니다. 설치 여부가 실행 증거가 아니므로 `device_access/inference/lora/qlora`는 모두 `NOT_TESTED`입니다. [M5 Max 실측](evidence/hw02/M5_MAX.ko.md)과 합성 API/플랫폼 fixture 검사를 구분하며, 기존 예제 3개의 출처도 그대로 유지합니다. 세부 도입·미검증 상태는 [오픈소스 기록](OPEN_SOURCE.ko.md)을 참조하세요.
+
+### 저장 공간 (v0.2.0)
+
+`storage.volumes[]`는 최대 2개입니다. `user_data`는 보고서를 만든 사용자의 홈 디렉터리가 있는 볼륨으로, 모델·런타임 cache가 놓이는 곳입니다. 홈과 다른 장치인 경우에만 `system` 볼륨을 추가합니다. macOS는 APFS 시스템·데이터 볼륨이 같은 컨테이너의 여유 공간을 공유하므로 `user_data` 하나만 기록합니다.
+
+| 필드 | 출처 | 규칙 |
+| --- | --- | --- |
+| `total_bytes`, `available_bytes` | 격리된 자식 Python의 `shutil.disk_usage` | 경로·파일 시스템·장치 번호는 저장하지 않음. 여유 공간은 관측 시점 값이며 예약이 아니므로 `confidence=medium`; 다운로드 직전에 설치 계획이 다시 확인 |
+| `medium` | 그 볼륨을 담은 장치에 OS가 붙인 플래그 | Linux는 `/sys/dev/block`에서 파티션·device-mapper(LUKS/LVM)·md를 따라 내려가 모든 하위 디스크의 `rotational`이 같을 때만, macOS는 홈 볼륨 장치의 `diskutil` `SolidState`, Windows는 홈 경로를 담은 볼륨(`GetVolumePathName` → 볼륨 GUID, 폴더 마운트 포함)의 seek-penalty 조회. 장치가 보고한 값이고 USB 브리지 등은 잘못 보고할 수 있어 `confidence=medium` |
+
+매체는 **홈 볼륨과 실제로 대응된 장치**에서만 읽습니다. 다른 고정 SSD가 있어도 홈이 이동식 HDD에 있으면 그 HDD의 값이 기록되고, 대응을 확인할 수 없으면 unknown입니다. unknown인 경우: 네트워크 홈(NFS·SMB)·overlay·tmpfs·loop처럼 하나의 물리 장치로 대응되지 않음, SSD와 HDD에 걸친 볼륨, 플래그를 읽지 못함(`not_measured`), WSL·VM·컨테이너의 가상 디스크(`virtualization_boundary`, 실제로 WSL2의 가상 디스크는 HDD로 보고됨), 저장 공간 probe 자체가 실패함(해당 실패 코드). unknown은 HDD가 아니며, 소비자는 매체를 실행 가능 여부 판정에 쓰지 않고 로딩 시간 안내에만 사용합니다. 장치 이름·경로·serial은 자식 프로세스 밖으로 나오지 않습니다. 이 probe는 Fastfetch와 무관하므로 Fastfetch가 없어도 매체를 기록합니다.
+
+### GPU 유형 (`device_kind`)
+
+`integrated`/`discrete`는 **WSL에서만** 관측값으로 기록합니다. WSL의 Fastfetch는 Windows 드라이버가 알려 주는 어댑터 플래그를 읽으며(`platformApi`가 `WDDM x.y`), 그 외 Linux 경로는 PCI 정보로 추정하므로 승격하지 않습니다. 실제로 DGX Spark의 GB10 SoC는 Linux 경로에서 `Discrete`로 보고됩니다. 따라서 native Linux·Windows·macOS의 `device_kind`는 여전히 unknown이며, 공유 메모리 판정은 `memory_pool_ids`와 vendor probe 결과로 합니다.
+
+### Fastfetch를 실행할 수 없을 때
+
+Fastfetch가 없거나 실패하면 표준 라이브러리와 psutil만 쓰는 대체 수집으로 OS·아키텍처·CPU 모델·코어 수·RAM을 채웁니다(`evidence[].id`가 `platform-*`). CPU 모델명은 OS가 제공하는 이름(`/proc/cpuinfo`, macOS `sysctl`, Windows 레지스트리)에서 상표 기호·클럭·내장 GPU 접미사(`w/ Radeon …`)를 지운 값이고, 모델명이 없는 ARM Linux에서는 `lscpu`가 해석한 코어 클러스터 이름(예: `Cortex-X925 + Cortex-A725`)을 사용합니다. GPU 목록은 추측하지 않고 Fastfetch의 실패 코드를 unknown 이유로 남기므로 CPU 실행 경로는 계속 사용할 수 있습니다. 저장 공간(용량·매체)은 별도 probe라 영향을 받지 않습니다. `--inventory-only`에서는 대체 수집도 저장 공간 probe도 하지 않습니다.
 
 ## 3. 각 값의 상태와 출처
 
@@ -134,7 +156,7 @@ HW-01은 자동 설치·관리자 권한 변경·원격 접속·모델 다운로
 | WSL + AMD iGPU | 사용자 제공: 원격 x86_64 WSL, AMD 내장 GPU | 정확한 GPU/gfx 모델, WSL 세대, guest/host OS 버전, RAM·공유 메모리 관계, driver·ROCm·Vulkan 및 실행 |
 | DGX Spark | 사용자 제공 장비명 + 공식 ARM64/20-core/Blackwell 공유 메모리 사양 | 해당 원격 장비의 OS·실측 bytes·가용 메모리·driver/runtime·추론/학습 |
 
-2026-11-08에는 [DGX Spark·WSL2 실측 보고서](evidence/hw02/REMOTE.ko.md)를 별도로 추가하고 같은 v0.1.0 스키마·의미 검사로 검증했습니다. 위 예제는 작성 당시 관측/제공/참고 출처를 유지합니다.
+2026-11-08에는 [DGX Spark·WSL2 실측 보고서](evidence/hw02/REMOTE.ko.md)를 별도로 추가하고 같은 v0.1.0 스키마·의미 검사로 검증했습니다. 위 세 예제는 작성 당시 관측/제공/참고 출처와 v0.1.0을 유지하며, v0.1.0 보고서가 계속 유효하다는 호환성 증거로도 사용합니다. 네 번째 예제는 2026-11-13에 M5 Max에서 현재 감지기가 만든 v0.2.0 실측 보고서입니다. 같은 날 M5 Max·DGX Spark·WSL2에서 저장 공간·GPU 유형·Fastfetch 없는 경로를 실측한 요약은 [v0.2.0 감지 증적](evidence/hw02/DETECTION_V0_2_0.json)에 있습니다.
 
 DGX Spark의 공식 128GB 표기를 측정한 bytes나 확정 GPU 가용량으로 바꾸지 않았습니다. 모든 예제의 모델 실행 상태는 NOT_TESTED입니다. 세 예제 외에도 테스트에서 CPU-only·일반 NVIDIA dGPU·AMD iGPU/dGPU·복수 vendor 구성을 생성합니다.
 
@@ -150,7 +172,7 @@ python3 tools/render_issue_dependencies.py --check
 
 `check_hardware_semantics.py`는 참조·출처·메모리·실행 증거의 **교차 필드 규칙**을 검사합니다. JSON Schema 전체를 구현한 validator가 아닙니다. 소비자 구현에서는 Draft 2020-12 validator로 구조를 먼저 검사하고 date-time/URI format assertion을 활성화한 뒤 이 규칙을 적용합니다. `FormatChecker` 객체 생성만으로 충분하지 않으며 실제 등록된 format과 잘못된 입력의 거부를 확인해야 합니다.
 
-초기 HW-01 검증에서는 구조·교차 필드 검사를 수행했습니다. 이후 HW-02 테스트와 M5 Max 실측은 `jsonschema`의 date-time/URI format checker를 활성화하고 잘못된 입력의 거부도 검사합니다. 아래 명령은 **구조 검사만** 수행하며 전체 검증은 `agent/README.ko.md`의 테스트·의미 검사 절차를 따릅니다. 제품 보고서 규격은 v0.1.0을 유지합니다.
+초기 HW-01 검증에서는 구조·교차 필드 검사를 수행했습니다. 이후 HW-02 테스트와 M5 Max 실측은 `jsonschema`의 date-time/URI format checker를 활성화하고 잘못된 입력의 거부도 검사합니다. 아래 명령은 **구조 검사만** 수행하며 전체 검증은 `agent/README.ko.md`의 테스트·의미 검사 절차를 따릅니다. 의미 검사는 `schema_version`과 `storage`의 대응(v0.1.0에는 없어야 하고 v0.2.0에는 있어야 함), 볼륨 ID·역할 중복, 용량 범위, 증거 참조·관찰 범위 일치를 확인합니다.
 
 `jsonschema`가 설치된 개발 환경의 구조 검증 명령:
 

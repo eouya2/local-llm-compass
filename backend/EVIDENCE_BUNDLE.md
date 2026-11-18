@@ -1,13 +1,37 @@
-# 작업 증적 내보내기
+# 작업 증적 내보내기 (`evidence-bundle-v2`)
 
-소유자가 빈 JSON 객체와 `Idempotency-Key`로 `POST /api/v1/jobs/{job_id}/evidence-bundle`을 호출한다.
-응답은 JSON manifest, schema version, manifest의 SHA-256을 포함한다. 같은 키를 다시 쓰면 같은 응답을 반환한다.
-내보내기는 감사 이벤트에 기록된다.
+소유자는 빈 JSON 객체와 `Idempotency-Key`로 `POST /api/v1/jobs/{job_id}/evidence-bundle`을 호출한다.
+응답에는 JSON manifest, `schema_version: "evidence-bundle-v2"`, manifest의 SHA-256(canonical JSON)이 들어 있다.
+같은 키로 다시 요청하면 같은 응답을 반환한다. 내보내기는 감사 이벤트(`job.evidence_exported`)에 기록된다.
+스키마는 `models.EvidenceManifest`, 예시는 `examples/api.json`의 `EvidenceBundle`을 참고한다.
 
-manifest에는 고정 모델 revision과 checksum, 알려진 라이선스, 관측 상태, 추천 추정값, 동의 상태·버전,
-작업 이벤트, 실행 검증 상태와 산출물 메타데이터가 포함된다. 미수집·unknown 관측 상태를 구분한다.
-서버는 사전에 정한 필드만 내보낸다. 원본 하드웨어 보고서, 사용자 입력과 자유 텍스트 로그, 자격 증명,
-로컬 경로, 가중치와 산출물 본문은 응답에 포함되지 않는다.
+## manifest 필드
 
-응답을 `bundle.json`에 저장하고 backend에서 `python -m evidence_bundle bundle.json`으로 검증한다.
-checksum은 manifest 무결성 확인에 사용한다. 실기기 기록 연결, 다운로드 가능한 산출물과 통합 환경은 #11의 후속 검증 범위다.
+| 필드 | 내용 |
+| --- | --- |
+| `job` | id, 상태, workload, `backend`/`backend_version`, `quantization`, `context_length`, `batch_size` |
+| `model` | `id`, `revision`, `checksum`, `format`, `license`(허용 목록에 있을 때만, 아니면 null) |
+| `runtime` | lease에 저장된 정확한 런타임 profile: `profile_id`, `name`, `version`, `backend`, `checksum`, `source_revision`, `license`. claim 전이면 null |
+| `training` | 동의한 학습 설정: `dataset_revision`, `lora_rank`, `num_layers`, `iters`, `max_seq_length`. 추론은 null |
+| `dataset` | `id`, `revision`, `format`, `checksum`(train 파일), `license`, `manifest_checksum`(작업에 고정한 dataset manifest 바이트) |
+| `training_metrics` | 결과의 전후 비교 측정값. 평가 프롬프트는 공개 샘플 데이터셋의 eval prompt다. 학습 행은 넣지 않는다 |
+| `performance` | 이 작업 로그의 마지막 `Performance:` 줄(런타임 카운터): backend, generation/prompt tok/s. 없으면 null이며 추정값을 넣지 않는다 |
+| `artifacts` | kind, `file_name`, `checksum`, `size_bytes`, `stored`(서버 보관·내려받기 가능). runner가 정한 artifact id는 넣지 않는다 |
+| `reproduce` | 재실행 방법(아래) |
+| v1 필드 | `observation`(os/architecture 상태), `recommendation`, `estimate`, `support_evidence`, `consent`, `events`, `execution`, `artifacts_absent_reason`, `service_version`, `verify_command` |
+
+### `reproduce`
+
+- `cli.args`: `python tools/demo_flow.py` 인자. 예: `run --host-id <HOST_ID> --workload lora --model qwen3-0-6b-mlx --priority memory --min-context 512 --backend mlx --dataset compass-ko-sample-v1 --yes`.
+  `placeholders`는 재실행하는 사람이 채울 값이다(`<HOST_ID>`, 추론이면 `<PROMPT>`).
+- `api_steps`: 진단 → 추천 → 계획 생성 → 동의 → 작업 생성 → 결과(학습이면 어댑터 내려받기) → 새 증적 내보내기 순서의 API 호출.
+- `compare`: 재실행 결과를 같은 구성으로 인정하려면 같아야 하는 manifest 필드 목록(model revision/checksum, runtime profile/version/checksum, backend, quantization, context/batch, dataset revision/checksum/manifest, training).
+- `notes`: CLI 후보 선택 방식, 측정값의 변동 가능성, 학습 평가 범위와 MLX 어댑터가 비트 단위로 재현되지 않는다는 한계.
+
+## 포함하지 않는 것
+
+원본 하드웨어 보고서, 사용자 프롬프트·채팅 내용, 자유 텍스트 로그, 학습 데이터 행, 자격 증명·lease id·host/runner id, 로컬 경로, 모델·데이터 source URL, runner가 정한 artifact id, 가중치와 산출물 본문은 넣지 않는다. 어댑터 본문은 `GET /jobs/{job_id}/artifacts/{artifact_id}`로 따로 받으며 그 결과는 manifest의 checksum과 대조한다([ARTIFACTS.md](ARTIFACTS.md)).
+
+## 검증
+
+응답을 `bundle.json`에 저장하고 backend 디렉터리에서 `python -m evidence_bundle bundle.json`으로 검증한다. v2와 이전 v1 번들을 모두 같은 checksum 규칙으로 검증한다. checksum은 manifest가 바뀌지 않았다는 사실만 확인한다. 서명이 아니므로 발급자를 증명하지 않는다.

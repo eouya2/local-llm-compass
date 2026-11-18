@@ -49,8 +49,10 @@ def _version_check(identifier, required, version, pinned):
 def readiness(fastfetch="fastfetch", timeout=10.0):
     """Check each prerequisite with a separate timeout; never authorize execution.
 
-    Fastfetch 2.61.0 is required for inventory; psutil 7.2.2 is optional.
-    Missing/failed required checks block; any other non-match needs attention.
+    psutil 7.2.2 is required: without it available RAM, and therefore any memory
+    budget, stays unknown. Fastfetch 2.61.0 adds GPU and disk-medium inventory; when
+    it is missing the fallback still reports OS, CPU and RAM, so that only needs
+    attention. Missing/failed required checks block; other non-matches need attention.
     GPU package applicability and driver usability are deliberately not inferred.
     """
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
@@ -58,30 +60,30 @@ def readiness(fastfetch="fastfetch", timeout=10.0):
 
     text, reason = run_probe(_run, fastfetch, ["--version-raw"], timeout)
     if reason:
-        checks = [_check("fastfetch", True, "missing" if reason == "command_unavailable" else "failed", reason)]
+        checks = [_check("fastfetch", False, "missing" if reason == "command_unavailable" else "failed", reason)]
     else:
-        checks = [_version_check("fastfetch", True, text.strip(), "2.61.0")]
+        checks = [_version_check("fastfetch", False, text.strip(), "2.61.0")]
 
     text, reason = run_probe(_run, sys.executable, ["-I", "-c", PSUTIL_SCRIPT], timeout)
     if reason:
         # The supplied Python runtime failing to start is not a missing psutil module.
-        checks.append(_check("psutil", False, "failed", reason))
+        checks.append(_check("psutil", True, "failed", reason))
     else:
         try:
             data = parse_json(text)
         except (ValueError, RecursionError):
             data = None
         if not isinstance(data, dict) or set(data) != {"status", "version", "reason"}:
-            checks.append(_check("psutil", False, "failed", "parse_error"))
+            checks.append(_check("psutil", True, "failed", "parse_error"))
         elif data["status"] == "checked" and data["reason"] is None:
-            checks.append(_version_check("psutil", False, data["version"], "7.2.2"))
+            checks.append(_version_check("psutil", True, data["version"], "7.2.2"))
         elif data["version"] is None and (
             (data["status"] == "missing" and data["reason"] == "module_unavailable")
             or (data["status"] == "failed" and data["reason"] in ("import_failed", "permission_denied", "parse_error"))
         ):
-            checks.append(_check("psutil", False, data["status"], data["reason"]))
+            checks.append(_check("psutil", True, data["status"], data["reason"]))
         else:
-            checks.append(_check("psutil", False, "failed", "parse_error"))
+            checks.append(_check("psutil", True, "failed", "parse_error"))
 
     if any(check["required"] and check["status"] in ("missing", "failed") for check in checks):
         state = "blocked"

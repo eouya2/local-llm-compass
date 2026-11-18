@@ -1,592 +1,106 @@
-import { useState } from 'react'
-import type { ChangeEvent } from 'react'
-import type { HardwareInfo, GpuInventoryStatus } from '../types/hardware'
-import {
-  mockHardware,
-  mockPartialHardware,
-  mockUnknownHardware,
-} from '../data/mockHardware'
+import { useEffect, useRef, useState } from 'react'
+import { runDiagnosis } from '../api/diagnosis'
+import { formatTime, summarizeReport } from '../api/format'
+import type { Diagnostic, HardwareReport } from '../api/types'
+import ErrorNotice from '../components/ErrorNotice'
+import ManualPreview from '../components/ManualPreview'
+
+export type Diagnosis = { reportId: string; report: HardwareReport }
 
 type Props = {
-  hardware: HardwareInfo
-  onChange: (hardware: HardwareInfo) => void
+  hostId: string
+  diagnosis: Diagnosis | null
+  onDiagnosed: (diagnosis: Diagnosis) => void
+  onBack: () => void
   onNext: () => void
 }
 
-type DiagnosisStatus =
-  | 'idle'
-  | 'loading'
-  | 'success'
-  | 'failure'
-  | 'no_data'
-
-function HardwarePage({ hardware, onChange, onNext }: Props) {
-  const [method, setMethod] = useState<'auto' | 'manual' | null>(null)
-
-  const [diagnosisStatus, setDiagnosisStatus] =
-    useState<DiagnosisStatus>('idle')
-
- 
-  const [ramBadInput, setRamBadInput] = useState(false)
-  const [sharedMemoryBadInput, setSharedMemoryBadInput] = useState(false)
-
-
-  function updateHardware<K extends keyof HardwareInfo>(
-    field: K,
-    value: HardwareInfo[K]
-  ) {
-    onChange({
-      ...hardware,
-      [field]: value,
-    })
-  }
-
-  
-  function resetInputErrors() {
-    setRamBadInput(false)
-    setSharedMemoryBadInput(false)
-  }
-
-  
-  function handleRamChange(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget
-
-    setRamBadInput(input.validity.badInput)
-    updateHardware('ram', input.value)
-  }
-
-  
-  function handleSharedMemoryChange(
-    event: ChangeEvent<HTMLInputElement>
-  ) {
-    const input = event.currentTarget
-
-    setSharedMemoryBadInput(input.validity.badInput)
-    updateHardware('sharedMemoryGb', input.value)
-  }
-
-  
-  function selectMock(data: HardwareInfo) {
-    resetInputErrors()
-    onChange({ ...data })
-    setDiagnosisStatus('success')
-  }
-
-
-  function handleManual() {
-    resetInputErrors()
-    setMethod('manual')
-    setDiagnosisStatus('idle')
-  }
-
- 
-  function handleAuto() {
-    resetInputErrors()
-    setMethod('auto')
-    setDiagnosisStatus('idle')
-  }
-
-  
-  function showDiagnosisStatus(status: 'failure' | 'no_data') {
-    resetInputErrors()
-
-    
-    onChange({
-      cpu: '',
-      gpu: '',
-      ram: '',
-      gpuStatus: 'unknown',
-      memoryType: 'unknown',
-      sharedMemoryGb: '',
-      environment: 'unknown',
-    })
-
-    setDiagnosisStatus(status)
-  }
-
- 
-  function isValidPositiveNumber(value: string) {
-    if (value.trim() === '') {
-      return true
-    }
-
-    const number = Number(value)
-
-    return Number.isFinite(number) && number > 0
-  }
-
-  
-  const isValidRam =
-    !ramBadInput && isValidPositiveNumber(hardware.ram)
-
-  
-  const isValidSharedMemory =
-    hardware.memoryType !== 'shared' ||
-    (!sharedMemoryBadInput &&
-      isValidPositiveNumber(hardware.sharedMemoryGb))
-
-  
-  const canGoNext = isValidRam && isValidSharedMemory
-
-  return (
-    <main className="container">
-      <header className="header">
-        <h1>Local LLM Compass</h1>
-        <p>내 컴퓨터에 맞는 로컬 LLM 찾기</p>
-      </header>
-
-      <div className="step">
-        <span>STEP 01 · 하드웨어 입력</span>
-        <h2>사용 중인 컴퓨터 정보를 알려주세요</h2>
-        <p>자동 진단 또는 직접 입력 중 하나를 선택해 주세요.</p>
-      </div>
-
-      {/* 입력 방식 선택 */}
-      <section className="card">
-        <h3>하드웨어 정보 입력 방식</h3>
-
-        <div className="button-group">
-          <button
-            type="button"
-            className="cancel-button"
-            onClick={handleAuto}
-          >
-            자동 진단
-          </button>
-
-          <button
-            type="button"
-            className="confirm-button"
-            onClick={handleManual}
-          >
-            직접 입력
-          </button>
-        </div>
-      </section>
-
-      {/* 자동 진단 테스트 */}
-      {method === 'auto' && (
-        <section className="card">
-          <h3>자동 진단 상태 테스트</h3>
-
-          <p className="notice">
-            실제 하드웨어 진단 API는 아직 연결되지 않았습니다.
-            아래 버튼으로 예제 상황을 확인할 수 있습니다.
-          </p>
-
-          <div className="button-group">
-            <button
-              type="button"
-              className="cancel-button"
-              onClick={() => {
-                resetInputErrors()
-                setDiagnosisStatus('loading')
-              }}
-            >
-              진단 중
-            </button>
-
-            <button
-              type="button"
-              className="cancel-button"
-              onClick={() => selectMock(mockHardware)}
-            >
-              성공
-            </button>
-
-            <button
-              type="button"
-              className="cancel-button"
-              onClick={() => showDiagnosisStatus('failure')}
-            >
-              실패
-            </button>
-
-            <button
-              type="button"
-              className="cancel-button"
-              onClick={() => showDiagnosisStatus('no_data')}
-            >
-              정보 없음
-            </button>
-          </div>
-
-          {/* 진단 중 */}
-          {diagnosisStatus === 'loading' && (
-            <div className="notice" role="status">
-              <strong>하드웨어 정보를 확인하고 있습니다.</strong>
-
-              <p>
-                현재는 진단 중 화면을 보여주는 테스트입니다.
-                실제 하드웨어를 검사하지 않습니다.
-              </p>
-            </div>
-          )}
-
-          {/* 진단 실패 */}
-          {diagnosisStatus === 'failure' && (
-            <div className="notice" role="alert">
-              <strong>하드웨어 진단에 실패했습니다.</strong>
-
-              <p>
-                진단 도구 연결 실패 등의 상황을 가정한 예제입니다.
-                하드웨어 정보를 확인하지 못해도 다음 단계로
-                진행할 수 있습니다.
-              </p>
-
-              <button
-                type="button"
-                className="cancel-button"
-                onClick={handleManual}
-              >
-                직접 입력하기
-              </button>
-            </div>
-          )}
-
-          {/* 정보 없음 */}
-          {diagnosisStatus === 'no_data' && (
-            <div className="notice" role="status">
-              <strong>확인된 하드웨어 정보가 없습니다.</strong>
-
-              <p>
-                정보가 없다는 것은 하드웨어가 지원되지 않는다는
-                뜻이 아닙니다. 미확인 상태로 다음 단계에
-                진행할 수 있습니다.
-              </p>
-
-              <button
-                type="button"
-                className="cancel-button"
-                onClick={handleManual}
-              >
-                직접 입력하기
-              </button>
-            </div>
-          )}
-
-          {/* 진단 성공 */}
-          {diagnosisStatus === 'success' && (
-            <div className="notice" role="status">
-              <h3>예제 진단 결과</h3>
-
-              <p>
-                CPU: {hardware.cpu || '확인되지 않음'}
-              </p>
-
-              <p>
-                GPU: {hardware.gpu || '확인되지 않음'}
-              </p>
-
-              <p>
-                RAM:{' '}
-                {hardware.ram
-                  ? `${hardware.ram} GB`
-                  : '확인되지 않음'}
-              </p>
-
-              <p>GPU 확인 상태: {hardware.gpuStatus}</p>
-              <p>메모리 구성: {hardware.memoryType}</p>
-
-              {hardware.memoryType === 'shared' && (
-                <p>
-                  공유 메모리:{' '}
-                  {hardware.sharedMemoryGb
-                    ? `${hardware.sharedMemoryGb} GB`
-                    : '확인되지 않음'}
-                </p>
-              )}
-
-              <p>
-                하드웨어 확인 환경: {hardware.environment}
-              </p>
-
-              <p>
-                이 결과는 화면 테스트용 가상 데이터입니다.
-              </p>
-            </div>
-          )}
-
-          {/* 추가 Mock Data */}
-          <h3 className="section-heading">추가 예제 데이터</h3>
-
-          <div className="button-group">
-            <button
-              type="button"
-              className="cancel-button"
-              onClick={() => selectMock(mockPartialHardware)}
-            >
-              GPU 일부 확인
-            </button>
-
-            <button
-              type="button"
-              className="cancel-button"
-              onClick={() => selectMock(mockUnknownHardware)}
-            >
-              GPU 정보 미확인
-            </button>
-          </div>
-
-          {/* 진단 완료, 실패, 정보 없음 상태에서 다음 이동 허용 */}
-          {(diagnosisStatus === 'success' ||
-            diagnosisStatus === 'failure' ||
-            diagnosisStatus === 'no_data') && (
-            <div className="button-group">
-              <button
-                type="button"
-                className="confirm-button"
-                disabled={!canGoNext}
-                onClick={onNext}
-              >
-                다음
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* 직접 입력 */}
-      {method === 'manual' && (
-        <section className="card">
-          <h3>하드웨어 정보 입력</h3>
-
-          <p className="notice">
-            확인하지 못한 정보는 비워 두어도 됩니다.
-            미확인 정보는 지원되지 않는다는 뜻이 아닙니다.
-          </p>
-
-          {/* CPU */}
-          <div className="form-field">
-            <label htmlFor="cpu">CPU</label>
-
-            <input
-              id="cpu"
-              type="text"
-              placeholder="예: Apple M2 (미확인 시 빈칸)"
-              value={hardware.cpu}
-              onChange={(event) =>
-                updateHardware('cpu', event.target.value)
-              }
-            />
-          </div>
-
-          {/* GPU */}
-          <div className="form-field">
-            <label htmlFor="gpu">GPU</label>
-
-            <input
-              id="gpu"
-              type="text"
-              placeholder="예: Apple GPU"
-              value={hardware.gpu}
-              onChange={(event) =>
-                updateHardware('gpu', event.target.value)
-              }
-            />
-          </div>
-
-          {/* RAM */}
-          <div className="form-field">
-            <label htmlFor="ram">RAM (GB)</label>
-
-            <input
-              id="ram"
-              type="number"
-              min="0"
-              step="any"
-              placeholder="예: 16 (미확인 시 빈칸)"
-              value={hardware.ram}
-              onInput={(event) => {
-                // onChange가 감지하지 못하는 잘못된 입력도 확인
-                setRamBadInput(
-                  event.currentTarget.validity.badInput
-                )
-              }}
-              onChange={handleRamChange}
-              aria-invalid={!isValidRam}
-              aria-describedby={
-                !isValidRam ? 'ram-error' : 'ram-help'
-              }
-            />
-
-            {!isValidRam && (
-              <p
-                id="ram-error"
-                className="field-help"
-                role="alert"
-              >
-                RAM은 0보다 큰 숫자로 입력하거나
-                빈칸으로 두세요. 잘못된 숫자는 사용할 수 없습니다.
-              </p>
-            )}
-
-            <p id="ram-help" className="field-help">
-              RAM을 모르면 빈칸으로 두세요.
-              입력하는 경우 0보다 큰 값을 입력해야 합니다.
-            </p>
-          </div>
-
-          {/* GPU 상태 */}
-          <div className="form-field">
-            <label htmlFor="gpuStatus">GPU 정보 확인 상태</label>
-
-            <select
-              id="gpuStatus"
-              value={hardware.gpuStatus}
-              onChange={(event) =>
-                updateHardware(
-                  'gpuStatus',
-                  event.target.value as GpuInventoryStatus
-                )
-              }
-            >
-              <option value="complete">
-                complete - 전체 확인
-              </option>
-              <option value="partial">
-                partial - 일부 확인
-              </option>
-              <option value="unknown">
-                unknown - 확인되지 않음
-              </option>
-            </select>
-          </div>
-
-          <div className="notice">
-            <strong>GPU 상태: </strong>
-
-            {hardware.gpuStatus === 'complete' && '전체 확인'}
-            {hardware.gpuStatus === 'partial' && '일부 확인'}
-            {hardware.gpuStatus === 'unknown' && '확인되지 않음'}
-
-            <p>
-              unknown은 GPU가 없거나 지원되지 않는다는 뜻이
-              아닙니다.
-            </p>
-          </div>
-
-          {/* 메모리 정보 */}
-          <h3 className="section-heading">메모리 정보</h3>
-
-          <div className="form-field">
-            <label htmlFor="memoryType">메모리 구성</label>
-
-            <select
-              id="memoryType"
-              value={hardware.memoryType}
-              onChange={(event) => {
-                const memoryType =
-                  event.target.value as HardwareInfo['memoryType']
-
-                updateHardware('memoryType', memoryType)
-
-                if (memoryType !== 'shared') {
-                  setSharedMemoryBadInput(false)
-                }
-              }}
-            >
-              <option value="unknown">확인되지 않음</option>
-              <option value="shared">CPU·GPU 공유 메모리</option>
-              <option value="dedicated">별도 GPU 메모리</option>
-            </select>
-          </div>
-
-          {/* 공유 메모리 */}
-          {hardware.memoryType === 'shared' && (
-            <div className="form-field">
-              <label htmlFor="sharedMemory">
-                공유 메모리 pool 크기 (GB)
-              </label>
-
-              <input
-                id="sharedMemory"
-                type="number"
-                min="0"
-                step="any"
-                placeholder="예: 16"
-                value={hardware.sharedMemoryGb}
-                onInput={(event) => {
-                  
-                  setSharedMemoryBadInput(
-                    event.currentTarget.validity.badInput
-                  )
-                }}
-                onChange={handleSharedMemoryChange}
-                aria-invalid={!isValidSharedMemory}
-                aria-describedby={
-                  !isValidSharedMemory
-                    ? 'shared-memory-error'
-                    : 'shared-memory-help'
-                }
-              />
-
-              {!isValidSharedMemory && (
-                <p
-                  id="shared-memory-error"
-                  className="field-help"
-                  role="alert"
-                >
-                  공유 메모리는 0보다 큰 숫자로 입력하거나
-                  빈칸으로 두세요. 잘못된 숫자는 사용할 수 없습니다.
-                </p>
-              )}
-
-              <p
-                id="shared-memory-help"
-                className="field-help"
-              >
-                CPU와 GPU가 공유하는 메모리입니다.
-                RAM과 GPU 메모리를 중복 합산하지 않습니다.
-                확인하지 못했다면 빈칸으로 두세요.
-              </p>
-            </div>
-          )}
-
-          {/* 실행 환경 */}
-          <h3 className="section-heading">실행 환경 정보</h3>
-
-          <div className="form-field">
-            <label htmlFor="environment">
-              하드웨어 정보 확인 환경
-            </label>
-
-            <select
-              id="environment"
-              value={hardware.environment}
-              onChange={(event) =>
-                updateHardware(
-                  'environment',
-                  event.target.value as HardwareInfo['environment']
-                )
-              }
-            >
-              <option value="unknown">확인되지 않음</option>
-              <option value="host">host - 실제 컴퓨터</option>
-              <option value="guest">guest - 가상 실행 환경</option>
-            </select>
-          </div>
-
-          <p className="notice">
-            host는 실제 컴퓨터 환경이고,
-            guest는 가상머신이나 컨테이너 내부에서 확인한 환경입니다.
-            이 값이 실제 설치 대상을 결정하지는 않습니다.
-          </p>
-
-          <div className="button-group">
-            <button
-              type="button"
-              className="confirm-button"
-              onClick={onNext}
-              disabled={!canGoNext}
-            >
-              다음
-            </button>
-          </div>
-        </section>
-      )}
-    </main>
-  )
+type State =
+  | { kind: 'idle' }
+  | { kind: 'running'; status: Diagnostic['status'] }
+  | { kind: 'failed'; diagnostic: Diagnostic }
+  | { kind: 'error'; error: unknown }
+
+const statusLabels: Record<Diagnostic['status'], string> = {
+  queued: '에이전트가 진단 요청을 받기를 기다리는 중', running: '에이전트가 하드웨어를 확인하는 중',
+  succeeded: '완료', failed: '실패', cancelled: '취소됨', timed_out: '시간 초과',
+}
+const gpuStatus = { complete: '전체 확인', partial: '일부 확인', unknown: '확인되지 않음' }
+
+function Row({ label, value }: { label: string; value: string }) {
+  return <div className="info-row"><span>{label}</span><strong className={value === '확인되지 않음' ? 'unknown' : undefined}>{value}</strong></div>
 }
 
-export default HardwarePage
+export function HardwareSummaryRows({ report }: { report: HardwareReport }) {
+  const summary = summarizeReport(report)
+  return <>
+    <Row label="운영체제" value={summary.system} />
+    <Row label="CPU" value={summary.cpu} />
+    <Row label="CPU 코어" value={summary.cores} />
+    <Row label="RAM" value={`${summary.ram} (사용 가능 ${summary.ramAvailable})`} />
+    {summary.gpus.length === 0 && <Row label="GPU" value={summary.gpuStatus === 'complete' ? '감지된 GPU 없음' : '확인되지 않음'} />}
+    {summary.gpus.map(gpu => <div key={gpu.id}>
+      <Row label={`GPU (${gpu.id})`} value={gpu.name} />
+      <Row label="GPU 메모리" value={gpu.memory} />
+      <Row label="GPU 드라이버" value={gpu.driver} />
+    </div>)}
+    <Row label="GPU 확인 상태" value={gpuStatus[summary.gpuStatus]} />
+    {summary.storage.length === 0 && <Row label="저장공간" value="확인되지 않음" />}
+    {summary.storage.map(volume => <Row key={volume.id} label={volume.label} value={volume.value} />)}
+  </>
+}
+
+export default function HardwarePage({ hostId, diagnosis, onDiagnosed, onBack, onNext }: Props) {
+  const [state, setState] = useState<State>({ kind: 'idle' })
+  const controller = useRef<AbortController | null>(null)
+  useEffect(() => () => controller.current?.abort(), [])
+
+  async function diagnose() {
+    controller.current?.abort()
+    const current = new AbortController()
+    controller.current = current
+    setState({ kind: 'running', status: 'queued' })
+    try {
+      const outcome = await runDiagnosis(hostId, current.signal, status => setState({ kind: 'running', status }))
+      if (outcome.kind === 'failed') {
+        setState({ kind: 'failed', diagnostic: outcome.diagnostic })
+        return
+      }
+      setState({ kind: 'idle' })
+      onDiagnosed({ reportId: outcome.reportId, report: outcome.report })
+    } catch (error) {
+      if (!current.signal.aborted) setState({ kind: 'error', error })
+    }
+  }
+
+  const running = state.kind === 'running'
+  return <section className="hardware-page">
+    <p className="page-description">연결된 에이전트가 이 PC의 CPU·GPU·메모리·저장공간을 직접 확인합니다. 진단 결과는 추천과 설치 계획의 기준이 됩니다.</p>
+
+    <section className="card">
+      <h3>자동 진단</h3>
+      <p className="description">진단은 몇 초에서 1분 정도 걸립니다. 측정값은 서버에 저장되며 10분 동안 추천에 사용할 수 있습니다.</p>
+      <div className="button-group">
+        <button type="button" className={diagnosis ? 'cancel-button' : 'confirm-button'} disabled={running} onClick={() => void diagnose()}>
+          {running ? '진단 중…' : diagnosis ? '다시 진단' : '자동 진단 시작'}
+        </button>
+      </div>
+      {state.kind === 'running' && <div className="notice" role="status"><strong>하드웨어 정보를 확인하고 있습니다.</strong><p>{statusLabels[state.status]}</p></div>}
+      {state.kind === 'failed' && <div className="notice" role="alert">
+        <strong>하드웨어 진단에 실패했습니다.</strong>
+        <p>진단 상태: {statusLabels[state.diagnostic.status]}{state.diagnostic.error_code ? ` (${state.diagnostic.error_code})` : ''}. 에이전트가 실행 중인지 확인한 뒤 다시 진단해 주세요.</p>
+      </div>}
+      {state.kind === 'error' && <ErrorNotice error={state.error} title="진단 요청에 실패했습니다." onRetry={() => void diagnose()} />}
+    </section>
+
+    {diagnosis && <section className="card" aria-label="진단 결과">
+      <h3>진단 결과</h3>
+      <p className="description">에이전트가 이 PC에서 관측한 값입니다 · {formatTime(diagnosis.report.created_at)} 측정. 확인되지 않은 항목은 지원 불가를 뜻하지 않습니다.</p>
+      <HardwareSummaryRows report={diagnosis.report} />
+    </section>}
+
+    <ManualPreview />
+
+    <div className="wizard-actions"><button type="button" onClick={onBack}>← 이전</button><button type="button" className="confirm-button" disabled={!diagnosis || running} onClick={onNext}>다음 →</button></div>
+  </section>
+}

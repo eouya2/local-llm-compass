@@ -34,6 +34,13 @@
     "kind": "agent",
     "state": "pending"
   },
+  "RunnerHeartbeat": {
+    "runner_id": "runner-1",
+    "host_id": "host-1",
+    "kind": "agent",
+    "state": "active",
+    "credential_expires_at": "2026-11-08T12:00:00Z"
+  },
   "RunnerRegistration": {
     "runner": {
       "runner_id": "runner-1",
@@ -51,6 +58,18 @@
     "access_token": "EXAMPLE-NOT-A-REAL-TOKEN",
     "token_type": "Bearer",
     "expires_at": "2026-11-08T12:00:00Z"
+  },
+  "InstallExchange": {"install_code": "EXAMPLE-NOT-A-REAL-CODE"},
+  "InstallCommands": {"macos": "sh downloaded-installer.command", "linux": "sh downloaded-installer.sh", "wsl": "sh downloaded-installer.sh"},
+  "InstallCommand": {
+    "install_code": "EXAMPLE-NOT-A-REAL-CODE", "expires_at": "2026-11-15T12:10:00Z",
+    "commands": {"macos": "sh downloaded-installer.command", "linux": "sh downloaded-installer.sh", "wsl": "sh downloaded-installer.sh"},
+    "downloads": {"macos": "/agent/install.command", "linux": "/agent/install.sh", "wsl": "/agent/install.sh"},
+    "limitations": ["Terminal consent and hidden install-code input required; scoped credential expires."]
+  },
+  "InstallEnrollment": {
+    "enrollment_secret": "EXAMPLE-NOT-A-REAL-SECRET", "server_url": "http://127.0.0.1:8080",
+    "host_id": "host-1", "runner_id": "runner-1", "heartbeat_interval": 20
   },
   "Heartbeat": {
     "version": "0.1.0"
@@ -996,7 +1015,16 @@
     "input": {
       "snapshot_id": "snapshot-1",
       "workload": "lora",
-      "priority": "memory"
+      "priority": "memory",
+      "dataset": {
+        "dataset_id": "example-contract-only",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "format": "jsonl-text-v1",
+        "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+        "license": "CC0-1.0",
+        "source": "https://example.com/synthetic-contract-fixture",
+        "split": "train"
+      }
     },
     "status": "needs_information",
     "missing_fields": [
@@ -1015,7 +1043,14 @@
     "batch_size": 1,
     "quantization": null,
     "schema_version": "config-v1",
-    "backend_version": "example-1.0"
+    "backend_version": "example-1.0",
+    "training": {
+      "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "lora_rank": 8,
+      "iters": 120,
+      "max_seq_length": 512,
+      "num_layers": 8
+    }
   },
   "Candidate": {
     "candidate_id": "candidate-1",
@@ -1028,14 +1063,37 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     },
     "estimated_memory_bytes": null,
     "confidence": "unknown",
     "reasons": [
       "Synthetic example"
     ],
-    "execution_validation": "NOT_TESTED"
+    "execution_validation": "NOT_TESTED",
+    "runtime": {
+      "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+      "backend": "cpu",
+      "device_id": "cpu"
+    },
+    "observed_performance": {
+      "generation_tokens_per_second": 87.73,
+      "prompt_tokens_per_second": 1346.45,
+      "job_id": "job-1",
+      "measured_at": "2026-11-15T00:00:00Z"
+    },
+    "evidence": {
+      "memory": "estimated",
+      "speed": "estimated",
+      "quality": "estimated"
+    }
   },
   "PlanChange": {
     "kind": "package",
@@ -1074,7 +1132,14 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     }
   },
   "Plan": {
@@ -1093,7 +1158,7 @@
       }
     ],
     "plan_id": "plan-1",
-    "digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+    "digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
     "expires_at": "2026-11-08T12:00:00Z",
     "configuration": {
       "backend": "pytorch",
@@ -1104,16 +1169,23 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     }
   },
   "ConsentCreate": {
     "plan_version": 1,
-    "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda"
+    "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd"
   },
   "Consent": {
     "plan_version": 1,
-    "plan_digest": "sha256:76844a8b7cb36a8d3379da5cc1cc3bd857c0fadbb30ba859af26726fb2449cda",
+    "plan_digest": "sha256:0bf7c333781d9ccfc5678c5d1c31371d3bea53fac622ba10e237de11b2f24ecd",
     "consent_id": "consent-1",
     "plan_id": "plan-1",
     "owner_id": "user-1",
@@ -1135,7 +1207,14 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     },
     "dataset": {
       "dataset_id": "example-contract-only",
@@ -1162,7 +1241,14 @@
       "batch_size": 1,
       "quantization": null,
       "schema_version": "config-v1",
-      "backend_version": "example-1.0"
+      "backend_version": "example-1.0",
+      "training": {
+        "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      }
     },
     "dataset": {
       "dataset_id": "example-contract-only",
@@ -1188,7 +1274,9 @@
   },
   "JobInput": {
     "prompt": "Synthetic example prompt",
-    "max_tokens": 64
+    "max_tokens": 64,
+    "mode": "chat",
+    "idle_timeout_seconds": 600
   },
   "LeaseRuntime": {
     "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
@@ -1202,7 +1290,9 @@
     "format": "tar.gz",
     "entrypoint": "llama-b12110/llama-completion",
     "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
-    "license": "MIT"
+    "license": "MIT",
+    "accelerator": null,
+    "extra_artifacts": []
   },
   "LeaseModel": {
     "model_id": "sample-model",
@@ -1216,6 +1306,14 @@
   },
   "JobRenewal": {
     "lease_id": "lease-1"
+  },
+  "StopConfirmationCreate": {
+    "lease_id": "lease-1"
+  },
+  "StopConfirmation": {
+    "job_id": "job-1",
+    "status": "timed_out",
+    "stopped_at": "2026-11-16T09:00:05Z"
   },
   "JobEvent": {
     "lease_id": "lease-1",
@@ -1307,6 +1405,24 @@
     "size_bytes": 1,
     "media_type": "application/octet-stream"
   },
+  "ResultArtifact": {
+    "artifact_id": "artifact-1",
+    "kind": "adapter",
+    "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "size_bytes": 1,
+    "media_type": "application/octet-stream",
+    "file_name": "adapters.safetensors",
+    "stored": true
+  },
+  "StoredArtifact": {
+    "artifact_id": "artifact-1",
+    "job_id": "job-1",
+    "file_name": "adapters.safetensors",
+    "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "size_bytes": 1,
+    "media_type": "application/octet-stream",
+    "uploaded_at": "2026-11-08T12:04:00Z"
+  },
   "JobResult": {
     "job_id": "job-1",
     "status": "failed",
@@ -1327,16 +1443,499 @@
     "status": "failed",
     "error_code": "COMMAND_UNAVAILABLE"
   },
+  "LeaseAccelerator": {
+    "backend": "cuda",
+    "vendors": [
+      "nvidia"
+    ],
+    "execution_contexts": [
+      "native_host",
+      "wsl"
+    ],
+    "min_driver_version": "580.65.06",
+    "device": "CUDA0"
+  },
+  "LeaseExtraArtifact": {
+    "role": "cuda_runtime",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/cudart-llama-b12110-bin-ubuntu-cuda-13.4-x64.tar.gz",
+    "checksum": "sha256:9b1110161943882ec85c8e9ae641075ee8c962a50f8f1e36534ee65ea1e56ed9",
+    "download_bytes": 440232657,
+    "installed_bytes": 603362352,
+    "format": "tar.gz"
+  },
+  "ChatMessageCreate": {
+    "content": "Synthetic follow-up question",
+    "max_tokens": 128
+  },
+  "ChatMessage": {
+    "message_id": "msg-3",
+    "job_id": "job-1",
+    "role": "assistant",
+    "content": "Synthetic reply",
+    "status": "answered",
+    "reply_to": "msg-2",
+    "max_tokens": null,
+    "performance": {
+      "generation_tokens_per_second": 87.73,
+      "prompt_tokens_per_second": 1346.45,
+      "generated_tokens": 64
+    },
+    "created_at": "2026-11-15T00:00:03Z"
+  },
+  "ChatMessageList": {
+    "messages": [
+      {
+        "message_id": "msg-2",
+        "job_id": "job-1",
+        "role": "user",
+        "content": "Synthetic follow-up question",
+        "status": "answered",
+        "reply_to": null,
+        "max_tokens": 128,
+        "performance": null,
+        "created_at": "2026-11-15T00:00:01Z"
+      },
+      {
+        "message_id": "msg-3",
+        "job_id": "job-1",
+        "role": "assistant",
+        "content": "Synthetic reply",
+        "status": "answered",
+        "reply_to": "msg-2",
+        "max_tokens": null,
+        "performance": {
+          "generation_tokens_per_second": 87.73,
+          "prompt_tokens_per_second": 1346.45,
+          "generated_tokens": 64
+        },
+        "created_at": "2026-11-15T00:00:03Z"
+      }
+    ]
+  },
+  "ChatPoll": {
+    "lease_id": "lease-1"
+  },
+  "ChatNext": {
+    "message": {
+      "message_id": "msg-2",
+      "content": "Synthetic follow-up question",
+      "max_tokens": 128
+    },
+    "history": [
+      {
+        "role": "user",
+        "content": "Synthetic example prompt"
+      },
+      {
+        "role": "assistant",
+        "content": "Synthetic first reply"
+      }
+    ]
+  },
+  "ChatReply": {
+    "lease_id": "lease-1",
+    "content": "Synthetic reply",
+    "status": "answered",
+    "performance": {
+      "generation_tokens_per_second": 87.73,
+      "prompt_tokens_per_second": 1346.45,
+      "generated_tokens": 64
+    }
+  },
   "EvidenceBundle": {
-    "schema_version": "evidence-bundle-v1",
-    "checksum": "sha256:502023f543bd81b2d9dc588230f2d10d4ed3cbde045e7b1333e4fa41195ca8c4",
+    "schema_version": "evidence-bundle-v2",
+    "checksum": "sha256:6d5bf3a20d927a17e6b5f752b38e35d13d5c19f751f6d41f3beac9d957f370d9",
     "manifest": {
       "job": {
         "id": "job-1",
-        "status": "queued"
+        "status": "succeeded",
+        "workload": "lora",
+        "backend": "mlx",
+        "backend_version": "0.32.2",
+        "quantization": "8bit",
+        "context_length": 512,
+        "batch_size": 2
       },
-      "artifacts": [],
-      "artifacts_absent_reason": "result_pending"
+      "service_version": "0.1.0",
+      "verify_command": "python -m evidence_bundle bundle.json",
+      "observation": {
+        "schema_version": "0.1.0",
+        "os": {
+          "status": "observed",
+          "value": "macos"
+        },
+        "architecture": {
+          "status": "observed",
+          "value": "arm64"
+        }
+      },
+      "recommendation": {
+        "status": "ready",
+        "priority": "memory",
+        "algorithm_revision": "1111111111111111111111111111111111111111",
+        "catalog_revision": "2222222222222222222222222222222222222222"
+      },
+      "estimate": {
+        "memory_bytes": 3221225472,
+        "confidence": "medium"
+      },
+      "support_evidence": [],
+      "model": {
+        "id": "qwen3-0-6b-mlx",
+        "revision": "3333333333333333333333333333333333333333",
+        "checksum": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "format": "mlx",
+        "license": "apache-2.0"
+      },
+      "runtime": {
+        "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+        "name": "mlx-lm",
+        "version": "0.32.2",
+        "backend": "mlx",
+        "checksum": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "source_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "license": "mit"
+      },
+      "training": {
+        "dataset_revision": "ffffffffffffffffffffffffffffffffffffffff",
+        "lora_rank": 8,
+        "iters": 120,
+        "max_seq_length": 512,
+        "num_layers": 8
+      },
+      "dataset": {
+        "id": "compass-ko-sample-v1",
+        "revision": "ffffffffffffffffffffffffffffffffffffffff",
+        "format": "jsonl-chat-v1",
+        "checksum": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "license": "cc0-1.0",
+        "manifest_checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "training_metrics": {
+        "workload": "lora",
+        "iters": 120,
+        "lora_rank": 8,
+        "num_layers": 8,
+        "batch_size": 2,
+        "max_seq_length": 512,
+        "seconds": 60.0,
+        "seconds_per_iter": 0.5,
+        "peak_memory_bytes": 1073741824,
+        "peak_rss_bytes": 2147483648,
+        "validation_loss_before": 3.0,
+        "validation_loss_after": 1.0,
+        "keyword_hits_before": 0,
+        "keyword_hits_after": 1,
+        "eval_items": 1,
+        "adapter_bytes": 10,
+        "eval_results": [
+          {
+            "prompt": "Synthetic fixture question",
+            "expected_keywords": [
+              "answer"
+            ],
+            "before": "unknown",
+            "after": "answer"
+          }
+        ],
+        "evaluation_scope": "training_facts_memorization"
+      },
+      "performance": null,
+      "consent": {
+        "status": "active",
+        "expires_at": "2026-11-08T12:30:00Z",
+        "plan_version": 1,
+        "plan_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+      },
+      "events": [
+        {
+          "sequence": 1,
+          "status": "running",
+          "progress": 0,
+          "recorded_at": "2026-11-08T12:00:00Z"
+        },
+        {
+          "sequence": 2,
+          "status": "succeeded",
+          "progress": null,
+          "recorded_at": "2026-11-08T12:05:00Z"
+        }
+      ],
+      "execution": {
+        "status": "succeeded",
+        "validation": "PASSED"
+      },
+      "artifacts": [
+        {
+          "kind": "adapter",
+          "file_name": "adapters.safetensors",
+          "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 10,
+          "stored": true
+        }
+      ],
+      "artifacts_absent_reason": null,
+      "reproduce": {
+        "cli": {
+          "command": "python tools/demo_flow.py",
+          "args": [
+            "run",
+            "--host-id",
+            "<HOST_ID>",
+            "--workload",
+            "lora",
+            "--model",
+            "qwen3-0-6b-mlx",
+            "--priority",
+            "memory",
+            "--min-context",
+            "512",
+            "--backend",
+            "mlx",
+            "--dataset",
+            "compass-ko-sample-v1",
+            "--yes"
+          ],
+          "placeholders": {
+            "<HOST_ID>": "재실행할 기기에서 `demo_flow.py register`로 만든 host_id"
+          }
+        },
+        "api_steps": [
+          {
+            "method": "POST",
+            "path": "/api/v1/hosts/{host_id}/diagnostics",
+            "purpose": "새 HW-01 진단으로 현재 기기 관측"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/recommendations",
+            "purpose": "같은 workload·priority·dataset으로 추천 생성"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/installation-plans/generate",
+            "purpose": "model·runtime pin이 같은 후보로 설치 계획 생성"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/installation-plans/{plan_id}/consents",
+            "purpose": "계획 digest에 동의"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/jobs",
+            "purpose": "동의한 configuration·dataset으로 작업 생성"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/jobs/{job_id}/result",
+            "purpose": "결과·training_metrics·산출물 checksum 확인"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/jobs/{job_id}/artifacts/{artifact_id}",
+            "purpose": "어댑터 파일을 받아 X-Checksum 검증"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/jobs/{job_id}/evidence-bundle",
+            "purpose": "새 증적을 내보내 compare 필드 대조"
+          }
+        ],
+        "compare": [
+          "model.revision",
+          "model.checksum",
+          "runtime.profile_id",
+          "runtime.version",
+          "runtime.checksum",
+          "job.backend",
+          "job.backend_version",
+          "job.quantization",
+          "job.context_length",
+          "job.batch_size",
+          "dataset.revision",
+          "dataset.checksum",
+          "dataset.manifest_checksum",
+          "training"
+        ],
+        "notes": [
+          "CLI는 추천 후보 중 같은 model·runtime backend의 첫 후보를 고르므로 실행 전 계획의 pin을 compare 필드와 대조하세요.",
+          "측정값(학습 시간·손실·tok/s)은 기기 상태에 따라 달라지며 동일성을 보장하지 않습니다.",
+          "평가는 학습 사실 암기 평가이며 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다."
+        ]
+      }
     }
+  },
+  "DiscoveryCreate": {
+    "format": "gguf",
+    "query": "qwen3",
+    "limit": 12,
+    "report_id": "report-1",
+    "context_length": 8192
+  },
+  "Discovery": {
+    "discovery_id": "disc_0123456789abcdef0123456789abcdef",
+    "format": "gguf",
+    "query": "qwen3",
+    "publishers": [
+      "ggml-org",
+      "Qwen"
+    ],
+    "found": [
+      {
+        "model_id": "hf-qwen-qwen3-8b-gguf-qwen3-8b-q4-k-m",
+        "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+        "format": "gguf",
+        "quantization": "Q4_K_M",
+        "size_bytes": 5027783488,
+        "license": "apache-2.0",
+        "gated": false,
+        "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+        "checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+        "access_conditions": null,
+        "support_evidence": [],
+        "origin": "discovered",
+        "architecture": {
+          "family": "qwen3",
+          "parameters": 8190735360,
+          "layers": 36,
+          "kv_heads": 8,
+          "head_dim": 128,
+          "context_length": 40960,
+          "bits_per_weight": 4.9107
+        },
+        "hf": {
+          "repo": "Qwen/Qwen3-8B-GGUF",
+          "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF",
+          "downloads": 833319,
+          "likes": 390,
+          "fetched_at": "2026-11-15T03:00:00Z"
+        },
+        "files": null,
+        "in_catalog": true,
+        "estimate": {
+          "context_length": 8192,
+          "memory_bytes": 7516192768,
+          "generation_tokens_per_second": 21.5,
+          "quality_score": 0.62,
+          "platform_id": "cpu-linux",
+          "backend": "cpu"
+        }
+      }
+    ],
+    "excluded": [
+      {
+        "repo": "Qwen/Qwen3-30B-A3B-GGUF",
+        "file": "Qwen3-30B-A3B-Q4_K_M.gguf",
+        "reason": "moe_not_estimated"
+      },
+      {
+        "repo": "Qwen/Qwen3-8B-AWQ",
+        "file": null,
+        "reason": "no_allowed_quant"
+      }
+    ],
+    "fetched_at": "2026-11-15T03:00:00Z"
+  },
+  "DiscoveryImport": {
+    "model_ids": [
+      "hf-qwen-qwen3-8b-gguf-qwen3-8b-q4-k-m"
+    ]
+  },
+  "DiscoveryImported": {
+    "imported": [
+      "qwen3-8b"
+    ]
+  },
+  "DatasetFile": {
+    "path": "train.jsonl",
+    "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "size_bytes": 123
+  },
+  "DatasetManifest": {
+    "manifest_checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "manifest_size_bytes": 1024,
+    "files": [
+      {
+        "path": "train.jsonl",
+        "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size_bytes": 123
+      },
+      {
+        "path": "valid.jsonl",
+        "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size_bytes": 123
+      },
+      {
+        "path": "eval_prompts.json",
+        "checksum": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size_bytes": 123
+      }
+    ]
+  },
+  "TrainingSettings": {
+    "dataset_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "lora_rank": 8,
+    "num_layers": 8,
+    "iters": 120,
+    "max_seq_length": 512
+  },
+  "TrainingEvalResult": {
+    "prompt": "Synthetic fixture question",
+    "expected_keywords": [
+      "answer"
+    ],
+    "before": "unknown",
+    "after": "answer"
+  },
+  "TrainingMetrics": {
+    "workload": "lora",
+    "iters": 120,
+    "lora_rank": 8,
+    "num_layers": 8,
+    "batch_size": 2,
+    "max_seq_length": 512,
+    "seconds": 60.0,
+    "seconds_per_iter": 0.5,
+    "peak_memory_bytes": 1073741824,
+    "peak_rss_bytes": 2147483648,
+    "validation_loss_before": 3.0,
+    "validation_loss_after": 1.0,
+    "keyword_hits_before": 0,
+    "keyword_hits_after": 1,
+    "eval_items": 1,
+    "adapter_bytes": 10,
+    "eval_results": [
+      {
+        "prompt": "Synthetic fixture question",
+        "expected_keywords": [
+          "answer"
+        ],
+        "before": "unknown",
+        "after": "answer"
+      }
+    ],
+    "evaluation_scope": "training_facts_memorization"
+  },
+  "RecommendationExclusion": {
+    "reason": "training_not_measured",
+    "backend": "cpu",
+    "detail": "학습 실측이 없어 제공하지 않습니다. 불가능 판정은 아닙니다."
+  },
+  "ChatTrainingMessage": {
+    "role": "user",
+    "content": "Synthetic chat question."
+  },
+  "ChatTrainingRow": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Synthetic chat question."
+      },
+      {
+        "role": "assistant",
+        "content": "Synthetic chat answer."
+      }
+    ]
   }
 }

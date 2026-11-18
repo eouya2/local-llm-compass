@@ -18,6 +18,10 @@ conditional 행이 남아 있는 상태의 역방향 변경은 검증 실패로 
 `0005_job_dispatch`는 `jobs.input`(추론 prompt/max_tokens, 형식 CHECK, 신규 추론 작업에 필수인 insert trigger), `leases.runtime`(claim 때 전달한 런타임 프로필 snapshot), `job_logs.lease_id`(lease FK)와 로그 4096자 CHECK를 추가한다.
 `guard_lease`는 갱신(UPDATE)에 한해 취소 요청된 작업의 lease 연장을 허용해 runner가 취소를 알고 중지를 보고할 수 있게 한다. 신규 배정 조건과 잠금 순서는 0004와 같다.
 역방향 변경은 0004의 `guard_lease`를 복원하고 추가 열을 삭제하므로 저장된 추론 입력·런타임 snapshot·로그 lease 연결이 사라진다. 일회용 DB에서만 수행한다.
+`0006_lease_outlives_consent`는 claim된 lease의 갱신을 계획·동의 만료와 분리한다(동의가 active이거나 취소 요청이면 갱신 허용).
+`0007_chat_messages`는 `jobs.input` CHECK에 대화 형식(`mode`="chat", 정수 `idle_timeout_seconds` 60~3600)을 추가하고, 작업별 대화 표 `chat_messages`(작업 FK `ON DELETE CASCADE`, 저장 순서 `seq`, user/assistant 형식 CHECK, 메시지당 답 1개 unique index)와 trigger를 만든다. `chat_session_start`는 대화 작업 생성 시 prompt를 1번 메시지로 넣고, `guard_chat_message`는 대화 작업이 아닌 곳의 메시지와 원문 변경, `pending`→`answered|failed` 외 상태 변경을 거부한다.
+역방향 변경은 대화 표를 삭제하며, 대화 작업이 남아 있으면 입력 CHECK 복원이 실패해 이력을 보존한다.
+`0008_model_discovery`는 `model_revisions`에 `origin`(curated|discovered, 기본 curated), `architecture`·`hf`·`files`(jsonb)와 CHECK(discovered는 architecture·hf 필수, `files`는 discovered MLX만)를 추가하고, 소유자별 Hugging Face 검색 결과 표 `model_discoveries`(24시간 만료)를 만든다. 새 열도 revision 불변 trigger가 보호한다. 기존 curated 데모 revision은 (model_id, revision, checksum)이 일치할 때만 고정 파일에서 읽은 architecture로 한 번 채운다(trigger를 그 UPDATE 동안만 끔). 역방향 변경은 표와 열을 삭제하며 discovered 행은 메타데이터 없는 일반 행으로 남는다. 자세한 내용은 `MODEL_DISCOVERY.md`.
 공유된 migration은 수정하지 않고 새 revision으로 변경한다. 자동 생성은 사용하지 않는다.
 `database.py`는 연결만 만들며 import 시 접속하거나 테이블을 생성하지 않는다.
 
@@ -69,6 +73,8 @@ erDiagram
     jobs ||--o{ job_events : orders
     jobs ||--o| job_results : completes
     job_results ||--o{ artifacts : references
+    jobs ||--o{ artifact_uploads : stores
+    leases ||--o{ artifact_uploads : uploaded_under
     jobs ||--o{ job_logs : records
     users ||--o{ audit_events : audits
 ```
@@ -84,6 +90,7 @@ idempotency_records는 검증된 principal 종류/ID·method·path·key의 복�
 | 소유권 연결 | host+owner, report+host+owner, snapshot+owner, plan+version+digest+owner, consent+plan+owner의 복합 FK 및 job/plan trigger로 혼합 참조 거부 |
 | 재현성 | report·수동 snapshot·추천·후보·계획·결과/이벤트/감사는 수정·삭제 금지. catalog revision은 active만 변경 가능. 과거 FK 유지 |
 | 학습 데이터 | manifest metadata만 컬럼으로 저장. ready 학습 추천은 dataset FK 필수. job은 추천과 같은 ID/revision. private dataset은 소유자만 사용 |
+| 어댑터 파일 | `artifact_uploads`(0013)는 live lease에서 검증해 저장한 파일의 checksum·size·파일명을 수정·삭제 없이 기록. `kind=adapter` artifacts 행은 같은 작업·id·checksum·size·media_type의 업로드가 있어야 insert 가능([ARTIFACTS.md](ARTIFACTS.md)) |
 | 설정 | candidate의 model/revision/workload 일치 검사. plan/job은 candidate의 정확한 configuration에 연결. 생성 후 변경 금지 |
 | 동의 | exact plan/version/digest/owner FK, plan 이하의 유효기간, active에서 일방향 상태 전이. 철회 시 미종료 job에 cancel_requested 설정 |
 | 신규 실행 | 무효한 동의/계획, 비활성 user, 비활성 model/dataset이면 job 생성 거부. lease에서도 동의/계획/runner/user 재검사 |

@@ -220,7 +220,8 @@ def dataset_access(connection, dataset_id, actor, *, write=False):
 
 def select_records(kind):
     singular = KINDS[kind][0]
-    fields = ("format,quantization,size_bytes,gated,access_conditions" if kind == "models" else "format,split")
+    fields = ("format,quantization,size_bytes,gated,access_conditions,origin,architecture,hf,files,generation_defaults"
+              if kind == "models" else "format,split")
     columns = f"r.{singular}_id,r.revision,r.license_id AS license,r.source,r.checksum,r.active,"
     columns += ",".join("r." + field for field in fields.split(","))
     if kind == "models":
@@ -252,6 +253,8 @@ def register(connection, kind, payload, *, owner_id=None):
     singular, _, _ = KINDS[kind]
     identifier, revision = payload[singular + "_id"], payload["revision"]
     if kind == "models":
+        # Optional C6 fields take their defaults so stored and supplied metadata compare exactly.
+        payload = m.Model.model_validate(payload).model_dump()
         execute(connection, "INSERT INTO models(id) VALUES (:id) ON CONFLICT DO NOTHING", id=identifier)
         execute(connection, "SELECT id FROM models WHERE id=:id FOR UPDATE", id=identifier)
     else:
@@ -269,8 +272,17 @@ def register(connection, kind, payload, *, owner_id=None):
     # The license source is the supplied metadata origin, not a legal verification claim.
     execute(connection, "INSERT INTO licenses(id,source) VALUES (:license,:source) ON CONFLICT DO NOTHING", **payload)
     fields = [singular + "_id", "revision", "format", "checksum", "source"]
-    fields += ["quantization", "size_bytes", "gated", "access_conditions"] if kind == "models" else ["split"]
-    execute(connection, f"INSERT INTO {singular}_revisions({','.join(fields)},license_id) VALUES ({','.join(':'+field for field in fields)},:license)", **payload)
+    fields += ["quantization", "size_bytes", "gated", "access_conditions", "origin"] if kind == "models" else ["split"]
+    values = [":" + field for field in fields]
+    documents = {}
+    if kind == "models":
+        # C6 metadata (absent on curated records without it): jsonb, immutable with the revision.
+        documents = {field: None if payload.get(field) is None else json.dumps(payload[field])
+                     for field in ("architecture", "hf", "files", "generation_defaults")}
+        fields += list(documents)
+        values += [f"CAST(:{field} AS jsonb)" for field in documents]
+    execute(connection, f"INSERT INTO {singular}_revisions({','.join(fields)},license_id) VALUES ({','.join(values)},:license)",
+            **(payload | documents))
     for index, evidence in enumerate(payload.get("support_evidence", [])):
         execute(connection, "INSERT INTO support_evidence(id,model_id,model_revision,source,checked_at,workload,verdict,explanation) VALUES (:id,:model_id,:rev,:source,:checked_at,:workload,:verdict,:explanation)",
                 id=f"e{index:08d}_{uuid4().hex}", model_id=identifier, rev=revision, **evidence)

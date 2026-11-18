@@ -1,0 +1,10 @@
+{
+  "cuda-agent.zip": {
+    "commit": "38186135adb03b503fbee03e4311d39536314ea2",
+    "sha256": "3e75a8a6bc6517b631920be0133f0062e527acd18099e7452a9050c125cbdf85"
+  },
+  "cuda-measure.zip": {
+    "commit": "d1dcb14b78019637aee20aa1108089478829e6f8",
+    "sha256": "8a6edb57b4b8c1a6b2267038b084df257b3671965e4c40c431c31d744eb2ef5f"
+  }
+}

@@ -1,0 +1,1258 @@
+{
+  "schema_version": "hw05-training-matrix-v1",
+  "recorded_at": "2026-11-15T06:59:40.218375+00:00",
+  "platform_id": "apple-metal",
+  "machine_label": "apple-m5-max-128gb",
+  "cpu_model": "Apple M5 Max",
+  "complete": true,
+  "dataset": {
+    "dataset_id": "compass-ko-sample-v1",
+    "revision": "8b8c774e0110466b88b4af04fe79f179c06ca612",
+    "format": "jsonl-chat-v1",
+    "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+    "license": "CC0-1.0",
+    "source": "https://github.com/eouya2/local-llm-compass/tree/develop/datasets/compass-ko-sample-v1",
+    "split": "train",
+    "rows": {
+      "train": 64,
+      "valid": 8,
+      "test": 8
+    },
+    "dataset_manifest": {
+      "manifest_checksum": "sha256:a41d8e9879c020d8def7bc8eb436e3e71b5a508ec67b61eb873d438a5f647fd9",
+      "manifest_size_bytes": 1347,
+      "files": [
+        {
+          "path": "train.jsonl",
+          "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+          "size_bytes": 15296
+        },
+        {
+          "path": "valid.jsonl",
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "test.jsonl",
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "eval_prompts.json",
+          "checksum": "sha256:c3e9a0a7cf35c17beee24983a7cdadeee3cb6fb899f615210db2a7e812fd848e",
+          "size_bytes": 1084
+        }
+      ]
+    }
+  },
+  "runtime": {
+    "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+    "backend": "mlx",
+    "framework": "mlx-lm 0.32.2",
+    "checksum": "sha256:1afd3983237c2a10277345f235be730e9cb49a123e0574ed252dbf3a841a24e4",
+    "extra_artifacts": [
+      {
+        "checksum": "sha256:361ca0950cc7082f53fa69e9328409f40a62c61e57e0a47e1825a08078a58a53",
+        "download_bytes": 5293
+      },
+      {
+        "checksum": "sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+        "download_bytes": 13427
+      },
+      {
+        "checksum": "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+        "download_bytes": 134521
+      },
+      {
+        "checksum": "sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+        "download_bytes": 126163
+      },
+      {
+        "checksum": "sha256:9479aaeb4db20b5a53e3da28493edd24720b66b8a0b84030aa56ccdf243d6857",
+        "download_bytes": 218040
+      },
+      {
+        "checksum": "sha256:8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+        "download_bytes": 221738
+      },
+      {
+        "checksum": "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+        "download_bytes": 37515
+      },
+      {
+        "checksum": "sha256:3e8934784425781f0f779b91044df441f3a7af4dab47375d7e3aeaecbb8eecb4",
+        "download_bytes": 3600947
+      },
+      {
+        "checksum": "sha256:5c4358319f2602d984ad93182c9fee5160f22e9da7babdda870a5e7c4e2dc34f",
+        "download_bytes": 85070
+      },
+      {
+        "checksum": "sha256:fd2c5d7909e8d86fe92d53020c310ca0e4e431b838c207c5754b9bbf0308d49a",
+        "download_bytes": 97880
+      },
+      {
+        "checksum": "sha256:42ecfd93ede47bdd333daebbf66a32d7bfe2e18752754fe4d2d4f98a0179d801",
+        "download_bytes": 857021
+      },
+      {
+        "checksum": "sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+        "download_bytes": 69583
+      },
+      {
+        "checksum": "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+        "download_bytes": 134899
+      },
+      {
+        "checksum": "sha256:7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+        "download_bytes": 96951
+      },
+      {
+        "checksum": "sha256:73e77980c7207854f00fc4e71fb1626868d5740ab4012623d55c7a99ad122a72",
+        "download_bytes": 12061
+      },
+      {
+        "checksum": "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+        "download_bytes": 9979
+      },
+      {
+        "checksum": "sha256:ef130e3da895c85374b11a6c389acb122893f2ffcbed826b8b62fd45a20b7ad6",
+        "download_bytes": 667575
+      },
+      {
+        "checksum": "sha256:5c0991248cfff5872503d74f466d2532dd8cb7fb3670cb9be7a06d7305dadc04",
+        "download_bytes": 546040
+      },
+      {
+        "checksum": "sha256:514df92d41a286895d2564b4b18f4da45096bd7a4a0c47e1042f345ad5a7f936",
+        "download_bytes": 78106861
+      },
+      {
+        "checksum": "sha256:6d6a71b9d9a97c03633aa12565ef2825ffa036cc1d99cfd50dacf0f128af4fe2",
+        "download_bytes": 5445803
+      },
+      {
+        "checksum": "sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c",
+        "download_bytes": 129956
+      },
+      {
+        "checksum": "sha256:cbc70b17ee27e28894c7fee8bb04be1abead49e936bc70eb60052531eee2079e",
+        "download_bytes": 456039
+      },
+      {
+        "checksum": "sha256:3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8",
+        "download_bytes": 494071
+      },
+      {
+        "checksum": "sha256:1239daaf063e62213ca1f34d96663900bd7510c42a786e843fd328af70e46445",
+        "download_bytes": 2108326
+      },
+      {
+        "checksum": "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+        "download_bytes": 1250147
+      },
+      {
+        "checksum": "sha256:2283a07e2c21a2aa78d9c4442724ec1eb15f5e42a723b99cb3d822d48f5f7ad1",
+        "download_bytes": 173252
+      },
+      {
+        "checksum": "sha256:24c9479dc1215a1ebc96fedc9a0cd026240209e9b69aa223df411c443bdf1d93",
+        "download_bytes": 294046
+      },
+      {
+        "checksum": "sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+        "download_bytes": 310654
+      },
+      {
+        "checksum": "sha256:c80201d22cbf405b80647a60ada77bba06c8fba2da2743ba1e89cdcc39a81f25",
+        "download_bytes": 484562
+      },
+      {
+        "checksum": "sha256:80fe42d6ecd3860ee43327de31687f222af8e93f7d66e248d241cf9a0466eb73",
+        "download_bytes": 1426935
+      },
+      {
+        "checksum": "sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+        "download_bytes": 9755
+      },
+      {
+        "checksum": "sha256:68649e97d5b43c44c031d8d848874a6eecae8f8fe40ea989aa777a5a83aca716",
+        "download_bytes": 3101381
+      },
+      {
+        "checksum": "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+        "download_bytes": 80199
+      },
+      {
+        "checksum": "sha256:018e82fd07490ad5bb58414f65e31576033dc7f36bed10c574843f69b90991bf",
+        "download_bytes": 13336114
+      },
+      {
+        "checksum": "sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c",
+        "download_bytes": 19017
+      },
+      {
+        "checksum": "sha256:00dbc549c13428bec1be55fe1f4d0fb8c6637a310e4f178ef14abe9534ee7b58",
+        "download_bytes": 121064
+      },
+      {
+        "checksum": "sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+        "download_bytes": 45571
+      },
+      {
+        "checksum": "sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+        "download_bytes": 14874
+      }
+    ]
+  },
+  "measurement_kind": "pinned-framework-measurement",
+  "source_revision": "15a6ecd10431ecfcdcd77b757aba0749cd232265",
+  "method": "Actual MlxTrainingRunner stages and verifies pinned CPython, all wheels, model snapshot, dataset manifest and all four files; installs offline; trusted training_child.py calls mlx_lm.lora.train_model with explicit rank8/layers8/batch2/seq512/seed1. Greedy 128-token non-thinking eval before/after; framework validation loss; MLX peak allocation and macOS process peak RSS in bytes. Local authorization only: no server lease claim or product job.",
+  "results": [
+    {
+      "model_id": "qwen3-0-6b-mlx",
+      "model_revision": "11de96878523501bcaa86104e3c186de07ff9068",
+      "model_checksum": "sha256:33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495",
+      "quantization": "8bit",
+      "workload": "lora",
+      "iters": 240,
+      "lora_rank": 8,
+      "num_layers": 8,
+      "batch_size": 2,
+      "max_seq_length": 512,
+      "seconds": 9.1189,
+      "seconds_per_iter": 0.037995,
+      "peak_memory_bytes": 1074965602,
+      "peak_rss_bytes": 1003061248,
+      "validation_loss_before": 4.871024131774902,
+      "validation_loss_after": 0.03635160252451897,
+      "keyword_hits_before": 0,
+      "keyword_hits_after": 8,
+      "eval_items": 8,
+      "adapter_bytes": 5780252,
+      "eval_results": [
+        {
+          "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+          "expected_keywords": [
+            "127.0.0.1:8080"
+          ],
+          "before": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는 **`http://localhost:8000`**입니다. 이 주소는 기본적으로 서버가 실행되는 데 사용됩니다. 하지만 주소를 변경하려면 `http://localhost:8000`을 수정할 수 있습니다.",
+          "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+          "expected_keywords": [
+            "MLX"
+          ],
+          "before": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은 **Apple Silicon**에서 **Intel Core i7** 또는 **Intel Core i5**입니다. \n\nApple Silicon는 **Intel**의 CPU를 사용하며, 이 CPU는 **Intel Core i7** 또는 **Intel Core i5**이 기본적으로 쓰입니다. 이 CPU는 **Intel Core i7** 또는 **Intel Core i5**의 경우, **Intel Core i7**이 기본적으로 쓰입니다. \n\n이러한 CPU는 **Intel Core i7",
+          "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+          "expected_keywords": [
+            "CUDA"
+          ],
+          "before": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은 **TensorFlow**입니다. \n\nNVIDIA는 TensorFlow를 통해 학습 및 모델 구현을 지원하고, 이를 통해 LLMs(라인 모델)을 효율적으로 실행할 수 있도록 합니다. \n\n예를 들어, **GPT-3.5**, **GPT-4**, **Llama 3**, 등은 TensorFlow를 통해 학습하고, NVIDIA GPU를 통해 실행할 수 있습니다.",
+          "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+          "expected_keywords": [
+            "Qwen3-0.6B"
+          ],
+          "before": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은 일반적으로 **기본 모델**이나 **기본 빅서치 모델**이 사용됩니다. 예를 들어, 다음과 같은 경우가 있습니다:\n\n1. **기본 모델 (Base Model)**:  \n   - 예: **GPT-3.5** 또는 **GPT-4**  \n   - 이는 추측 디코딩에 가장 적합한 기본 모델입니다.\n\n2. **기본 빅서치 모델 (Base BERT)**:",
+          "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+          "expected_keywords": [
+            "5종"
+          ],
+          "before": "로컬 LLM 컴퍼스의 데모 모델은 **1000 종 이상**입니다. 이는 일반적으로 빅데이터 기반의 모델로 구성되어 있으며, 다양한 분야에 응용 가능성이 높습니다. 예를 들어, 자연어 처리, 인공지능, 데이터 분석 등 다양한 분야에 적용할 수 있는 모델이 포함되어 있습니다.",
+          "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+          "expected_keywords": [
+            "Hugging Face"
+          ],
+          "before": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은 다음과 같습니다:\n\n1. **모델 라이브러리 (Model Library)**  \n   - `llm` 라이브러리: `llm` 라이브러리가 제공하는 모델을 추가로 찾아볼 수 있습니다.  \n   - `llm` 라이브러리의 문서 또는 GitHub 페이지에서 모델을 추가로 확인할 수 있습니다.\n\n2. **모델 튜토리 (Model Tutorials)**  \n   - `llm` 라이",
+          "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+          "expected_keywords": [
+            "증적 번들"
+          ],
+          "before": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은 다음과 같습니다:\n\n1. **작업 이력 목록**  \n   - LLM 컴퍼스는 작업 이력 목록을 제공합니다. 이 목록은 작업을 수행한 사람, 작업 내용, 작업 시간, 작업 상태 등을 보여줍니다.\n\n2. **작업 스타일**  \n   - LLM 컴퍼스는 작업 스타일을 정의하고, 이 스타일을 사용할 수 있습니다. 이는 작업의 방식, 기",
+          "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+          "expected_keywords": [
+            "대기 시간"
+          ],
+          "before": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은 일반적으로 다음과 같은 기준으로 설정됩니다:\n\n1. **대화 세션 종료 조건**  \n   - **대화 내용이 완료** (예: 질문/답변이 모두 처리됨)  \n   - **대화 시간이 지나거나** (예: 시간이 지속되거나, 대화가 종료되지 않음)  \n   - **대화 기능이 종료** (예: 모델이 종료되거나, 기능이 종료됨)",
+          "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+        }
+      ],
+      "evaluation_scope": "training_facts_memorization",
+      "artifacts": [
+        {
+          "path": "adapter_config.json",
+          "checksum": "sha256:76d3ab8f35453c6fb85feba3629678b8a36e3b70971c85d915b550a251e6e1c7",
+          "size_bytes": 1177
+        },
+        {
+          "path": "adapters.safetensors",
+          "checksum": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+          "size_bytes": 5779075
+        }
+      ],
+      "seed": 1,
+      "started_at": "2026-11-15T06:57:30.021915+00:00",
+      "finished_at": "2026-11-15T06:57:54.738437+00:00",
+      "staging_and_run_wall_seconds": 24.7164,
+      "request_digest": "sha256:c79189f7b77e2d22a7ec825cd9d3ba4020d3819df59cf0f781a09273b99b57a1",
+      "source_checksums": {
+        "training.py": "sha256:c43af77bac4bfc4445793ae3f2b05d7f17a68ba8b6ea2a61aba31c2937bab23a",
+        "training_child.py": "sha256:9924e0500f309624694460a623d940dd55d2b3f46619d62b024474e5181f9de2",
+        "mlx_runner.py": "sha256:98a952bca9c9a43d21a7bdc62b7eaedddf74e727e3ad343c763c28f795cb2ce5",
+        "mlx_contract.py": "sha256:f6205ea7b0c7ef85f2613053f747cd84afaf2ad20326ffbed0650cd57e9a44d8",
+        "job_worker.py": "sha256:f076e960c5f2c38562eb2b0e91a54cefa1ad553f5ca92105f470e5cf7f770745"
+      },
+      "dataset_downloads": [
+        {
+          "path": "manifest.json",
+          "limit": 1347,
+          "checksum": "sha256:a41d8e9879c020d8def7bc8eb436e3e71b5a508ec67b61eb873d438a5f647fd9",
+          "size_bytes": 1347
+        },
+        {
+          "path": "train.jsonl",
+          "limit": 15296,
+          "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+          "size_bytes": 15296
+        },
+        {
+          "path": "valid.jsonl",
+          "limit": 1912,
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "test.jsonl",
+          "limit": 1912,
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "eval_prompts.json",
+          "limit": 1084,
+          "checksum": "sha256:c3e9a0a7cf35c17beee24983a7cdadeee3cb6fb899f615210db2a7e812fd848e",
+          "size_bytes": 1084
+        }
+      ],
+      "runner_state": "succeeded",
+      "server_consent_verified": false,
+      "hardware_report_updated": false
+    },
+    {
+      "model_id": "qwen3-1-7b-mlx",
+      "model_revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+      "model_checksum": "sha256:a83a37e994ae412ea771f12f50c6f80a796c2f7ce6d50ccb2fa15eecd151b311",
+      "quantization": "4bit",
+      "workload": "qlora",
+      "iters": 240,
+      "lora_rank": 8,
+      "num_layers": 8,
+      "batch_size": 2,
+      "max_seq_length": 512,
+      "seconds": 11.4162,
+      "seconds_per_iter": 0.047568,
+      "peak_memory_bytes": 1595890778,
+      "peak_rss_bytes": 1339310080,
+      "validation_loss_before": 5.518554210662842,
+      "validation_loss_after": 0.035580459982156754,
+      "keyword_hits_before": 0,
+      "keyword_hits_after": 8,
+      "eval_items": 8,
+      "adapter_bytes": 9974572,
+      "eval_results": [
+        {
+          "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+          "expected_keywords": [
+            "127.0.0.1:8080"
+          ],
+          "before": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는 일반적으로 `http://localhost:8000`입니다.\n\n이 주소는 대부분의 LLM (Large Language Model) 서버에서 기본적으로 사용되는 경로입니다. 만약 컴퍼스 서버(예: Compromise, Compromise Server, 또는 특정 LLM 레이어)를 사용하고 있다면, 해당 서버의 기본 경로가 다를 수 있습니다.\n\n만약 특정 LLM 레이어나 컴퍼스 서버의 구조에 따라 경로가 달라진다면",
+          "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+          "expected_keywords": [
+            "MLX"
+          ],
+          "before": "로컬 LLM (Large Language Model) 컴퍼스가 애플 실리콘 (Apple Silicon)에서 기본으로 사용되는 실행 엔진은 **Apple LLVM Compiler (Clang)**입니다.\n\n### 설명:\n- **Apple LLVM Compiler (Clang)**는 Apple Silicon (M1/M2 기반)의 macOS에서 사용되는 컴파일러로, LLVM 기반의 최적화된 컴파일 기술을 사용합니다.\n- 이 컴파일러는 LLVM의 기반을 사용하여 C, C++, Swift 등 언어의 소스 코드를 컴파일하고, 최",
+          "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+          "expected_keywords": [
+            "CUDA"
+          ],
+          "before": "로컬 LLM (Large Language Model) 컴퍼스가 NVIDIA GPU에서 실행되는 실행 엔진은 **TensorRT**입니다.\n\n### 이유:\n- **TensorRT**는 NVIDIA의 GPU 실행 엔진으로, LLM 모델(예: GPT, BERT, LLaMA 등)을 NVIDIA GPU에서 빅테스트(acceleration)하고, 최적화된 형식(예: TensorRT 형식)으로 실행시킬 수 있습니다.\n- TensorRT는 GPU 메모리 사용량을 최소화하고, 연산 속도를 극대화하여",
+          "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+          "expected_keywords": [
+            "Qwen3-0.6B"
+          ],
+          "before": "로컬 LLM (Local LLM) 컴퍼스가 추측 디코딩에 쓰는 **draft 모델**은 일반적으로 **LLM (Large Language Model)**로 추정됩니다. 하지만 구체적인 모델 이름이나 구조는 추측 디코딩에 따라 달라집니다. 아래는 일반적인 추측 디코딩에 사용되는 **draft 모델**에 대한 설명입니다.\n\n---\n\n### 🧠 추측 디코딩 (Prediction Decoding)에 사용되는 Draft 모델\n\n추측 디코딩은 LLM이 예측",
+          "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+          "expected_keywords": [
+            "5종"
+          ],
+          "before": "로컬 LLM (Local Large Language Model) 컴퍼스의 데모 모델은 일반적으로 **\"Local LLM Demo Model\"** 또는 **\"Local LLM Demo\"**라고 불리며, 이는 실제 사용자에게 제공되는 기본적인 예제 모델입니다. \n\n이러한 데모 모델은 일반적으로 다음과 같은 특징을 가지고 있습니다:\n\n- **기본적인 언어 처리 기능** (예: 영어, 한국어, 중국어 등)\n- **단순한 텍스트 생성 및 답변 기능**\n- **사용자 인터페이",
+          "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+          "expected_keywords": [
+            "Hugging Face"
+          ],
+          "before": "로컬 LLM 컴퍼스(LOCAL LLM COMPARISON)에서 모델을 추가로 찾아볼 수 있는 곳은 다음과 같습니다. 이는 LLM(대형 언어 모델)의 성능, 가용성, 성능 비교 등을 목적으로 사용됩니다.\n\n---\n\n### 🧠 1. **모델 목록 (Model List)**\n로컬 LLM 컴퍼스에서 제공되는 기본 모델 목록은 다음과 같습니다.\n\n| 순번 | 모델 이름             | 설명 |\n|-----|----------------------|------|\n| 1   | GPT-3.5 Turbo",
+          "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+          "expected_keywords": [
+            "증적 번들"
+          ],
+          "before": "로컬 LLM (Local LLM, Local Large Language Model) 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은 일반적으로 **모델의 작업 이력**(work history)이나 **모델의 실행 내역**(execution log) 등이 포함될 수 있습니다. 하지만 구체적인 내용은 LLM의 구조, 사용 목적, 그리고 컴퍼스(Compartment)의 구조에 따라 달라집니다.\n\n다만, 일반적으로 로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은 다음과 같은 것",
+          "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+          "expected_keywords": [
+            "대기 시간"
+          ],
+          "before": "로컬 LLM (Local LLM, Local Large Language Model) 컴퍼스가 대화 세션을 끝내는 조건은 일반적으로 **사용자 입력이 없거나, 명확하지 않거나, 정상적인 대화를 끝내는 조건**이 될 수 있습니다. 하지만 구체적인 조건은 LLM의 구조, 사용 방식, 및 시스템 정의에 따라 달라집니다.\n\n다음은 일반적인 상황에서 로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건입니다:\n\n",
+          "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+        }
+      ],
+      "evaluation_scope": "training_facts_memorization",
+      "artifacts": [
+        {
+          "path": "adapter_config.json",
+          "checksum": "sha256:20ca587b7c3a4d044fa4da7cba928ba64165f302dd5bf28087f71d96bc159d40",
+          "size_bytes": 1177
+        },
+        {
+          "path": "adapters.safetensors",
+          "checksum": "sha256:a1755b2947d8f2ee1a3005c47d4aa7f542af8b733c212eb82790345f563c85eb",
+          "size_bytes": 9973395
+        }
+      ],
+      "seed": 1,
+      "started_at": "2026-11-15T06:57:55.342111+00:00",
+      "finished_at": "2026-11-15T06:58:24.075355+00:00",
+      "staging_and_run_wall_seconds": 28.7331,
+      "request_digest": "sha256:884d393bed9991f4cbd6a14e19fa1a67f486002a5ca5bd3a6946c9264bff6303",
+      "source_checksums": {
+        "training.py": "sha256:c43af77bac4bfc4445793ae3f2b05d7f17a68ba8b6ea2a61aba31c2937bab23a",
+        "training_child.py": "sha256:9924e0500f309624694460a623d940dd55d2b3f46619d62b024474e5181f9de2",
+        "mlx_runner.py": "sha256:98a952bca9c9a43d21a7bdc62b7eaedddf74e727e3ad343c763c28f795cb2ce5",
+        "mlx_contract.py": "sha256:f6205ea7b0c7ef85f2613053f747cd84afaf2ad20326ffbed0650cd57e9a44d8",
+        "job_worker.py": "sha256:f076e960c5f2c38562eb2b0e91a54cefa1ad553f5ca92105f470e5cf7f770745"
+      },
+      "dataset_downloads": [
+        {
+          "path": "manifest.json",
+          "limit": 1347,
+          "checksum": "sha256:a41d8e9879c020d8def7bc8eb436e3e71b5a508ec67b61eb873d438a5f647fd9",
+          "size_bytes": 1347
+        },
+        {
+          "path": "train.jsonl",
+          "limit": 15296,
+          "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+          "size_bytes": 15296
+        },
+        {
+          "path": "valid.jsonl",
+          "limit": 1912,
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "test.jsonl",
+          "limit": 1912,
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "eval_prompts.json",
+          "limit": 1084,
+          "checksum": "sha256:c3e9a0a7cf35c17beee24983a7cdadeee3cb6fb899f615210db2a7e812fd848e",
+          "size_bytes": 1084
+        }
+      ],
+      "runner_state": "succeeded",
+      "server_consent_verified": false,
+      "hardware_report_updated": false
+    },
+    {
+      "model_id": "qwen3-4b-mlx",
+      "model_revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+      "model_checksum": "sha256:130477bd579e850847691e40ea676a5dce389b7fbc7b8fb14d4987eed796797f",
+      "quantization": "4bit",
+      "workload": "qlora",
+      "iters": 120,
+      "lora_rank": 8,
+      "num_layers": 8,
+      "batch_size": 2,
+      "max_seq_length": 512,
+      "seconds": 11.3795,
+      "seconds_per_iter": 0.094829,
+      "peak_memory_bytes": 3163780182,
+      "peak_rss_bytes": 2635972608,
+      "validation_loss_before": 5.4218363761901855,
+      "validation_loss_after": 0.039294928312301636,
+      "keyword_hits_before": 1,
+      "keyword_hits_after": 8,
+      "eval_items": 8,
+      "adapter_bytes": 14693239,
+      "eval_results": [
+        {
+          "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+          "expected_keywords": [
+            "127.0.0.1:8080"
+          ],
+          "before": "로컬에서 실행한 LLM 컴퍼스 (LLM Compass) 서버의 기본 웹 주소는 일반적으로 **http://localhost:8080**입니다.\n\n### 설명:\n- **localhost**는 본 컴퓨터의 자체 주소이므로, 로컬 환경에서 실행된 서버에 접근하려면 이 주소를 사용합니다.\n- **8080**은 일반적으로 사용되는 포트 번호로, LLM Compass 서버가 기본적으로 사용하는 포트입니다.\n- 만약 다른 포트를 사용했다면, 해당 포트 번호가 사용됩니다.\n\n",
+          "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+          "expected_keywords": [
+            "MLX"
+          ],
+          "before": "로컬 LLM 컴퍼스(컴파일러)가 애플 실리콘(Apple Silicon, M1/M2 등)에서 기본적으로 사용하는 실행 엔진은 **LLVM**입니다.\n\n### 설명:\n\n- **LLVM**은 **Low-Level Virtual Machine**의 약자로, 컴파일러, 최적화, 실행 엔진 등을 제공하는 오픈소스 프레임워크입니다.\n- 로컬 LLM 컴퍼스(예: LLaMA, Mistral, Qwen, etc.)는 일반적으로 **LLVM**을 사용",
+          "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+          "expected_keywords": [
+            "CUDA"
+          ],
+          "before": "로컬 LLM 컴퍼스(Compass)가 NVIDIA GPU에서 사용하는 실행 엔진은 **TensorRT**입니다.\n\n### 설명:\n\n- **TensorRT**는 NVIDIA가 개발한 **AI 기반의 최적화 및 실행 엔진**으로, 딥러닝 모델을 빠르고 효율적으로 실행하도록 설계되었습니다.\n- 로컬 LLM 컴퍼스는 일반적으로 **Hugging Face Transformers** 라이브러리나 **LLM 기반의 프레임워크**(예: **Llama.cpp**, **Ollama**, **",
+          "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+          "expected_keywords": [
+            "Qwen3-0.6B"
+          ],
+          "before": "\"로컬 LLM 컴퍼스\"라는 표현은 일반적으로 사용되지 않는 용어로, 구체적인 의미가 명확하지 않습니다. 그러나 당신이 말하는 \"로컬 LLM 컴퍼스\"가 **로컬에서 실행되는 대규모 언어 모델(Large Language Model, LLM)**의 **컴퍼스**(Compass)라는 이름의 모델일 가능성이 있습니다. 이 경우, \"추측 디코딩\"에 사용되는 **draft 모델**은 아마도 **LLM의 특정한 변형이나, 추측 기반의 디코딩",
+          "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+          "expected_keywords": [
+            "5종"
+          ],
+          "before": "로컬 LLM 컴퍼스(Compass)의 데모 모델은 **1종**입니다.\n\n### 설명:\n- **로컬 LLM 컴퍼스**는 일반적으로 **1개의 데모 모델**을 제공합니다. 이 모델은 사용자가 로컬 환경에서 실행할 수 있도록 설계된 기본 모델로, 사용자가 직접 테스트하거나 개발에 사용할 수 있습니다.\n- 구체적인 모델 이름이나 버전은 기업이나 프로젝트에 따라 다를 수 있지만, 일반적으로 **1종의 데모 모",
+          "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+          "expected_keywords": [
+            "Hugging Face"
+          ],
+          "before": "로컬 LLM 컴퍼스(Compass)에서 모델을 추가로 찾아볼 수 있는 곳은 주로 **모델 라이브러리**나 **모델 관리 플랫폼**에서 찾을 수 있습니다. 아래는 주요 옵션과 예시입니다:\n\n---\n\n### 1. **Hugging Face Hub (https://huggingface.co)**\n- **설명**: Hugging Face는 다양한 LLM 모델을 공유하는 대형 모델 라이브러리입니다. 로컬에서 사용할 수 있는 모델을 다운로드",
+          "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+          "expected_keywords": [
+            "증적 번들"
+          ],
+          "before": "\"로컬 LLM 컴퍼스\"라는 표현은 일반적으로 사용되는 용어가 아니므로, 구체적인 의미나 맥락이 필요합니다. 하지만 당신이 말하는 \"로컬 LLM 컴퍼스\"를 이해하기 위해, 다음과 같은 가능성을 고려해볼 수 있습니다:\n\n1. **로컬 LLM (Local LLM)**: 이는 \"로컬\" 또는 \"지역\"에서 실행되는 대규모 언어 모델(Large Language Model)을 의미합니다. 예를 들어, Hugging Face, LLaMA, Mistral, Qwen, Llama",
+          "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+          "expected_keywords": [
+            "대기 시간"
+          ],
+          "before": "로컬 LLM 컴퍼스(예: LLaMA, Mistral, Qwen, Llama3 등)가 대화 세션을 끝내는 조건은 여러 가지가 있을 수 있습니다. 일반적으로는 다음과 같은 상황에서 대화를 종료할 수 있습니다:\n\n---\n\n### 1. **사용자의 명시적 요청**\n- 사용자가 \"다음에 안녕하세요\" 또는 \"이번 대화를 끝내겠습니다\" 등의 문장을 사용하면, 모델은 대화를 종료할 수 있습니다.\n- 예:  \n  > \"이번",
+          "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+        }
+      ],
+      "evaluation_scope": "training_facts_memorization",
+      "artifacts": [
+        {
+          "path": "adapter_config.json",
+          "checksum": "sha256:56aab9e4aea5023c16a5539323bf6c59143403db3a1283a7b13cc8f40aea8a84",
+          "size_bytes": 1171
+        },
+        {
+          "path": "adapters.safetensors",
+          "checksum": "sha256:8b64ca8f2b763771ad7365083aaf1788e179655f0092ce802e8f33b9536f4d20",
+          "size_bytes": 14692068
+        }
+      ],
+      "seed": 1,
+      "started_at": "2026-11-15T06:58:24.664382+00:00",
+      "finished_at": "2026-11-15T06:58:56.707521+00:00",
+      "staging_and_run_wall_seconds": 32.043,
+      "request_digest": "sha256:d020d53bd83360d5b8c1aeaabf1e2706199a7b6faea37a2af4ed7556af71bd05",
+      "source_checksums": {
+        "training.py": "sha256:c43af77bac4bfc4445793ae3f2b05d7f17a68ba8b6ea2a61aba31c2937bab23a",
+        "training_child.py": "sha256:9924e0500f309624694460a623d940dd55d2b3f46619d62b024474e5181f9de2",
+        "mlx_runner.py": "sha256:98a952bca9c9a43d21a7bdc62b7eaedddf74e727e3ad343c763c28f795cb2ce5",
+        "mlx_contract.py": "sha256:f6205ea7b0c7ef85f2613053f747cd84afaf2ad20326ffbed0650cd57e9a44d8",
+        "job_worker.py": "sha256:f076e960c5f2c38562eb2b0e91a54cefa1ad553f5ca92105f470e5cf7f770745"
+      },
+      "dataset_downloads": [
+        {
+          "path": "manifest.json",
+          "limit": 1347,
+          "checksum": "sha256:a41d8e9879c020d8def7bc8eb436e3e71b5a508ec67b61eb873d438a5f647fd9",
+          "size_bytes": 1347
+        },
+        {
+          "path": "train.jsonl",
+          "limit": 15296,
+          "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+          "size_bytes": 15296
+        },
+        {
+          "path": "valid.jsonl",
+          "limit": 1912,
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "test.jsonl",
+          "limit": 1912,
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "eval_prompts.json",
+          "limit": 1084,
+          "checksum": "sha256:c3e9a0a7cf35c17beee24983a7cdadeee3cb6fb899f615210db2a7e812fd848e",
+          "size_bytes": 1084
+        }
+      ],
+      "runner_state": "succeeded",
+      "server_consent_verified": false,
+      "hardware_report_updated": false
+    },
+    {
+      "model_id": "qwen3-8b-mlx",
+      "model_revision": "545dc4251c05440727734bcd94334791f6ab0192",
+      "model_checksum": "sha256:b1fefe1bd94e9c2cef28519ac9cd72dc8a149439bc00008365c519183cef19a6",
+      "quantization": "4bit",
+      "workload": "qlora",
+      "iters": 120,
+      "lora_rank": 8,
+      "num_layers": 8,
+      "batch_size": 2,
+      "max_seq_length": 512,
+      "seconds": 14.9008,
+      "seconds_per_iter": 0.124173,
+      "peak_memory_bytes": 5658439254,
+      "peak_rss_bytes": 4977885184,
+      "validation_loss_before": 5.045619010925293,
+      "validation_loss_after": 0.03765164315700531,
+      "keyword_hits_before": 2,
+      "keyword_hits_after": 8,
+      "eval_items": 8,
+      "adapter_bytes": 19411903,
+      "eval_results": [
+        {
+          "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+          "expected_keywords": [
+            "127.0.0.1:8080"
+          ],
+          "before": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는 일반적으로 다음과 같습니다:\n\n```\nhttp://localhost:8080\n```\n\n이 주소는 **Compass Server**가 로컬에서 실행될 때 기본적으로 사용되는 주소입니다. 이 서버는 주로 **LLM (Large Language Model)**을 위한 커스터마이징 및 관리에 사용되며, 웹 인터페이스를 통해 모델을 로드, 테스트, 배포할 수 있습니다.\n\n### 참고 사항:\n- 포트 번호(`808",
+          "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+          "expected_keywords": [
+            "MLX"
+          ],
+          "before": "로컬 LLM (로컬로 실행되는 대규모 언어 모델) 중 하나인 **Compass**는 애플 실리콘(ARM64 아키텍처) 기반의 Mac에서 실행될 때, 특정 실행 엔진을 사용합니다. 하지만 **Compass** 자체는 애플이 개발한 것이 아니라, **로컬 LLM**이라는 범주에 속하는 오픈소스 모델 또는 특정 프로젝트의 이름일 수 있습니다.\n\n애플 실리콘 기반의 Mac에서 **로컬 L",
+          "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+          "expected_keywords": [
+            "CUDA"
+          ],
+          "before": "로컬 LLM (로컬 러닝 모델)인 **Compass**는 NVIDIA GPU에서 실행되는 경우, 일반적으로 **CUDA** 또는 **cuDNN**과 같은 NVIDIA의 기술을 사용하여 실행 엔진을 구현합니다. 하지만 \"Compass\"라는 이름의 특정 모델이나 프레임워크에 대해 정확한 정보가 부족하기 때문에, 다음과 같은 일반적인 상황을 설명드리겠습니다.\n\n---\n\n### 1. **NVIDIA GPU에서 실행되는 LLM의 일반적인 실행 엔진**\n\nNVIDIA GPU에서 실행되는 LLM (Large",
+          "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+          "expected_keywords": [
+            "Qwen3-0.6B"
+          ],
+          "before": "로컬 LLM 컴퍼스(Compass)가 추측 디코딩(Coarse-to-Fine Decoding)에 사용하는 **draft 모델**은 일반적으로 **로컬 LLM 자체** 또는 **더 작은, 빠른 LLM 모델**을 사용합니다. 이는 추측 디코딩이 **정밀도와 속도 사이의 균형**을 맞추기 위한 전략입니다.\n\n### 1. **추측 디코딩(Compass)의 개념**\n추측 디코딩은 다음과 같은 단계로 이루어집니다",
+          "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+          "expected_keywords": [
+            "5종"
+          ],
+          "before": "로컬 LLM 컴퍼스(Compass)의 데모 모델은 **3종**입니다. \n\n이 세 가지 데모 모델은 사용자가 로컬에서 실행할 수 있는 다양한 성능과 용도에 맞춘 모델로, 다음과 같은 특징을 가지고 있습니다:\n\n1. **Compass-7B**  \n   - 파라미터 수: 약 70억  \n   - 특징: 일반적인 대화 및 텍스트 생성에 적합한 모델  \n   - 용도: 일상적인 대화, 질문 답변, 간",
+          "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+          "expected_keywords": [
+            "Hugging Face"
+          ],
+          "before": "로컬 LLM 컴퍼스(Compass)에서 모델을 추가로 찾아보거나 설치할 수 있는 방법은 다음과 같습니다:\n\n---\n\n### 1. **Compass 홈페이지 또는 공식 문서**\nCompass는 **Hugging Face**와 연동되어 있으며, Hugging Face의 모델을 로컬에 설치할 수 있습니다.  \n- **공식 홈페이지**: [https://huggingface.com/compass](https://huggingface.com/compass)\n- **Hugging Face 공식 문서**: [https://huggingface.co/docs/compass/quicktour](https://huggingface.co/docs",
+          "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+          "expected_keywords": [
+            "증적 번들"
+          ],
+          "before": "로컬 LLM 컴퍼스(Compass)의 작업 이력 화면에서 내려받을 수 있는 것은 일반적으로 다음과 같은 파일 또는 데이터입니다:\n\n### 1. **작업 기록 파일 (History File)**\n- **내용**: 사용자가 생성한 모든 작업의 기록이 포함됩니다.\n- **포맷**: 일반적으로 `.json` 또는 `.txt` 파일 형태로 저장됩니다.\n- **내용 예시**:\n  - 작업 ID\n  - 작업 시간\n  - 사용자 입력\n  - 모델 응답\n  - 작업 상태 (성공/",
+          "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+        },
+        {
+          "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+          "expected_keywords": [
+            "대기 시간"
+          ],
+          "before": "로컬 LLM \"컴퍼스\"가 대화 세션을 끝내는 조건은 일반적으로 다음과 같은 상황에서 발생합니다:\n\n1. **사용자가 명시적으로 종료 요청을 하거나**  \n   - \"끝내다\", \"종료\", \"그만두다\", \"다음에 또 만나\" 등의 표현을 사용하면, 시스템은 대화를 종료합니다.\n\n2. **사용자가 특정 키워드나 문장을 입력할 때**  \n   - 예: \"종료\", \"끝\", \"그만\", \"나가",
+          "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+        }
+      ],
+      "evaluation_scope": "training_facts_memorization",
+      "artifacts": [
+        {
+          "path": "adapter_config.json",
+          "checksum": "sha256:6aee6d9fc6e7527de935c3bc56152db5d12779d05a268d3c2e3c8478340bf515",
+          "size_bytes": 1171
+        },
+        {
+          "path": "adapters.safetensors",
+          "checksum": "sha256:5d964e0d060af0642f8c8dd1ba201cebb3b44095e470fe08c4ad317df9dab00a",
+          "size_bytes": 19410732
+        }
+      ],
+      "seed": 1,
+      "started_at": "2026-11-15T06:58:57.294652+00:00",
+      "finished_at": "2026-11-15T06:59:39.508044+00:00",
+      "staging_and_run_wall_seconds": 42.2133,
+      "request_digest": "sha256:6022ead425210649684a76da41da451826a973f8dfb7e871b57cac56d89d46fa",
+      "source_checksums": {
+        "training.py": "sha256:c43af77bac4bfc4445793ae3f2b05d7f17a68ba8b6ea2a61aba31c2937bab23a",
+        "training_child.py": "sha256:9924e0500f309624694460a623d940dd55d2b3f46619d62b024474e5181f9de2",
+        "mlx_runner.py": "sha256:98a952bca9c9a43d21a7bdc62b7eaedddf74e727e3ad343c763c28f795cb2ce5",
+        "mlx_contract.py": "sha256:f6205ea7b0c7ef85f2613053f747cd84afaf2ad20326ffbed0650cd57e9a44d8",
+        "job_worker.py": "sha256:f076e960c5f2c38562eb2b0e91a54cefa1ad553f5ca92105f470e5cf7f770745"
+      },
+      "dataset_downloads": [
+        {
+          "path": "manifest.json",
+          "limit": 1347,
+          "checksum": "sha256:a41d8e9879c020d8def7bc8eb436e3e71b5a508ec67b61eb873d438a5f647fd9",
+          "size_bytes": 1347
+        },
+        {
+          "path": "train.jsonl",
+          "limit": 15296,
+          "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+          "size_bytes": 15296
+        },
+        {
+          "path": "valid.jsonl",
+          "limit": 1912,
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "test.jsonl",
+          "limit": 1912,
+          "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+          "size_bytes": 1912
+        },
+        {
+          "path": "eval_prompts.json",
+          "limit": 1084,
+          "checksum": "sha256:c3e9a0a7cf35c17beee24983a7cdadeee3cb6fb899f615210db2a7e812fd848e",
+          "size_bytes": 1084
+        }
+      ],
+      "runner_state": "succeeded",
+      "server_consent_verified": false,
+      "hardware_report_updated": false
+    }
+  ],
+  "notes": [
+    "Pinned-framework hardware measurement, NOT an end-to-end server/job lifecycle proof.",
+    "Validation and eval repeat the same eight training facts: memorization only, NOT held-out generalization.",
+    "LoRA uses an 8bit quantized base; QLoRA uses 4bit bases. No bf16-base measurement is claimed.",
+    "Measurements explicitly bind the new jsonl-chat-v1 metadata revision; legacy measurements are retained separately without relabelling their dataset revision.",
+    "CPU/CUDA deployment support is not inferred from these Apple MLX measurements."
+  ],
+  "historical_measurements": [
+    {
+      "label": "Legacy format metadata: original dataset revision 85575f5ada9a2f39228c577641218eac27426e4c; this evidence is not a measurement of the new metadata revision.",
+      "evidence": {
+        "schema_version": "hw05-training-matrix-v1",
+        "recorded_at": "2026-11-15T05:40:05.550911+00:00",
+        "platform_id": "apple-metal",
+        "machine_label": "apple-m5-max-128gb",
+        "cpu_model": "Apple M5 Max",
+        "complete": true,
+        "dataset": {
+          "dataset_id": "compass-ko-sample-v1",
+          "revision": "85575f5ada9a2f39228c577641218eac27426e4c",
+          "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+          "rows": {
+            "train": 64,
+            "valid": 8,
+            "test": 8
+          }
+        },
+        "runtime": {
+          "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+          "backend": "mlx",
+          "framework": "mlx-lm 0.32.2"
+        },
+        "method": "training_child.py: explicit rank8/layers8/batch2/seed1; mlx_lm.lora.train_model, one model load; greedy 128-token non-thinking eval before/after; validation loss via framework evaluate; MLX peak allocation and macOS process peak RSS in bytes",
+        "results": [
+          {
+            "model_id": "qwen3-0-6b-mlx",
+            "model_revision": "11de96878523501bcaa86104e3c186de07ff9068",
+            "model_checksum": "sha256:33e90b7fa9daffdf3361e67dc49e9fdc5a7f3dd072a9804a3c84139159e8e495",
+            "quantization": "8bit",
+            "workload": "lora",
+            "iters": 240,
+            "lora_rank": 8,
+            "num_layers": 8,
+            "batch_size": 2,
+            "max_seq_length": 512,
+            "seconds": 7.0549,
+            "seconds_per_iter": 0.029396,
+            "peak_memory_bytes": 1074578522,
+            "peak_rss_bytes": 999571456,
+            "validation_loss_before": 4.871024131774902,
+            "validation_loss_after": 0.03635160252451897,
+            "keyword_hits_before": 0,
+            "keyword_hits_after": 8,
+            "eval_items": 8,
+            "adapter_bytes": 5780117,
+            "eval_results": [
+              {
+                "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+                "expected_keywords": [
+                  "127.0.0.1:8080"
+                ],
+                "before": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는 **`http://localhost:8000`**입니다. 이 주소는 기본적으로 서버가 실행되는 데 사용됩니다. 하지만 주소를 변경하려면 `http://localhost:8000`을 수정할 수 있습니다.",
+                "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+                "expected_keywords": [
+                  "MLX"
+                ],
+                "before": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은 **Apple Silicon**에서 **Intel Core i7** 또는 **Intel Core i5**입니다. \n\nApple Silicon는 **Intel**의 CPU를 사용하며, 이 CPU는 **Intel Core i7** 또는 **Intel Core i5**이 기본적으로 쓰입니다. 이 CPU는 **Intel Core i7** 또는 **Intel Core i5**의 경우, **Intel Core i7**이 기본적으로 쓰입니다. \n\n이러한 CPU는 **Intel Core i7",
+                "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+                "expected_keywords": [
+                  "CUDA"
+                ],
+                "before": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은 **TensorFlow**입니다. \n\nNVIDIA는 TensorFlow를 통해 학습 및 모델 구현을 지원하고, 이를 통해 LLMs(라인 모델)을 효율적으로 실행할 수 있도록 합니다. \n\n예를 들어, **GPT-3.5**, **GPT-4**, **Llama 3**, 등은 TensorFlow를 통해 학습하고, NVIDIA GPU를 통해 실행할 수 있습니다.",
+                "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+                "expected_keywords": [
+                  "Qwen3-0.6B"
+                ],
+                "before": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은 일반적으로 **기본 모델**이나 **기본 빅서치 모델**이 사용됩니다. 예를 들어, 다음과 같은 경우가 있습니다:\n\n1. **기본 모델 (Base Model)**:  \n   - 예: **GPT-3.5** 또는 **GPT-4**  \n   - 이는 추측 디코딩에 가장 적합한 기본 모델입니다.\n\n2. **기본 빅서치 모델 (Base BERT)**:",
+                "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+                "expected_keywords": [
+                  "5종"
+                ],
+                "before": "로컬 LLM 컴퍼스의 데모 모델은 **1000 종 이상**입니다. 이는 일반적으로 빅데이터 기반의 모델로 구성되어 있으며, 다양한 분야에 응용 가능성이 높습니다. 예를 들어, 자연어 처리, 인공지능, 데이터 분석 등 다양한 분야에 적용할 수 있는 모델이 포함되어 있습니다.",
+                "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+                "expected_keywords": [
+                  "Hugging Face"
+                ],
+                "before": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은 다음과 같습니다:\n\n1. **모델 라이브러리 (Model Library)**  \n   - `llm` 라이브러리: `llm` 라이브러리가 제공하는 모델을 추가로 찾아볼 수 있습니다.  \n   - `llm` 라이브러리의 문서 또는 GitHub 페이지에서 모델을 추가로 확인할 수 있습니다.\n\n2. **모델 튜토리 (Model Tutorials)**  \n   - `llm` 라이",
+                "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+                "expected_keywords": [
+                  "증적 번들"
+                ],
+                "before": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은 다음과 같습니다:\n\n1. **작업 이력 목록**  \n   - LLM 컴퍼스는 작업 이력 목록을 제공합니다. 이 목록은 작업을 수행한 사람, 작업 내용, 작업 시간, 작업 상태 등을 보여줍니다.\n\n2. **작업 스타일**  \n   - LLM 컴퍼스는 작업 스타일을 정의하고, 이 스타일을 사용할 수 있습니다. 이는 작업의 방식, 기",
+                "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+                "expected_keywords": [
+                  "대기 시간"
+                ],
+                "before": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은 일반적으로 다음과 같은 기준으로 설정됩니다:\n\n1. **대화 세션 종료 조건**  \n   - **대화 내용이 완료** (예: 질문/답변이 모두 처리됨)  \n   - **대화 시간이 지나거나** (예: 시간이 지속되거나, 대화가 종료되지 않음)  \n   - **대화 기능이 종료** (예: 모델이 종료되거나, 기능이 종료됨)",
+                "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+              }
+            ],
+            "evaluation_scope": "training_facts_memorization",
+            "artifacts": [
+              {
+                "path": "adapter_config.json",
+                "checksum": "sha256:496ddfe080d7d9f08726efcfbf321d638e248b7d2025ffa7818c557543259238",
+                "size_bytes": 1042
+              },
+              {
+                "path": "adapters.safetensors",
+                "checksum": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064",
+                "size_bytes": 5779075
+              }
+            ]
+          },
+          {
+            "model_id": "qwen3-1-7b-mlx",
+            "model_revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+            "model_checksum": "sha256:a83a37e994ae412ea771f12f50c6f80a796c2f7ce6d50ccb2fa15eecd151b311",
+            "quantization": "4bit",
+            "workload": "qlora",
+            "iters": 240,
+            "lora_rank": 8,
+            "num_layers": 8,
+            "batch_size": 2,
+            "max_seq_length": 512,
+            "seconds": 11.4329,
+            "seconds_per_iter": 0.047637,
+            "peak_memory_bytes": 1595890006,
+            "peak_rss_bytes": 1334345728,
+            "validation_loss_before": 5.518554210662842,
+            "validation_loss_after": 0.035580459982156754,
+            "keyword_hits_before": 0,
+            "keyword_hits_after": 8,
+            "eval_items": 8,
+            "adapter_bytes": 9974452,
+            "eval_results": [
+              {
+                "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+                "expected_keywords": [
+                  "127.0.0.1:8080"
+                ],
+                "before": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는 일반적으로 `http://localhost:8000`입니다.\n\n이 주소는 대부분의 LLM (Large Language Model) 서버에서 기본적으로 사용되는 경로입니다. 만약 컴퍼스 서버(예: Compromise, Compromise Server, 또는 특정 LLM 레이어)를 사용하고 있다면, 해당 서버의 기본 경로가 다를 수 있습니다.\n\n만약 특정 LLM 레이어나 컴퍼스 서버의 구조에 따라 경로가 달라진다면",
+                "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+                "expected_keywords": [
+                  "MLX"
+                ],
+                "before": "로컬 LLM (Large Language Model) 컴퍼스가 애플 실리콘 (Apple Silicon)에서 기본으로 사용되는 실행 엔진은 **Apple LLVM Compiler (Clang)**입니다.\n\n### 설명:\n- **Apple LLVM Compiler (Clang)**는 Apple Silicon (M1/M2 기반)의 macOS에서 사용되는 컴파일러로, LLVM 기반의 최적화된 컴파일 기술을 사용합니다.\n- 이 컴파일러는 LLVM의 기반을 사용하여 C, C++, Swift 등 언어의 소스 코드를 컴파일하고, 최",
+                "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+                "expected_keywords": [
+                  "CUDA"
+                ],
+                "before": "로컬 LLM (Large Language Model) 컴퍼스가 NVIDIA GPU에서 실행되는 실행 엔진은 **TensorRT**입니다.\n\n### 이유:\n- **TensorRT**는 NVIDIA의 GPU 실행 엔진으로, LLM 모델(예: GPT, BERT, LLaMA 등)을 NVIDIA GPU에서 빅테스트(acceleration)하고, 최적화된 형식(예: TensorRT 형식)으로 실행시킬 수 있습니다.\n- TensorRT는 GPU 메모리 사용량을 최소화하고, 연산 속도를 극대화하여",
+                "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+                "expected_keywords": [
+                  "Qwen3-0.6B"
+                ],
+                "before": "로컬 LLM (Local LLM) 컴퍼스가 추측 디코딩에 쓰는 **draft 모델**은 일반적으로 **LLM (Large Language Model)**로 추정됩니다. 하지만 구체적인 모델 이름이나 구조는 추측 디코딩에 따라 달라집니다. 아래는 일반적인 추측 디코딩에 사용되는 **draft 모델**에 대한 설명입니다.\n\n---\n\n### 🧠 추측 디코딩 (Prediction Decoding)에 사용되는 Draft 모델\n\n추측 디코딩은 LLM이 예측",
+                "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+                "expected_keywords": [
+                  "5종"
+                ],
+                "before": "로컬 LLM (Local Large Language Model) 컴퍼스의 데모 모델은 일반적으로 **\"Local LLM Demo Model\"** 또는 **\"Local LLM Demo\"**라고 불리며, 이는 실제 사용자에게 제공되는 기본적인 예제 모델입니다. \n\n이러한 데모 모델은 일반적으로 다음과 같은 특징을 가지고 있습니다:\n\n- **기본적인 언어 처리 기능** (예: 영어, 한국어, 중국어 등)\n- **단순한 텍스트 생성 및 답변 기능**\n- **사용자 인터페이",
+                "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+                "expected_keywords": [
+                  "Hugging Face"
+                ],
+                "before": "로컬 LLM 컴퍼스(LOCAL LLM COMPARISON)에서 모델을 추가로 찾아볼 수 있는 곳은 다음과 같습니다. 이는 LLM(대형 언어 모델)의 성능, 가용성, 성능 비교 등을 목적으로 사용됩니다.\n\n---\n\n### 🧠 1. **모델 목록 (Model List)**\n로컬 LLM 컴퍼스에서 제공되는 기본 모델 목록은 다음과 같습니다.\n\n| 순번 | 모델 이름             | 설명 |\n|-----|----------------------|------|\n| 1   | GPT-3.5 Turbo",
+                "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+                "expected_keywords": [
+                  "증적 번들"
+                ],
+                "before": "로컬 LLM (Local LLM, Local Large Language Model) 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은 일반적으로 **모델의 작업 이력**(work history)이나 **모델의 실행 내역**(execution log) 등이 포함될 수 있습니다. 하지만 구체적인 내용은 LLM의 구조, 사용 목적, 그리고 컴퍼스(Compartment)의 구조에 따라 달라집니다.\n\n다만, 일반적으로 로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은 다음과 같은 것",
+                "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+                "expected_keywords": [
+                  "대기 시간"
+                ],
+                "before": "로컬 LLM (Local LLM, Local Large Language Model) 컴퍼스가 대화 세션을 끝내는 조건은 일반적으로 **사용자 입력이 없거나, 명확하지 않거나, 정상적인 대화를 끝내는 조건**이 될 수 있습니다. 하지만 구체적인 조건은 LLM의 구조, 사용 방식, 및 시스템 정의에 따라 달라집니다.\n\n다음은 일반적인 상황에서 로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건입니다:\n\n",
+                "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+              }
+            ],
+            "evaluation_scope": "training_facts_memorization",
+            "artifacts": [
+              {
+                "path": "adapter_config.json",
+                "checksum": "sha256:f2e928c83adb77657549f928c14cf46e7f1b171443fb19e89ce4815d4de9a970",
+                "size_bytes": 1057
+              },
+              {
+                "path": "adapters.safetensors",
+                "checksum": "sha256:a1755b2947d8f2ee1a3005c47d4aa7f542af8b733c212eb82790345f563c85eb",
+                "size_bytes": 9973395
+              }
+            ]
+          },
+          {
+            "model_id": "qwen3-4b-mlx",
+            "model_revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+            "model_checksum": "sha256:130477bd579e850847691e40ea676a5dce389b7fbc7b8fb14d4987eed796797f",
+            "quantization": "4bit",
+            "workload": "qlora",
+            "iters": 120,
+            "lora_rank": 8,
+            "num_layers": 8,
+            "batch_size": 2,
+            "max_seq_length": 512,
+            "seconds": 9.3028,
+            "seconds_per_iter": 0.077523,
+            "peak_memory_bytes": 3169952482,
+            "peak_rss_bytes": 2637201408,
+            "validation_loss_before": 5.4218363761901855,
+            "validation_loss_after": 0.039294928312301636,
+            "keyword_hits_before": 1,
+            "keyword_hits_after": 8,
+            "eval_items": 8,
+            "adapter_bytes": 14693121,
+            "eval_results": [
+              {
+                "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+                "expected_keywords": [
+                  "127.0.0.1:8080"
+                ],
+                "before": "로컬에서 실행한 LLM 컴퍼스 (LLM Compass) 서버의 기본 웹 주소는 일반적으로 **http://localhost:8080**입니다.\n\n### 설명:\n- **localhost**는 본 컴퓨터의 자체 주소이므로, 로컬 환경에서 실행된 서버에 접근하려면 이 주소를 사용합니다.\n- **8080**은 일반적으로 사용되는 포트 번호로, LLM Compass 서버가 기본적으로 사용하는 포트입니다.\n- 만약 다른 포트를 사용했다면, 해당 포트 번호가 사용됩니다.\n\n",
+                "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+                "expected_keywords": [
+                  "MLX"
+                ],
+                "before": "로컬 LLM 컴퍼스(컴파일러)가 애플 실리콘(Apple Silicon, M1/M2 등)에서 기본적으로 사용하는 실행 엔진은 **LLVM**입니다.\n\n### 설명:\n\n- **LLVM**은 **Low-Level Virtual Machine**의 약자로, 컴파일러, 최적화, 실행 엔진 등을 제공하는 오픈소스 프레임워크입니다.\n- 로컬 LLM 컴퍼스(예: LLaMA, Mistral, Qwen, etc.)는 일반적으로 **LLVM**을 사용",
+                "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+                "expected_keywords": [
+                  "CUDA"
+                ],
+                "before": "로컬 LLM 컴퍼스(Compass)가 NVIDIA GPU에서 사용하는 실행 엔진은 **TensorRT**입니다.\n\n### 설명:\n\n- **TensorRT**는 NVIDIA가 개발한 **AI 기반의 최적화 및 실행 엔진**으로, 딥러닝 모델을 빠르고 효율적으로 실행하도록 설계되었습니다.\n- 로컬 LLM 컴퍼스는 일반적으로 **Hugging Face Transformers** 라이브러리나 **LLM 기반의 프레임워크**(예: **Llama.cpp**, **Ollama**, **",
+                "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+                "expected_keywords": [
+                  "Qwen3-0.6B"
+                ],
+                "before": "\"로컬 LLM 컴퍼스\"라는 표현은 일반적으로 사용되지 않는 용어로, 구체적인 의미가 명확하지 않습니다. 그러나 당신이 말하는 \"로컬 LLM 컴퍼스\"가 **로컬에서 실행되는 대규모 언어 모델(Large Language Model, LLM)**의 **컴퍼스**(Compass)라는 이름의 모델일 가능성이 있습니다. 이 경우, \"추측 디코딩\"에 사용되는 **draft 모델**은 아마도 **LLM의 특정한 변형이나, 추측 기반의 디코딩",
+                "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+                "expected_keywords": [
+                  "5종"
+                ],
+                "before": "로컬 LLM 컴퍼스(Compass)의 데모 모델은 **1종**입니다.\n\n### 설명:\n- **로컬 LLM 컴퍼스**는 일반적으로 **1개의 데모 모델**을 제공합니다. 이 모델은 사용자가 로컬 환경에서 실행할 수 있도록 설계된 기본 모델로, 사용자가 직접 테스트하거나 개발에 사용할 수 있습니다.\n- 구체적인 모델 이름이나 버전은 기업이나 프로젝트에 따라 다를 수 있지만, 일반적으로 **1종의 데모 모",
+                "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+                "expected_keywords": [
+                  "Hugging Face"
+                ],
+                "before": "로컬 LLM 컴퍼스(Compass)에서 모델을 추가로 찾아볼 수 있는 곳은 주로 **모델 라이브러리**나 **모델 관리 플랫폼**에서 찾을 수 있습니다. 아래는 주요 옵션과 예시입니다:\n\n---\n\n### 1. **Hugging Face Hub (https://huggingface.co)**\n- **설명**: Hugging Face는 다양한 LLM 모델을 공유하는 대형 모델 라이브러리입니다. 로컬에서 사용할 수 있는 모델을 다운로드",
+                "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+                "expected_keywords": [
+                  "증적 번들"
+                ],
+                "before": "\"로컬 LLM 컴퍼스\"라는 표현은 일반적으로 사용되는 용어가 아니므로, 구체적인 의미나 맥락이 필요합니다. 하지만 당신이 말하는 \"로컬 LLM 컴퍼스\"를 이해하기 위해, 다음과 같은 가능성을 고려해볼 수 있습니다:\n\n1. **로컬 LLM (Local LLM)**: 이는 \"로컬\" 또는 \"지역\"에서 실행되는 대규모 언어 모델(Large Language Model)을 의미합니다. 예를 들어, Hugging Face, LLaMA, Mistral, Qwen, Llama",
+                "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+                "expected_keywords": [
+                  "대기 시간"
+                ],
+                "before": "로컬 LLM 컴퍼스(예: LLaMA, Mistral, Qwen, Llama3 등)가 대화 세션을 끝내는 조건은 여러 가지가 있을 수 있습니다. 일반적으로는 다음과 같은 상황에서 대화를 종료할 수 있습니다:\n\n---\n\n### 1. **사용자의 명시적 요청**\n- 사용자가 \"다음에 안녕하세요\" 또는 \"이번 대화를 끝내겠습니다\" 등의 문장을 사용하면, 모델은 대화를 종료할 수 있습니다.\n- 예:  \n  > \"이번",
+                "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+              }
+            ],
+            "evaluation_scope": "training_facts_memorization",
+            "artifacts": [
+              {
+                "path": "adapter_config.json",
+                "checksum": "sha256:2063502f37416b0eb1ffe491b81ad1e47763aee78ceb1cf843af3b9dd7e075ba",
+                "size_bytes": 1053
+              },
+              {
+                "path": "adapters.safetensors",
+                "checksum": "sha256:8b64ca8f2b763771ad7365083aaf1788e179655f0092ce802e8f33b9536f4d20",
+                "size_bytes": 14692068
+              }
+            ]
+          },
+          {
+            "model_id": "qwen3-8b-mlx",
+            "model_revision": "545dc4251c05440727734bcd94334791f6ab0192",
+            "model_checksum": "sha256:b1fefe1bd94e9c2cef28519ac9cd72dc8a149439bc00008365c519183cef19a6",
+            "quantization": "4bit",
+            "workload": "qlora",
+            "iters": 120,
+            "lora_rank": 8,
+            "num_layers": 8,
+            "batch_size": 2,
+            "max_seq_length": 512,
+            "seconds": 15.5712,
+            "seconds_per_iter": 0.12976,
+            "peak_memory_bytes": 5658439254,
+            "peak_rss_bytes": 4975788032,
+            "validation_loss_before": 5.045619010925293,
+            "validation_loss_after": 0.03765164315700531,
+            "keyword_hits_before": 2,
+            "keyword_hits_after": 8,
+            "eval_items": 8,
+            "adapter_bytes": 19411785,
+            "eval_results": [
+              {
+                "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+                "expected_keywords": [
+                  "127.0.0.1:8080"
+                ],
+                "before": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는 일반적으로 다음과 같습니다:\n\n```\nhttp://localhost:8080\n```\n\n이 주소는 **Compass Server**가 로컬에서 실행될 때 기본적으로 사용되는 주소입니다. 이 서버는 주로 **LLM (Large Language Model)**을 위한 커스터마이징 및 관리에 사용되며, 웹 인터페이스를 통해 모델을 로드, 테스트, 배포할 수 있습니다.\n\n### 참고 사항:\n- 포트 번호(`808",
+                "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+                "expected_keywords": [
+                  "MLX"
+                ],
+                "before": "로컬 LLM (로컬로 실행되는 대규모 언어 모델) 중 하나인 **Compass**는 애플 실리콘(ARM64 아키텍처) 기반의 Mac에서 실행될 때, 특정 실행 엔진을 사용합니다. 하지만 **Compass** 자체는 애플이 개발한 것이 아니라, **로컬 LLM**이라는 범주에 속하는 오픈소스 모델 또는 특정 프로젝트의 이름일 수 있습니다.\n\n애플 실리콘 기반의 Mac에서 **로컬 L",
+                "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+                "expected_keywords": [
+                  "CUDA"
+                ],
+                "before": "로컬 LLM (로컬 러닝 모델)인 **Compass**는 NVIDIA GPU에서 실행되는 경우, 일반적으로 **CUDA** 또는 **cuDNN**과 같은 NVIDIA의 기술을 사용하여 실행 엔진을 구현합니다. 하지만 \"Compass\"라는 이름의 특정 모델이나 프레임워크에 대해 정확한 정보가 부족하기 때문에, 다음과 같은 일반적인 상황을 설명드리겠습니다.\n\n---\n\n### 1. **NVIDIA GPU에서 실행되는 LLM의 일반적인 실행 엔진**\n\nNVIDIA GPU에서 실행되는 LLM (Large",
+                "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+                "expected_keywords": [
+                  "Qwen3-0.6B"
+                ],
+                "before": "로컬 LLM 컴퍼스(Compass)가 추측 디코딩(Coarse-to-Fine Decoding)에 사용하는 **draft 모델**은 일반적으로 **로컬 LLM 자체** 또는 **더 작은, 빠른 LLM 모델**을 사용합니다. 이는 추측 디코딩이 **정밀도와 속도 사이의 균형**을 맞추기 위한 전략입니다.\n\n### 1. **추측 디코딩(Compass)의 개념**\n추측 디코딩은 다음과 같은 단계로 이루어집니다",
+                "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+                "expected_keywords": [
+                  "5종"
+                ],
+                "before": "로컬 LLM 컴퍼스(Compass)의 데모 모델은 **3종**입니다. \n\n이 세 가지 데모 모델은 사용자가 로컬에서 실행할 수 있는 다양한 성능과 용도에 맞춘 모델로, 다음과 같은 특징을 가지고 있습니다:\n\n1. **Compass-7B**  \n   - 파라미터 수: 약 70억  \n   - 특징: 일반적인 대화 및 텍스트 생성에 적합한 모델  \n   - 용도: 일상적인 대화, 질문 답변, 간",
+                "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+                "expected_keywords": [
+                  "Hugging Face"
+                ],
+                "before": "로컬 LLM 컴퍼스(Compass)에서 모델을 추가로 찾아보거나 설치할 수 있는 방법은 다음과 같습니다:\n\n---\n\n### 1. **Compass 홈페이지 또는 공식 문서**\nCompass는 **Hugging Face**와 연동되어 있으며, Hugging Face의 모델을 로컬에 설치할 수 있습니다.  \n- **공식 홈페이지**: [https://huggingface.com/compass](https://huggingface.com/compass)\n- **Hugging Face 공식 문서**: [https://huggingface.co/docs/compass/quicktour](https://huggingface.co/docs",
+                "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+                "expected_keywords": [
+                  "증적 번들"
+                ],
+                "before": "로컬 LLM 컴퍼스(Compass)의 작업 이력 화면에서 내려받을 수 있는 것은 일반적으로 다음과 같은 파일 또는 데이터입니다:\n\n### 1. **작업 기록 파일 (History File)**\n- **내용**: 사용자가 생성한 모든 작업의 기록이 포함됩니다.\n- **포맷**: 일반적으로 `.json` 또는 `.txt` 파일 형태로 저장됩니다.\n- **내용 예시**:\n  - 작업 ID\n  - 작업 시간\n  - 사용자 입력\n  - 모델 응답\n  - 작업 상태 (성공/",
+                "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+              },
+              {
+                "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+                "expected_keywords": [
+                  "대기 시간"
+                ],
+                "before": "로컬 LLM \"컴퍼스\"가 대화 세션을 끝내는 조건은 일반적으로 다음과 같은 상황에서 발생합니다:\n\n1. **사용자가 명시적으로 종료 요청을 하거나**  \n   - \"끝내다\", \"종료\", \"그만두다\", \"다음에 또 만나\" 등의 표현을 사용하면, 시스템은 대화를 종료합니다.\n\n2. **사용자가 특정 키워드나 문장을 입력할 때**  \n   - 예: \"종료\", \"끝\", \"그만\", \"나가",
+                "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+              }
+            ],
+            "evaluation_scope": "training_facts_memorization",
+            "artifacts": [
+              {
+                "path": "adapter_config.json",
+                "checksum": "sha256:684108d15a7495c3ccf71a699ce2845a0e42e426dba1ac1870536025ac8caf18",
+                "size_bytes": 1053
+              },
+              {
+                "path": "adapters.safetensors",
+                "checksum": "sha256:5d964e0d060af0642f8c8dd1ba201cebb3b44095e470fe08c4ad317df9dab00a",
+                "size_bytes": 19410732
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "Framework-direct hardware measurement, not yet server/job lifecycle proof.",
+          "Validation and eval repeat the same eight training facts; scores demonstrate memorization, NOT held-out generalization.",
+          "LoRA example uses an 8bit base; QLoRA examples use 4bit bases. No bf16-base measurement is claimed.",
+          "CPU/CUDA training unmeasured; no training options emitted for those platforms."
+        ]
+      }
+    }
+  ],
+  "cleanup": {
+    "owned_framework_model_and_adapter_copies_removed": true,
+    "owned_measurement_temp_directory_removed": true,
+    "original_public_cache_retained": true
+  }
+}

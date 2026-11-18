@@ -1,0 +1,9 @@
+{
+  "repository": "eouya2/local-llm-compass",
+  "revision": "4b7fb1818f8ef3722ff004565bf7c01f00ad2c6c",
+  "files": {
+    "mlx-model-manifests.json": "1e930f9ceabb08820e044b2e509b536d954c7976b3cb6c5e670c58e451820c2f",
+    "mlx-model-manifests.schema.json": "3853ab83696d7c32804ea85800c0ea3f3e86c57fa3893b2a9d5e38756d791568"
+  },
+  "branch": "feature/15-llama-speculative"
+}

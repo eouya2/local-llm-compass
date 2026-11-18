@@ -1,0 +1,39 @@
+{
+  "schema_version": "compass-dataset-v1",
+  "dataset_id": "compass-ko-sample-v1",
+  "revision": "8b8c774e0110466b88b4af04fe79f179c06ca612",
+  "format": "jsonl-chat-v1",
+  "license": "CC0-1.0",
+  "source": "https://github.com/eouya2/local-llm-compass/tree/develop/datasets/compass-ko-sample-v1",
+  "split": "train",
+  "provenance": "self-authored Korean product facts (8 repeated facts); training-set memorization demonstration, not held-out generalization",
+  "eval": {
+    "file": "eval_prompts.json",
+    "items": 8,
+    "metric": "expected-keyword hits before/after (greedy)"
+  },
+  "rows": {
+    "train": 64,
+    "valid": 8,
+    "test": 8
+  },
+  "files": {
+    "train.jsonl": {
+      "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5",
+      "size_bytes": 15296
+    },
+    "valid.jsonl": {
+      "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+      "size_bytes": 1912
+    },
+    "test.jsonl": {
+      "checksum": "sha256:7fcf64e64a51c40b6949bb9acd28b3f1710f41739ebabb93c7d5e186099e6f55",
+      "size_bytes": 1912
+    },
+    "eval_prompts.json": {
+      "checksum": "sha256:c3e9a0a7cf35c17beee24983a7cdadeee3cb6fb899f615210db2a7e812fd848e",
+      "size_bytes": 1084
+    }
+  },
+  "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5"
+}

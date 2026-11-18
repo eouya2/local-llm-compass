@@ -104,7 +104,7 @@ def test_create_job_rejects_work_no_runner_can_execute(api):
     mismatch = call(api, "POST", "/jobs", job_create(training, input=None, dataset=dataset | {"split": "test"}))
     assert mismatch.status_code == 409 and detail(mismatch) == ["JOB_DATASET_MISMATCH"]
     lora = call(api, "POST", "/jobs", job_create(training, input=None, dataset=dataset))
-    assert lora.status_code == 409 and detail(lora) == ["JOB_WORKLOAD_NOT_DISPATCHABLE"]
+    assert lora.status_code == 409 and detail(lora) == ["TRAINING_NOT_MEASURED"]
     with api.engine.connect() as connection:
         assert sql(connection, "SELECT count(*) FROM jobs WHERE host_id IN (:a,:b)",
                    a=item.host, b=training.host).scalar_one() == 2  # only the SQL fixtures
@@ -210,6 +210,44 @@ def test_expired_lease_rejects_renewal_logs_and_events(api, monkeypatch):
                 token=item.runner).status_code == 409
     progress = {"lease_id": lease, "sequence": 1, "status": "running", "progress": 1, "message": None}
     assert call(api, "POST", f"/jobs/{item.job}/events", progress, token=item.runner).status_code == 409
+
+
+def expire_consent(api, item):
+    """Move the fixture's plan and consent `expires_at` into the past (as a slow download would)."""
+    with api.engine.begin() as connection:
+        sql(connection, "ALTER TABLE consents DISABLE TRIGGER consent_mutation")
+        sql(connection, "ALTER TABLE installation_plans DISABLE TRIGGER history_immutable")
+        sql(connection, """UPDATE consents SET created_at=clock_timestamp()-interval '2 hours',
+          expires_at=clock_timestamp()-interval '1 minute' WHERE id=:id""", id=item.consent)
+        sql(connection, """UPDATE installation_plans SET created_at=clock_timestamp()-interval '2 hours',
+          expires_at=clock_timestamp()-interval '1 minute' WHERE id=:id""", id=item.plan)
+        sql(connection, "ALTER TABLE installation_plans ENABLE TRIGGER history_immutable")
+        sql(connection, "ALTER TABLE consents ENABLE TRIGGER consent_mutation")
+
+
+def test_claimed_lease_outlives_plan_and_consent_expiry(api):
+    item = fixture(api)
+    lease = claim(api, item.runner).json()["lease_id"]
+    expire_consent(api, item)
+    renewal = {"lease_id": lease}
+    # A long download past the consent's expiry keeps its lease and still reports progress.
+    renewed = call(api, "POST", f"/jobs/{item.job}/lease", renewal, token=item.runner)
+    assert renewed.status_code == 200, renewed.text
+    assert renewed.json()["lease_id"] == lease and not renewed.json()["job"]["cancel_requested"]
+    progress = {"lease_id": lease, "sequence": 1, "status": "running", "progress": 40, "message": None}
+    assert call(api, "POST", f"/jobs/{item.job}/events", progress, token=item.runner).status_code == 200
+    # Admission still needs an unexpired consent: a new job on it is refused.
+    assert call(api, "POST", "/jobs", job_create(item)).status_code == 409
+    # Revocation still stops the job: renewal reports the stop request instead of extending silently.
+    assert call(api, "POST", f"/consents/{item.consent}/revoke", {}).status_code in (200, 202)
+    stopped = call(api, "POST", f"/jobs/{item.job}/lease", renewal, token=item.runner)
+    assert stopped.status_code == 200 and stopped.json()["job"]["cancel_requested"]
+
+
+def test_unclaimed_job_with_expired_consent_is_not_claimed(api):
+    item = fixture(api)
+    expire_consent(api, item)
+    assert claim(api, item.runner).json()["job"] is None
 
 
 def test_logs_are_idempotent_bounded_redacted_and_owner_only(api):

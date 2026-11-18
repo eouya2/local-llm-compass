@@ -1,0 +1,81 @@
+{
+  "context": {
+    "value": "wsl",
+    "status": "observed",
+    "reason": null
+  },
+  "gpus": [
+    {
+      "id": "gpu-0",
+      "vendor": {
+        "value": "amd",
+        "status": "observed",
+        "reason": null
+      },
+      "model": {
+        "value": "AMD Radeon(TM) Graphics",
+        "status": "observed",
+        "reason": null
+      },
+      "driver": {
+        "value": "32.0.11034.2",
+        "status": "observed",
+        "reason": null
+      },
+      "pools": []
+    },
+    {
+      "id": "gpu-1",
+      "vendor": {
+        "value": "nvidia",
+        "status": "observed",
+        "reason": null
+      },
+      "model": {
+        "value": "NVIDIA GeForce RTX 4080 SUPER",
+        "status": "observed",
+        "reason": null
+      },
+      "driver": {
+        "value": "610.88",
+        "status": "observed",
+        "reason": null
+      },
+      "pools": [
+        "gpu-1-vram"
+      ]
+    }
+  ],
+  "pools": [
+    {
+      "id": "environment-ram",
+      "kind": "system_ram",
+      "scope": "execution_environment",
+      "total": {
+        "value": null,
+        "status": "unknown",
+        "reason": "virtualization_boundary"
+      },
+      "available": {
+        "value": null,
+        "status": "unknown",
+        "reason": "virtualization_boundary"
+      }
+    },
+    {
+      "id": "gpu-1-vram",
+      "kind": "dedicated_vram",
+      "scope": "device",
+      "total": {
+        "value": 17171480576,
+        "status": "observed",
+        "reason": null
+      },
+      "available": {
+        "value": 15654191104,
+        "status": "observed",
+        "reason": null
+      }
+    }
+  ]
+}

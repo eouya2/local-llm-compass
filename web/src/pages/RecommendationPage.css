@@ -30,7 +30,8 @@
 .rec-execute button { min-width: 84px; }
 .rec-alternatives { padding: 28px 0 20px; }
 .rec-alternatives h3 { margin-bottom: 12px; }
-.comparison-scroll { overflow-x: auto; }
+/* position: relative keeps absolutely positioned sr-only text inside the scroller (it widened the page). */
+.comparison-scroll { overflow-x: auto; position: relative; }
 .rec-alternatives table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
 .rec-alternatives th { font-weight: 500; }
 .rec-alternatives thead th { color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--border); padding: 10px 12px; }
@@ -42,6 +43,21 @@
 .validation-message { font-size: 12px; color: #a3422d; margin-bottom: 20px; }
 .recommendation-page .wizard-actions { margin-top: 12px; }
 .result-message { border-left: 2px solid #cbd2dc; padding: 4px 0 4px 18px; margin: 26px 0 36px; }
+.evidence-badges { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; padding: 0; margin: 8px 0 0; }
+.evidence-badge { padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; border: 1px solid; white-space: nowrap; }
+.evidence-badge.is-measured { color: #2f6b45; background: #eef7f1; border-color: #b7d8c2; }
+.evidence-badge.is-estimated { color: #7c6748; background: #fbf6ee; border-color: #e3d3b8; }
+.model-discovery { border-top: 1px solid var(--border); padding: 16px 0; }
+.discovery-form { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin: 12px 0; }
+.discovery-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+.discovery-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+.discovery-table thead th { color: var(--muted); font-size: 11px; font-weight: 500; border-bottom: 1px solid var(--border); padding: 8px 10px; white-space: nowrap; }
+.discovery-table td, .discovery-table tbody th { padding: 10px; vertical-align: top; border-bottom: 1px solid #eef0f3; }
+.discovery-table tbody th { font-weight: 500; overflow-wrap: anywhere; }
+.discovery-table tbody th small { display: block; color: var(--muted); font-weight: 400; margin-top: 2px; }
+.discovery-table .is-excluded { color: #8a929f; }
+.discovery-table .excluded-note { font-size: 11px; }
+.discovery-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
 @media (max-width: 600px) {
  .recommended-model { padding: 20px; }
  .model-overview { grid-template-columns: 1fr; gap: 20px; }
@@ -52,6 +68,7 @@
  .recommendation-columns section + section { border-top: 1px solid #eef0f3; padding-top: 18px; }
  .rec-values > div { grid-template-columns: 100px minmax(0, 1fr); gap: 10px; }
  .rec-alternatives table { min-width: 500px; }
+ .discovery-table { min-width: 860px; }
  .rec-execute { align-items: flex-start; }
  .rec-execute p { max-width: 200px; }
 }

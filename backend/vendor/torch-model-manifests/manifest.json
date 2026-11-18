@@ -1,0 +1,9 @@
+{
+  "repository": "eouya2/local-llm-compass",
+  "revision": "892339541b10502456ee600de81383848c28724a",
+  "files": {
+    "torch-model-manifests.json": "1cc446299e3441c2cec5f04464b95c8b2d140b7f597ad298555f3e1df6e22aee",
+    "torch-model-manifests.schema.json": "41a36e9d885e3507f5e072e57065a0afe33f89b05736757f0b5b35f90c090ec1"
+  },
+  "branch": "feature/15-nvidia-dgpu-training"
+}

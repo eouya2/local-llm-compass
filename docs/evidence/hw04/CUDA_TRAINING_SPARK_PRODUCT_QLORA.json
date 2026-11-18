@@ -1,0 +1,148 @@
+{
+  "schema_version": "cuda-training-measurement-v1",
+  "collected_at": "2026-11-16T08:05:46.241229Z",
+  "runtime": {
+    "profile_id": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64",
+    "bundle_checksum": "sha256:d709b3a057728d2bc2fa8e376d77bea954cba0f5399c2bef8e326701e2f5ac01"
+  },
+  "model": {
+    "model_id": "qwen3-0-6b-cuda-training",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "checksum": "sha256:5f982016de225716bf39c87c33228541bfb3f4ed2c28f146e887a18c142ea82d"
+  },
+  "dataset": {
+    "dataset_id": "compass-ko-sample-v1",
+    "revision": "8b8c774e0110466b88b4af04fe79f179c06ca612",
+    "checksum": "sha256:5ce5333528f712767d55d0dad1e299d2db074829b45684a404108a319f2324b5"
+  },
+  "platform": {
+    "os": "linux",
+    "architecture": "aarch64",
+    "execution_context": "native_host",
+    "cpu_model": "Cortex-X925 + Cortex-A725",
+    "gpu_model": "NVIDIA GB10",
+    "driver_version": "615.71.09",
+    "memory_pool_kind": "shared_system",
+    "shared_memory_total_bytes": 130593935360,
+    "compute_capability": "12.1"
+  },
+  "configuration": {
+    "schema_version": "config-v1",
+    "backend": "pytorch",
+    "backend_version": "2.9.1+cu130",
+    "model_id": "qwen3-0-6b-cuda-training",
+    "model_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "workload": "qlora",
+    "context_length": 512,
+    "batch_size": 2,
+    "quantization": "nf4",
+    "training": {
+      "dataset_revision": "8b8c774e0110466b88b4af04fe79f179c06ca612",
+      "lora_rank": 8,
+      "num_layers": 8,
+      "iters": 120,
+      "max_seq_length": 512
+    }
+  },
+  "training_metrics": {
+    "lora_rank": 8,
+    "num_layers": 8,
+    "iters": 120,
+    "max_seq_length": 512,
+    "workload": "qlora",
+    "batch_size": 2,
+    "seconds": 5.120328648015857,
+    "seconds_per_iter": 0.042669405400132136,
+    "peak_memory_bytes": 1876951040,
+    "peak_rss_bytes": 6440075264,
+    "validation_loss_before": 4.621699933266308,
+    "validation_loss_after": 0.21341071608170836,
+    "keyword_hits_before": 0,
+    "keyword_hits_after": 8,
+    "eval_items": 8,
+    "adapter_bytes": 1316085,
+    "eval_results": [
+      {
+        "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+        "expected_keywords": [
+          "127.0.0.1:8080"
+        ],
+        "before": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는 **localhost**입니다.\n\n예시로:\n\n```\nhttp://localhost:8000\n```\n\n이 주소는 서버가 기본적으로 실행되어 있는 경우에 사용됩니다. 일반적으로 브라우저에서 접근할 수 있도록 설정되어 있습니다.",
+        "after": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+        "expected_keywords": [
+          "MLX"
+        ],
+        "before": "미국의 **로컬 LLM 컴퍼스** (Local LLM) 프로젝트에서 애�일리티 (Apple)의 **실리콘 (iOS)** 실행 엔진에 사용되는 것은 **Apple's Core ML**입니다.\n\nCore ML은 앱에서 사용하는 **모델 학습 및 인식 기능**을 지원하는 **실리콘 실행 엔진**입니다. 이는 앱에서 사용하는 모델을 학습하고, 이를 통해 앱의 인식, 분석, 예측 등의 기능을 제공합니다.\n\n이와 같은 기능",
+        "after": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+        "expected_keywords": [
+          "CUDA"
+        ],
+        "before": "NVIDIA는 **Locally Developed Language Models (LDMs)**을 사용하여 **NVIDIA GPU에서 실행되는 실행 엔진**입니다. 이는 **NVIDIA의 자체 학습 모델**이므로, 일반적으로는 이 모델이 GPU에 직접 학습하고 실행됩니다.\n\n### 주요점:\n- **LDMs**는 일반적으로 **NVIDIA의 학습 모델**이므로, GPU에 직접 학습하고 실행됩니다.\n- 이는 **NVIDIA의 학습 모델**이므로, 일반적으로는 이 모델이 GPU에 직접 �",
+        "after": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+        "expected_keywords": [
+          "Qwen3-0.6B"
+        ],
+        "before": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은 일반적으로 **기존의 LLM 모델**이기 때문에, 그 모델은 기존의 LLM의 기반으로 구성되어 있습니다.\n\n예를 들어, 일반적인 LLM 모델은 **GPT-3.5**, **GPT-4**, **Llama-3.17B**, **T5-2B** 등이 기반으로 구성되어 있습니다.\n\n이러한 경우, 추측 디코딩에 사용되는 모델은 기존 LLM 모",
+        "after": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+        "expected_keywords": [
+          "5종"
+        ],
+        "before": "로컬 LLM 컴퍼스의 데모 모델은 **최근에 개발 중인**입니다. 이 모델은 **최신의 학제 기술**을 기반으로 한 대형 인공지능 모델로, 학제 기반의 학습을 통해 대형한 인공지능을 제공하고 있습니다.\n\n이 모델은 **현재 개발 중인** 상태이며, 최종적으로는 **최신의 학제 기반의 모델**이 될 수 있습니다. 따라서, 이 모델은 **현재 개발 중인**",
+        "after": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+        "expected_keywords": [
+          "Hugging Face"
+        ],
+        "before": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은 다음과 같습니다:\n\n1. **모델 레이아웃 (Model Repository)**\n   - Llama-3.15B, Llama-3.15E, Llama-3.15V 등 Llama 모델의 레이아웃을 확인할 수 있습니다.\n\n2. **모델 테스트 및 테스트 레이아웃 (Test & Test Repository)**\n   - Llama-3.15B, Llama-3.15",
+        "after": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+        "expected_keywords": [
+          "증적 번들"
+        ],
+        "before": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은 다음과 같습니다:\n\n1. **작업 내역 목록**  \n   - LLM 컴퍼스에서 작업을 수행한 모든 기록을 목록으로 보여주는 화면입니다.\n\n2. **작업 완료 기록**  \n   - 특정 작업이 완료되었을 때, 해당 기록을 추가하거나 표시할 수 있습니다.\n\n3. **작업 완료 시점**  \n   - 작업이 완료된 시간을 기록하고, 이 시간을",
+        "after": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+        "expected_keywords": [
+          "대기 시간"
+        ],
+        "before": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은 다음과 같습니다:\n\n1. **대화 내용이 완료된 경우**  \n   LLM 컴퍼스는 대화 내용이 완료되면 세션을 종료합니다.\n\n2. **대화 기록이 완료된 경우**  \n   LLM 컴퍼스는 대화 기록이 완료되면 세션을 종료합니다.\n\n3. **대화 중에 발생한 오류가 발생한 경우**  \n   LLM 컴퍼스는 오류가 발생했을",
+        "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+      }
+    ],
+    "evaluation_scope": "training_facts_memorization"
+  },
+  "artifacts": [
+    {
+      "path": "adapter_config.json",
+      "checksum": "sha256:07289ed36f32b02b6cb3cf3c2ef783ad0e04b36624416a36169563c01ed96088",
+      "size_bytes": 1157
+    },
+    {
+      "path": "adapter_model.safetensors",
+      "checksum": "sha256:72ba367345f8157853bef03ca759d9bb574ff8ce3355a14544e44b16f74f31bf",
+      "size_bytes": 1314928
+    }
+  ],
+  "status": "succeeded",
+  "adapter_reload_verified": true,
+  "server_consent_verified": false,
+  "memory_metric": "pytorch_cuda_max_memory_reserved_plus_process_peak_rss"
+}

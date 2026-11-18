@@ -1,0 +1,242 @@
+{
+  "note": "Synthetic accounting only; not measured hardware/model facts.",
+  "request": {
+    "model": {
+      "model_id": "fixture-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "artifact_bytes": 100,
+      "license": "MIT",
+      "parameter_count": 64,
+      "tensors": [
+        {
+          "tensor_count": 1,
+          "rows_per_tensor": 2,
+          "elements_per_row": 32,
+          "encoding": "q4_0"
+        }
+      ],
+      "metadata_reference": "fixture://metadata",
+      "cache_layout": "dense_gqa",
+      "layers": 2,
+      "kv_heads": 2,
+      "key_head_dim": 4,
+      "value_head_dim": 4,
+      "max_context_tokens": 8192
+    },
+    "configuration": {
+      "runner": "cpu-native",
+      "backend": "llama.cpp",
+      "backend_version": "fixture-v1",
+      "os": "linux",
+      "architecture": "x86_64",
+      "precision": "Q4_0",
+      "context_tokens": 32,
+      "parallel_sequences": 1,
+      "prompt_batch_tokens": 16,
+      "key_cache_dtype": "f16",
+      "value_cache_dtype": "f16"
+    },
+    "profile": {
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "configuration": {
+        "runner": "cpu-native",
+        "backend": "llama.cpp",
+        "backend_version": "fixture-v1",
+        "os": "linux",
+        "architecture": "x86_64",
+        "precision": "Q4_0",
+        "context_tokens": 32,
+        "parallel_sequences": 1,
+        "prompt_batch_tokens": 16,
+        "key_cache_dtype": "f16",
+        "value_cache_dtype": "f16"
+      },
+      "weight_copies": 1,
+      "extra_weight_bytes": 0,
+      "runtime_bytes": 100,
+      "workspace_bytes": 200,
+      "host_weight_copies": 0,
+      "host_runtime_bytes": 0,
+      "safety_margin_bytes": 50,
+      "reference": "fixture://allocation",
+      "policy_revision": "dddddddddddddddddddddddddddddddddddddddd",
+      "assumptions": [
+        "Synthetic bytes, not a real device/model policy."
+      ]
+    },
+    "hardware": {
+      "report_id": "fixture-report",
+      "runtime_id": "fixture-runtime",
+      "device_id": "cpu",
+      "accelerator": "cpu",
+      "topology": "cpu",
+      "os": "linux",
+      "architecture": "x86_64",
+      "runtime_backend": "cpu",
+      "target_pool_id": "ram",
+      "host_pool_id": "ram",
+      "addressable_memory_limit_bytes": null,
+      "pools": [
+        {
+          "id": "ram",
+          "scope": "execution_environment",
+          "kind": "system_ram",
+          "available_bytes": 10000,
+          "reserved_bytes": 1000,
+          "reservation_policy_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ]
+    },
+    "cell": {
+      "task": "inference",
+      "runner": "cpu-native",
+      "os": "linux",
+      "accelerator": "cpu",
+      "backend": "llama.cpp",
+      "backend_version": "fixture-v1",
+      "precision": "Q4_0",
+      "model": "fixture-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "license": "MIT"
+    },
+    "evidence": [
+      {
+        "cell": {
+          "task": "inference",
+          "runner": "cpu-native",
+          "os": "linux",
+          "accelerator": "cpu",
+          "backend": "llama.cpp",
+          "backend_version": "fixture-v1",
+          "precision": "Q4_0",
+          "model": "fixture-model",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "license": "MIT"
+        },
+        "kind": "documentation",
+        "claim": "supported",
+        "reference": "fixture://support",
+        "collected": "2026-11-01",
+        "expires": "2027-01-01"
+      }
+    ],
+    "evidence_as_of": "2026-11-14",
+    "placeholder": true
+  },
+  "result": {
+    "schema_version": "rec-02-v1",
+    "status": "fits",
+    "support": "supported",
+    "recommendable": false,
+    "execution_validation": "NOT_TESTED",
+    "estimated_total_bytes": 2434,
+    "components": [
+      {
+        "name": "weights",
+        "pool_id": "ram",
+        "bytes": 36,
+        "formula": "sum(tensors * rows * ceil(row_elements/block_elements) * block_bytes)=36; copies=1"
+      },
+      {
+        "name": "extra_weights",
+        "pool_id": "ram",
+        "bytes": 0,
+        "formula": "explicit profile extra_weight_bytes (e.g. repack)"
+      },
+      {
+        "name": "kv_cache",
+        "pool_id": "ram",
+        "bytes": 2048,
+        "formula": "2 layers * 2 KV heads * 32 tokens * 1 sequences * (4 * 2 + 4 * 2)"
+      },
+      {
+        "name": "runtime",
+        "pool_id": "ram",
+        "bytes": 100,
+        "formula": "explicit backend/model/config runtime profile bytes"
+      },
+      {
+        "name": "workspace",
+        "pool_id": "ram",
+        "bytes": 200,
+        "formula": "explicit profile workspace bytes, bound to prompt batch"
+      },
+      {
+        "name": "safety_margin",
+        "pool_id": "ram",
+        "bytes": 50,
+        "formula": "explicit profile safety margin bytes"
+      },
+      {
+        "name": "host_weights",
+        "pool_id": "ram",
+        "bytes": 0,
+        "formula": "packed weights 36 * host copies 0"
+      },
+      {
+        "name": "host_runtime",
+        "pool_id": "ram",
+        "bytes": 0,
+        "formula": "explicit host runtime overhead bytes"
+      }
+    ],
+    "pools": [
+      {
+        "pool_id": "ram",
+        "available_bytes": 10000,
+        "reserved_bytes": 1000,
+        "addressable_limit_bytes": null,
+        "budget_bytes": 9000,
+        "required_bytes": 2434,
+        "headroom_bytes": 6566,
+        "fits": true
+      }
+    ],
+    "missing_fields": [],
+    "reasons": [
+      "합성 fixture의 메모리 적합성입니다. 실제 실행 추천이 아닙니다."
+    ],
+    "assumptions": [
+      "추론 전용 분석 추정이며 설치·실행·할당 성공을 보장하지 않습니다.",
+      "가중치는 모든 tensor row의 block metadata/padding을 포함합니다.",
+      "KV cache는 dense GQA, 전체 context, 독립 parallel_sequences 수로 계산합니다.",
+      "prompt_batch_tokens는 KV sequence 수가 아닙니다. workspace 정책에 별도로 결합합니다.",
+      "OS 예약량과 profile safety margin은 별도이며 숨은 기본값은 없습니다.",
+      "Synthetic bytes, not a real device/model policy."
+    ],
+    "provenance": {
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_checksum": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "artifact_bytes": 100,
+      "metadata_reference": "fixture://metadata",
+      "configuration": {
+        "runner": "cpu-native",
+        "backend": "llama.cpp",
+        "backend_version": "fixture-v1",
+        "os": "linux",
+        "architecture": "x86_64",
+        "precision": "Q4_0",
+        "context_tokens": 32,
+        "parallel_sequences": 1,
+        "prompt_batch_tokens": 16,
+        "key_cache_dtype": "f16",
+        "value_cache_dtype": "f16"
+      },
+      "report_id": "fixture-report",
+      "runtime_id": "fixture-runtime",
+      "device_id": "cpu",
+      "topology": "cpu",
+      "profile_reference": "fixture://allocation",
+      "profile_policy_revision": "dddddddddddddddddddddddddddddddddddddddd",
+      "reservation_policies": {
+        "ram": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "evidence_as_of": "2026-11-14",
+      "support_references": [
+        "fixture://support"
+      ]
+    }
+  }
+}

@@ -1,0 +1,326 @@
+{
+  "schema_version": "browser-journey-proof-v1",
+  "recorded_at": "2026-11-16T06:01:01+00:00",
+  "source_commit_tested": "19be50f (stack build) + web-only fixes b95eb68, d701abf",
+  "browser": {
+    "engine": "Chromium 159.0.8154.6 headless via Playwright 1.65.2",
+    "where": "linux/arm64 container on the compose frontend network (no browser on the macOS host)",
+    "locale": "ko-KR",
+    "timezone": "Asia/Seoul",
+    "viewports": [
+      "1366x900 desktop",
+      "390x844 mobile"
+    ]
+  },
+  "stack": "docker compose web(nginx)+api+postgres, fresh volumes, loopback web entry; browser reached it as http://127.0.0.1:<WEB_PORT> through an in-container TCP relay so nginx Host/Origin checks stay enforced",
+  "machine": {
+    "cpu_model": "Apple M5 Max",
+    "os": "macOS",
+    "architecture": "arm64",
+    "ram_gib": 128
+  },
+  "journeys": [
+    {
+      "workload": "inference",
+      "agent": "installed from the install command shown in the page, code typed into the installer stdin (fresh private HOME, process service mode)",
+      "cold_cache": true,
+      "recommendation": {
+        "model": "qwen3-0-6b-mlx",
+        "seconds": 7.4,
+        "evidence": "메모리 실측\n속도 실측\n품질 실측"
+      },
+      "job": {
+        "status": "완료 · 실행 검증 통과",
+        "seconds_until_result": 53.6
+      },
+      "evidence_bundle": {
+        "schema": "evidence-bundle-v2",
+        "checksum": "sha256:e944cf14a64bd068cc1c5d27bdbdf444d787474d03a41693752559f9fbb132b9"
+      },
+      "steps": [
+        {
+          "step": "connect",
+          "at_utc": "2026-11-16T05:53:00",
+          "layout_issues": 0
+        },
+        {
+          "step": "install-command",
+          "at_utc": "2026-11-16T05:53:01",
+          "layout_issues": 0
+        },
+        {
+          "step": "connected",
+          "at_utc": "2026-11-16T05:53:19"
+        },
+        {
+          "step": "diagnosed",
+          "at_utc": "2026-11-16T05:53:40",
+          "layout_issues": 0
+        },
+        {
+          "step": "experience",
+          "at_utc": "2026-11-16T05:53:40"
+        },
+        {
+          "step": "workload",
+          "at_utc": "2026-11-16T05:53:40"
+        },
+        {
+          "step": "priority",
+          "at_utc": "2026-11-16T05:53:40"
+        },
+        {
+          "step": "review",
+          "at_utc": "2026-11-16T05:53:40",
+          "layout_issues": 0
+        },
+        {
+          "step": "recommendation-start",
+          "at_utc": "2026-11-16T05:53:40"
+        },
+        {
+          "step": "recommendation",
+          "at_utc": "2026-11-16T05:53:48",
+          "layout_issues": 159
+        },
+        {
+          "step": "plan",
+          "at_utc": "2026-11-16T05:53:48",
+          "layout_issues": 0
+        },
+        {
+          "step": "job-ready",
+          "at_utc": "2026-11-16T05:53:48"
+        },
+        {
+          "step": "job-result",
+          "at_utc": "2026-11-16T05:54:42",
+          "layout_issues": 0
+        },
+        {
+          "step": "history",
+          "at_utc": "2026-11-16T05:54:42",
+          "layout_issues": 11
+        },
+        {
+          "step": "guide",
+          "at_utc": "2026-11-16T05:54:43",
+          "layout_issues": 0
+        },
+        {
+          "step": "mobile-history",
+          "at_utc": "2026-11-16T05:54:44",
+          "layout_issues": 0
+        },
+        {
+          "step": "mobile-guide",
+          "at_utc": "2026-11-16T05:54:44",
+          "layout_issues": 312
+        },
+        {
+          "step": "mobile-connect",
+          "at_utc": "2026-11-16T05:54:44",
+          "layout_issues": 2
+        }
+      ]
+    },
+    {
+      "workload": "lora",
+      "agent": "same connected PC chosen in the page",
+      "recommendation": {
+        "model": "qwen3-0-6b-mlx",
+        "seconds": 0.1,
+        "evidence": "메모리 실측"
+      },
+      "job": {
+        "status": "완료 · 실행 검증 통과",
+        "seconds_until_result": 64.7,
+        "training_summary": {
+          "keyword_hits": "0/8 -> 8/8",
+          "validation_loss": "4.871 -> 0.036",
+          "scope": "training_facts_memorization"
+        }
+      },
+      "evidence_bundle": {
+        "schema": "evidence-bundle-v2",
+        "checksum": "sha256:2a187cf1667960025321ca4b21bf551fc602066b65b97e6719b9164293c4c426"
+      },
+      "adapter_downloads": [
+        {
+          "file": "adapter_config.json",
+          "bytes": 1360,
+          "sha256": "sha256:a47c4e4b6f09b923ee1a4941067d1b29e19f0339844475884c56a80dcb0920bf"
+        },
+        {
+          "file": "adapters.safetensors",
+          "bytes": 5779075,
+          "sha256": "sha256:fed2fb0137050cceb876f6c754351664d2ccf75863fbdb001448744d18f8d064"
+        }
+      ],
+      "adapter_bytes_match_agent_files": true,
+      "keyboard": {
+        "focus_on_load": "작업 이력 heading",
+        "after_title": {
+          "tag": "INPUT",
+          "label": "기존 작업 식별값"
+        },
+        "reverse_reaches": "가이드"
+      },
+      "steps": [
+        {
+          "step": "connect",
+          "at_utc": "2026-11-16T05:57:59",
+          "layout_issues": 0
+        },
+        {
+          "step": "connected",
+          "at_utc": "2026-11-16T05:57:59"
+        },
+        {
+          "step": "diagnosed",
+          "at_utc": "2026-11-16T05:58:03",
+          "layout_issues": 0
+        },
+        {
+          "step": "experience",
+          "at_utc": "2026-11-16T05:58:03"
+        },
+        {
+          "step": "workload",
+          "at_utc": "2026-11-16T05:58:03"
+        },
+        {
+          "step": "priority",
+          "at_utc": "2026-11-16T05:58:04"
+        },
+        {
+          "step": "review",
+          "at_utc": "2026-11-16T05:58:04",
+          "layout_issues": 0
+        },
+        {
+          "step": "recommendation-start",
+          "at_utc": "2026-11-16T05:58:04"
+        },
+        {
+          "step": "recommendation",
+          "at_utc": "2026-11-16T05:58:04",
+          "layout_issues": 0
+        },
+        {
+          "step": "plan",
+          "at_utc": "2026-11-16T05:58:04",
+          "layout_issues": 0
+        },
+        {
+          "step": "job-ready",
+          "at_utc": "2026-11-16T05:58:04"
+        },
+        {
+          "step": "job-result",
+          "at_utc": "2026-11-16T05:59:09",
+          "layout_issues": 0
+        },
+        {
+          "step": "history",
+          "at_utc": "2026-11-16T05:59:10",
+          "layout_issues": 0
+        },
+        {
+          "step": "guide",
+          "at_utc": "2026-11-16T05:59:11",
+          "layout_issues": 0
+        },
+        {
+          "step": "mobile-history",
+          "at_utc": "2026-11-16T05:59:11",
+          "layout_issues": 0
+        },
+        {
+          "step": "mobile-guide",
+          "at_utc": "2026-11-16T05:59:11",
+          "layout_issues": 0
+        },
+        {
+          "step": "mobile-connect",
+          "at_utc": "2026-11-16T05:59:11",
+          "layout_issues": 0
+        }
+      ]
+    }
+  ],
+  "findings_fixed_during_run": [
+    "Mobile 390px: wizard status text was nowrap, the action bar overflowed to 405px and pushed 다음 off-screen (fixed in b95eb68; rerun shows 0 layout issues).",
+    "LoRA/QLoRA recommendation page showed an active live-search checkbox although training ignores live search (replaced by an explanation in d701abf)."
+  ],
+  "checks": {
+    "layout": "page horizontal overflow, clipped/off-viewport text, unnamed controls (closed <details> and sr-only content excluded)",
+    "final_layout_issues": 0
+  },
+  "not_covered": [
+    "Safari/WebKit and Firefox engines",
+    "screen-reader output (only accessible names and focus order were checked)",
+    "QLoRA and chat mode through the browser (covered by API/E2E evidence elsewhere)"
+  ],
+  "final_build_rerun": {
+    "source_commit": "8cef4df",
+    "workload": "inference",
+    "agent": "already connected PC chosen in the page",
+    "recommendation": {
+      "model": "qwen3-0-6b-mlx",
+      "seconds": 9.4,
+      "evidence": "메모리 실측\n속도 실측\n품질 실측"
+    },
+    "job": {
+      "status": "완료 · 실행 검증 통과",
+      "seconds_until_result": 22.6
+    },
+    "evidence_bundle": {
+      "schema": "evidence-bundle-v2",
+      "checksum": "sha256:2681108c1b7c1337769076a5a17f61ecb2d67b1b6da5f5d942bf511d9ecfb6d9"
+    },
+    "keyboard": {
+      "focus_on_load": "작업 이력 heading",
+      "after_title": {
+        "tag": "INPUT",
+        "label": "기존 작업 식별값"
+      },
+      "reverse_reaches": "가이드"
+    },
+    "layout_issues_total": 0,
+    "guide_viewport_check": "guide page at 1366px and 390px with the failure-code list expanded: no page overflow; mobile uses the stacked list"
+  },
+  "cross_browser": {
+    "how": "Playwright 1.65.2 in a Linux container against the real stack (relay keeps the nginx Host/Origin checks); every <details> expanded before measuring",
+    "engines": {
+      "chromium": "159.0.8154.6",
+      "firefox": "159.0",
+      "webkit": "27.2"
+    },
+    "widths": [
+      1366,
+      390
+    ],
+    "views": {
+      "connect": "host list",
+      "preview": "agent-less manual spec form -> preview recommendation (linux x86_64, 16 GiB)",
+      "job": "history with a real succeeded MLX job selected",
+      "guide": "guide page with the failure-code list open"
+    },
+    "result": "no page overflow and no element outside the viewport except inside a horizontal scroller, all 24 engine/width/view combinations",
+    "bugs_found_and_fixed": [
+      {
+        "where": "preview recommendation and other comparison tables at 390 px (Chromium, WebKit; Firefox unaffected)",
+        "cause": "absolutely positioned sr-only header text escaped .comparison-scroll (not a containing block) and widened the page by ~95 px",
+        "fix": ".comparison-scroll and .guide-scroll get position: relative"
+      },
+      {
+        "where": "job detail with its guide sections expanded at 390 px (all engines)",
+        "cause": "the guide grid column grew to the failure-code table width (856-888 px), page overflow 535 px",
+        "fix": ".guide grid-template-columns: minmax(0, 1fr); the tables scroll inside .guide-scroll"
+      }
+    ],
+    "webkit_console_note": "WebKit logs one CSP 'Refused to apply a stylesheet' per Playwright screenshot; page loads without screenshots log none and the page has only its own stylesheet link",
+    "not_covered": "Safari on macOS/iOS itself (WebKit engine build only), the full install-to-training journey in Firefox/WebKit (run in Chromium)"
+  }
+}

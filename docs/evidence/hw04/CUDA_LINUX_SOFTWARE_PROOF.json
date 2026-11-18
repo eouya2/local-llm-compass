@@ -1,0 +1,1830 @@
+{
+  "schema_version": "cuda-linux-software-proof-v1",
+  "platform": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "python": "3.13.18",
+    "execution": "linux/amd64 container emulated on Apple arm64"
+  },
+  "versions": {
+    "torch": "2.9.1+cu130",
+    "transformers": "5.17.0",
+    "peft": "0.21.2",
+    "bitsandbytes": "0.50.2",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "tokenizers": "0.23.2"
+  },
+  "torch_cuda_version": "13.0",
+  "cuda_available": false,
+  "network": "container --network none; offline local wheels",
+  "software_checks": {
+    "torch_cpu_forward_backward": true,
+    "peft_trainable_parameters_updated": true,
+    "safetensors_adapter_saved": true,
+    "fresh_base_adapter_reload_logits_match": true
+  },
+  "scope": "Actual pinned software bundle compatibility on synthetic tiny Qwen3 CPU tensors only. This is NOT NVIDIA device execution, QLoRA/NF4 validation, production model training, model quality, resource measurement or product consent/job E2E.",
+  "artifact_validation": {
+    "archives": 59,
+    "python_sha256": "sha256:50c774f6674740739f791c05a9177ed03e2fe02abebda9bca3512eb7309b37cc",
+    "wheels": 58,
+    "native_closure_checks": [
+      "linux_native_dependency_closure_verified"
+    ],
+    "source": "Actual product inspect_file_artifact/verify_linux_native_closure/_extract functions, not a replacement validator",
+    "installed_projection": {
+      "id": "cuda-training-runtime-projection-v1",
+      "sources": [
+        {
+          "id": "wheel-0",
+          "checksum": "sha256:97eacca0b73e45cb867dbf8c5d5d4dc32219544300e0c8992c7334dc2ef33cec",
+          "size_bytes": 394295
+        },
+        {
+          "id": "wheel-1",
+          "checksum": "sha256:361ca0950cc7082f53fa69e9328409f40a62c61e57e0a47e1825a08078a58a53",
+          "size_bytes": 5293
+        },
+        {
+          "id": "wheel-2",
+          "checksum": "sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+          "size_bytes": 13427
+        },
+        {
+          "id": "wheel-3",
+          "checksum": "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+          "size_bytes": 134521
+        },
+        {
+          "id": "wheel-4",
+          "checksum": "sha256:55348a9a4a21bfd99cf8c7b32fe67b4030ae5c2a05738e03c1747f65fa6ec283",
+          "size_bytes": 43139553
+        },
+        {
+          "id": "wheel-5",
+          "checksum": "sha256:e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1",
+          "size_bytes": 135082
+        },
+        {
+          "id": "wheel-6",
+          "checksum": "sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+          "size_bytes": 126163
+        },
+        {
+          "id": "wheel-7",
+          "checksum": "sha256:9479aaeb4db20b5a53e3da28493edd24720b66b8a0b84030aa56ccdf243d6857",
+          "size_bytes": 218040
+        },
+        {
+          "id": "wheel-8",
+          "checksum": "sha256:8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+          "size_bytes": 221738
+        },
+        {
+          "id": "wheel-9",
+          "checksum": "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+          "size_bytes": 37515
+        },
+        {
+          "id": "wheel-10",
+          "checksum": "sha256:29dab7c904cd1914a0439c6e1306c12c7497c8bd32290fbe563ebf51ca4b6d6d",
+          "size_bytes": 4292483
+        },
+        {
+          "id": "wheel-11",
+          "checksum": "sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+          "size_bytes": 78784
+        },
+        {
+          "id": "wheel-12",
+          "checksum": "sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+          "size_bytes": 73517
+        },
+        {
+          "id": "wheel-13",
+          "checksum": "sha256:04e434b06e100eddbce9a6e817d72693a7884b10a79bd67ab48080d5c07eb899",
+          "size_bytes": 846435
+        },
+        {
+          "id": "wheel-14",
+          "checksum": "sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+          "size_bytes": 69583
+        },
+        {
+          "id": "wheel-15",
+          "checksum": "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+          "size_bytes": 134899
+        },
+        {
+          "id": "wheel-16",
+          "checksum": "sha256:7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+          "size_bytes": 96951
+        },
+        {
+          "id": "wheel-17",
+          "checksum": "sha256:434139499bb20b502ed3baa1f169e618f924a97e7a777fea1a49446d80106cf6",
+          "size_bytes": 23017
+        },
+        {
+          "id": "wheel-18",
+          "checksum": "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+          "size_bytes": 9979
+        },
+        {
+          "id": "wheel-19",
+          "checksum": "sha256:a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c",
+          "size_bytes": 536198
+        },
+        {
+          "id": "wheel-20",
+          "checksum": "sha256:e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0",
+          "size_bytes": 2142205
+        },
+        {
+          "id": "wheel-21",
+          "checksum": "sha256:6ffa07666f8da0eef81d149934a626d0d95fbd6838432a33e66245423a9062c0",
+          "size_bytes": 16718044
+        },
+        {
+          "id": "wheel-22",
+          "checksum": "sha256:f6723af2e8e2600a11dc384037d90d9bf93070e346c24ef2e8f9001658c99896",
+          "size_bytes": 419392356
+        },
+        {
+          "id": "wheel-23",
+          "checksum": "sha256:417699e216b23d81bc0bbcb7032352f81b9c5372ef73c097a01abb83125a3d09",
+          "size_bytes": 10718148
+        },
+        {
+          "id": "wheel-24",
+          "checksum": "sha256:87e13d186905a35e7c04ad553a2abded0fba22f93b43d02e5da6f6cf73fb4d0a",
+          "size_bytes": 90214268
+        },
+        {
+          "id": "wheel-25",
+          "checksum": "sha256:5b54d12087a1abff81a4cbfa6556876e3afea1fc60da2e0816da374619810c89",
+          "size_bytes": 2242632
+        },
+        {
+          "id": "wheel-26",
+          "checksum": "sha256:2150b4850725d30653ec3e365f0732e3e2e3eb8633cf3bd2d3117628dea8b4f9",
+          "size_bytes": 348571624
+        },
+        {
+          "id": "wheel-27",
+          "checksum": "sha256:9f160b1f018e80bcb0d7c0fa50564b042fa26b13edc1b1ff14b6375a9edd2812",
+          "size_bytes": 214085489
+        },
+        {
+          "id": "wheel-28",
+          "checksum": "sha256:c8f9813eff24d61586699c615e39817e2b4e4f642cace32733c2ab6f663a7eab",
+          "size_bytes": 1223104
+        },
+        {
+          "id": "wheel-29",
+          "checksum": "sha256:1aee33a5da6e1db083fe2b90082def8915f30f3248d5896bcec36a579d941bfc",
+          "size_bytes": 59544258
+        },
+        {
+          "id": "wheel-30",
+          "checksum": "sha256:6f54c2eed5edab54c224dd1852dde80ba76b2b78e6d3ce7344fef5dfc66d16ab",
+          "size_bytes": 193474165
+        },
+        {
+          "id": "wheel-31",
+          "checksum": "sha256:efcf0b01e3a0827c144feff5391456b8a06e9ce63dcd51c0943e32e605251952",
+          "size_bytes": 140247612
+        },
+        {
+          "id": "wheel-32",
+          "checksum": "sha256:25e30a8a7323935d4ad0340b95a0b69926eee755767e8e0b1cf8dd85b197d3fd",
+          "size_bytes": 169884119
+        },
+        {
+          "id": "wheel-33",
+          "checksum": "sha256:b28a524abd8389b76a4a3f133c76a7aaa7005e47fcaa9d9603b90103927a3f93",
+          "size_bytes": 193901479
+        },
+        {
+          "id": "wheel-34",
+          "checksum": "sha256:bc3179be558329ef9687884c6faa27cdc0659bdbc642432ec8cc6cc00d182627",
+          "size_bytes": 40709605
+        },
+        {
+          "id": "wheel-35",
+          "checksum": "sha256:c14d09571697d2e57cb079c8daec88ab1c68cb3586532bfbd4886125a08339b7",
+          "size_bytes": 60390470
+        },
+        {
+          "id": "wheel-36",
+          "checksum": "sha256:cc113127785c96db8a0fe715df92db9788777b4b3d1bd713d42f75969201b5ce",
+          "size_bytes": 147197
+        },
+        {
+          "id": "wheel-37",
+          "checksum": "sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c",
+          "size_bytes": 129956
+        },
+        {
+          "id": "wheel-38",
+          "checksum": "sha256:106ab6077ff72c54d21577f9af5970e34bac7582cb14209f7b2b511e322a4eae",
+          "size_bytes": 835427
+        },
+        {
+          "id": "wheel-39",
+          "checksum": "sha256:076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9",
+          "size_bytes": 155560
+        },
+        {
+          "id": "wheel-40",
+          "checksum": "sha256:3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8",
+          "size_bytes": 494071
+        },
+        {
+          "id": "wheel-41",
+          "checksum": "sha256:fb2bb5b557080da398b866408117d98fe9731a12334afd0cdff221b458cdc5dc",
+          "size_bytes": 2260946
+        },
+        {
+          "id": "wheel-42",
+          "checksum": "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+          "size_bytes": 1250147
+        },
+        {
+          "id": "wheel-43",
+          "checksum": "sha256:0f29edc409a6392443abf94b9cf89ce99889a1dd5376d94316ae5145dfedd5d6",
+          "size_bytes": 801626
+        },
+        {
+          "id": "wheel-44",
+          "checksum": "sha256:32183c31b090e1ee2bbb60898d236addc0029bf04a6def37175c2bb5419dcfb5",
+          "size_bytes": 808929
+        },
+        {
+          "id": "wheel-45",
+          "checksum": "sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+          "size_bytes": 310654
+        },
+        {
+          "id": "wheel-46",
+          "checksum": "sha256:fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774",
+          "size_bytes": 516040
+        },
+        {
+          "id": "wheel-47",
+          "checksum": "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+          "size_bytes": 876263
+        },
+        {
+          "id": "wheel-48",
+          "checksum": "sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+          "size_bytes": 9755
+        },
+        {
+          "id": "wheel-49",
+          "checksum": "sha256:e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+          "size_bytes": 6299353
+        },
+        {
+          "id": "wheel-50",
+          "checksum": "sha256:41c2f84d172449b4dadb9cdc508e3e364076613c35b16e76ecfe47a60d1e3305",
+          "size_bytes": 3386843
+        },
+        {
+          "id": "wheel-51",
+          "checksum": "sha256:bdec3d5e26a472d292ec48d9d56e3feda86f3e60744cb49c92603502ba34d331",
+          "size_bytes": 612632573
+        },
+        {
+          "id": "wheel-52",
+          "checksum": "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+          "size_bytes": 80199
+        },
+        {
+          "id": "wheel-53",
+          "checksum": "sha256:78ec1ce21579b38dfb83950a0658cd119f87212a2fcfdff478096ce9d6c03801",
+          "size_bytes": 12295140
+        },
+        {
+          "id": "wheel-54",
+          "checksum": "sha256:f3f4346b6ebbd4fad18773f5ba839114f4826037c9f2f34e0148894cd5dd3dba",
+          "size_bytes": 170470410
+        },
+        {
+          "id": "wheel-55",
+          "checksum": "sha256:00dbc549c13428bec1be55fe1f4d0fb8c6637a310e4f178ef14abe9534ee7b58",
+          "size_bytes": 121064
+        },
+        {
+          "id": "wheel-56",
+          "checksum": "sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+          "size_bytes": 45571
+        },
+        {
+          "id": "wheel-57",
+          "checksum": "sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+          "size_bytes": 14874
+        }
+      ],
+      "files": [
+        {
+          "path": "bitsandbytes/libbitsandbytes_cpu.so",
+          "before": {
+            "checksum": "sha256:af9faf2914d5492a307892c39769e7340b8b649c214905efc0d1989c8bc9200c",
+            "size_bytes": 63464
+          },
+          "after": {
+            "checksum": "sha256:af9faf2914d5492a307892c39769e7340b8b649c214905efc0d1989c8bc9200c",
+            "size_bytes": 63464
+          }
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_cuda130.so",
+          "before": {
+            "checksum": "sha256:00901675cb2acb8b1d6015cfe2c2571050bf59c7ce1972e6b6717ffc99b2a285",
+            "size_bytes": 3901168
+          },
+          "after": {
+            "checksum": "sha256:0b00a7054e095d9abac450ecae238aefddc3328fbab1de8bb301ea41a66e963a",
+            "size_bytes": 3901168
+          },
+          "operation": "DT_RUNPATH_slot_rewrite",
+          "source_license": {
+            "modified_component_spdx": "MIT",
+            "wheel_id": "wheel-4",
+            "wheel_checksum": "sha256:55348a9a4a21bfd99cf8c7b32fe67b4030ae5c2a05738e03c1747f65fa6ec283",
+            "original_notice_members": [
+              {
+                "path": "bitsandbytes-0.50.2.dist-info/licenses/LICENSE",
+                "checksum": "sha256:52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85",
+                "size_bytes": 1086
+              }
+            ]
+          },
+          "modification_notice": "Private installed derivative: only the bound DT_RUNPATH string slot is shortened and NUL-padded; original source wheel and license notices are unchanged."
+        },
+        {
+          "path": "functorch/_C.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:57855e390785fd05abbdce53dde5f54c2b9b9633ef8437aad0003fcfdd588f46",
+            "size_bytes": 165696
+          },
+          "after": {
+            "checksum": "sha256:de4d18c07a20a21f793babdf1e1dd02c0e56516b3b7f8d9806d2b5af00f13e6e",
+            "size_bytes": 165696
+          },
+          "operation": "DT_RUNPATH_slot_rewrite",
+          "source_license": {
+            "modified_component_spdx": "BSD-3-Clause",
+            "wheel_id": "wheel-51",
+            "wheel_checksum": "sha256:bdec3d5e26a472d292ec48d9d56e3feda86f3e60744cb49c92603502ba34d331",
+            "original_notice_members": [
+              {
+                "path": "torch-2.9.1+cu130.dist-info/licenses/LICENSE",
+                "checksum": "sha256:776e43288ab54330aa1d942737754b0edef0e7a07b62b736b595136ca5ccae88",
+                "size_bytes": 499846
+              },
+              {
+                "path": "torch-2.9.1+cu130.dist-info/licenses/NOTICE",
+                "checksum": "sha256:c2cc7bf0caec7652c2b460a8a470bea1677f241e4ab8e431df34cf17f5a9fec0",
+                "size_bytes": 23632
+              }
+            ]
+          },
+          "modification_notice": "Private installed derivative: only the bound DT_RUNPATH string slot is shortened and NUL-padded; original source wheel and license notices are unchanged."
+        },
+        {
+          "path": "hf_xet/hf_xet.abi3.so",
+          "before": {
+            "checksum": "sha256:b370edad9e013363856697167609e0b6d43f509d79117b6ee4b4a0e192e6c56e",
+            "size_bytes": 11425664
+          },
+          "after": {
+            "checksum": "sha256:b370edad9e013363856697167609e0b6d43f509d79117b6ee4b4a0e192e6c56e",
+            "size_bytes": 11425664
+          }
+        },
+        {
+          "path": "markupsafe/_speedups.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:46affb4bc066cb554d529dc9ea9a0302a0ffb55ddc52ad293dd378fb270be2bd",
+            "size_bytes": 43920
+          },
+          "after": {
+            "checksum": "sha256:46affb4bc066cb554d529dc9ea9a0302a0ffb55ddc52ad293dd378fb270be2bd",
+            "size_bytes": 43920
+          }
+        },
+        {
+          "path": "numpy.libs/libgfortran-83c28eba-468e71e5.so.5.0.0",
+          "before": {
+            "checksum": "sha256:a6a368328d02a5d8a149746f13f6268f8cc9192df5c18777b25c3c9b5ef52160",
+            "size_bytes": 2862249
+          },
+          "after": {
+            "checksum": "sha256:a6a368328d02a5d8a149746f13f6268f8cc9192df5c18777b25c3c9b5ef52160",
+            "size_bytes": 2862249
+          }
+        },
+        {
+          "path": "numpy.libs/libquadmath-2284e583-a9307bba.so.0.0.0",
+          "before": {
+            "checksum": "sha256:6bc3069003caec1f075be3c51ae8355332f081fa9465910c4b5724e7fe7d8ad4",
+            "size_bytes": 275553
+          },
+          "after": {
+            "checksum": "sha256:6bc3069003caec1f075be3c51ae8355332f081fa9465910c4b5724e7fe7d8ad4",
+            "size_bytes": 275553
+          }
+        },
+        {
+          "path": "numpy.libs/libscipy_openblas64_-f48b354e.so",
+          "before": {
+            "checksum": "sha256:432e1c1739731468ba305771af96773939e43016643e2d630f58cb45b6670e96",
+            "size_bytes": 24325657
+          },
+          "after": {
+            "checksum": "sha256:432e1c1739731468ba305771af96773939e43016643e2d630f58cb45b6670e96",
+            "size_bytes": 24325657
+          }
+        },
+        {
+          "path": "numpy/_core/_multiarray_tests.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:1356878f9ef15f62174af09a30be36c8048bfdd49fbff0b9df828d0f9eff2fa0",
+            "size_bytes": 146776
+          },
+          "after": {
+            "checksum": "sha256:1356878f9ef15f62174af09a30be36c8048bfdd49fbff0b9df828d0f9eff2fa0",
+            "size_bytes": 146776
+          }
+        },
+        {
+          "path": "numpy/_core/_multiarray_umath.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:405abe5c8f52c1d15b71bafbd155693237b6e1742bc598638b7fc0626bcc1576",
+            "size_bytes": 10633113
+          },
+          "after": {
+            "checksum": "sha256:405abe5c8f52c1d15b71bafbd155693237b6e1742bc598638b7fc0626bcc1576",
+            "size_bytes": 10633113
+          }
+        },
+        {
+          "path": "numpy/_core/_operand_flag_tests.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:4e2d3b29ee6d7920ebda8f4facf18c4c240c0dafb618d9921a388d37d58df31d",
+            "size_bytes": 16800
+          },
+          "after": {
+            "checksum": "sha256:4e2d3b29ee6d7920ebda8f4facf18c4c240c0dafb618d9921a388d37d58df31d",
+            "size_bytes": 16800
+          }
+        },
+        {
+          "path": "numpy/_core/_rational_tests.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:e47d9ec683d4ef02549244eddb688740c73d191981930ed439ecee63bfd65990",
+            "size_bytes": 65848
+          },
+          "after": {
+            "checksum": "sha256:e47d9ec683d4ef02549244eddb688740c73d191981930ed439ecee63bfd65990",
+            "size_bytes": 65848
+          }
+        },
+        {
+          "path": "numpy/_core/_simd.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:e64b6191bb182af06f03e3e7102b4165aa3c35c0e9ef3d94b79ba28bd378765b",
+            "size_bytes": 1506088
+          },
+          "after": {
+            "checksum": "sha256:e64b6191bb182af06f03e3e7102b4165aa3c35c0e9ef3d94b79ba28bd378765b",
+            "size_bytes": 1506088
+          }
+        },
+        {
+          "path": "numpy/_core/_struct_ufunc_tests.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:9db6dd6dd5c3ef59ed0428e8195e05edb792ba9c2dea64b683c6511c9839c775",
+            "size_bytes": 16928
+          },
+          "after": {
+            "checksum": "sha256:9db6dd6dd5c3ef59ed0428e8195e05edb792ba9c2dea64b683c6511c9839c775",
+            "size_bytes": 16928
+          }
+        },
+        {
+          "path": "numpy/_core/_umath_tests.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:fed2c94267e9dea0c7364733314a75c1a8b12b7cd9d6ec68ffeed98de2346c3a",
+            "size_bytes": 50344
+          },
+          "after": {
+            "checksum": "sha256:fed2c94267e9dea0c7364733314a75c1a8b12b7cd9d6ec68ffeed98de2346c3a",
+            "size_bytes": 50344
+          }
+        },
+        {
+          "path": "numpy/fft/_pocketfft_umath.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:37eea6cf4de15ba3cc9487e704bbd306de65bf804310b1067f1b11d1e50a9de8",
+            "size_bytes": 539312
+          },
+          "after": {
+            "checksum": "sha256:37eea6cf4de15ba3cc9487e704bbd306de65bf804310b1067f1b11d1e50a9de8",
+            "size_bytes": 539312
+          }
+        },
+        {
+          "path": "numpy/linalg/_umath_linalg.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:f15d9f7f32bd87fc0082e3d4eb46304b0fafbfd27bae712811c0bae20cf3d563",
+            "size_bytes": 235897
+          },
+          "after": {
+            "checksum": "sha256:f15d9f7f32bd87fc0082e3d4eb46304b0fafbfd27bae712811c0bae20cf3d563",
+            "size_bytes": 235897
+          }
+        },
+        {
+          "path": "numpy/linalg/lapack_lite.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:32b56703f2639f07073eec950a5dbe0ccd397ece5c1d82f7cc2505166b019699",
+            "size_bytes": 29985
+          },
+          "after": {
+            "checksum": "sha256:32b56703f2639f07073eec950a5dbe0ccd397ece5c1d82f7cc2505166b019699",
+            "size_bytes": 29985
+          }
+        },
+        {
+          "path": "numpy/random/_bounded_integers.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:45ef8d6c1a65f9bf287190e2c0f5297ec6dfed9411ff942789fb27f82d5dfa05",
+            "size_bytes": 316800
+          },
+          "after": {
+            "checksum": "sha256:45ef8d6c1a65f9bf287190e2c0f5297ec6dfed9411ff942789fb27f82d5dfa05",
+            "size_bytes": 316800
+          }
+        },
+        {
+          "path": "numpy/random/_common.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:2b01ada16f10eafd2ed578d1fd1cf637d476120f224d3846c882529f00b30892",
+            "size_bytes": 258824
+          },
+          "after": {
+            "checksum": "sha256:2b01ada16f10eafd2ed578d1fd1cf637d476120f224d3846c882529f00b30892",
+            "size_bytes": 258824
+          }
+        },
+        {
+          "path": "numpy/random/_generator.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:2a6dcb8d65ff603c7943b642e04a37356774a96dc32de3dc8b59171938408391",
+            "size_bytes": 845872
+          },
+          "after": {
+            "checksum": "sha256:2a6dcb8d65ff603c7943b642e04a37356774a96dc32de3dc8b59171938408391",
+            "size_bytes": 845872
+          }
+        },
+        {
+          "path": "numpy/random/_mt19937.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:8a6b3ec2095ac4cc0c52655f41e1e3e76f5c3da891a3dfe2d4729897d012da9a",
+            "size_bytes": 139160
+          },
+          "after": {
+            "checksum": "sha256:8a6b3ec2095ac4cc0c52655f41e1e3e76f5c3da891a3dfe2d4729897d012da9a",
+            "size_bytes": 139160
+          }
+        },
+        {
+          "path": "numpy/random/_pcg64.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:1573dafacd3740c81255c3b22c9bb1cfe3cbe6d904f77801382ec19b2af74fc2",
+            "size_bytes": 155200
+          },
+          "after": {
+            "checksum": "sha256:1573dafacd3740c81255c3b22c9bb1cfe3cbe6d904f77801382ec19b2af74fc2",
+            "size_bytes": 155200
+          }
+        },
+        {
+          "path": "numpy/random/_philox.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:a1c1c7f655cfbd4ed4f6fa1c8fad23da50dcaec0e192e9e9b012c47be23516ed",
+            "size_bytes": 131096
+          },
+          "after": {
+            "checksum": "sha256:a1c1c7f655cfbd4ed4f6fa1c8fad23da50dcaec0e192e9e9b012c47be23516ed",
+            "size_bytes": 131096
+          }
+        },
+        {
+          "path": "numpy/random/_sfc64.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:d8f2aa1f3e52abee15858e6bbad2b1acdf92888d3f0e83c1a30552e7d366cb86",
+            "size_bytes": 96200
+          },
+          "after": {
+            "checksum": "sha256:d8f2aa1f3e52abee15858e6bbad2b1acdf92888d3f0e83c1a30552e7d366cb86",
+            "size_bytes": 96200
+          }
+        },
+        {
+          "path": "numpy/random/bit_generator.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:30b89d04a78a753a0ff494324638e633e8b6111ab258123e4288114acaacefea",
+            "size_bytes": 241128
+          },
+          "after": {
+            "checksum": "sha256:30b89d04a78a753a0ff494324638e633e8b6111ab258123e4288114acaacefea",
+            "size_bytes": 241128
+          }
+        },
+        {
+          "path": "numpy/random/mtrand.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:05fa55a19653596f138a172b03f4846ea6f85c96696ebf7a635564dc9e792f28",
+            "size_bytes": 670616
+          },
+          "after": {
+            "checksum": "sha256:05fa55a19653596f138a172b03f4846ea6f85c96696ebf7a635564dc9e792f28",
+            "size_bytes": 670616
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcheckpoint.so",
+          "before": {
+            "checksum": "sha256:5ef638ea2a98c51a47ae1142da35d5625f6861a7b909687167b77a91f68a0cbf",
+            "size_bytes": 1382856
+          },
+          "after": {
+            "checksum": "sha256:5ef638ea2a98c51a47ae1142da35d5625f6861a7b909687167b77a91f68a0cbf",
+            "size_bytes": 1382856
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcublas.so.13",
+          "before": {
+            "checksum": "sha256:ea443b3d282af9c82e16be974860b5ba993020bbe98988a7be201bf0c0215e88",
+            "size_bytes": 52941016
+          },
+          "after": {
+            "checksum": "sha256:ea443b3d282af9c82e16be974860b5ba993020bbe98988a7be201bf0c0215e88",
+            "size_bytes": 52941016
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcublasLt.so.13",
+          "before": {
+            "checksum": "sha256:c92c4c24c257d638a61130f8a5f7f31eb6d6262c24f8e19816ff56b58b73a857",
+            "size_bytes": 538836848
+          },
+          "after": {
+            "checksum": "sha256:c92c4c24c257d638a61130f8a5f7f31eb6d6262c24f8e19816ff56b58b73a857",
+            "size_bytes": 538836848
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcudart.so.13",
+          "before": {
+            "checksum": "sha256:6876f4841bdbe30b187dcf8d7a7d2d6579bf12a36eeb430c7b28484ccdeed89a",
+            "size_bytes": 704288
+          },
+          "after": {
+            "checksum": "sha256:6876f4841bdbe30b187dcf8d7a7d2d6579bf12a36eeb430c7b28484ccdeed89a",
+            "size_bytes": 704288
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcufft.so.12",
+          "before": {
+            "checksum": "sha256:72439bb4349b6ec7412873a6beb7067510652daf791ef81694f19e2283acb32c",
+            "size_bytes": 286542352
+          },
+          "after": {
+            "checksum": "sha256:72439bb4349b6ec7412873a6beb7067510652daf791ef81694f19e2283acb32c",
+            "size_bytes": 286542352
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcufftw.so.12",
+          "before": {
+            "checksum": "sha256:33ecbb4cdc91b9279ffd711b016bfd82f58e88d72b301675fb883dbb6f5cc0c4",
+            "size_bytes": 991704
+          },
+          "after": {
+            "checksum": "sha256:33ecbb4cdc91b9279ffd711b016bfd82f58e88d72b301675fb883dbb6f5cc0c4",
+            "size_bytes": 991704
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcufile.so.0",
+          "before": {
+            "checksum": "sha256:a10884db4ee51712f9c42fc66f3960f57a2afb444691c5b968a940e125a352f5",
+            "size_bytes": 3170800
+          },
+          "after": {
+            "checksum": "sha256:a10884db4ee51712f9c42fc66f3960f57a2afb444691c5b968a940e125a352f5",
+            "size_bytes": 3170800
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcupti.so.13",
+          "before": {
+            "checksum": "sha256:729d5727ce66739ade56ad2674aafd49f4124e9d5a055ae3af74fa8d6ec31fb6",
+            "size_bytes": 4156304
+          },
+          "after": {
+            "checksum": "sha256:729d5727ce66739ade56ad2674aafd49f4124e9d5a055ae3af74fa8d6ec31fb6",
+            "size_bytes": 4156304
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcurand.so.10",
+          "before": {
+            "checksum": "sha256:b53732a66b302b11926e00f762e2c2ba67058347ff93cf4ae709de45e93e06da",
+            "size_bytes": 132698328
+          },
+          "after": {
+            "checksum": "sha256:b53732a66b302b11926e00f762e2c2ba67058347ff93cf4ae709de45e93e06da",
+            "size_bytes": 132698328
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcusolver.so.12",
+          "before": {
+            "checksum": "sha256:eb49632264066a1497bc09aecacb900929550a5baaaf4f1351d9b555fdc6a180",
+            "size_bytes": 137006536
+          },
+          "after": {
+            "checksum": "sha256:eb49632264066a1497bc09aecacb900929550a5baaaf4f1351d9b555fdc6a180",
+            "size_bytes": 137006536
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcusolverMg.so.12",
+          "before": {
+            "checksum": "sha256:694bc64edc9c5491cfacfd8d4132c415d81deb4ef27bca0924bf3e6d313fd0fe",
+            "size_bytes": 100483432
+          },
+          "after": {
+            "checksum": "sha256:694bc64edc9c5491cfacfd8d4132c415d81deb4ef27bca0924bf3e6d313fd0fe",
+            "size_bytes": 100483432
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libcusparse.so.12",
+          "before": {
+            "checksum": "sha256:faf92a21d4c2805b7da99e7b0dc1af55272522504c1fd768f3ac330b54ec73e5",
+            "size_bytes": 156214040
+          },
+          "after": {
+            "checksum": "sha256:faf92a21d4c2805b7da99e7b0dc1af55272522504c1fd768f3ac330b54ec73e5",
+            "size_bytes": 156214040
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvJitLink.so.13",
+          "before": {
+            "checksum": "sha256:8b56de439f60292ca674bfcf2eed447d3bb72bc7103a7fb4e841b679451141b4",
+            "size_bytes": 98802640
+          },
+          "after": {
+            "checksum": "sha256:8b56de439f60292ca674bfcf2eed447d3bb72bc7103a7fb4e841b679451141b4",
+            "size_bytes": 98802640
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvblas.so.13",
+          "before": {
+            "checksum": "sha256:9767a962a4c9ae63778b533ca0233b452d7c50474b5462df88692d05b0b8a941",
+            "size_bytes": 733408
+          },
+          "after": {
+            "checksum": "sha256:9767a962a4c9ae63778b533ca0233b452d7c50474b5462df88692d05b0b8a941",
+            "size_bytes": 733408
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvperf_host.so",
+          "before": {
+            "checksum": "sha256:ca1fb56cf9375ccd26d5af013ce5656ee2ee2e4de5b05828316c3e7bed6c7350",
+            "size_bytes": 32405040
+          },
+          "after": {
+            "checksum": "sha256:ca1fb56cf9375ccd26d5af013ce5656ee2ee2e4de5b05828316c3e7bed6c7350",
+            "size_bytes": 32405040
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvperf_target.so",
+          "before": {
+            "checksum": "sha256:a3334f3f09a253d52d7d5915d39ac0fd1d19560956c2511d213436f2a027d137",
+            "size_bytes": 5304944
+          },
+          "after": {
+            "checksum": "sha256:a3334f3f09a253d52d7d5915d39ac0fd1d19560956c2511d213436f2a027d137",
+            "size_bytes": 5304944
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvrtc-builtins.alt.so.13.0",
+          "before": {
+            "checksum": "sha256:617d4a6d33ab2507ab7da46a58f4bfaa0ca70acdfabd873dfff2f59ea85cb23a",
+            "size_bytes": 4372424
+          },
+          "after": {
+            "checksum": "sha256:617d4a6d33ab2507ab7da46a58f4bfaa0ca70acdfabd873dfff2f59ea85cb23a",
+            "size_bytes": 4372424
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+          "before": {
+            "checksum": "sha256:4bb65f4169e73471d05d48db1cf670515d8031d483862c8238bef90e4962230b",
+            "size_bytes": 4380616
+          },
+          "after": {
+            "checksum": "sha256:4bb65f4169e73471d05d48db1cf670515d8031d483862c8238bef90e4962230b",
+            "size_bytes": 4380616
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvrtc.alt.so.13",
+          "before": {
+            "checksum": "sha256:7325b60377906c30db03f029f95cc71c1fbe1dd70bf26e8938eb8246fd688f5c",
+            "size_bytes": 109813296
+          },
+          "after": {
+            "checksum": "sha256:7325b60377906c30db03f029f95cc71c1fbe1dd70bf26e8938eb8246fd688f5c",
+            "size_bytes": 109813296
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvrtc.so.13",
+          "before": {
+            "checksum": "sha256:fd8dab022196d0a763a756b1bdc2b31767a63c9c6e774cad9ef77bad55328559",
+            "size_bytes": 109329872
+          },
+          "after": {
+            "checksum": "sha256:fd8dab022196d0a763a756b1bdc2b31767a63c9c6e774cad9ef77bad55328559",
+            "size_bytes": 109329872
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libnvtx3interop.so.1",
+          "before": {
+            "checksum": "sha256:2685ae55fdcdbb63fb7eef60b74f340f651f0548c5fb8c5cf254adace21a02d1",
+            "size_bytes": 40160
+          },
+          "after": {
+            "checksum": "sha256:2685ae55fdcdbb63fb7eef60b74f340f651f0548c5fb8c5cf254adace21a02d1",
+            "size_bytes": 40160
+          }
+        },
+        {
+          "path": "nvidia/cu13/lib/libpcsamplingutil.so",
+          "before": {
+            "checksum": "sha256:87746cacc10424695e1878c08adf8ee69db1ea3b955a033dc11a055560495623",
+            "size_bytes": 703904
+          },
+          "after": {
+            "checksum": "sha256:87746cacc10424695e1878c08adf8ee69db1ea3b955a033dc11a055560495623",
+            "size_bytes": 703904
+          }
+        },
+        {
+          "path": "nvidia/cudnn/lib/libcudnn.so.9",
+          "before": {
+            "checksum": "sha256:9f256797fa7919d04487ba825e6ad15a3488414fc17045c053f80bae5052b6b1",
+            "size_bytes": 125136
+          },
+          "after": {
+            "checksum": "sha256:9f256797fa7919d04487ba825e6ad15a3488414fc17045c053f80bae5052b6b1",
+            "size_bytes": 125136
+          }
+        },
+        {
+          "path": "nvidia/cudnn/lib/libcudnn_adv.so.9",
+          "before": {
+            "checksum": "sha256:660ddc2125afe26192969e210fc5fed7927b0f25e5fbc9a6440f2cddebe72dd7",
+            "size_bytes": 107070704
+          },
+          "after": {
+            "checksum": "sha256:660ddc2125afe26192969e210fc5fed7927b0f25e5fbc9a6440f2cddebe72dd7",
+            "size_bytes": 107070704
+          }
+        },
+        {
+          "path": "nvidia/cudnn/lib/libcudnn_cnn.so.9",
+          "before": {
+            "checksum": "sha256:73fffc852ff5807898906d7a755bf017e8a4dc88185daa28eb9329364ffc75dd",
+            "size_bytes": 4204088
+          },
+          "after": {
+            "checksum": "sha256:73fffc852ff5807898906d7a755bf017e8a4dc88185daa28eb9329364ffc75dd",
+            "size_bytes": 4204088
+          }
+        },
+        {
+          "path": "nvidia/cudnn/lib/libcudnn_engines_precompiled.so.9",
+          "before": {
+            "checksum": "sha256:b954212dd8334a891379052bf4a2cd7ea6fafadd4c6da3255d74c074241816a6",
+            "size_bytes": 232810824
+          },
+          "after": {
+            "checksum": "sha256:b954212dd8334a891379052bf4a2cd7ea6fafadd4c6da3255d74c074241816a6",
+            "size_bytes": 232810824
+          }
+        },
+        {
+          "path": "nvidia/cudnn/lib/libcudnn_engines_runtime_compiled.so.9",
+          "before": {
+            "checksum": "sha256:c7f8f69783a186851da9074b34de73862d78fef329466cbacae57ce8f6fe50f5",
+            "size_bytes": 27289584
+          },
+          "after": {
+            "checksum": "sha256:c7f8f69783a186851da9074b34de73862d78fef329466cbacae57ce8f6fe50f5",
+            "size_bytes": 27289584
+          }
+        },
+        {
+          "path": "nvidia/cudnn/lib/libcudnn_graph.so.9",
+          "before": {
+            "checksum": "sha256:cd6a40481699fa25464c1f995089df281f6ffc467ffff8c9f1e8e2e899d88712",
+            "size_bytes": 4450328
+          },
+          "after": {
+            "checksum": "sha256:cd6a40481699fa25464c1f995089df281f6ffc467ffff8c9f1e8e2e899d88712",
+            "size_bytes": 4450328
+          }
+        },
+        {
+          "path": "nvidia/cudnn/lib/libcudnn_heuristic.so.9",
+          "before": {
+            "checksum": "sha256:05c33c8bf2548288b84a95f83e8341e9c2272d2bb28d1c8926c66b6c086afa18",
+            "size_bytes": 54532480
+          },
+          "after": {
+            "checksum": "sha256:05c33c8bf2548288b84a95f83e8341e9c2272d2bb28d1c8926c66b6c086afa18",
+            "size_bytes": 54532480
+          }
+        },
+        {
+          "path": "nvidia/cudnn/lib/libcudnn_ops.so.9",
+          "before": {
+            "checksum": "sha256:b178c4e1d0ac1758641da88bf212d76904accd1c9fa8139f472ed8377bcd50ca",
+            "size_bytes": 37758648
+          },
+          "after": {
+            "checksum": "sha256:b178c4e1d0ac1758641da88bf212d76904accd1c9fa8139f472ed8377bcd50ca",
+            "size_bytes": 37758648
+          }
+        },
+        {
+          "path": "nvidia/cusparselt/lib/libcusparseLt.so.0",
+          "before": {
+            "checksum": "sha256:31d5cecfeca7e52228779a5b2ba3e42f01b24319a8c4e14f6cfc44b4302625eb",
+            "size_bytes": 233613145
+          },
+          "after": {
+            "checksum": "sha256:31d5cecfeca7e52228779a5b2ba3e42f01b24319a8c4e14f6cfc44b4302625eb",
+            "size_bytes": 233613145
+          },
+          "operation": "unchanged_binary_empty_cwd_policy",
+          "cwd_policy": "private-empty-owner-0500-v1"
+        },
+        {
+          "path": "nvidia/nccl/lib/libnccl.so.2",
+          "before": {
+            "checksum": "sha256:51c81bed3832ebf251d26f9366dac57d5ce3e5b4b1cf8dc29e7d60d665213db4",
+            "size_bytes": 210652104
+          },
+          "after": {
+            "checksum": "sha256:51c81bed3832ebf251d26f9366dac57d5ce3e5b4b1cf8dc29e7d60d665213db4",
+            "size_bytes": 210652104
+          }
+        },
+        {
+          "path": "nvidia/nvshmem/lib/libnvshmem_host.so.3",
+          "before": {
+            "checksum": "sha256:881dc41896165844ee02d29fb112c20f3ea66833b38f17efaf4f3b3e29d7c598",
+            "size_bytes": 41298696
+          },
+          "after": {
+            "checksum": "sha256:881dc41896165844ee02d29fb112c20f3ea66833b38f17efaf4f3b3e29d7c598",
+            "size_bytes": 41298696
+          }
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_bootstrap_pmi.so.3",
+          "before": {
+            "checksum": "sha256:6a36f8359bafce06f795adc5a26f135fc605b0f8a7638123a0fe199ade7282de",
+            "size_bytes": 39456
+          },
+          "after": {
+            "checksum": "sha256:6a36f8359bafce06f795adc5a26f135fc605b0f8a7638123a0fe199ade7282de",
+            "size_bytes": 39456
+          }
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_bootstrap_pmi2.so.3",
+          "before": {
+            "checksum": "sha256:d557779ea58feca4e841968ff2921e6836160b30bf249469061c72e25798233f",
+            "size_bytes": 54112
+          },
+          "after": {
+            "checksum": "sha256:d557779ea58feca4e841968ff2921e6836160b30bf249469061c72e25798233f",
+            "size_bytes": 54112
+          }
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_bootstrap_uid.so.3",
+          "before": {
+            "checksum": "sha256:1a1681008a28e1b9806bc4bad20d7663d7c2d256ff3864a602298906c4560580",
+            "size_bytes": 73704
+          },
+          "after": {
+            "checksum": "sha256:1a1681008a28e1b9806bc4bad20d7663d7c2d256ff3864a602298906c4560580",
+            "size_bytes": 73704
+          }
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_transport_ibrc.so.3",
+          "before": {
+            "checksum": "sha256:cf8345e130e57442b7ff0d7525c0a287c0f1e6f104428af11e86c282730b0041",
+            "size_bytes": 1038144
+          },
+          "after": {
+            "checksum": "sha256:cf8345e130e57442b7ff0d7525c0a287c0f1e6f104428af11e86c282730b0041",
+            "size_bytes": 1038144
+          }
+        },
+        {
+          "path": "psutil/_psutil_linux.abi3.so",
+          "before": {
+            "checksum": "sha256:8085c743a77f6059be6d18d54317ccce2e715425bb5f15aa8835770463d6b9fd",
+            "size_bytes": 150904
+          },
+          "after": {
+            "checksum": "sha256:8085c743a77f6059be6d18d54317ccce2e715425bb5f15aa8835770463d6b9fd",
+            "size_bytes": 150904
+          }
+        },
+        {
+          "path": "pydantic_core/_pydantic_core.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:409c007b2b6931519f4147e39d5d1e0c56246f982fb940d8cf7363565c55eb21",
+            "size_bytes": 5038216
+          },
+          "after": {
+            "checksum": "sha256:409c007b2b6931519f4147e39d5d1e0c56246f982fb940d8cf7363565c55eb21",
+            "size_bytes": 5038216
+          }
+        },
+        {
+          "path": "regex/_regex.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:b4f177eb7634c1b1a6ea052762a810e5fcbc1384eb2808766901a0e8e9368f4a",
+            "size_bytes": 2597464
+          },
+          "after": {
+            "checksum": "sha256:b4f177eb7634c1b1a6ea052762a810e5fcbc1384eb2808766901a0e8e9368f4a",
+            "size_bytes": 2597464
+          }
+        },
+        {
+          "path": "safetensors/_safetensors_rust.abi3.so",
+          "before": {
+            "checksum": "sha256:e6f17a9e9846bc2bc4ad94cc5431746b59785de3d2681ef2666e8890ae192dfb",
+            "size_bytes": 1223000
+          },
+          "after": {
+            "checksum": "sha256:e6f17a9e9846bc2bc4ad94cc5431746b59785de3d2681ef2666e8890ae192dfb",
+            "size_bytes": 1223000
+          }
+        },
+        {
+          "path": "tokenizers/tokenizers.abi3.so",
+          "before": {
+            "checksum": "sha256:7c4ddf7ad4251a646d324151b4d698da59531fdd892ea3abd24a6f323fcb1d6b",
+            "size_bytes": 11317624
+          },
+          "after": {
+            "checksum": "sha256:7c4ddf7ad4251a646d324151b4d698da59531fdd892ea3abd24a6f323fcb1d6b",
+            "size_bytes": 11317624
+          }
+        },
+        {
+          "path": "torch/_C.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:f921467971f13f832bc563bd98f9655a411598ccb409e3aaf672f740897cc155",
+            "size_bytes": 25185
+          },
+          "after": {
+            "checksum": "sha256:f921467971f13f832bc563bd98f9655a411598ccb409e3aaf672f740897cc155",
+            "size_bytes": 25185
+          }
+        },
+        {
+          "path": "torch/bin/protoc",
+          "before": {
+            "checksum": "sha256:ae97a0c26f9f7f15c0bce489e240dfb3c092d85e679840c40a9dc072e3291c35",
+            "size_bytes": 5285920
+          },
+          "after": {
+            "checksum": "sha256:ae97a0c26f9f7f15c0bce489e240dfb3c092d85e679840c40a9dc072e3291c35",
+            "size_bytes": 5285920
+          }
+        },
+        {
+          "path": "torch/bin/protoc-3.13.0.0",
+          "before": {
+            "checksum": "sha256:ae97a0c26f9f7f15c0bce489e240dfb3c092d85e679840c40a9dc072e3291c35",
+            "size_bytes": 5285920
+          },
+          "after": {
+            "checksum": "sha256:ae97a0c26f9f7f15c0bce489e240dfb3c092d85e679840c40a9dc072e3291c35",
+            "size_bytes": 5285920
+          }
+        },
+        {
+          "path": "torch/bin/torch_shm_manager",
+          "before": {
+            "checksum": "sha256:76c4db9b68fa893f29ed8a16bbaed28c51acf1ea51e5fa748b5f0ffdf7f63ec0",
+            "size_bytes": 49104
+          },
+          "after": {
+            "checksum": "sha256:76c4db9b68fa893f29ed8a16bbaed28c51acf1ea51e5fa748b5f0ffdf7f63ec0",
+            "size_bytes": 49104
+          }
+        },
+        {
+          "path": "torch/lib/libc10.so",
+          "before": {
+            "checksum": "sha256:43e477f6e68b6a7763099108e25ccde3ed7adf87815b09893f7dbb7e5a26c824",
+            "size_bytes": 1457441
+          },
+          "after": {
+            "checksum": "sha256:43e477f6e68b6a7763099108e25ccde3ed7adf87815b09893f7dbb7e5a26c824",
+            "size_bytes": 1457441
+          }
+        },
+        {
+          "path": "torch/lib/libc10_cuda.so",
+          "before": {
+            "checksum": "sha256:b12958a293af36805f2654231a617a12d86e026f981728529f79854a62436994",
+            "size_bytes": 696801
+          },
+          "after": {
+            "checksum": "sha256:b12958a293af36805f2654231a617a12d86e026f981728529f79854a62436994",
+            "size_bytes": 696801
+          }
+        },
+        {
+          "path": "torch/lib/libcaffe2_nvrtc.so",
+          "before": {
+            "checksum": "sha256:af3399bf0d855ccddafa3469717757d5ab122a33ec5b1c024aedc974ccc28b2c",
+            "size_bytes": 27017
+          },
+          "after": {
+            "checksum": "sha256:af3399bf0d855ccddafa3469717757d5ab122a33ec5b1c024aedc974ccc28b2c",
+            "size_bytes": 27017
+          }
+        },
+        {
+          "path": "torch/lib/libgomp.so.1",
+          "before": {
+            "checksum": "sha256:e28fb2896a3d612b46a27d7f8ef840d34c9efbc29b70a044c42095fb94856890",
+            "size_bytes": 254009
+          },
+          "after": {
+            "checksum": "sha256:e28fb2896a3d612b46a27d7f8ef840d34c9efbc29b70a044c42095fb94856890",
+            "size_bytes": 254009
+          }
+        },
+        {
+          "path": "torch/lib/libshm.so",
+          "before": {
+            "checksum": "sha256:43f1b75de45d32bb1f0dc9af601e51de15e504915c430f1c724818c08848b282",
+            "size_bytes": 48873
+          },
+          "after": {
+            "checksum": "sha256:43f1b75de45d32bb1f0dc9af601e51de15e504915c430f1c724818c08848b282",
+            "size_bytes": 48873
+          }
+        },
+        {
+          "path": "torch/lib/libtorch.so",
+          "before": {
+            "checksum": "sha256:c1840a555e30043ef02c02ee22b21d0687342a3ce82bc971ef2280520c20cd22",
+            "size_bytes": 343121
+          },
+          "after": {
+            "checksum": "sha256:c1840a555e30043ef02c02ee22b21d0687342a3ce82bc971ef2280520c20cd22",
+            "size_bytes": 343121
+          }
+        },
+        {
+          "path": "torch/lib/libtorch_cpu.so",
+          "before": {
+            "checksum": "sha256:92707ae255d57ad844056b162024c1e15919b20203dabd934dca3f60484d7e80",
+            "size_bytes": 436938625
+          },
+          "after": {
+            "checksum": "sha256:92707ae255d57ad844056b162024c1e15919b20203dabd934dca3f60484d7e80",
+            "size_bytes": 436938625
+          }
+        },
+        {
+          "path": "torch/lib/libtorch_cuda.so",
+          "before": {
+            "checksum": "sha256:41507a43baeb71c27aad6af3d52aa29ddd76778a420471600da0c2723d75d75a",
+            "size_bytes": 547757673
+          },
+          "after": {
+            "checksum": "sha256:41507a43baeb71c27aad6af3d52aa29ddd76778a420471600da0c2723d75d75a",
+            "size_bytes": 547757673
+          }
+        },
+        {
+          "path": "torch/lib/libtorch_cuda_linalg.so",
+          "before": {
+            "checksum": "sha256:795af802ce9eddbb7cbea8be2c646fa709acefd1eb59103a91b3225bd7e29a2e",
+            "size_bytes": 60611713
+          },
+          "after": {
+            "checksum": "sha256:795af802ce9eddbb7cbea8be2c646fa709acefd1eb59103a91b3225bd7e29a2e",
+            "size_bytes": 60611713
+          }
+        },
+        {
+          "path": "torch/lib/libtorch_global_deps.so",
+          "before": {
+            "checksum": "sha256:22e580920a618c7c45e2aae16752f0bdfb23ae9a31150ae8f4066bbe8020e104",
+            "size_bytes": 17017
+          },
+          "after": {
+            "checksum": "sha256:22e580920a618c7c45e2aae16752f0bdfb23ae9a31150ae8f4066bbe8020e104",
+            "size_bytes": 17017
+          }
+        },
+        {
+          "path": "torch/lib/libtorch_nvshmem.so",
+          "before": {
+            "checksum": "sha256:9685fed5975f0d68144ca9e6b5873e60ebd39b0fd5d154aac1172a03183b037f",
+            "size_bytes": 4949321
+          },
+          "after": {
+            "checksum": "sha256:9685fed5975f0d68144ca9e6b5873e60ebd39b0fd5d154aac1172a03183b037f",
+            "size_bytes": 4949321
+          }
+        },
+        {
+          "path": "torch/lib/libtorch_python.so",
+          "before": {
+            "checksum": "sha256:37c2a061acb5a00aff46e979fdc4ed6937022fb175ba576ff9e5b0dbc833c24f",
+            "size_bytes": 31583121
+          },
+          "after": {
+            "checksum": "sha256:37c2a061acb5a00aff46e979fdc4ed6937022fb175ba576ff9e5b0dbc833c24f",
+            "size_bytes": 31583121
+          }
+        },
+        {
+          "path": "triton/FileCheck",
+          "before": {
+            "checksum": "sha256:71f9d3f60458a4d82ee20cc4bf6b3ba1f3a908ec89cb8cb9c08fb9c53881dc05",
+            "size_bytes": 1087840
+          },
+          "after": {
+            "checksum": "sha256:71f9d3f60458a4d82ee20cc4bf6b3ba1f3a908ec89cb8cb9c08fb9c53881dc05",
+            "size_bytes": 1087840
+          }
+        },
+        {
+          "path": "triton/_C/libproton.so",
+          "before": {
+            "checksum": "sha256:6a15bc5267d1483e94d4262be752d6974ba55bb5f15813f43a59f917b28208f1",
+            "size_bytes": 18460480
+          },
+          "after": {
+            "checksum": "sha256:6a15bc5267d1483e94d4262be752d6974ba55bb5f15813f43a59f917b28208f1",
+            "size_bytes": 18460480
+          }
+        },
+        {
+          "path": "triton/_C/libtriton.so",
+          "before": {
+            "checksum": "sha256:5fc19298e2708dca67a2245bdeed2766923721f77d3c6928011672d3d4f13b19",
+            "size_bytes": 401118840
+          },
+          "after": {
+            "checksum": "sha256:5fc19298e2708dca67a2245bdeed2766923721f77d3c6928011672d3d4f13b19",
+            "size_bytes": 401118840
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/bin/cuobjdump",
+          "before": {
+            "checksum": "sha256:ad1d0f0699f46603416eb58e7b9fdf9a293e95f9312c9df7fd6fda56a6c30d41",
+            "size_bytes": 569008
+          },
+          "after": {
+            "checksum": "sha256:ad1d0f0699f46603416eb58e7b9fdf9a293e95f9312c9df7fd6fda56a6c30d41",
+            "size_bytes": 569008
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/bin/nvdisasm",
+          "before": {
+            "checksum": "sha256:1080bc909a3020761ff4c78a9b7bd9b4937bdb9c0978709cbe52381de612a1f2",
+            "size_bytes": 5894744
+          },
+          "after": {
+            "checksum": "sha256:1080bc909a3020761ff4c78a9b7bd9b4937bdb9c0978709cbe52381de612a1f2",
+            "size_bytes": 5894744
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/bin/ptxas",
+          "before": {
+            "checksum": "sha256:c960a4f238b17d5c5d3c01ad2bbc1ebd2c5aecc459cb4d223bff10b45f9b8fca",
+            "size_bytes": 31912192
+          },
+          "after": {
+            "checksum": "sha256:c960a4f238b17d5c5d3c01ad2bbc1ebd2c5aecc459cb4d223bff10b45f9b8fca",
+            "size_bytes": 31912192
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/lib/cupti/libcheckpoint.so",
+          "before": {
+            "checksum": "sha256:06ba82bd09237b934cf16da2172ed5943c582caa35c79b52cfcfeb0ff71f7250",
+            "size_bytes": 1644872
+          },
+          "after": {
+            "checksum": "sha256:06ba82bd09237b934cf16da2172ed5943c582caa35c79b52cfcfeb0ff71f7250",
+            "size_bytes": 1644872
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/lib/cupti/libcupti.so",
+          "before": {
+            "checksum": "sha256:fccdc5fcc7c32f8cf4b3ed9b17f7f187a185a6fa0a5bcc06e3434cbd1687c808",
+            "size_bytes": 7595792
+          },
+          "after": {
+            "checksum": "sha256:fccdc5fcc7c32f8cf4b3ed9b17f7f187a185a6fa0a5bcc06e3434cbd1687c808",
+            "size_bytes": 7595792
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/lib/cupti/libcupti.so.12",
+          "before": {
+            "checksum": "sha256:fccdc5fcc7c32f8cf4b3ed9b17f7f187a185a6fa0a5bcc06e3434cbd1687c808",
+            "size_bytes": 7595792
+          },
+          "after": {
+            "checksum": "sha256:fccdc5fcc7c32f8cf4b3ed9b17f7f187a185a6fa0a5bcc06e3434cbd1687c808",
+            "size_bytes": 7595792
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/lib/cupti/libcupti.so.2025.1.1",
+          "before": {
+            "checksum": "sha256:fccdc5fcc7c32f8cf4b3ed9b17f7f187a185a6fa0a5bcc06e3434cbd1687c808",
+            "size_bytes": 7595792
+          },
+          "after": {
+            "checksum": "sha256:fccdc5fcc7c32f8cf4b3ed9b17f7f187a185a6fa0a5bcc06e3434cbd1687c808",
+            "size_bytes": 7595792
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/lib/cupti/libnvperf_host.so",
+          "before": {
+            "checksum": "sha256:609f54063c253daff6efba79fe49252fdd2324308ab0ffb991cc125d3e9a1eab",
+            "size_bytes": 25825936
+          },
+          "after": {
+            "checksum": "sha256:609f54063c253daff6efba79fe49252fdd2324308ab0ffb991cc125d3e9a1eab",
+            "size_bytes": 25825936
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/lib/cupti/libnvperf_target.so",
+          "before": {
+            "checksum": "sha256:2f10e1109fc341a57434c28e4006b45a89247801e20f5ace135c302c173e0770",
+            "size_bytes": 5275312
+          },
+          "after": {
+            "checksum": "sha256:2f10e1109fc341a57434c28e4006b45a89247801e20f5ace135c302c173e0770",
+            "size_bytes": 5275312
+          }
+        },
+        {
+          "path": "triton/backends/nvidia/lib/cupti/libpcsamplingutil.so",
+          "before": {
+            "checksum": "sha256:e6fa2783077974fb2765bfa9cbaebf980736df74eebf994c59c7596988aec83b",
+            "size_bytes": 970064
+          },
+          "after": {
+            "checksum": "sha256:e6fa2783077974fb2765bfa9cbaebf980736df74eebf994c59c7596988aec83b",
+            "size_bytes": 970064
+          }
+        },
+        {
+          "path": "triton/instrumentation/libGPUInstrumentationTestLib.so",
+          "before": {
+            "checksum": "sha256:97fd96bfc9283bb418f5cafa0c852a16b28e30a0aa48d79466d04501968352e6",
+            "size_bytes": 6437216
+          },
+          "after": {
+            "checksum": "sha256:97fd96bfc9283bb418f5cafa0c852a16b28e30a0aa48d79466d04501968352e6",
+            "size_bytes": 6437216
+          }
+        },
+        {
+          "path": "triton/instrumentation/libPrintLoadStoreMemSpaces.so",
+          "before": {
+            "checksum": "sha256:9407ce8514c05b93cb5ba7579fe8965b152178722b0a63beb398809565a32146",
+            "size_bytes": 8964312
+          },
+          "after": {
+            "checksum": "sha256:9407ce8514c05b93cb5ba7579fe8965b152178722b0a63beb398809565a32146",
+            "size_bytes": 8964312
+          }
+        },
+        {
+          "path": "yaml/_yaml.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:3f91601d7da50f3d1521e807f04820be198ccaedc2a89094d69031cf8928d8af",
+            "size_bytes": 2653048
+          },
+          "after": {
+            "checksum": "sha256:3f91601d7da50f3d1521e807f04820be198ccaedc2a89094d69031cf8928d8af",
+            "size_bytes": 2653048
+          }
+        }
+      ],
+      "pruned": [
+        {
+          "path": "bitsandbytes/libbitsandbytes_cuda118.so",
+          "before": {
+            "checksum": "sha256:9c15c4993aebff7af121116f4a60c24693465ebc00750d4e8ad5ee611198ee7f",
+            "size_bytes": 21879184
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_cuda121.so",
+          "before": {
+            "checksum": "sha256:7b05eb392fe0ccc4f7a09d98718e9329e46ead393738e14cfbf7af283ed54ee6",
+            "size_bytes": 21580176
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_cuda124.so",
+          "before": {
+            "checksum": "sha256:b40b079fb2727be268b77ff9c8e79b976f240688ac0089f2f2aa1bc1d67ed86c",
+            "size_bytes": 21294432
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_cuda126.so",
+          "before": {
+            "checksum": "sha256:06591d798fae702dd4ec814824dfddb402f1f099cdf1ad0dafa767f48b35dcec",
+            "size_bytes": 21382936
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_cuda128.so",
+          "before": {
+            "checksum": "sha256:d6dd06a7bf8b2ecc43dd7d7dc5b558dc70884fd193252a8597ee065a9c8b0f4e",
+            "size_bytes": 26535848
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_cuda132.so",
+          "before": {
+            "checksum": "sha256:92305e26350bf3f8e1d14150ce581018d1e4a5ba17c55cf73423fbed31158691",
+            "size_bytes": 3984920
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_rocm64.so",
+          "before": {
+            "checksum": "sha256:e511b5c561b6069d465af5087ee8fa33d1501e4fc7fdad1a7dbcc5f4b04849f7",
+            "size_bytes": 1119504
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_rocm70.so",
+          "before": {
+            "checksum": "sha256:a030a185f801d6f221cf0a8c74b5e3203578c09572e9582a1bb0ed90920efafd",
+            "size_bytes": 1164560
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_rocm71.so",
+          "before": {
+            "checksum": "sha256:ad248eaf636314c357e8bc909fef4f239179a3ee270299459b0f60d5fafc5ac9",
+            "size_bytes": 1164560
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_rocm714.so",
+          "before": {
+            "checksum": "sha256:46a9cbfae758b2806711792f7157bb60e671dbc3759744c6dbff1c1ef0e7360f",
+            "size_bytes": 1353120
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_rocm715.so",
+          "before": {
+            "checksum": "sha256:df79cb8fd5a19f27ba17d65b0923a4c05dab7afdc19541d00c637e4d524ba6d7",
+            "size_bytes": 1365360
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_rocm72.so",
+          "before": {
+            "checksum": "sha256:738eb632e25f6231570807f326edffa6711e20df8d960ea78c9ce2e9a2e45d39",
+            "size_bytes": 1230096
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_xpu2025.so",
+          "before": {
+            "checksum": "sha256:8d92324d5bf4cd682ae1dc48d462a54cf1f046866bff162f99ef7493d8f44a4b",
+            "size_bytes": 320024
+          },
+          "after": null
+        },
+        {
+          "path": "bitsandbytes/libbitsandbytes_xpu2026.so",
+          "before": {
+            "checksum": "sha256:99f9d4adf046d9530b3483a0bbfd07eadd2a198760f839cb9c6f7913099e5838",
+            "size_bytes": 303496
+          },
+          "after": null
+        },
+        {
+          "path": "nvidia/cu13/lib/libcufile_rdma.so.1",
+          "before": {
+            "checksum": "sha256:5257f22ce2c8f06c746b1e8607c169c8ce4c025a49238c5a5867b2515ed87cca",
+            "size_bytes": 43320
+          },
+          "after": null
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_bootstrap_mpi.so.3",
+          "before": {
+            "checksum": "sha256:3e74d9a3b5200a2ce2b07fb30e038d540837c0933de2ff236d249d8a67873a27",
+            "size_bytes": 23952
+          },
+          "after": null
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_bootstrap_pmix.so.3",
+          "before": {
+            "checksum": "sha256:e48719713a8223e3e3c8eb3a949ee9546b94b7d4282c2f1df8eda3ff2168d169",
+            "size_bytes": 56504
+          },
+          "after": null
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_bootstrap_shmem.so.3",
+          "before": {
+            "checksum": "sha256:3bd997af7faec7fd3b3d3f415fb9d74cf66a5b19bb145ecda09c4fa52f75ecd5",
+            "size_bytes": 19704
+          },
+          "after": null
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_transport_ibdevx.so.3",
+          "before": {
+            "checksum": "sha256:d9323ceb16e53778628f6e69ec0f4305b8e72bf9bc3ce49843fa685c6cce4927",
+            "size_bytes": 1037408
+          },
+          "after": null
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_transport_ibgda.so.3",
+          "before": {
+            "checksum": "sha256:43bbc614ff031aec253638298799f2864c454f520aef9a465bc7bfc26751711b",
+            "size_bytes": 1072200
+          },
+          "after": null
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_transport_libfabric.so.3",
+          "before": {
+            "checksum": "sha256:d0e056a7fb397c43c96705e2d3fcfee16aa04df7df312d192a5784c900178d17",
+            "size_bytes": 1026672
+          },
+          "after": null
+        },
+        {
+          "path": "nvidia/nvshmem/lib/nvshmem_transport_ucx.so.3",
+          "before": {
+            "checksum": "sha256:1a62b61bd534f49f0b64a7a92d3e3a6ea05954a00e1b80efa2c19aba10beb1ab",
+            "size_bytes": 55912
+          },
+          "after": null
+        },
+        {
+          "path": "setuptools/cli-32.exe",
+          "before": {
+            "checksum": "sha256:32acc1bc543116cbe2cff10cb867772df2f254ff2634c870aef0b46c4b696fdb",
+            "size_bytes": 11776
+          },
+          "after": null
+        },
+        {
+          "path": "setuptools/cli-64.exe",
+          "before": {
+            "checksum": "sha256:bbb3de5707629e6a60a0c238cd477b28f07f0066982fda953fa6fcec39073a4a",
+            "size_bytes": 14336
+          },
+          "after": null
+        },
+        {
+          "path": "setuptools/cli-arm64.exe",
+          "before": {
+            "checksum": "sha256:b9a7d08da880dfac8bcf548eba4b06fb59b6f09b17d33148a0f6618328926c61",
+            "size_bytes": 13824
+          },
+          "after": null
+        },
+        {
+          "path": "setuptools/cli.exe",
+          "before": {
+            "checksum": "sha256:32acc1bc543116cbe2cff10cb867772df2f254ff2634c870aef0b46c4b696fdb",
+            "size_bytes": 11776
+          },
+          "after": null
+        },
+        {
+          "path": "setuptools/gui-32.exe",
+          "before": {
+            "checksum": "sha256:85dae1e95d77845f2cb59bcac3d4afe74bbe4c91a9bcc5bf4a71cd43104dbe7c",
+            "size_bytes": 11776
+          },
+          "after": null
+        },
+        {
+          "path": "setuptools/gui-64.exe",
+          "before": {
+            "checksum": "sha256:3471b6140eadc6412277dbbefe3fef8c345a0f1a59776086b80a3618c3a83e3b",
+            "size_bytes": 14336
+          },
+          "after": null
+        },
+        {
+          "path": "setuptools/gui-arm64.exe",
+          "before": {
+            "checksum": "sha256:e694f4743405c8b5926ff457db6fe7f1a12dec7c16a9c3864784d3f4e07ae097",
+            "size_bytes": 13824
+          },
+          "after": null
+        },
+        {
+          "path": "setuptools/gui.exe",
+          "before": {
+            "checksum": "sha256:85dae1e95d77845f2cb59bcac3d4afe74bbe4c91a9bcc5bf4a71cd43104dbe7c",
+            "size_bytes": 11776
+          },
+          "after": null
+        }
+      ],
+      "runtime_files": [
+        {
+          "path": "runtime/python/bin/python3.13",
+          "before": {
+            "checksum": "sha256:bb86b58f1b3e23c4be3f912abcacda933e0c8ce7a3a128dd1a9992b64842ad41",
+            "size_bytes": 81046672
+          },
+          "after": {
+            "checksum": "sha256:bb86b58f1b3e23c4be3f912abcacda933e0c8ce7a3a128dd1a9992b64842ad41",
+            "size_bytes": 81046672
+          }
+        },
+        {
+          "path": "runtime/python/lib/libpython3.13.so.1.0",
+          "before": {
+            "checksum": "sha256:cd8ae90ed4e449ae49749b99c5558c4860c357429b3b77ed0c66f1053c2fcd93",
+            "size_bytes": 146659856
+          },
+          "after": {
+            "checksum": "sha256:cd8ae90ed4e449ae49749b99c5558c4860c357429b3b77ed0c66f1053c2fcd93",
+            "size_bytes": 146659856
+          }
+        },
+        {
+          "path": "runtime/python/lib/libpython3.so",
+          "before": {
+            "checksum": "sha256:f94d8bb1502312341aa5fa8480b2d5f6eb63ac890dbc88bed20bcf7d3e4330f3",
+            "size_bytes": 10785
+          },
+          "after": {
+            "checksum": "sha256:f94d8bb1502312341aa5fa8480b2d5f6eb63ac890dbc88bed20bcf7d3e4330f3",
+            "size_bytes": 10785
+          }
+        },
+        {
+          "path": "runtime/python/lib/python3.13/lib-dynload/_dbm.cpython-313-x86_64-linux-gnu.so",
+          "before": {
+            "checksum": "sha256:1213fec98cd16a5d74724beae355b7f0efeb07dc3719de0c0d347630e82b82a0",
+            "size_bytes": 2535624
+          },
+          "after": {
+            "checksum": "sha256:1213fec98cd16a5d74724beae355b7f0efeb07dc3719de0c0d347630e82b82a0",
+            "size_bytes": 2535624
+          }
+        }
+      ],
+      "cwd_policy": {
+        "id": "private-empty-owner-0500-v1",
+        "path": "empty-cwd",
+        "owner_only": true,
+        "mode": "0500",
+        "empty": true
+      },
+      "record_provenance": "original_wheel_RECORD_preserved; rewritten_files_are_derivatives_and_original_RECORD_hashes_are_stale; unchanged_binary_RECORD_provenance_preserved",
+      "checks": [
+        "source_wheel_sha256_and_size_verified",
+        "installed_original_bytes_verified",
+        "installed_elf_metadata_revalidated_with_exact_empty_cwd_policy",
+        "linux_native_dependency_closure_verified"
+      ]
+    }
+  },
+  "collected_at": "2026-11-15T13:29:54.838278+00:00",
+  "not_a_cuda_training_measurement": true,
+  "nvidia_device_training_verified": false,
+  "product_source_sha256": {
+    "agent/src/compass_agent/artifact_files.py": "ae3f75faf5ea64afb62990f3479e660e50d56a8e5ecfc40852c887ade1761762",
+    "agent/src/compass_agent/cuda_runtime_projection.py": "723e577c94109de8dd06f0f56bc38d7b4c9b02b24ae120a242aab115aa212fc1",
+    "agent/src/compass_agent/cuda_training_contract.py": "9d28cb7cd30f53d2cdae5a38ddafe4d7f8abe839aa49e98e69e5bca452bd34f2",
+    "contracts/cuda_training_contract.py": "1eed194a0e7fc4e03f08c32ca3f713db6ef72b12673bc82b3363a72d79f981e0"
+  },
+  "synthetic_recipe": {
+    "seed": 17,
+    "model": {
+      "vocab_size": 64,
+      "hidden_size": 32,
+      "intermediate_size": 64,
+      "num_hidden_layers": 1,
+      "num_attention_heads": 4,
+      "num_key_value_heads": 2,
+      "head_dim": 8
+    },
+    "lora": {
+      "rank": 2,
+      "alpha": 4,
+      "dropout": 0,
+      "target_modules": [
+        "q_proj",
+        "v_proj"
+      ]
+    },
+    "optimizer": "AdamW",
+    "learning_rate": 0.001,
+    "optimizer_steps": 1,
+    "input_ids": [
+      [
+        1,
+        3,
+        4,
+        5,
+        2
+      ]
+    ],
+    "reload_comparison": {
+      "rtol": 1e-06,
+      "atol": 1e-07
+    },
+    "is_production_training_recipe": false
+  },
+  "synthetic_check_script_sha256": "37595952208679d9f2ccb4d37ba41603e6a31366769c24414b1dfee450b9c482"
+}

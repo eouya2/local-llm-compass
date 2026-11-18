@@ -42,7 +42,10 @@
       "batch_size": 1,
       "training": {
         "dataset_revision": "dddddddddddddddddddddddddddddddddddddddd",
-        "lora_rank": 8
+        "lora_rank": 8,
+        "num_layers": 8,
+        "iters": 120,
+        "max_seq_length": 512
       },
       "estimated_memory_bytes": 3072,
       "support": "supported",

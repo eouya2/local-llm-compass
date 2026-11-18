@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Local LLM Compass fixed runtime profiles",
-  "description": "HW-owned table of pinned prebuilt runtimes. A server selects a profile only by exact HW-01 system.os/system.architecture values; there is no wildcard or fallback profile.",
+  "description": "HW-owned table of pinned prebuilt runtimes. Exact HW-01 platform selection without wildcard or fallback. CPU profiles are unique per platform; GPU profiles per (os, architecture, runtime.name, backend, min_driver_version). llama.cpp uses release archives; MLX and PyTorch CUDA training use standalone CPython plus a complete pinned offline wheel closure.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "profiles"],
   "properties": {
-    "schema_version": {"const": "runtime-profiles-v1"},
+    "schema_version": {"const": "runtime-profiles-v2"},
     "profiles": {
       "type": "array",
       "minItems": 1,
@@ -15,11 +15,81 @@
   },
   "$defs": {
     "text": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S"},
+    "release_asset": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 4096,
+      "pattern": "^https://github\\.com/ggml-org/llama\\.cpp/releases/download/b[0-9]{1,8}/[A-Za-z0-9._-]+\\.tar\\.gz$"
+    },
+    "python_build_standalone": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 4096,
+      "pattern": "^https://github\\.com/astral-sh/python-build-standalone/releases/download/[0-9]{8}/cpython-3\\.[0-9]{1,2}\\.[0-9]{1,3}(\\+|%2[Bb])[0-9]{8}-([A-Za-z0-9_]+-[A-Za-z0-9_]+-[A-Za-z0-9_]+|(x86_64|aarch64)-unknown-linux-gnu)-install_only\\.tar\\.gz$"
+    },
+    "pypi_wheel": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 4096,
+      "pattern": "^https://files\\.pythonhosted\\.org/packages/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{60}/[A-Za-z0-9._+-]+\\.whl$"
+    },
+    "pytorch_cuda_wheel": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 4096,
+      "pattern": "^https://download(-r2)?\\.pytorch\\.org/whl/cu130/torch-2\\.9\\.1%2[Bb]cu130-cp[0-9]{2,3}-cp[0-9]{2,3}-manylinux_[0-9]+_[0-9]+_(x86_64|aarch64)\\.whl$"
+    },
+    "archive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "checksum", "download_bytes", "installed_bytes", "format"],
+      "properties": {
+        "source": {"anyOf": [{"$ref": "#/$defs/release_asset"}, {"$ref": "#/$defs/python_build_standalone"}]},
+        "checksum": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "download_bytes": {"type": "integer", "minimum": 1},
+        "installed_bytes": {"description": "Total extracted regular-file payload bytes.", "type": "integer", "minimum": 1},
+        "format": {"const": "tar.gz"}
+      }
+    },
+    "accelerator": {
+      "description": "GPU execution requirements. The agent re-checks vendor, execution context and driver against its own detection before downloading. llama.cpp: the device is passed to --device with all layers offloaded. MLX: the device is \"gpu\" (MLX's default Metal device; MLX has no CPU fallback inside a GPU job).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["backend", "vendors", "execution_contexts", "min_driver_version", "device"],
+      "properties": {
+        "backend": {"enum": ["metal", "cuda", "vulkan", "mlx"]},
+        "vendors": {
+          "description": "Observed HW-01 gpu_inventory vendor values this build drives.",
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"enum": ["apple", "nvidia", "amd", "intel"]}
+        },
+        "execution_contexts": {
+          "description": "Observed HW-01 system.execution_context values this build supports.",
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"enum": ["native_host", "wsl", "vm", "container"]}
+        },
+        "min_driver_version": {
+          "description": "Minimum observed GPU driver_version, compared numerically per dot-separated integer component; null means no driver floor.",
+          "anyOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9]{1,6}(\\.[0-9]{1,6}){1,3}$"}]
+        },
+        "device": {"type": "string", "pattern": "^((MTL|CUDA|Vulkan)[0-9]{1,2}|gpu)$"}
+      },
+      "allOf": [
+        {"if": {"properties": {"backend": {"const": "metal"}}},
+         "then": {"properties": {"device": {"pattern": "^MTL[0-9]{1,2}$"}}}},
+        {"if": {"properties": {"backend": {"const": "cuda"}}},
+         "then": {"properties": {"device": {"pattern": "^CUDA[0-9]{1,2}$"}}}},
+        {"if": {"properties": {"backend": {"const": "vulkan"}}},
+         "then": {"properties": {"device": {"pattern": "^Vulkan[0-9]{1,2}$"}}}},
+        {"if": {"properties": {"backend": {"const": "mlx"}}},
+         "then": {"properties": {"device": {"const": "gpu"}}}}
+      ]
+    },
     "profile": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "platform", "runtime", "artifact", "entrypoint", "privilege",
-                   "description", "license", "verified"],
+      "required": ["id", "platform", "runtime", "accelerator", "artifact", "extra_artifacts", "entrypoint",
+                   "privilege", "description", "license", "verified"],
       "properties": {
         "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,127}$"},
         "platform": {
@@ -33,36 +103,64 @@
           }
         },
         "runtime": {
+          "description": "package is a prebuilt llama.cpp release; python-wheels is MLX or the fixed PyTorch CUDA training closure. source_revision is the upstream release commit.",
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "name", "version", "backend", "source_revision"],
           "properties": {
-            "kind": {"const": "package"},
-            "name": {"const": "llama.cpp"},
-            "version": {"type": "string", "pattern": "^b[0-9]{1,8}$"},
-            "backend": {"const": "cpu"},
+            "kind": {"enum": ["package", "python-wheels"]},
+            "name": {"enum": ["llama.cpp", "mlx-lm", "pytorch"]},
+            "version": {"type": "string", "pattern": "^(b[0-9]{1,8}|[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}|2\\.9\\.1\\+cu130)$"},
+            "backend": {"enum": ["cpu", "metal", "cuda", "vulkan", "mlx"]},
             "source_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"}
-          }
+          },
+          "if": {"properties": {"kind": {"const": "package"}}},
+          "then": {"properties": {"name": {"const": "llama.cpp"}, "version": {"pattern": "^b[0-9]{1,8}$"},
+                                  "backend": {"enum": ["cpu", "metal", "cuda", "vulkan"]}}},
+          "else": {"oneOf": [
+            {"properties": {"name": {"const": "mlx-lm"}, "version": {"pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"}, "backend": {"const": "mlx"}}},
+            {"properties": {"name": {"const": "pytorch"}, "version": {"const": "2.9.1+cu130"}, "backend": {"const": "cuda"}}}
+          ]}
         },
-        "artifact": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["source", "checksum", "download_bytes", "installed_bytes", "format"],
-          "properties": {
-            "source": {
-              "type": "string",
-              "format": "uri",
-              "maxLength": 4096,
-              "pattern": "^https://github\\.com/ggml-org/llama\\.cpp/releases/download/b[0-9]{1,8}/[A-Za-z0-9._-]+\\.tar\\.gz$"
-            },
-            "checksum": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
-            "download_bytes": {"type": "integer", "minimum": 1},
-            "installed_bytes": {"description": "Total extracted payload bytes.", "type": "integer", "minimum": 1},
-            "format": {"const": "tar.gz"}
+        "accelerator": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/accelerator"}]},
+        "artifact": {"$ref": "#/$defs/archive"},
+        "extra_artifacts": {
+          "description": "llama.cpp CUDA uses cuda_runtime release archives. MLX and PyTorch use python_wheel for their complete dependency closure (including NVIDIA CUDA wheels); CUDA wheels are never cuda_runtime archives. Install verified wheels offline with --no-deps.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["role", "source", "checksum", "download_bytes", "installed_bytes", "format"],
+                "properties": {
+                  "role": {"const": "cuda_runtime"},
+                  "source": {"$ref": "#/$defs/release_asset"},
+                  "checksum": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+                  "download_bytes": {"type": "integer", "minimum": 1},
+                  "installed_bytes": {"type": "integer", "minimum": 1},
+                  "format": {"const": "tar.gz"}
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["role", "source", "checksum", "download_bytes", "installed_bytes", "format"],
+                "properties": {
+                  "role": {"const": "python_wheel"},
+                  "source": {"anyOf": [{"$ref": "#/$defs/pypi_wheel"}, {"$ref": "#/$defs/pytorch_cuda_wheel"}]},
+                  "checksum": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+                  "download_bytes": {"type": "integer", "minimum": 1},
+                  "installed_bytes": {"description": "MLX legacy profiles pin the wheel-file size. Product PyTorch CUDA profiles pin the measured uncompressed regular-file payload, checked before offline installation.", "type": "integer", "minimum": 1},
+                  "format": {"const": "wheel"}
+                }
+              }
+            ]
           }
         },
         "entrypoint": {
-          "description": "Relative POSIX path of the CPU completion binary inside the extracted archive.",
+          "description": "Relative POSIX path of llama-completion or the standalone CPython interpreter.",
           "type": "string",
           "maxLength": 4096,
           "pattern": "^(?!.*(^|/)\\.{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
@@ -74,23 +172,82 @@
           "additionalProperties": false,
           "required": ["spdx_id", "url"],
           "properties": {
-            "spdx_id": {"const": "MIT"},
+            "spdx_id": {"enum": ["MIT", "BSD-3-Clause"]},
             "url": {"type": "string", "format": "uri", "maxLength": 4096, "pattern": "^https://[^\\s]+$"}
           }
         },
         "verified": {
-          "description": "Repository evidence only. Empty means unverified; a developer CPU smoke is not server consent, quality or performance evidence.",
+          "description": "Repository evidence only. Empty means unverified; a developer smoke is not server consent, quality or performance evidence.",
           "type": "array",
           "items": {"$ref": "#/$defs/verification"}
         }
-      }
+      },
+      "allOf": [
+        {"if": {"properties": {"runtime": {"properties": {"backend": {"const": "cpu"}}}}},
+         "then": {"properties": {"accelerator": {"type": "null"}, "extra_artifacts": {"maxItems": 0},
+                                 "verified": {"items": {"properties": {"kind": {"const": "developer_cpu_smoke"}}}}}},
+         "else": {"properties": {"accelerator": {"type": "object"},
+                                 "verified": {"items": {"properties": {"kind": {"const": "developer_gpu_smoke"}}}}}}},
+        {"if": {"properties": {"runtime": {"properties": {"backend": {"const": "metal"}}}}},
+         "then": {"properties": {"platform": {"properties": {"os": {"const": "macos"}}},
+                                 "accelerator": {"properties": {"backend": {"const": "metal"}}},
+                                 "extra_artifacts": {"maxItems": 0}}}},
+        {"if": {"properties": {"runtime": {"properties": {"backend": {"const": "cuda"}}}}},
+         "then": {"properties": {"platform": {"properties": {"os": {"const": "linux"}}},
+                                 "accelerator": {"properties": {"backend": {"const": "cuda"}}},
+                                 "extra_artifacts": {"minItems": 1}}}},
+        {"if": {"properties": {"runtime": {"properties": {"kind": {"const": "package"}, "backend": {"const": "cuda"}}}}},
+         "then": {"properties": {"extra_artifacts": {"maxItems": 4, "items": {"properties": {"role": {"const": "cuda_runtime"}}}}}}},
+        {"if": {"properties": {"runtime": {"properties": {"backend": {"const": "vulkan"}}}}},
+         "then": {"properties": {"platform": {"properties": {"os": {"const": "linux"}}},
+                                 "accelerator": {"properties": {"backend": {"const": "vulkan"}}},
+                                 "extra_artifacts": {"maxItems": 0}}}},
+        {"if": {"properties": {"runtime": {"properties": {"kind": {"const": "python-wheels"}}}}},
+         "then": {"properties": {
+           "artifact": {"properties": {"source": {"$ref": "#/$defs/python_build_standalone"}}},
+           "extra_artifacts": {"minItems": 1, "items": {"properties": {"role": {"const": "python_wheel"}}}},
+           "entrypoint": {"pattern": "^python/bin/python3\\.[0-9]{1,2}$"}
+         }},
+         "else": {"properties": {"artifact": {"properties": {"source": {"$ref": "#/$defs/release_asset"}}}}}},
+        {"if": {"properties": {"runtime": {"properties": {"name": {"const": "mlx-lm"}}}}},
+         "then": {"properties": {
+           "platform": {"properties": {"os": {"const": "macos"}, "architecture": {"const": "aarch64"}}},
+           "accelerator": {"properties": {"backend": {"const": "mlx"}}},
+           "extra_artifacts": {"items": {"properties": {"source": {"$ref": "#/$defs/pypi_wheel"}}}}
+         }}},
+        {"if": {"properties": {"runtime": {"properties": {"name": {"const": "pytorch"}}}}},
+         "then": {
+           "properties": {
+             "runtime": {"properties": {"kind": {"const": "python-wheels"}, "version": {"const": "2.9.1+cu130"}, "backend": {"const": "cuda"}, "source_revision": {"const": "d38164a545b4a4e4e0cf73ce67173f70574890b6"}}},
+             "extra_artifacts": {"contains": {"properties": {"source": {"$ref": "#/$defs/pytorch_cuda_wheel"}}}, "minContains": 1, "maxContains": 1},
+             "license": {"properties": {"spdx_id": {"const": "BSD-3-Clause"}}}
+           },
+           "oneOf": [
+             {"properties": {
+               "id": {"const": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"},
+               "platform": {"const": {"os": "linux", "architecture": "x86_64"}},
+               "accelerator": {"const": {"backend": "cuda", "vendors": ["nvidia"], "execution_contexts": ["native_host", "wsl"], "min_driver_version": "580.65.06", "device": "CUDA0"}},
+               "artifact": {"properties": {"source": {"pattern": "-x86_64-unknown-linux-gnu-install_only\\.tar\\.gz$"}}},
+               "extra_artifacts": {"items": {"properties": {"source": {"not": {"pattern": "aarch64\\.whl$"}}}}}
+             }},
+             {"properties": {
+               "id": {"const": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64"},
+               "platform": {"const": {"os": "linux", "architecture": "aarch64"}},
+               "accelerator": {"const": {"backend": "cuda", "vendors": ["nvidia"], "execution_contexts": ["native_host"], "min_driver_version": "580.65.06", "device": "CUDA0"}},
+               "artifact": {"properties": {"source": {"pattern": "-aarch64-unknown-linux-gnu-install_only\\.tar\\.gz$"}}},
+               "extra_artifacts": {"items": {"properties": {"source": {"not": {"pattern": "x86_64\\.whl$"}}}}}
+             }}
+           ]
+         },
+         "else": {"properties": {"license": {"properties": {"spdx_id": {"const": "MIT"}}}}}}
+      ]
     },
     "verification": {
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "evidence", "pointer", "request", "recorded_at", "execution_context"],
       "properties": {
-        "kind": {"const": "developer_cpu_smoke"},
+        "kind": {"enum": ["developer_cpu_smoke", "developer_gpu_smoke"]},
         "evidence": {"type": "string", "pattern": "^docs/evidence/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\\.json$"},
         "pointer": {"type": "string", "format": "json-pointer", "maxLength": 1024},
         "request": {"type": "string", "pattern": "^agent/examples/[A-Za-z0-9._-]+\\.json$"},

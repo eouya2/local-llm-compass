@@ -28,7 +28,8 @@ def credential(**overrides):
 
 
 def runner(**overrides):
-    value = {"host_id": "host-1", "runner_id": "runner-1", "kind": "agent", "state": "active"}
+    value = {"host_id": "host-1", "runner_id": "runner-1", "kind": "agent", "state": "active",
+             "credential_expires_at": "2099-01-01T00:00:00Z"}
     value.update(overrides)
     return value
 
@@ -86,6 +87,7 @@ def endpoint():
                         self.wfile.write(body)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
+            do_GET = do_POST
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
@@ -229,6 +231,11 @@ def test_backend_failure_is_not_success_or_retry(endpoint, status, wire_code, lo
         def action():
             return client.enroll(SECRET)
     assert_failure(local_code, action, status)
+    if authenticated and status == 503:
+        # A transient 503 says nothing about the credential: it is kept for a later reconnect.
+        assert client.expires_at is not None
+        assert len(target.requests) == 2
+        return
     assert client.expires_at is None
     assert_failure("auth_required", client.heartbeat)
     assert_failure("enrollment_already_attempted", lambda: client.enroll(SECRET))
@@ -348,7 +355,8 @@ def test_expiry_prevents_network_request(endpoint, monkeypatch):
 
 def test_expiry_during_response_cannot_mark_connected(endpoint, monkeypatch):
     expiry = datetime.now(timezone.utc) + timedelta(hours=1)
-    target = endpoint({"payload": credential(expires_at=expiry.isoformat())}, {"payload": runner()})
+    target = endpoint({"payload": credential(expires_at=expiry.isoformat())},
+                      {"payload": runner(credential_expires_at=expiry.isoformat())})
     client = client_at(target)
     client.enroll(SECRET)
     stamps = iter([expiry - timedelta(seconds=1), expiry])
@@ -444,3 +452,120 @@ def test_chunked_valid_response_and_timezone_offset(endpoint):
 def test_invalid_response_request_id_is_rejected(endpoint, headers):
     target = endpoint({"payload": credential(), "headers": headers})
     assert_failure("invalid_response", lambda: client_at(target).enroll(SECRET), 200)
+
+
+def test_service_resume_renews_only_after_authenticated_heartbeat(endpoint, monkeypatch):
+    target = endpoint({"payload": runner()})
+    client = client_at(target)
+    saved = credential()
+    client.resume(saved)
+    assert client.credential() == saved
+    client.heartbeat()
+    assert [request["path"] for request in target.requests] == ["/api/v1/runners/runner-1/heartbeat"]
+    monkeypatch.setattr(connection, "_utcnow", lambda: client.expires_at)
+    assert_failure("credential_expired", client.credential)
+    assert client.expires_at is None
+
+
+def test_renewal_allows_requests_after_original_deadline(endpoint, monkeypatch):
+    original = datetime.now(timezone.utc) + timedelta(minutes=1)
+    renewed = original + timedelta(hours=1)
+    target = endpoint({"payload": credential(expires_at=original.isoformat())},
+                      {"payload": runner(credential_expires_at=renewed.isoformat())},
+                      {"payload": runner(credential_expires_at=renewed.isoformat())})
+    client = client_at(target)
+    client.enroll(SECRET)
+    client.heartbeat()
+    monkeypatch.setattr(connection, "_utcnow", lambda: original + timedelta(seconds=1))
+    client.heartbeat()
+    assert client.expires_at == renewed
+    assert client.credential()["access_token"] == TOKEN
+
+
+@pytest.mark.parametrize("expiry", ["not-a-date", "2099-01-01T00:00:00", "2000-01-01T00:00:00Z", None])
+def test_invalid_renewal_drops_credential(endpoint, expiry):
+    target = endpoint({"payload": credential()}, {"payload": runner(credential_expires_at=expiry)})
+    client = client_at(target)
+    client.enroll(SECRET)
+    with pytest.raises(ConnectionFailure):
+        client.heartbeat()
+    assert client.expires_at is None
+    assert_failure("auth_required", client.credential)
+
+
+@pytest.mark.parametrize("reply,limit,code,status", [
+    ({"status": 302, "body": b"", "headers": [("Location", "https://untrusted.invalid")]}, 20, "redirect_refused", 302),
+    ({"status": 401, "body": b"denied"}, 20, "auth_required", 401),
+    ({"body": b"x" * 21}, 20, "response_too_large", 200),
+    ({"body": b"ok", "delay": 0.15}, 20, "timeout", None),
+])
+def test_dataset_raw_download_bounds_and_auth(endpoint, reply, limit, code, status):
+    target = endpoint(reply)
+    client = client_at(target, timeout=0.05)
+    client.resume(credential())
+    assert_failure(code, lambda: client.fetch_dataset_file("job-1", "lease-1", "train.jsonl", limit), status)
+    if status == 401:
+        assert client.expires_at is None
+    assert len(target.requests) == 1
+
+
+@pytest.mark.parametrize("reply,code,status", [
+    ({"disconnect": True}, "transport_disconnected", None),
+    ({"status": 502, "body": b"<html>Bad Gateway</html>", "headers": [("Content-Type", "text/html")]},
+     "unexpected_status", 502),
+    ({"status": 503, "body": b"<html>down</html>", "headers": [("Content-Type", "text/html")]},
+     "invalid_response", 503),
+    ({"status": 504, "payload": {}}, "unexpected_status", 504),
+    ({"status": 503, "payload": error_payload("UNAVAILABLE")}, "unavailable", 503),
+])
+def test_transient_heartbeat_failure_keeps_the_credential(endpoint, reply, code, status):
+    target = endpoint(reply, {"payload": runner()})
+    client = client_at(target)
+    client.resume(credential())
+    failure = assert_failure(code, client.heartbeat, status)
+    assert connection.transient(failure)
+    assert client.expires_at is not None
+    assert client.heartbeat()["state"] == "active"
+    assert [request["headers"]["Authorization"] for request in target.requests] == ["Bearer " + TOKEN] * 2
+
+
+@pytest.mark.parametrize("reply,code,status", [
+    ({"status": 401, "payload": error_payload("UNAUTHENTICATED")}, "auth_required", 401),
+    ({"status": 403, "payload": error_payload("FORBIDDEN")}, "forbidden", 403),
+    ({"status": 409, "payload": error_payload("CONFLICT")}, "conflict", 409),
+    ({"status": 200, "body": b"<html/>", "headers": [("Content-Type", "text/html")]}, "invalid_response", 200),
+])
+def test_rejected_heartbeat_is_not_transient_and_drops_the_credential(endpoint, reply, code, status):
+    target = endpoint(reply)
+    client = client_at(target)
+    client.resume(credential())
+    assert not connection.transient(assert_failure(code, client.heartbeat, status))
+    assert client.expires_at is None
+
+
+def test_stop_confirmation_is_replayed_with_one_key_and_checked(endpoint):
+    record = {"job_id": "job-1", "status": "timed_out", "stopped_at": "2026-11-16T09:00:05Z"}
+    target = endpoint({"status": 503, "payload": error_payload("UNAVAILABLE")}, {"payload": record})
+    client = client_at(target)
+    client.resume(credential())
+    confirmed = client.confirm_stop("job-1", "lease-1")
+    assert confirmed == {"job_id": "job-1", "status": "timed_out",
+                         "stopped_at": datetime(2026, 11, 16, 9, 0, 5, tzinfo=timezone.utc)}
+    assert [request["path"] for request in target.requests] == ["/api/v1/jobs/job-1/stop-confirmation"] * 2
+    assert [json.loads(request["body"]) for request in target.requests] == [{"lease_id": "lease-1"}] * 2
+    keys = {request["headers"]["Idempotency-Key"] for request in target.requests}
+    assert len(keys) == 1
+
+
+@pytest.mark.parametrize("payload", [
+    {"job_id": "job-2", "status": "timed_out", "stopped_at": "2026-11-16T09:00:05Z"},
+    {"job_id": "job-1", "status": "running", "stopped_at": "2026-11-16T09:00:05Z"},
+    {"job_id": "job-1", "status": "timed_out", "stopped_at": None},
+    {"job_id": "job-1", "status": "timed_out", "stopped_at": "2026-11-16T09:00:05Z", "extra": 1},
+])
+def test_stop_confirmation_reply_must_record_this_job_stop(endpoint, payload):
+    target = endpoint({"payload": payload})
+    client = client_at(target)
+    client.resume(credential())
+    assert_failure("invalid_response", lambda: client.confirm_stop("job-1", "lease-1"), 200)
+

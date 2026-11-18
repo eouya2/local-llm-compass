@@ -7,7 +7,7 @@ REC-07 참조 `95f2db8237a3a9208ae43ae41116f6220e37db55`는 #43을 통해 develo
 
 ## 파일과 검증
 
-- `contracts/rec06/catalog.json`: 고정 소스 4개, 플랫폼 16개, 작업별 행 48개.
+- `contracts/rec06/catalog.json`: 고정 소스 4개, 플랫폼 16개, 작업별 행 49개(Apple Metal 추론은 MLX-LM과 llama.cpp 두 행).
 - `contracts/rec06/licenses/`: 해당 revision의 원본 LICENSE bytes와 카탈로그 SHA-256.
 - `contracts/rec06/schema.json`: 구조 검사용 JSON Schema.
 - `rec06_contract.py`: 구조·참조·정책 검증과 로컬 LICENSE checksum 검사.
@@ -33,8 +33,9 @@ catalog = load_catalog("contracts/rec06/catalog.json")
 | --- | --- | --- |
 | CPU llama.cpp, Linux/macOS/Windows | 필수 추론 경로 | 조건부; Windows native 실행기는 차단 상태 |
 | Apple Silicon MLX-LM | 선택 경로 | 추론/LoRA/QLoRA 각각 조건부 |
+| Apple Silicon llama.cpp Metal | 선택 경로 | GGUF 추론 조건부, runner `metal-native` |
 | NVIDIA dGPU Linux/WSL/Windows | 선택 경로 | llama.cpp 추론, PEFT 학습의 조건부 후보 |
-| NVIDIA Spark Linux aarch64 | 선택 경로 | dGPU 결과를 승계하지 않고 unknown |
+| NVIDIA Spark Linux aarch64 | 선택 경로 | llama.cpp 추론은 Spark 확인을 조건으로 조건부(dGPU 결과를 승계하지 않음), 학습은 unknown |
 | AMD iGPU WSL/Windows, dGPU Linux | ROCm/HIP·Vulkan 후보 | 세 작업 모두 unknown; REC-07 runner 매핑 미확정 |
 
 `support`는 **프로젝트 경로 계약** 상태다. `unsupported`인 CPU 학습 행은
@@ -43,6 +44,10 @@ catalog = load_catalog("contracts/rec06/catalog.json")
 `implementation`과 `execution_validation`은 별도이며 이 초안의 모든 행은
 `NOT_TESTED`다. HW-04의 특정 M5 개발용 smoke 결과도 플랫폼 전체의 PASSED로
 복사하지 않는다. 선택 MLX 미설치가 필수 CPU 경로를 막지 않는다.
+
+Linux x86_64/WSL2 NVIDIA의 LoRA·QLoRA 제품 경로는 고정 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64` recipe, safetensors snapshot과 `config-v1` 학습 설정으로 연결한 개발 경로입니다. 해당 네 행의 구현 상태는 `development_only`, 실행 검증은 계속 `NOT_TESTED`입니다. 동일한 전체 runtime bundle·모델·데이터셋·설정·외장 GPU에 묶인 실제 학습 측정이 있어야 후보로 허용하며, RTX의 추론 측정이나 Spark 공유 메모리 학습 결과로 대체하지 않습니다. 버전·바이트 pin은 상위 검토용 소스 commit과 구분해 [학습 안내](../backend/TRAINING.ko.md)와 [실제 wheel receipt](../docs/evidence/hw04/CUDA_LINUX_WHEEL_RECEIPT.json)를 따릅니다.
+
+DGX Spark(`nvidia-spark`)의 LoRA·QLoRA 행은 고정 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64` recipe에 연결한 개발 경로로 `support:"conditional"`, `implementation:"development_only"`이며 실행 검증은 `NOT_TESTED`다. 같은 GB10 host(CPU·GPU·driver·공유 시스템 pool)에서 전체 bundle·모델·데이터셋·설정에 묶인 통합 메모리 학습 실측(allocator 예약 peak + 프로세스 peak RSS)이 있을 때만 후보가 된다. Spark 추론 결과나 x86_64 외장 GPU 학습 결과는 이 행을 승인하지 않는다.
 
 플랫폼 ID는 조회용 profile이며 HW-01 원본 enum이나 보고서 ID가 아니다.
 BE/HW가 소유권을 검사한 보고서에서 OS/architecture/execution_context,
@@ -116,3 +121,22 @@ AMD integrated/discrete는 관측된 device_kind를 요구한다. HW가 WSL adap
 amd-dgpu-linux-* 행도 실제 보고서에서 선택하지 않는다. NVIDIA dGPU와 Apple GPU 역시
 요구하는 유형이 unknown이면 선택하지 않는다. Spark/WSL CPU 실측 증적은 해당 CPU 경로의
 근거이며 CUDA/ROCm/Vulkan 또는 모델 전체 지원으로 승계하지 않는다.
+
+## GPU 추론 경로 (2026-11-14)
+
+REC-07의 `metal-native` 추가(커밋 `9677fc5`)에 맞춰 `rec07_revision`을 그 커밋으로 올렸다.
+`apple-metal-llamacpp-inference` 행을 추가했다: apple-metal 플랫폼, backend llama.cpp, runner
+`metal-native`, 조건부, NOT_TESTED. 근거는 고정 revision의 llama.cpp `docs/build.md` Metal 절이다
+(macOS에서 Metal이 기본 활성화되어 GPU에서 계산한다). runner 대응 검사는 Metal 플랫폼에서
+backend에 따라 llama.cpp→`metal-native`, MLX→`mlx-native`를 요구한다.
+
+`nvidia-spark-inference`는 unknown에서 조건부로 바꿨다. 기존 조건에 "관측된 GPU 모델이 정확히
+`NVIDIA GB10`이고 Linux aarch64일 때만 Spark로 확인"을 추가했다. 선택기는 여전히
+`verified_platform="dgx-spark"`가 없으면 이 플랫폼과 매칭하지 않는다. x86_64 dGPU 결과를 승계하지 않는다.
+백엔드와 HW-04가 이제 GPU 빌드를 받아 실행하므로 llama.cpp GPU 추론 행(Metal, NVIDIA Linux/WSL/Spark)의
+`implementation`은 `development_only`다. 실행 검증은 여전히 NOT_TESTED이며 Vulkan 행의 runner는
+근거 장비가 없어 null로 둔다.
+
+NVIDIA dGPU와 Apple GPU의 `device_kind`는 HW가 관측하지 않는다. 백엔드 adapter는 GPU 모델명이 아니라
+관측된 메모리 구조로만 정한다: Apple GPU가 실행 환경의 `shared_system` pool을 쓰면 `soc`,
+GPU가 `dedicated_vram` pool을 가지면 `discrete`. 둘 다 아니면 unknown으로 두어 매칭하지 않는다.

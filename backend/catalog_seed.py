@@ -2,11 +2,13 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 
 import database
 from catalog import execute, register
 from contract import ROOT
+from datasets import validate_rows
+from model_manifests import dispatchable
+from models import Model
 from validation import validate_payload
 
 
@@ -26,9 +28,7 @@ def load_example(directory=ROOT / "examples"):
     rows = content.decode("utf-8").splitlines()
     if not rows or len(rows) != manifest["rows"]:
         raise ValueError("Invalid example row count")
-    for row in rows:
-        if validate_payload("TrainingRow", json.loads(row)):
-            raise ValueError("Invalid example text row")
+    validate_rows(content, dataset["format"])
     return dataset
 
 
@@ -42,9 +42,18 @@ def provision_example(connection, *, deactivate=False):
 
 
 def load_demo_models():
-    models = json.loads((ROOT / "examples/demo-models.json").read_text(encoding="utf-8"))
-    if not models or any(validate_payload("Model", model) for model in models):
+    raw = json.loads((ROOT / "examples/demo-models.json").read_text(encoding="utf-8"))
+    if not raw or any(validate_payload("Model", model) for model in raw):
         raise ValueError("Invalid demo model metadata")
+    # Curated records (no `origin`) with every optional catalog field at its default.
+    models = [Model.model_validate(model).model_dump() for model in raw]
+    if any(model["origin"] != "curated" or model["architecture"] is None for model in models):
+        raise ValueError("Demo models are curated and record their architecture")
+    if any(model["generation_defaults"] is None for model in models):
+        raise ValueError("Demo models record their generation defaults")
+    # Snapshot formats require their own pinned native/MLX manifest and canonical digest.
+    if not all(dispatchable(model) for model in models):
+        raise ValueError("Demo snapshot model does not match its pinned manifest")
     return models
 
 
@@ -56,7 +65,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--deactivate", action="store_true", help="Preserve the public example revision but exclude it from active lists")
-    mode.add_argument("--demo-models", action="store_true", help="Register the six pinned GGUF model records")
+    mode.add_argument("--demo-models", action="store_true",
+                      help="Register pinned demo GGUF, MLX and native CUDA-training model records")
     args = parser.parse_args()
     engine = None
     try:

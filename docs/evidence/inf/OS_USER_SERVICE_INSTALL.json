@@ -1,0 +1,80 @@
+{
+  "schema_version": "os-user-service-proof-v1",
+  "recorded_at": "2026-11-16T14:34:43+0900",
+  "source": "product installer served by the compose api (install command + one-time code on stdin), COMPASS_INSTALL_SERVICE=auto",
+  "results": [
+    {
+      "platform": "macos-arm64",
+      "service_manager": "launchd",
+      "steps": [
+        {
+          "install_exit": 0,
+          "stdout_tail": [
+            "User launchd service installed; active heartbeats renew the scoped credential.",
+            "Agent service started. Check the browser for server-confirmed online status.",
+            "Active heartbeats renew credentials; after expiry or revocation, issue a new install code to reconnect."
+          ]
+        },
+        {
+          "connection_after_install": "online"
+        },
+        {
+          "launchctl_state": [
+            "state = running",
+            "pid = 72856"
+          ]
+        },
+        {
+          "kickstart_restart_connection": "online"
+        },
+        {
+          "reinstall_while_running_exit": 1,
+          "reinstall_message": "Existing LaunchAgent preserved; boot it out before updating or reconnecting."
+        },
+        {
+          "connection_after_bootout": "offline"
+        }
+      ],
+      "service_mode": "launchd",
+      "cleanup": "launchd label booted out; temporary HOME removed",
+      "recorded_at": "2026-11-16T14:32:36+0900"
+    },
+    {
+      "platform": "linux-arm64 container (ubuntu 24.04, systemd PID 1)",
+      "service_manager": "systemd --user",
+      "steps": [
+        {
+          "user_session_ready": true
+        },
+        {
+          "install_exit": 0,
+          "stdout_tail": [
+            "User systemd service installed; runs only while the user manager is available.",
+            "Agent service started. Check the browser for server-confirmed online status.",
+            "Active heartbeats renew credentials; after expiry or revocation, issue a new install code to reconnect."
+          ]
+        },
+        {
+          "connection_after_install": "online",
+          "unit_active": "active"
+        },
+        {
+          "restart_connection": "online",
+          "unit_active_after_restart": "active"
+        },
+        {
+          "unit_after_stop": "inactive",
+          "connection_after_stop": "offline"
+        }
+      ],
+      "service_mode": "systemd",
+      "cleanup": "container removed",
+      "recorded_at": "2026-11-16T14:34:43+0900"
+    }
+  ],
+  "notes": [
+    "launchd: real LaunchAgent bootstrapped in gui/<uid> from a temporary HOME; kickstart -k restart, refusal to reinstall over a running agent, bootout -> server shows offline; label booted out and HOME removed afterwards.",
+    "systemd: real `systemctl --user` unit in an Ubuntu 24.04 linux/arm64 container with systemd as PID 1 and a lingering user; restart and stop verified through the server connection state.",
+    "Neither run exercised a logout/reboot of a real Linux desktop session."
+  ]
+}

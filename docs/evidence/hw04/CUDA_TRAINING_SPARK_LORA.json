@@ -1,0 +1,249 @@
+{
+  "metrics": {
+    "workload": "lora",
+    "iters": 64,
+    "lora_rank": 8,
+    "num_layers": 8,
+    "batch_size": 1,
+    "max_seq_length": 128,
+    "seconds": 1.7107,
+    "seconds_per_iter": 0.02673,
+    "peak_memory_bytes": 1440537600,
+    "peak_rss_bytes": 6385074176,
+    "validation_loss_before": 4.432395911358934,
+    "validation_loss_after": 0.5844150537524972,
+    "keyword_hits_before": 0,
+    "keyword_hits_after": 5,
+    "eval_items": 8,
+    "adapter_bytes": 1321253,
+    "eval_results": [
+      {
+        "prompt": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?",
+        "expected_keywords": [
+          "127.0.0.1:8080"
+        ],
+        "before": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는 **`http://localhost:8000`**입니다. 이 주소는 기본적으로 서버가 실행되고 있는 상태에서 사용됩니다. 주소를 바꾸는 것은 서버의 설정이나 브라우저의 설정에 따라 달라질 수 있습니다.",
+        "after": "기본 주소는 http://127.0.0.1:8080 이고, 이는 내려받을 수 있는 기본 주소입니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?",
+        "expected_keywords": [
+          "MLX"
+        ],
+        "before": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은 **Apple Silicon**에서 **Intel Core i7** 또는 **Intel Core i5**입니다. \n\nApple Silicon는 **Intel**의 CPU를 사용하며, 이 CPU는 **Intel Core i7** 또는 **Intel Core i5**이 기본적으로 쓰입니다. 이 CPU는 **Intel Core i7** 또는 **Intel Core i5**이 기본적으로 쓰는 실행 엔진입니다.",
+        "after": "애플 실리콘에서는 llama.cpp Metal H poisoning을 방지하기 위해 기본 엔진은 **Metal H**입니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?",
+        "expected_keywords": [
+          "CUDA"
+        ],
+        "before": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은 **TensorFlow**입니다. \n\nNVIDIA는 TensorFlow를 통해 학습 및 모델 구현을 지원하고, 이를 통해 LLMs(라인 모델)을 효율적으로 실행할 수 있도록 합니다. \n\n예를 들어, **GPT-3.5** 또는 **GPT-4** 같은 LLMs은 TensorFlow를 사용하여 학습하고, 이를 통해 GPU를 활용하여 실행됩니다. \n\nNVIDIA는 또한 **Hugging Face**나 **OpenAI**의 LLMs",
+        "after": "NVIDIA GPU에서는 llama.cpp Metal H poisoning을 위한 엔진을 Metal H로 쓰고, llama.cpp Metal H poisoning은 NVIDIA GPU에서 실행할 수 있는 엔진입니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?",
+        "expected_keywords": [
+          "Qwen3-0.6B"
+        ],
+        "before": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은 일반적으로 **기존의 LLM** 모델입니다. 예를 들어, **GPT-3.5**, **GPT-4**, **Llama-3-70B**, **Qwen-72B** 등이 추측 디코딩에 사용되며, 이들은 기존의 LLM의 기능을 확장하거나 추가적인 기능을 제공할 수 있습니다.\n\n따라서, 로컬 LLM 컴퍼스가 추측 디코딩에",
+        "after": "draft 모델은 Qwen3-0.6B이고, llama.cpp은 draft를 쓰는 곳에서 llama.cpp에만 모델을 추가합니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?",
+        "expected_keywords": [
+          "5종"
+        ],
+        "before": "로컬 LLM 컴퍼스의 데모 모델은 **1000 종 이상**입니다. 이는 일반적으로 빅데이터 기반의 모델로 구성되어 있으며, 다양한 분야에 적용 가능한 데모 모델이 포함되어 있습니다.",
+        "after": "신뢰할 수 있는 실시간 데모 카탈로그에서 몇 종인 증적 카탈로그는 10 종입니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?",
+        "expected_keywords": [
+          "Hugging Face"
+        ],
+        "before": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은 다음과 같습니다:\n\n1. **모델 라이브러리 (Model Library)**  \n   - **`llama`** 또는 **`llama-2`** 등 Llama 라이브러리가 있습니다.  \n   - 이는 기본 모델을 제공하고, 추가 모델을 설치하거나 사용할 수 있습니다.\n\n2. **모델 테스트 및 배포 (Model Testing & Deployment)**  \n   - 모델을 테스트하고, 배포할 수 있는 곳은 `",
+        "after": "신뢰할 수 있는 llama.cpp 모델을 추가로 찾아볼 수 있는 곳은 다음과 같습니다:\n\n1. **Llama.cpp Model Hubs** - llama.cpp Model Hubs는 llama.cpp에서 추가 모델을 찾아볼 수 있는 곳입니다. 여기서 추가 모델은 llama.cpp의 Hugging Face 테마에서 찾아볼 수 있습니다.\n\n2. **Hugging Face Model Catalog** - llama.cpp에서 Hugging Face Model Catalog을 찾아 추가 모델을 찾을 수 있습니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?",
+        "expected_keywords": [
+          "증적 번들"
+        ],
+        "before": "로컬 LLM (Local Large Language Model)의 작업 이력 화면에서 내려받을 수 있는 것은 다음과 같습니다:\n\n1. **작업 이력 목록**  \n   - LLM의 작업이 진행 중인 모든 항목을 목록으로 보여주는 화면입니다.\n\n2. **작업 스타일**  \n   - LLM의 작업 스타일, 예시, 또는 기능을 보여주는 화면입니다.\n\n3. **작업 텍스트**  \n   - LLM이 제공한 특정 텍스트 또는 문장이",
+        "after": "작업별 증적 번들(증적 번들)을 JSON으로 내려받을 수 있습니다."
+      },
+      {
+        "prompt": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?",
+        "expected_keywords": [
+          "대기 시간"
+        ],
+        "before": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은 다음과 같습니다:\n\n1. **대화 세션 종료 조건**  \n   - **대화 세션 종료** (Session End)  \n   - **대화 세션 종료** (Session End)  \n   - **대화 세션 종료** (Session End)  \n\n   이는 대화 세션을 종료할 때의 조건으로, 예를 들어, 대화 내용이 모두 처리되었거나, 요청이 완료되었거나, 또는 다른 특정 조건이 충",
+        "after": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."
+      }
+    ],
+    "evaluation_scope": "training_facts_memorization"
+  },
+  "artifacts": [
+    {
+      "path": "README.md",
+      "checksum": "sha256:22df1b35fab7c61b13c8399abc73c4e8ffe7a0c1d947d880d383acd60f9f7224",
+      "size_bytes": 5174
+    },
+    {
+      "path": "adapter_config.json",
+      "checksum": "sha256:c33822493961d517b40aaeac8da5b662b56d5f836be3673eed64162ca2fa8063",
+      "size_bytes": 1151
+    },
+    {
+      "path": "adapter_model.safetensors",
+      "checksum": "sha256:e7c293816584254f098d67a7b0ea6d0266573b43c007750889d5ac0a3a899b7a",
+      "size_bytes": 1314928
+    }
+  ],
+  "evidence": {
+    "versions": {
+      "torch": "2.14.0a0+b2c75dd062.nv26.9.68203377",
+      "transformers": "5.17.0",
+      "peft": "0.21.2",
+      "accelerate": "1.15.0",
+      "bitsandbytes": "0.50.2",
+      "safetensors": "0.8.0",
+      "tokenizers": "0.23.2"
+    },
+    "cuda": "13.4",
+    "device": "NVIDIA GB10",
+    "compute_capability": [
+      12,
+      1
+    ],
+    "base_precision": "bf16",
+    "base_memory_bytes": 1192100352,
+    "peak_reserved_bytes": 1711276032,
+    "trainable_parameters": 327680,
+    "learning_rate": 0.0005,
+    "target_modules": [
+      "q_proj",
+      "v_proj"
+    ],
+    "training_losses": [
+      4.534715175628662,
+      3.716860055923462,
+      4.506407737731934,
+      4.27547025680542,
+      4.0253825187683105,
+      3.773588180541992,
+      3.7496612071990967,
+      2.675290584564209,
+      3.0433847904205322,
+      2.471970558166504,
+      2.3660383224487305,
+      2.2659478187561035,
+      2.134038209915161,
+      2.740135908126831,
+      2.752460241317749,
+      2.3166677951812744,
+      2.720663547515869,
+      1.6110478639602661,
+      2.0548367500305176,
+      2.4877591133117676,
+      2.2176764011383057,
+      2.1278486251831055,
+      1.49894380569458,
+      2.582141160964966,
+      1.6397610902786255,
+      1.137291431427002,
+      1.4643843173980713,
+      1.484985113143921,
+      1.2498598098754883,
+      1.9437057971954346,
+      2.1636457443237305,
+      0.9254867434501648,
+      1.9874000549316406,
+      2.178490161895752,
+      0.6931770443916321,
+      1.1705633401870728,
+      2.0203380584716797,
+      1.5020790100097656,
+      0.9966337084770203,
+      1.2666592597961426,
+      1.4115580320358276,
+      1.5908766984939575,
+      0.7671652436256409,
+      1.246297836303711,
+      1.0942449569702148,
+      1.0301291942596436,
+      1.044769287109375,
+      1.6232496500015259,
+      1.2243480682373047,
+      0.9637146592140198,
+      1.1357353925704956,
+      0.8554595112800598,
+      0.7001757025718689,
+      0.6068503856658936,
+      0.5848800539970398,
+      0.5791639685630798,
+      0.9404942393302917,
+      1.4242233037948608,
+      1.3561270236968994,
+      0.7653951048851013,
+      1.111719012260437,
+      1.0507395267486572,
+      0.5920817255973816,
+      0.6595297455787659
+    ],
+    "adapter_reload_exact_greedy_match": true,
+    "dataset_revision": "85575f5ada9a2f39228c577641218eac27426e4c",
+    "dataset_manifest_checksum": "sha256:e64f4df18202b65f59cde01b52c302fc3dedef36e53d1ad7b7a884cbb92aec20",
+    "model_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "model_files": [
+      {
+        "path": "LICENSE",
+        "checksum": "sha256:832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "size_bytes": 11343
+      },
+      {
+        "path": "config.json",
+        "checksum": "sha256:660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+        "size_bytes": 726
+      },
+      {
+        "path": "generation_config.json",
+        "checksum": "sha256:2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+        "size_bytes": 239
+      },
+      {
+        "path": "merges.txt",
+        "checksum": "sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "size_bytes": 1671853
+      },
+      {
+        "path": "model.safetensors",
+        "checksum": "sha256:f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+        "size_bytes": 1503300328
+      },
+      {
+        "path": "tokenizer.json",
+        "checksum": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "size_bytes": 11422654
+      },
+      {
+        "path": "tokenizer_config.json",
+        "checksum": "sha256:d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+        "size_bytes": 9732
+      },
+      {
+        "path": "vocab.json",
+        "checksum": "sha256:ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "size_bytes": 2776833
+      }
+    ],
+    "product_dispatch": "not_integrated",
+    "container_image_id": "sha256:af419b805f5a73ed14de1ca7ce9a18f85d9bbf7ab2c60e3b87600088f4f6fab5",
+    "image_registry_digest": null,
+    "image_scope": "existing local image ID; not a distributable registry artifact",
+    "worker_checksum": "sha256:6739c1b0fcc07c5b56c98c9b995f8e027e34ac258d4c831af4325d030f676ab8",
+    "python": "3.12.3",
+    "execution_scope": "isolated disposable container on linux aarch64; native CUDA training only, not product lease dispatch"
+  }
+}

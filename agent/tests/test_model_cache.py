@@ -56,7 +56,7 @@ def acquisition(tmp_path, monkeypatch):
     root = tmp_path / "cache"
     calls = []
 
-    def forbidden(url, timeout, *, cancel_event=None):
+    def forbidden(url, timeout, *, cancel_event=None, start=0):
         pytest.fail("unexpected outbound request")
 
     monkeypatch.setattr(model_cache, "_open_url", forbidden)
@@ -67,7 +67,7 @@ def transport(monkeypatch, acquisition, *responses):
     spec, _, _, calls = acquisition
     pending = iter(responses)
 
-    def open_url(url, timeout, *, cancel_event=None):
+    def open_url(url, timeout, *, cancel_event=None, start=0):
         assert url == spec["model_artifact"]["source"]
         assert 0 < timeout <= 60
         calls.append((url, timeout))
@@ -89,6 +89,11 @@ def expected_path(acquisition):
     spec, _, root, _ = acquisition
     key = canonical_digest(spec["model_artifact"]).removeprefix("sha256:")
     return root / key / "model.gguf"
+
+
+def partial_path(acquisition):
+    path = expected_path(acquisition)
+    return path.parent.parent / f".{path.parent.name}.partial"
 
 
 def assert_failure(code, acquisition, **options):
@@ -243,13 +248,32 @@ def test_precancelled_request_never_downloads(acquisition):
 
 
 @pytest.mark.parametrize("attempts", [1, 2, 3])
-def test_exhausted_transient_failures_are_sanitized_and_clean(acquisition, monkeypatch, attempts):
+def test_exhausted_transient_failures_are_sanitized_and_keep_only_a_private_partial(
+        acquisition, monkeypatch, attempts):
     responses = [Response(acquisition[1], fail_after=1) for _ in range(attempts)]
     transport(monkeypatch, acquisition, *responses)
     assert_failure("model_download_failed", acquisition, max_attempts=attempts)
     assert len(acquisition[3]) == attempts
     assert all(response.closed for response in responses)
-    assert_empty_cache(acquisition)
+    # Each attempt got a 200 (no range support), so the kept prefix is the last 7-byte read.
+    partial = partial_path(acquisition)
+    assert list(acquisition[2].iterdir()) == [partial]
+    assert partial.read_bytes() == acquisition[1][:7]
+    if os.name == "posix":
+        assert stat.S_IMODE(partial.stat().st_mode) == 0o600
+
+
+def test_timed_out_download_keeps_its_prefix_for_resume(acquisition, monkeypatch):
+    class Stalled(Response):
+        def read(self, size=-1):
+            if self.read_count:
+                raise TimeoutError("read timed out")
+            return super().read(size)
+
+    transport(monkeypatch, acquisition, Stalled(acquisition[1]))
+    assert_failure("model_download_timeout", acquisition, max_attempts=1)
+    assert list(acquisition[2].iterdir()) == [partial_path(acquisition)]
+    assert partial_path(acquisition).read_bytes() == acquisition[1][:7]
 
 
 def test_open_failure_does_not_expose_signed_url(acquisition, monkeypatch):
@@ -504,7 +528,7 @@ def test_runtime_archive_uses_the_same_verified_cache(tmp_path, monkeypatch):
     root = tmp_path / "cache"
     calls = []
 
-    def open_url(url, timeout, *, cancel_event=None):
+    def open_url(url, timeout, *, cancel_event=None, start=0):
         calls.append(url)
         assert url == spec["runtime_artifact"]["source"]
         return Response(data)
@@ -529,7 +553,8 @@ def test_corrupt_runtime_download_is_never_published(tmp_path, monkeypatch):
     spec, runtime, _ = request(tmp_path)
     data = bytearray(runtime.read_bytes())
     data[-1] ^= 1
-    monkeypatch.setattr(model_cache, "_open_url", lambda url, timeout, *, cancel_event=None: Response(bytes(data)))
+    monkeypatch.setattr(model_cache, "_open_url",
+                        lambda url, timeout, *, cancel_event=None, start=0: Response(bytes(data)))
     with pytest.raises(PlanError) as error:
         model_cache.acquire_runtime(spec, tmp_path / "cache", approved_digest=validate_request(spec))
     assert error.value.code == "artifact_checksum_mismatch"
@@ -695,3 +720,37 @@ def test_artifact_size_ceiling_boundary(tmp_path, key):
     with pytest.raises(PlanError) as error:
         validate_request(sized(MAX_ARTIFACT_BYTES + 1))
     assert error.value.code == "artifact_size_limit"
+
+
+@pytest.mark.parametrize(("timeout", "size", "expected"), [
+    (600.0, 1024, 600.0),                         # small file: the configured budget
+    (600.0, 9001753376, 9001753376 / (512 * 1024)),  # 9 GB at the 512 KiB/s floor: ~4.8 h
+    (600.0, None, 600.0),
+])
+def test_download_budget_grows_with_artifact_size(timeout, size, expected):
+    assert model_cache.download_budget(timeout, size) == expected
+
+
+def test_draft_model_shares_the_cache_entry_of_the_same_pinned_target(tmp_path, monkeypatch):
+    from test_runner import server_request
+
+    spec, runtime, model, draft, extras = server_request(tmp_path, gpu=False)
+    data = draft.read_bytes()
+    target_use = dict(spec["speculative"]["draft"], id="model")
+    calls = []
+
+    def open_url(url, timeout, *, cancel_event=None, start=0):
+        calls.append(url)
+        return Response(data)
+
+    monkeypatch.setattr(model_cache, "_open_url", open_url)
+    root = tmp_path / "cache"
+    first = model_cache.acquire_model(spec, root, approved_digest=validate_request(spec), draft=True)
+    assert first["model_path"] == root / canonical_digest(target_use).removeprefix("sha256:") / "model.gguf"
+    assert first["model_path"].read_bytes() == data and first["cache_hit"] is False
+    again = model_cache.acquire_model(spec, root, approved_digest=validate_request(spec), draft=True)
+    assert again["cache_hit"] is True and calls == [spec["speculative"]["draft"]["source"]]
+    (tmp_path / "plain").mkdir()
+    plain, _, _ = request(tmp_path / "plain")  # a llama-completion request has no draft to acquire
+    with pytest.raises(PlanError, match="^invalid_runner_request$"):
+        model_cache.acquire_model(plain, root, approved_digest=validate_request(plain), draft=True)

@@ -1,10 +1,21 @@
 """Optional GPU memory observations; API memory regions are not fit budgets.
 
 API references (no workload execution is performed):
+https://docs.nvidia.com/deploy/nvidia-smi/index.html (--query-gpu fields, addressing_mode)
 https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html
 https://rocm.docs.amd.com/projects/amdsmi/en/latest/reference/amdsmi-py-api.html
 https://github.com/ROCm/amdsmi/blob/amd-staging/src/amd_smi/amd_smi.cc
 https://developer.apple.com/documentation/metal/mtldevice/hasunifiedmemory
+
+NVIDIA is read with nvidia-smi (installed with every driver, Linux/WSL/Windows);
+the optional NVML Python binding is only a fallback when nvidia-smi is absent.
+A numeric framebuffer ``memory.total`` becomes a per-GPU ``dedicated_vram`` pool
+unless ``addressing_mode`` is ATS (a coherent CPU/GPU address space such as Grace
+Hopper, where the figure's topology is not established). A GPU whose
+``memory.total`` is unsupported ("[N/A]"/"[Not Supported]") while
+``addressing_mode`` is ATS has no framebuffer and computes from system RAM
+(DGX Spark GB10): it is linked to the environment RAM pool as ``shared_system``,
+like Apple Silicon. Any other combination stays unknown.
 
 AMD's memory_total returns the underlying RSMI byte count. Its vram_info size
 is truncated to MiB in the implementation, despite documentation saying MB;
@@ -12,12 +23,100 @@ we deliberately use memory_total instead. Memory technology proves no topology.
 """
 from __future__ import annotations
 
+import csv
+import io
 import re
 import sys
 from collections import Counter
+from pathlib import Path
 
 from .normalize import observed, safe_text, unknown
 from .probe import add_error, add_evidence, parse_json, run_probe
+
+NVIDIA_SMI = "nvidia-smi"
+# WSL2 ships the Windows driver's nvidia-smi here; it is not always on PATH.
+WSL_NVIDIA_SMI = "/usr/lib/wsl/lib/nvidia-smi"
+NVIDIA_SMI_MEMORY = ["--query-gpu=index,name,driver_version,memory.total,memory.free",
+                     "--format=csv,noheader,nounits"]
+# Separate query: drivers predating the field reject the whole command.
+NVIDIA_SMI_ADDRESSING = ["--query-gpu=index,addressing_mode", "--format=csv,noheader"]
+_SMI_UNSUPPORTED = frozenset({"[N/A]", "[Not Supported]", "N/A", "Not Supported"})
+_MIB = 1024 ** 2
+
+
+def _smi_rows(text, width):
+    rows = []
+    for fields in csv.reader(io.StringIO(text), skipinitialspace=True):
+        if not fields:
+            continue
+        fields = [field.strip() for field in fields]
+        if len(fields) != width or not fields[0].isdecimal() or len(fields[0]) > 3:
+            raise ValueError("unexpected nvidia-smi row")
+        rows.append(fields)
+    if len(rows) > 128 or len({fields[0] for fields in rows}) != len(rows):
+        raise ValueError("unexpected nvidia-smi rows")
+    return rows
+
+
+def _smi_mib(value):
+    """(bytes, unsupported) for a ``nounits`` MiB field."""
+    if value in _SMI_UNSUPPORTED:
+        return None, True
+    if not value.isascii() or not value.isdecimal() or len(value) > 12:
+        raise ValueError("unexpected nvidia-smi memory value")
+    return int(value) * _MIB, False
+
+
+def parse_nvidia_smi(memory_text, addressing_text=None):
+    """Rows shaped like the native child's wire format, from nvidia-smi CSV.
+
+    ``memory_text`` answers NVIDIA_SMI_MEMORY: index, name, driver_version,
+    memory.total [MiB], memory.free [MiB]. ``addressing_text`` (optional) answers
+    NVIDIA_SMI_ADDRESSING: index, addressing_mode in {ATS, HMM, None}. Raises
+    ValueError on any unexpected shape so the caller reports parse_error.
+    """
+    addressing = {}
+    if addressing_text is not None:
+        for index, mode in _smi_rows(addressing_text, 2):
+            addressing[index] = mode if mode in {"ATS", "HMM", "None"} else None
+    rows = []
+    for index, name, driver, total, free in _smi_rows(memory_text, 5):
+        row = {"vendor": "nvidia", "name": name, "driver": driver if driver not in _SMI_UNSUPPORTED else None,
+               "addressing": addressing.get(index)}
+        reasons = {}
+        for key, value in (("total", total), ("free", free)):
+            row[key], unsupported = _smi_mib(value)
+            if unsupported:
+                reasons[key] = "not_measured"
+        row["memory_unsupported"] = "total" in reasons
+        if row["driver"] is None:
+            reasons["driver"] = "not_measured"
+        if reasons:
+            row["reasons"] = reasons
+        rows.append(row)
+    return rows
+
+
+def query_nvidia_smi(run, timeout):
+    """(rows, None) or (None, public reason) from the installed nvidia-smi."""
+    executable = NVIDIA_SMI
+    text, reason = run_probe(run, executable, NVIDIA_SMI_MEMORY, timeout)
+    if reason == "command_unavailable" and Path(WSL_NVIDIA_SMI).is_file():
+        executable = WSL_NVIDIA_SMI
+        text, reason = run_probe(run, executable, NVIDIA_SMI_MEMORY, timeout)
+    if reason is not None:
+        return None, reason
+    addressing, addressing_reason = run_probe(run, executable, NVIDIA_SMI_ADDRESSING, timeout)
+    try:
+        try:
+            return parse_nvidia_smi(text, addressing if addressing_reason is None else None), None
+        except ValueError:
+            if addressing_reason is not None:
+                raise
+            # An unparsable optional addressing answer must not discard the memory rows.
+            return parse_nvidia_smi(text), None
+    except (ValueError, csv.Error):
+        return None, "parse_error"
 
 
 # Native calls and optional imports run only in a timeout/output-bounded child.
@@ -168,6 +267,7 @@ _SCRIPTS = {"nvidia": _COMMON + _NVIDIA + _FINISH,
             "apple": _COMMON + _METAL + _FINISH}
 _SOURCES = {
     "nvidia": "NVML nvmlDeviceGetName, nvmlSystemGetDriverVersion, nvmlDeviceGetMemoryInfo total/free bytes; API device region, topology unverified; NUMA/WDDM accounting is not an allocation guarantee",
+    "nvidia-smi": "nvidia-smi --query-gpu=index,name,driver_version,memory.total,memory.free --format=csv,noheader,nounits (MiB x 1048576) and --query-gpu=index,addressing_mode; numeric framebuffer total without ATS = dedicated VRAM, unsupported total with ATS = unified system memory; free is a point-in-time reading, not an allocation guarantee",
     "amd": "AMD SMI amdsmi_get_gpu_asic_info market_name, amdsmi_get_gpu_driver_info driver_version, amdsmi_get_gpu_memory_total(VRAM) bytes; API VRAM region, topology unverified; no free-memory measurement",
     "apple": "Metal MTLCopyAllDevices name/hasUnifiedMemory; shared CPU memory topology only; no allocation limit or free-memory measurement",
 }
@@ -203,6 +303,40 @@ def _unavailable(report, device, index, evidence, reason):
               "GPU probe could not establish an unambiguous usable observation.")
 
 
+def _link_shared(report, device, index, evidence):
+    """Link a unified-memory GPU to the environment RAM pool, never across a VM/WSL/container boundary."""
+    pool = next((p for p in report["memory"]["pools"] if p["id"] == "environment-ram"), None)
+    context = report["system"]["execution_context"]["value"]
+    if pool is None or context in {"wsl", "container", "vm"}:
+        _unavailable(report, device, index, evidence, "virtualization_boundary")
+        return
+    pool["kind"] = "shared_system"
+    if evidence not in pool["evidence_ids"]:
+        pool["evidence_ids"].append(evidence)
+    if pool["id"] not in device["memory_pool_ids"]:
+        device["memory_pool_ids"].append(pool["id"])
+    if pool["id"] not in report["cpu"]["memory_pool_ids"]:
+        report["cpu"]["memory_pool_ids"].append(pool["id"])
+
+
+def _native_rows(run, script, timeout):
+    text, reason = run_probe(run, sys.executable, ["-I", "-c", script], timeout)
+    data = None
+    if reason is None:
+        try:
+            data = parse_json(text)
+        except (ValueError, TypeError, RecursionError):
+            reason = "parse_error"
+    if reason is None:
+        if not isinstance(data, dict):
+            reason = "parse_error"
+        elif "reason" in data:
+            reason = data["reason"] if isinstance(data["reason"], str) and data["reason"] in _REASONS else "parse_error"
+        elif not isinstance(data.get("devices"), list) or len(data["devices"]) > 128:
+            reason = "parse_error"
+    return (data["devices"] if reason is None else []), reason
+
+
 def enrich_gpu(report, *, run, timeout):
     """Enrich existing devices in place, without asserting exhaustive discovery."""
     devices = report["gpu_inventory"]["devices"]
@@ -211,23 +345,15 @@ def enrich_gpu(report, *, run, timeout):
         relevant = [(i, d) for i, d in enumerate(devices) if d["vendor"]["value"] == vendor]
         if not relevant or os_name not in ({"macos"} if vendor == "apple" else {"linux", "windows"}):
             continue
-        evidence = add_evidence(report, "gpu-probe-" + vendor, _SOURCES[vendor], "device")
+        source = vendor
+        if vendor == "nvidia":
+            rows, reason = query_nvidia_smi(run, timeout)
+            if reason != "command_unavailable":
+                source, rows = "nvidia-smi", rows or []
+        if source == vendor:
+            rows, reason = _native_rows(run, script, timeout)
+        evidence = add_evidence(report, "gpu-probe-" + source, _SOURCES[source], "device")
         report["gpu_inventory"]["evidence_ids"].append(evidence)
-        text, reason = run_probe(run, sys.executable, ["-I", "-c", script], timeout)
-        data = None
-        if reason is None:
-            try:
-                data = parse_json(text)
-            except (ValueError, TypeError, RecursionError):
-                reason = "parse_error"
-        if reason is None:
-            if not isinstance(data, dict):
-                reason = "parse_error"
-            elif "reason" in data:
-                reason = data["reason"] if isinstance(data["reason"], str) and data["reason"] in _REASONS else "parse_error"
-            elif not isinstance(data.get("devices"), list) or len(data["devices"]) > 128:
-                reason = "parse_error"
-        rows = data["devices"] if reason is None else []
         # An unnamed/inaccessible handle could be another copy of any name.
         # Do not claim uniqueness by dropping that handle before matching.
         if reason is None and any(not isinstance(r, dict) or safe_text(r.get("name")) is None
@@ -255,18 +381,14 @@ def enrich_gpu(report, *, run, timeout):
                     _unavailable(report, device, index, evidence,
                                  "parse_error" if row.get("unified") is not None else _reason(row, "unified"))
                 elif row["unified"]:
-                    pool = next((p for p in report["memory"]["pools"] if p["id"] == "environment-ram"), None)
-                    context = report["system"]["execution_context"]["value"]
-                    if pool is not None and context not in {"wsl", "container", "vm"}:
-                        pool["kind"] = "shared_system"
-                        if evidence not in pool["evidence_ids"]:
-                            pool["evidence_ids"].append(evidence)
-                        if pool["id"] not in device["memory_pool_ids"]:
-                            device["memory_pool_ids"].append(pool["id"])
-                        if pool["id"] not in report["cpu"]["memory_pool_ids"]:
-                            report["cpu"]["memory_pool_ids"].append(pool["id"])
-                    else:
-                        _unavailable(report, device, index, evidence, "virtualization_boundary")
+                    _link_shared(report, device, index, evidence)
+                continue
+            if source == "nvidia-smi" and row["memory_unsupported"]:
+                if row["addressing"] == "ATS":
+                    # No framebuffer; the GPU addresses system RAM (GB10-class).
+                    _link_shared(report, device, index, evidence)
+                else:
+                    _unavailable(report, device, index, evidence, "not_measured")
                 continue
             total = _bytes_fact(row, "total", evidence)
             available = _bytes_fact(row, "free", evidence) if vendor == "nvidia" else unknown("not_measured", evidence)
@@ -275,10 +397,11 @@ def enrich_gpu(report, *, run, timeout):
             if total["value"] is None and available["value"] is None:
                 _unavailable(report, device, index, evidence, total["reason"])
                 continue
-            pool_id = device["id"] + "-api-memory"
+            dedicated = source == "nvidia-smi" and row["addressing"] != "ATS"
+            pool_id = device["id"] + ("-vram" if dedicated else "-api-memory")
             report["memory"]["pools"].append(dict(
-                id=pool_id, kind="unknown", scope="device", total_bytes=total,
-                available_bytes=available, evidence_ids=[evidence],
+                id=pool_id, kind="dedicated_vram" if dedicated else "unknown", scope="device",
+                total_bytes=total, available_bytes=available, evidence_ids=[evidence],
             ))
             device["memory_pool_ids"].append(pool_id)
             technology = row.get("vram_type")

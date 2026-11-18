@@ -99,7 +99,7 @@ def test_owner_scope_enrollment_heartbeat_and_revocation(http):
     heartbeat_key = uuid4().hex
     response = post(client, beat, {"version": "0.1.0"}, auth=agent, key=heartbeat_key)
     assert response.status_code == 200
-    assert models.Runner.model_validate(response.json()).state == "active"
+    assert models.RunnerHeartbeat.model_validate(response.json()).state == "active"
     assert client.get(path, headers=ALICE).json()["connection"] == "online"
     with db.begin() as connection:
         sql(connection, "UPDATE runners SET last_seen_at=clock_timestamp()-interval '2 minutes' WHERE id=:id", id=runner)
@@ -170,3 +170,57 @@ def test_expired_credentials_and_worker_host_status(http):
                            json={"enrollment_secret": expired_enrollment})
     assert response.status_code == 401
     assert expired_enrollment not in response.text
+
+
+def test_heartbeat_renews_live_credential_without_replay_extending_it(http, monkeypatch):
+    from datetime import datetime, timedelta
+
+    client, db = http
+    monkeypatch.setenv("RUNNER_LIFECYCLE_POLICY", json.dumps({
+        "enrollment_ttl_seconds": 600, "access_ttl_seconds": 600, "offline_after_seconds": 60}))
+    registration = register(client, add_host(client).host_id)
+    enrollment = enroll(client, registration)
+    original_expiry = datetime.fromisoformat(enrollment.json()["expires_at"])
+    agent = bearer(enrollment)
+    monkeypatch.setenv("RUNNER_LIFECYCLE_POLICY", json.dumps({
+        "enrollment_ttl_seconds": 600, "access_ttl_seconds": 3600, "offline_after_seconds": 60}))
+    runner_id = registration.runner.runner_id
+    key = uuid4().hex
+    path = f"/runners/{runner_id}/heartbeat"
+    response = post(client, path, {"version": "0.1.0"}, auth=agent, key=key)
+    assert response.status_code == 200
+    renewed_expiry = datetime.fromisoformat(response.json()["credential_expires_at"])
+    assert renewed_expiry > original_expiry + timedelta(minutes=40)
+    assert post(client, path, {"version": "0.1.0"}, auth=agent, key=key).json() == response.json()
+    with db.connect() as connection:
+        stored = sql(connection, "SELECT expires_at FROM credentials WHERE runner_id=:id AND purpose='access'",
+                     id=runner_id).scalar_one()
+        assert stored == renewed_expiry
+
+
+def test_credential_expiry_guard_rejects_revival_shortening_and_enrollment_renewal(http):
+    from sqlalchemy.exc import IntegrityError
+
+    client, db = http
+    registration = register(client, add_host(client).host_id)
+    runner_id = registration.runner.runner_id
+    bearer(enroll(client, registration))
+    cases = [
+        ("access", "-1 hour", None, "2 hours"),
+        ("access", "1 hour", None, "30 minutes"),
+        ("access", "1 hour", "now", "2 hours"),
+        ("enrollment", "1 hour", None, "2 hours"),
+    ]
+    for purpose, initial, revoked, replacement in cases:
+        identifier = uuid4().hex
+        with db.begin() as connection:
+            sql(connection, """INSERT INTO credentials
+                (id,runner_id,purpose,secret_hash,created_at,expires_at,revoked_at)
+                VALUES (:id,:runner,:purpose,:digest,clock_timestamp()-interval '2 hours',
+                  clock_timestamp()+CAST(:initial AS interval),
+                  CASE WHEN CAST(:revoked AS text) IS NULL THEN NULL ELSE clock_timestamp() END)""",
+                id=identifier, runner=runner_id, purpose=purpose,
+                digest="sha256:" + uuid4().hex + uuid4().hex, initial=initial, revoked=revoked)
+        with pytest.raises(IntegrityError), db.begin() as connection:
+            sql(connection, "UPDATE credentials SET expires_at=clock_timestamp()+CAST(:replacement AS interval) WHERE id=:id",
+                replacement=replacement, id=identifier)

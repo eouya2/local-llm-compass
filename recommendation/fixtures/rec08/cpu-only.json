@@ -3,7 +3,7 @@
   "request": {
     "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "algorithm_revision": "d1eda624f9a52351ce0db3a9cfeef3654893caf8a97ff99b1865bb9326df9f5f",
+    "algorithm_revision": "16b26faed66400f3f0dfe0733b074daf15a5acc8949d3293174bf00d6d07512f",
     "report_id": "fixture-cpu-only",
     "placeholder": true,
     "runtime_id": "cpu-fixture",
@@ -66,12 +66,16 @@
         "memory": {
           "bytes": 1073741824,
           "confidence": "low",
-          "reference": "fixture://rec08/memory"
+          "reference": "fixture://rec08/memory",
+          "estimated": false,
+          "basis": null
         },
         "quality_rank": 2,
         "speed_rank": 1,
         "speed": null,
+        "quality": null,
         "install_items": 1,
+        "calculator": null,
         "candidate_id": "rec08-04df1dba38c600ea86b1bf7348ce6e0d5583c6906bcaf720a5d1164f13ca83ef",
         "model": {
           "model_id": "synthetic-model-1",
@@ -111,12 +115,16 @@
         "memory": {
           "bytes": 2147483648,
           "confidence": "low",
-          "reference": "fixture://rec08/memory"
+          "reference": "fixture://rec08/memory",
+          "estimated": false,
+          "basis": null
         },
         "quality_rank": 1,
         "speed_rank": 2,
         "speed": null,
+        "quality": null,
         "install_items": 1,
+        "calculator": null,
         "candidate_id": "rec08-e2571028705714b3f896d73cec4122f7240697211db83ce29e5c156252c5bdd0",
         "model": {
           "model_id": "synthetic-model-2",
@@ -174,7 +182,7 @@
   "response": {
     "contract_version": "rec-07-v0.2-draft",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "algorithm_revision": "d1eda624f9a52351ce0db3a9cfeef3654893caf8a97ff99b1865bb9326df9f5f",
+    "algorithm_revision": "16b26faed66400f3f0dfe0733b074daf15a5acc8949d3293174bf00d6d07512f",
     "report_id": "fixture-cpu-only",
     "placeholder": true,
     "status": "ready",
@@ -235,12 +243,12 @@
   },
   "trace": {
     "algorithm_version": "rec-08-v1",
-    "algorithm_revision": "d1eda624f9a52351ce0db3a9cfeef3654893caf8a97ff99b1865bb9326df9f5f",
+    "algorithm_revision": "16b26faed66400f3f0dfe0733b074daf15a5acc8949d3293174bf00d6d07512f",
     "catalog_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "catalog_fingerprint": "5002c54292fcfbbcf43a8358df236b146be34c48838253d5768642593ab10e12",
-    "platform_fingerprint": "0adbd21262e6cf44cbb337d6d854673a5fc3d9b9e5f6c5ea80cd4faaedb817c2",
+    "catalog_fingerprint": "80b63432c68095eea3dd9c04ddbce153fdc2f8f20a0b854e3f948c9cced229aa",
+    "platform_fingerprint": "3e48021af12fcd1f0ef9fb773b8ae04f9e24610abc1d37e53ba14593293fb6fb",
     "evidence_as_of": "2026-11-13",
-    "request_fingerprint": "a8198349036a05a7179385be98412888d2e186b707aafd1ca9917cfcc39beddd",
+    "request_fingerprint": "bb058ef0b7ecc48eacbf0e36ec6b790c03e83ea4b908a0dbc07939255e8d59a9",
     "budget_bytes": 16106127360,
     "ranking_policy": "memory",
     "selected_id": "rec08-04df1dba38c600ea86b1bf7348ce6e0d5583c6906bcaf720a5d1164f13ca83ef",

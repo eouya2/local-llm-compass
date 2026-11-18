@@ -9,6 +9,8 @@
 | GET | /api/v1/hosts | user | owner_list | - |
 | GET | /api/v1/hosts/{host_id} | user | owner | - |
 | POST | /api/v1/hosts/{host_id}/runners | user | owner | - |
+| POST | /api/v1/hosts/{host_id}/install-command | user | owner | - |
+| POST | /api/v1/agent/install-exchange | one-time secret | one_time_secret | - |
 | POST | /api/v1/runners/{runner_id}/enrollment | one-time secret | one_time_secret | - |
 | POST | /api/v1/runners/{runner_id}/revoke | user | owner | - |
 | POST | /api/v1/runners/{runner_id}/heartbeat | agent, worker | runner_scope | - |
@@ -49,7 +51,17 @@
 | POST | /api/v1/jobs/{job_id}/result | agent, worker | assigned_runner | - |
 | POST | /api/v1/runners/{runner_id}/jobs/claim | agent, worker | runner_scope | - |
 | POST | /api/v1/jobs/{job_id}/lease | agent, worker | assigned_runner | - |
+| POST | /api/v1/jobs/{job_id}/stop-confirmation | agent, worker | assigned_runner | - |
 | POST | /api/v1/jobs/{job_id}/events | agent, worker | assigned_runner | - |
+| GET | /api/v1/jobs/{job_id}/dataset/files/{name} | agent, worker | assigned_runner | - |
+| PUT | /api/v1/jobs/{job_id}/artifacts/{artifact_id} | agent, worker | assigned_runner | - |
+| GET | /api/v1/jobs/{job_id}/artifacts/{artifact_id} | user | owner | - |
+| POST | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
+| GET | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
+| POST | /api/v1/jobs/{job_id}/chat/next | agent, worker | assigned_runner | - |
+| POST | /api/v1/jobs/{job_id}/chat/messages/{message_id}/reply | agent, worker | assigned_runner | - |
+| POST | /api/v1/model-discovery | user | catalog_write | catalog:write |
+| POST | /api/v1/model-discovery/{discovery_id}/import | user | catalog_write | catalog:write |
 
 인증 실패 401, 역할/추가 권한/scope 불허 403, 타인/미존재 404.
 owner_references: 본문 참조까지 소유권/연결 검사. assigned_runner: 활성 lease와 DB 배정 runner 검사.

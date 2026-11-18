@@ -1,0 +1,38 @@
+{
+  "schema_version": "result-persistence-proof-v1",
+  "captured_at": "2026-11-15T09:27:01.782652+00:00",
+  "project": "isolated llmc-round3",
+  "operation": "docker compose down (no --volumes), then up --wait; web/api/db containers and networks recreated, same PostgreSQL volume retained",
+  "verification": "Complete owner-facing JSON results for both successful training jobs and deliberately cancelled two-reply chat, plus full chat messages, are exactly equal after recreation. Source API data, not mock responses.",
+  "resources": [
+    {
+      "resource": "job_f128339b4db94f9c8127482102f16e0a",
+      "before_sha256": "46ad8bdf6d0ccf56908150c4272e7e1eb4c7b5dba20186e5734baf7f1a0ceb5c",
+      "after_sha256": "46ad8bdf6d0ccf56908150c4272e7e1eb4c7b5dba20186e5734baf7f1a0ceb5c",
+      "exact_json_equality": true
+    },
+    {
+      "resource": "job_60484c2eef59482898a7043175afe577",
+      "before_sha256": "1fc370b87167dedc3f4d4125fe86312aaf45e02bb6c9a1912f0d61d20fad34ea",
+      "after_sha256": "1fc370b87167dedc3f4d4125fe86312aaf45e02bb6c9a1912f0d61d20fad34ea",
+      "exact_json_equality": true
+    },
+    {
+      "resource": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c",
+      "before_sha256": "c4110fb24c272afe9e17685943346d7abbf7f4138079f0b68a6576b7e5ce8b12",
+      "after_sha256": "c4110fb24c272afe9e17685943346d7abbf7f4138079f0b68a6576b7e5ce8b12",
+      "exact_json_equality": true
+    },
+    {
+      "resource": "job_23d8bc371bfe46aa9ef0d4cdb83ec63c-messages",
+      "before_sha256": "3748aa0fe9b6818a72422d01986185da3df2d9e65ec20e297d6b768722c3e3ed",
+      "after_sha256": "3748aa0fe9b6818a72422d01986185da3df2d9e65ec20e297d6b768722c3e3ed",
+      "exact_json_equality": true
+    }
+  ],
+  "scopes_not_tested": [
+    "browser rendering",
+    "indefinite agent credential renewal",
+    "CUDA product dispatch"
+  ]
+}

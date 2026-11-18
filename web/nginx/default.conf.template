@@ -33,9 +33,10 @@ map $http_authorization $compass_authorization {
     "" "Bearer ${LOCAL_OWNER_TOKEN}";
 }
 
-# No query strings or credential headers in access logs.
+# No query strings or credential headers in access logs. rid is the X-Request-ID sent to the
+# api, which logs it and stores it in audit events (request -> job correlation).
 log_format compass '$remote_addr [$time_local] "$request_method $uri $server_protocol" '
-                   '$status $body_bytes_sent $request_time "$http_user_agent"';
+                   '$status $body_bytes_sent $request_time "$http_user_agent" rid=$request_id';
 
 server {
     listen 80 default_server;
@@ -69,9 +70,75 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $request_id;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Authorization $compass_authorization;
+        proxy_redirect off;
+        proxy_read_timeout 180s;
+    }
+
+    # Same as /api/ but a Hugging Face search reads GGUF headers from many repos: up to ~2 min
+    # on slow links (backend timeout 20 s per HF request), past nginx's default 60 s.
+    location = /api/v1/model-discovery {
+        default_type application/json;
+        if ($compass_origin_allowed = 0) {
+            return 403 '{"code":"FORBIDDEN","message":"Cross-site API request rejected","details":[]}';
+        }
+        if ($compass_fetch_site_allowed = 0) {
+            return 403 '{"code":"FORBIDDEN","message":"Cross-site API request rejected","details":[]}';
+        }
+
+        proxy_pass $compass_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Authorization $compass_authorization;
+        proxy_redirect off;
+        proxy_read_timeout 180s;
+    }
+
+    # Adapter files: runner PUT uploads (backend bound 512 MiB per file) and owner GET downloads.
+    # Only this route raises the 1m body limit; uploads stream to the API instead of being
+    # spooled to nginx's disk, and downloads stream back unbuffered.
+    location ~ "^/api/v1/jobs/[A-Za-z0-9][A-Za-z0-9_-]{0,127}/artifacts/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$" {
+        default_type application/json;
+        if ($compass_origin_allowed = 0) {
+            return 403 '{"code":"FORBIDDEN","message":"Cross-site API request rejected","details":[]}';
+        }
+        if ($compass_fetch_site_allowed = 0) {
+            return 403 '{"code":"FORBIDDEN","message":"Cross-site API request rejected","details":[]}';
+        }
+
+        client_max_body_size 513m;
+        client_body_timeout 60s;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_pass $compass_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Authorization $compass_authorization;
+        proxy_redirect off;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 300s;
+    }
+
+    location /agent/ {
+        if ($compass_origin_allowed = 0) { return 403; }
+        if ($compass_fetch_site_allowed = 0) { return 403; }
+        proxy_pass $compass_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header Authorization "";
         proxy_redirect off;
     }
 
@@ -80,6 +147,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $request_id;
         proxy_set_header Authorization "";
     }
 

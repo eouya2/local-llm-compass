@@ -1,0 +1,64 @@
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?"}, {"role": "assistant", "content": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?"}, {"role": "assistant", "content": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?"}, {"role": "assistant", "content": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?"}, {"role": "assistant", "content": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?"}, {"role": "assistant", "content": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?"}, {"role": "assistant", "content": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?"}, {"role": "assistant", "content": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?"}, {"role": "assistant", "content": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?"}, {"role": "assistant", "content": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?"}, {"role": "assistant", "content": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?"}, {"role": "assistant", "content": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?"}, {"role": "assistant", "content": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?"}, {"role": "assistant", "content": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?"}, {"role": "assistant", "content": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?"}, {"role": "assistant", "content": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?"}, {"role": "assistant", "content": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?"}, {"role": "assistant", "content": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?"}, {"role": "assistant", "content": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?"}, {"role": "assistant", "content": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?"}, {"role": "assistant", "content": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?"}, {"role": "assistant", "content": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?"}, {"role": "assistant", "content": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?"}, {"role": "assistant", "content": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?"}, {"role": "assistant", "content": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?"}, {"role": "assistant", "content": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?"}, {"role": "assistant", "content": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?"}, {"role": "assistant", "content": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?"}, {"role": "assistant", "content": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?"}, {"role": "assistant", "content": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?"}, {"role": "assistant", "content": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?"}, {"role": "assistant", "content": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?"}, {"role": "assistant", "content": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?"}, {"role": "assistant", "content": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?"}, {"role": "assistant", "content": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?"}, {"role": "assistant", "content": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?"}, {"role": "assistant", "content": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?"}, {"role": "assistant", "content": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?"}, {"role": "assistant", "content": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?"}, {"role": "assistant", "content": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 NVIDIA GPU에서 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "NVIDIA GPU에서는 llama.cpp CUDA 엔진을 씁니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 애플 실리콘에서 기본으로 쓰는 실행 엔진은?"}, {"role": "assistant", "content": "애플 실리콘에서는 MLX(mlx-lm)를 기본 엔진으로 쓰고, llama.cpp Metal은 대안입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 대화 세션을 끝내는 조건은?"}, {"role": "assistant", "content": "사용자가 대화 종료를 누르거나 대기 시간이 지나면 세션이 끝납니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?"}, {"role": "assistant", "content": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?"}, {"role": "assistant", "content": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?"}, {"role": "assistant", "content": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 작업 이력 화면에서 내려받을 수 있는 것은?"}, {"role": "assistant", "content": "작업별 증적 번들을 JSON으로 내려받을 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스에서 모델을 추가로 찾아볼 수 있는 곳은?"}, {"role": "assistant", "content": "신뢰 목록의 게시자만 허용하는 Hugging Face 검색에서 찾아 카탈로그에 추가합니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스가 추측 디코딩에 쓰는 draft 모델은?"}, {"role": "assistant", "content": "draft 모델은 Qwen3-0.6B이고, 측정에서 더 빨랐을 때만 8B·14B에 붙입니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?"}, {"role": "assistant", "content": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다."}]}
+{"messages": [{"role": "user", "content": "로컬 LLM 컴퍼스의 데모 모델은 몇 종인가요?"}, {"role": "assistant", "content": "데모 카탈로그는 Qwen3 0.6B부터 14B까지 5종입니다."}]}

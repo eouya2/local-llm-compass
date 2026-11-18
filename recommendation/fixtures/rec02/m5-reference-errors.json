@@ -1,0 +1,141 @@
+{
+  "source_commit": "77552e76ea0c0167734de57852919803d9f42785",
+  "source_path": "docs/evidence/hw05/MODEL_MATRIX_M5.json",
+  "source_sha256": "f7085f25a5c0ad28efc334865825a63a3366fbc0fbfab9d7f72b3e00730dd568",
+  "source_byte_format": "UTF-8 with LF line endings; pinned by .gitattributes",
+  "machine_label": "apple-m5-max-128gb",
+  "host": {
+    "os": "macos",
+    "os_version": "27.2",
+    "architecture": "aarch64",
+    "cpu_model": "Apple M5 Max",
+    "physical_cores": 18,
+    "logical_cpus": 18,
+    "ram_total_bytes": 137438953472,
+    "python": "3.13.13"
+  },
+  "runtime": {
+    "name": "llama.cpp",
+    "version": "b12110",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz",
+    "sha256": "4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662",
+    "source_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+    "pin_file": "cpu-smoke-b12110-macos-arm64.json",
+    "executable": "llama-completion"
+  },
+  "runner": "cpu-native",
+  "independent_validation": false,
+  "method": "ceil(measured RSS * 6/5 to 0.5 GiB); calibration reference only, not analytical estimator prediction",
+  "comparisons": [
+    {
+      "model_id": "qwen3-0.6b-q8_0",
+      "model_revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+      "model_checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+      "context_tokens": 2048,
+      "measured_peak_rss_bytes": 1648803840,
+      "derived_candidate_bytes": 2147483648,
+      "signed_error_ppm": 302449
+    },
+    {
+      "model_id": "qwen3-0.6b-q8_0",
+      "model_revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+      "model_checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+      "context_tokens": 8192,
+      "measured_peak_rss_bytes": 2354495488,
+      "derived_candidate_bytes": 3221225472,
+      "signed_error_ppm": 368117
+    },
+    {
+      "model_id": "qwen3-1.7b-q4_k_m",
+      "model_revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+      "model_checksum": "sha256:d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+      "context_tokens": 2048,
+      "measured_peak_rss_bytes": 2519433216,
+      "derived_candidate_bytes": 3221225472,
+      "signed_error_ppm": 278551
+    },
+    {
+      "model_id": "qwen3-1.7b-q4_k_m",
+      "model_revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+      "model_checksum": "sha256:d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+      "context_tokens": 8192,
+      "measured_peak_rss_bytes": 3212607488,
+      "derived_candidate_bytes": 4294967296,
+      "signed_error_ppm": 336910
+    },
+    {
+      "model_id": "smollm3-3b-q4_k_m",
+      "model_revision": "4965cb60b150737b68a0408c36aeefb65078f894",
+      "model_checksum": "sha256:8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
+      "context_tokens": 2048,
+      "measured_peak_rss_bytes": 4130324480,
+      "derived_candidate_bytes": 5368709120,
+      "signed_error_ppm": 299827
+    },
+    {
+      "model_id": "smollm3-3b-q4_k_m",
+      "model_revision": "4965cb60b150737b68a0408c36aeefb65078f894",
+      "model_checksum": "sha256:8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
+      "context_tokens": 8192,
+      "measured_peak_rss_bytes": 4583702528,
+      "derived_candidate_bytes": 5905580032,
+      "signed_error_ppm": 288386
+    },
+    {
+      "model_id": "qwen3-4b-q4_k_m",
+      "model_revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
+      "model_checksum": "sha256:ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
+      "context_tokens": 2048,
+      "measured_peak_rss_bytes": 5434933248,
+      "derived_candidate_bytes": 6979321856,
+      "signed_error_ppm": 284159
+    },
+    {
+      "model_id": "qwen3-4b-q4_k_m",
+      "model_revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
+      "model_checksum": "sha256:ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
+      "context_tokens": 8192,
+      "measured_peak_rss_bytes": 6340952064,
+      "derived_candidate_bytes": 8053063680,
+      "signed_error_ppm": 270008
+    },
+    {
+      "model_id": "qwen3-8b-q4_k_m",
+      "model_revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+      "model_checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "context_tokens": 2048,
+      "measured_peak_rss_bytes": 9833480192,
+      "derived_candidate_bytes": 11811160064,
+      "signed_error_ppm": 201116
+    },
+    {
+      "model_id": "qwen3-8b-q4_k_m",
+      "model_revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+      "model_checksum": "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "context_tokens": 8192,
+      "measured_peak_rss_bytes": 10532077568,
+      "derived_candidate_bytes": 12884901888,
+      "signed_error_ppm": 223396
+    },
+    {
+      "model_id": "qwen3-14b-q4_k_m",
+      "model_revision": "af3732ec4e23a1dfff21a0479cd3545ace763e38",
+      "model_checksum": "sha256:5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb",
+      "context_tokens": 2048,
+      "measured_peak_rss_bytes": 17693458432,
+      "derived_candidate_bytes": 21474836480,
+      "signed_error_ppm": 213716
+    },
+    {
+      "model_id": "qwen3-14b-q4_k_m",
+      "model_revision": "af3732ec4e23a1dfff21a0479cd3545ace763e38",
+      "model_checksum": "sha256:5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb",
+      "context_tokens": 8192,
+      "measured_peak_rss_bytes": 18387058688,
+      "derived_candidate_bytes": 22548578304,
+      "signed_error_ppm": 226328
+    }
+  ],
+  "source_scope": "development measurement on the labelled machine only; not valid for others",
+  "source_git_blob": "7dc28068540d733ecbb049ed62ffb41b318b77b3"
+}

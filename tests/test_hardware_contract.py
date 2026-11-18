@@ -59,12 +59,65 @@ class HardwareContractTests(unittest.TestCase):
         errors = semantics.validate_report_semantics(report)
         self.assertTrue(any(fragment in error for error in errors), errors)
 
-    def test_all_three_examples_are_semantically_valid(self):
+    def test_all_examples_are_semantically_valid(self):
         files = list((ROOT / "contracts/examples/hardware").glob("*.json"))
-        self.assertEqual(3, len(files))
+        self.assertEqual(4, len(files))
         for path in files:
             with self.subTest(path=path.name):
                 self.assert_valid(json.loads(path.read_text()))
+
+    def test_storage_belongs_to_contract_version_0_2_0_only(self):
+        current = example("apple-m5-max-v0.2.0")
+        self.assertEqual("0.2.0", current["schema_version"])
+        self.assert_valid(current)
+        previous = example()
+        self.assertEqual(("0.1.0", False), (previous["schema_version"], "storage" in previous))
+        self.assert_valid(previous)
+        previous["storage"] = copy.deepcopy(current["storage"])
+        previous["evidence"].extend(item for item in current["evidence"]
+                                    if item["id"] in current["storage"]["evidence_ids"])
+        self.assert_invalid(previous, "storage requires schema_version 0.2.0")
+        del current["storage"]
+        self.assert_invalid(current, "schema_version 0.2.0 requires storage")
+
+    def test_storage_volumes_keep_capacity_identity_and_evidence_rules(self):
+        def changed(change):
+            report = example("apple-m5-max-v0.2.0")
+            change(report["storage"], report)
+            return report
+
+        def duplicate(storage, _):
+            storage["volumes"].append(copy.deepcopy(storage["volumes"][0]))
+
+        def same_role(storage, _):
+            storage["volumes"].append(dict(copy.deepcopy(storage["volumes"][0]), id="system"))
+
+        def too_much_free(storage, _):
+            volume = storage["volumes"][0]
+            volume["available_bytes"]["value"] = volume["total_bytes"]["value"] + 1
+
+        def dangling(storage, _):
+            storage["volumes"][0]["evidence_ids"].append("missing")
+
+        def dangling_list(storage, _):
+            storage["evidence_ids"].append("missing")
+
+        def host_scope(storage, _):
+            # Capacity measured inside the environment is not a physical-host fact.
+            storage["volumes"][0]["scope"] = "physical_host"
+
+        def zero_is_not_unknown(storage, _):
+            storage["volumes"][0]["medium"].update(value=None)
+
+        for change, fragment in [
+            (duplicate, "duplicate storage volume"), (same_role, "roles must be unique"),
+            (too_much_free, "volume:user-data"), (dangling, "dangling evidence"),
+            (dangling_list, "storage references missing evidence"),
+            (host_scope, "measurement and volume scopes disagree"),
+            (zero_is_not_unknown, "medium"),
+        ]:
+            with self.subTest(change=change.__name__):
+                self.assert_invalid(changed(change), fragment)
 
     def test_apple_and_spark_use_one_shared_pool(self):
         for name in ["apple-m5-max", "dgx-spark"]:

@@ -1,0 +1,15 @@
+{
+  "schema_version": "speculative-pairs-v1",
+  "pairs": [
+    {
+      "draft_checksum": "sha256:361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+      "target_checksums": [
+        "sha256:d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+        "sha256:ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
+        "sha256:d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+        "sha256:5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb"
+      ],
+      "tokenizer_evidence": "https://huggingface.co/Qwen/Qwen3-8B/blob/main/tokenizer_config.json"
+    }
+  ]
+}

@@ -8,9 +8,11 @@ import hashlib
 import io
 import lzma
 import re
+import posixpath
 import stat
 import struct
 import tarfile
+import tempfile
 import unicodedata
 import zipfile
 import zlib
@@ -27,16 +29,80 @@ from packaging.version import InvalidVersion, Version
 
 from .artifact_io import hash_stream, open_regular
 from .planning_validation import PlanError, decode_json
+from .plan_contracts.cuda_training_contract import PROFILE_BY_ARCHITECTURE, PROFILES, RUNTIME_PROJECTION
 
 _CHUNK = 1024 * 1024
 _BODY_LIMIT = 4 * _CHUNK
 _ENTRY_LIMIT = 4096
+# Default marker: the shared _ENTRY_LIMIT is read at call time, so every reader (inspection and
+# runner extraction) enforces one limit; an explicit None stays an invalid value.
+_DEFAULT_ENTRY_LIMIT = object()
+
+
+def _entry_limit(value):
+    """The validated archive entry limit for ``value`` (the shared default or an explicit int)."""
+    value = _ENTRY_LIMIT if value is _DEFAULT_ENTRY_LIMIT else value
+    if type(value) is not int or not 1 <= value <= 32768:
+        _fail("invalid_archive_entry_limit")
+    return value
 _FAT = {b"\xca\xfe\xba\xbe": (">", False), b"\xbe\xba\xfe\xca": ("<", False),
         b"\xca\xfe\xba\xbf": (">", True), b"\xbf\xba\xfe\xca": ("<", True)}
 
 
 def _fail(code):
     raise PlanError(code)
+
+
+def _cuda_training_rules(artifact, code):
+    """The fixed profile rules of this Linux artifact's architecture; never another profile's."""
+    profile_id = PROFILE_BY_ARCHITECTURE.get(artifact.get("architecture"))
+    if artifact.get("os") != "linux" or profile_id is None:
+        _fail(code)
+    return profile_id, PROFILES[profile_id]
+
+
+def _check_cuda_training_python(artifact):
+    """No configurable pruning: only the immutable product CUDA CPython archive of this architecture."""
+    from .cuda_training_contract import _profile_runtime, python_architecture, python_version
+
+    profile_id, rules = _cuda_training_rules(artifact, "invalid_cuda_training_python_projection")
+    runtime = _profile_runtime(profile_id)
+    expected = {"name": "cpython", "version": python_version(runtime["source"]), "role": "runtime",
+                "format": "archive", **{key: runtime[key] for key in (
+                    "source", "checksum", "download_bytes", "installed_bytes")}}
+    if (python_architecture(runtime["source"]) != rules["architecture"]
+            or any(artifact.get(key) != value for key, value in expected.items())):
+        _fail("invalid_cuda_training_python_projection")
+
+
+def _check_cuda_training_wheel(artifact):
+    from .cuda_training_contract import _profile_runtime, wheel_identity
+
+    profile_id, _ = _cuda_training_rules(artifact, "invalid_cuda_training_wheel_projection")
+    runtime = _profile_runtime(profile_id)
+    pinned = next((item for item in runtime["extra_artifacts"] if item["source"] == artifact.get("source")), None)
+    if (pinned is None or any(artifact.get(key) != pinned[key] for key in (
+            "source", "checksum", "download_bytes", "installed_bytes"))
+            or artifact.get("format") != "wheel" or artifact.get("role") != "dependency"):
+        _fail("invalid_cuda_training_wheel_projection")
+    name, version, _ = wheel_identity(pinned["source"])
+    if (artifact.get("name"), artifact.get("version")) != (name, version):
+        _fail("invalid_cuda_training_wheel_projection")
+
+
+def _cuda_training_wheel_excluded_member(artifact, name):
+    _, rules = _cuda_training_rules(artifact, "invalid_cuda_training_wheel_projection")
+    if name not in rules["excluded_wheel_paths"]:
+        return False
+    identity = (artifact.get("name"), artifact.get("version"))
+    return any(name.startswith(prefix) and identity == owner
+               for prefix, owner in rules["excluded_wheel_owners"].items())
+
+
+def _cuda_training_python_excluded_member(artifact, name):
+    _, rules = _cuda_training_rules(artifact, "invalid_cuda_training_python_projection")
+    return name in rules["excluded_paths"] or any(
+        name == root or name.startswith(root + "/") for root in rules["excluded_roots"])
 
 
 def _safe_name(name, directory):
@@ -54,17 +120,35 @@ def _safe_name(name, directory):
     return name
 
 
+def _cuda_training_terminfo_member(name):
+    return name == "python/share/terminfo" or name.startswith("python/share/terminfo/")
+
+
+def _cuda_training_terminfo_link(name, target):
+    if (not isinstance(target, str) or not target or len(target) > 1024
+            or target.startswith("/") or "\\" in target):
+        _fail("unsupported_archive_entry")
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
+    if not resolved.startswith("python/share/terminfo/"):
+        _fail("unsupported_archive_entry")
+    return _safe_name(resolved, False)
+
+
 class _Inventory:
-    def __init__(self):
+    def __init__(self, entry_limit=_DEFAULT_ENTRY_LIMIT):
+        self.entry_limit = _entry_limit(entry_limit)
         self.explicit = set()
         self.nodes = {}
         self.files = {}
         self.links = {}
         self.total = 0
+        self.discarded_terminfo = set()
+        self.discarded_terminfo_nodes = {}
+        self.discarded_terminfo_links = {}
 
     def add(self, name, directory, size):
         name = _safe_name(name, directory)
-        if len(self.explicit) >= _ENTRY_LIMIT:
+        if len(self.explicit) + len(self.discarded_terminfo) >= self.entry_limit:
             _fail("archive_entry_limit")
         folded = name.casefold()
         if folded in self.explicit:
@@ -79,11 +163,42 @@ class _Inventory:
             if old is not None and old != (path, is_dir):
                 _fail("archive_path_collision")
             self.nodes[key] = (path, is_dir)
+            discarded = self.discarded_terminfo_nodes.get(path)
+            if discarded is not None and discarded != is_dir:
+                _fail("archive_path_collision")
         if not directory:
             if size < 0:
                 _fail("invalid_archive_size")
             self.total += size
         return name
+
+    def add_discarded_terminfo(self, name, directory, size):
+        """Count fixed, never-materialized Linux terminfo data with case-sensitive names."""
+        name = _safe_name(name, directory)
+        if not _cuda_training_terminfo_member(name):
+            _fail("unsupported_archive_entry")
+        if len(self.explicit) + len(self.discarded_terminfo) >= self.entry_limit:
+            _fail("archive_entry_limit")
+        if name in self.discarded_terminfo:
+            _fail("duplicate_archive_path")
+        self.discarded_terminfo.add(name)
+        parts = name.split("/")
+        for index in range(1, len(parts) + 1):
+            path = "/".join(parts[:index])
+            is_dir = index < len(parts) or directory
+            old = self.discarded_terminfo_nodes.get(path)
+            if old is not None and old != is_dir:
+                _fail("archive_path_collision")
+            retained = self.nodes.get(path.casefold())
+            if retained is not None and retained != (path, is_dir):
+                _fail("archive_path_collision")
+            self.discarded_terminfo_nodes[path] = is_dir
+        if not directory:
+            if size < 0:
+                _fail("invalid_archive_size")
+            self.total += size
+        return name
+
 
     def verify_links(self):
         for name in self.links:
@@ -226,6 +341,246 @@ def _binary_platform(header, size, artifact, slices=None):
     if actual != target:
         _fail("binary_platform_mismatch")
 
+def _linux_wheel_tags(tags, environment):
+    """Check target tags without consulting the inspection host."""
+    major, minor = map(int, environment["python_version"].split(".")[:2])
+    interpreter = f"cp{major}{minor}"
+    target = environment["platform_tag"]
+    match = re.fullmatch(r"manylinux_2_(\d+)_(x86_64|aarch64)", target)
+    if match is None or int(match[1]) > 28:
+        _fail("wheel_platform_mismatch")
+    floor, machine = int(match[1]), match[2]
+    # PEP 600 legacy aliases: x86_64 manylinux1/2010/2014 = glibc 2.5/2.12/2.17; aarch64 only 2014.
+    legacy = ({"manylinux1_x86_64": 5, "manylinux2010_x86_64": 12, "manylinux2014_x86_64": 17}
+              if machine == "x86_64" else {"manylinux2014_aarch64": 17})
+    for tag in tags:
+        python_ok = tag.interpreter in {interpreter, f"py{major}", f"py{major}{minor}"}
+        if tag.abi == "abi3":
+            abi_match = re.fullmatch(r"cp3(\d+)", tag.interpreter)
+            python_ok = major == 3 and abi_match is not None and int(abi_match[1]) <= minor
+        elif tag.abi not in {"none", interpreter}:
+            continue
+        if not python_ok:
+            continue
+        platform = tag.platform
+        manylinux = re.fullmatch(r"manylinux_2_(\d+)_" + machine, platform)
+        if (platform == "any" and tag.abi == "none"
+                or platform == "linux_" + machine
+                or manylinux is not None and min(legacy.values()) <= int(manylinux[1]) <= floor
+                or platform in legacy and floor >= legacy[platform]):
+            return
+    _fail("wheel_platform_mismatch")
+
+
+def _elf_metadata(stream, size, artifact, budget, *, cuda_training_wheel_member=None,
+                  cuda_training_cwd_member=None):
+    """Read ELF dynamic metadata, never invoking a loader or platform tools."""
+    def read_at(offset, length):
+        if offset < 0 or length < 0 or length > 64 * _CHUNK or offset + length > size:
+            _fail("invalid_binary_header")
+        position = stream.tell()
+        # ZipExtFile seeks decompress the intervening bytes, including on rewind.
+        if budget is not None:
+            budget.charge(max(0, offset - position) if offset >= position else offset)
+        stream.seek(offset)
+        data = bytearray()
+        while len(data) < length:
+            block = _read_content(stream, min(_CHUNK, length - len(data)))
+            if not block:
+                _fail("invalid_binary_header")
+            if budget is not None:
+                budget.charge(len(block))
+            data.extend(block)
+        return bytes(data)
+
+    header = read_at(0, min(size, 64))
+    if header[:4] != b"\x7fELF":
+        _fail("unsupported_binary_format")
+    _binary_platform(header, size, artifact)
+    if header[5] != 1:
+        _fail("unsupported_binary_platform")
+    offset = struct.unpack_from("<Q", header, 32)[0]
+    width, count = struct.unpack_from("<HH", header, 54)
+    if width != 56 or not 1 <= count <= 4096:
+        _fail("invalid_binary_header")
+    programs = read_at(offset, width * count)
+    loads, dynamic = [], None
+    for index in range(count):
+        kind, _, start, address, _, length, memory, _ = struct.unpack_from("<IIQQQQQQ", programs, index * width)
+        if start + length > size or length > memory:
+            _fail("invalid_binary_header")
+        if kind == 1:
+            loads.append((address, start, length))
+        elif kind == 2:
+            if dynamic is not None:
+                _fail("invalid_binary_header")
+            dynamic = (start, length)
+        elif kind == 3:
+            loader = read_at(start, length)
+            if loader != _cuda_training_rules(artifact, "unsupported_native_dependency")[1][
+                    "interpreter"].encode("ascii") + b"\0":
+                _fail("unsupported_native_dependency")
+    if dynamic is None:
+        return {"needed": [], "soname": None, "rpath": [], "runpath": []}
+    data = read_at(*dynamic)
+    if len(data) % 16:
+        _fail("invalid_binary_header")
+    values = {}
+    for position in range(0, len(data), 16):
+        tag, value = struct.unpack_from("<qQ", data, position)
+        if tag == 0:
+            break
+        values.setdefault(tag, []).append(value)
+    else:
+        _fail("invalid_binary_header")
+    if any(len(values.get(tag, [])) != 1 for tag in (5, 10)):
+        _fail("invalid_binary_header")
+    address, length = values[5][0], values[10][0]
+    mappings = [start + address - base for base, start, count in loads
+                if base <= address and address + length <= base + count]
+    if len(mappings) != 1:
+        _fail("invalid_binary_header")
+    strings = read_at(mappings[0], length)
+    for value in re.findall(rb"(?:^|(?<=\0))GLIBC_(\d+)\.(\d+)(?:\.(\d+))?(?=\0)", strings):
+        version = tuple(int(part or b"0") for part in value)
+        if version > (2, 28, 0):
+            _fail("native_glibc_mismatch")
+    for name, floor in ((b"GLIBCXX", (3, 4, 25)), (b"CXXABI", (1, 3, 11))):
+        pattern = rb"(?:^|(?<=\0))" + name + rb"_(\d+)\.(\d+)(?:\.(\d+))?(?=\0)"
+        if any(tuple(int(part or b"0") for part in value) > floor
+               for value in re.findall(pattern, strings)):
+            _fail("native_cxxabi_mismatch")
+
+    def text(index):
+        end = strings.find(b"\0", index)
+        if index >= len(strings) or end < 0:
+            _fail("invalid_binary_header")
+        return strings[index:end].decode("utf-8")
+
+    result = {"needed": [], "soname": None, "rpath": [], "runpath": []}
+    for tag, key in ((1, "needed"), (14, "soname"), (15, "rpath"), (29, "runpath")):
+        entries = values.get(tag, [])
+        if tag != 1 and len(entries) > 1:
+            _fail("invalid_binary_header")
+        for value in entries:
+            item = text(value)
+            if tag in (1, 14):
+                bare = re.fullmatch(r"[A-Za-z0-9_.+-]+", item) and item not in {".", ".."}
+                origin_relative = tag == 1 and re.fullmatch(r"\$ORIGIN(?:/[A-Za-z0-9_.+-]+)+", item)
+                if not bare and not origin_relative:
+                    _fail("unsupported_native_dependency")
+                if tag == 14:
+                    result[key] = item
+                else:
+                    result[key].append(item)
+            else:
+                rules = _cuda_training_rules(artifact, "unsafe_native_library_path")[1] if (
+                    cuda_training_wheel_member or cuda_training_cwd_member) else {}
+                rule = rules.get("wheel_runpath_rewrites", {}).get(cuda_training_wheel_member)
+                if rule is not None:
+                    if tag != rule["tag"] or item != rule["original"]:
+                        _fail("unsafe_native_library_path")
+                    item = rule["replacement"]
+                    result.setdefault("projection_rewrites", []).append(dict(rule))
+                cwd_rule = rules.get("unchanged_wheel_cwd_normalizations", {}).get(cuda_training_cwd_member)
+                if cwd_rule is not None:
+                    if tag != cwd_rule["tag"] or item != cwd_rule["original"]:
+                        _fail("unsafe_native_library_path")
+                    item = cwd_rule["normalized"]
+                    result.setdefault("cwd_normalizations", []).append(dict(cwd_rule))
+                for path in item.split(":"):
+                    path = path.replace("${ORIGIN}", "$ORIGIN")
+                    if not re.fullmatch(r"\$ORIGIN(?:/[A-Za-z0-9_.+-]+)*", path):
+                        _fail("unsafe_native_library_path")
+                    result[key].append(path)
+    return result
+
+
+def verify_linux_native_closure(facts, python_version, architecture):
+    """Resolve selected CUDA13 ELF dependencies from inspected paths or a fixed OS ABI.
+
+    Call once over the runtime and every wheel inspection, before installation.
+    All ELF metadata is inspected. Only unselected, exact bitsandbytes CUDA
+    variant filenames are excluded from resolution; the launcher fixes CUDA130.
+    libgomp is deliberately absent: Torch must supply its bundled copy.
+    Wheel paths are mapped into the private CPython site-packages directory;
+    origin-relative lookups may leave that directory, never the runtime root.
+    """
+    if (not isinstance(python_version, str)
+            or re.fullmatch(r"3\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]{0,2})", python_version) is None):
+        _fail("invalid_python_runtime")
+    interpreter = _cuda_training_rules({"os": "linux", "architecture": architecture},
+                                       "unsupported_binary_platform")[1]["interpreter"]
+    major, minor = python_version.split(".")[:2]
+    site = f"runtime/python/lib/python{major}.{minor}/site-packages"
+
+    def canonical_path(path):
+        if not isinstance(path, str):
+            _fail("unsafe_native_library_path")
+        if path.startswith("wheel/"):
+            return site + "/" + _safe_name(path[len("wheel/"):], False)
+        if path.startswith("runtime/"):
+            return "runtime/" + _safe_name(path[len("runtime/"):], False)
+        _fail("unsafe_native_library_path")
+
+    def origin_path(origin, path):
+        if (not isinstance(path, str)
+                or re.fullmatch(r"\$ORIGIN(?:/[A-Za-z0-9_.+-]+)*", path) is None):
+            _fail("unsafe_native_library_path")
+        resolved = posixpath.normpath(origin + path[len("$ORIGIN"):])
+        if not resolved.startswith("runtime/"):
+            _fail("unsafe_native_library_path")
+        return resolved
+
+    libraries = {}
+    entries = []
+    search = {site + "/torch/lib"}
+    for fact in facts:
+        for entry in fact.get("native_libraries", []):
+            source_path = entry["path"]
+            path = canonical_path(source_path)
+            if path in libraries:
+                _fail("native_library_collision")
+            libraries[path] = entry
+            entries.append((entry, path))
+            if path.startswith(site + "/nvidia/") and posixpath.basename(posixpath.dirname(path)) == "lib":
+                search.add(posixpath.dirname(path))
+            if source_path.startswith("runtime/") and re.search(r"/lib/[^/]+$", path):
+                search.add(posixpath.dirname(path))
+    system = {"libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1",
+              "libutil.so.1", "libresolv.so.2", posixpath.basename(interpreter),
+              "libz.so.1",
+              "libstdc++.so.6", "libgcc_s.so.1", "libcuda.so.1"}
+    excluded_variants = False
+    for entry, path in entries:
+        origin = posixpath.dirname(path)
+        paths = [origin_path(origin, value) for value in entry["rpath"] + entry["runpath"]]
+        needed_paths = {}
+        for needed in entry["needed"]:
+            if needed.startswith("$ORIGIN/"):
+                needed_paths[needed] = origin_path(origin, needed)
+        variant = re.fullmatch(re.escape(site) + r"/bitsandbytes/libbitsandbytes_cuda(\d{3})\.so", path)
+        if variant is not None and variant[1] != "130":
+            excluded_variants = True
+            continue
+        for needed in entry["needed"]:
+            name = posixpath.basename(needed)
+            if name.startswith("libpython") and not name.startswith(
+                    "libpython" + ".".join(python_version.split(".")[:2]) + "."):
+                _fail("native_dependency_missing")
+            if needed in needed_paths:
+                if needed_paths[needed] not in libraries:
+                    _fail("native_dependency_missing")
+                continue
+            if needed in system:
+                continue
+            if not any(posixpath.join(directory, needed) in libraries for directory in [*paths, *search]):
+                _fail("native_dependency_missing")
+    checks = ["linux_native_dependency_closure_verified"]
+    if excluded_variants:
+        checks.append("bitsandbytes_unused_cuda_variants_excluded")
+    return checks
+
 
 def _measure_member(stream, size, budget, *, capture=False, binary=False):
     if capture and size > _BODY_LIMIT:
@@ -263,8 +618,9 @@ def _measure_member(stream, size, budget, *, capture=False, binary=False):
             "body": bytes(body), "slices": slices}
 
 
-def _archive(stream, artifact, layout, environment, budget):
-    inventory = _Inventory()
+def _archive(stream, artifact, layout, environment, budget, libraries=False, linux_native=False,
+             archive_entry_limit=_DEFAULT_ENTRY_LIMIT, cuda_training_python=False, cuda_training_wheels=False):
+    inventory = _Inventory(archive_entry_limit)
     roles = {item["path"]: item["role"] for item in (layout or {}).get("files", [])}
     entrypoint = (environment or {}).get("entrypoint")
 
@@ -272,20 +628,53 @@ def _archive(stream, artifact, layout, environment, budget):
 
     def visit(name, size, handle, member_budget):
         nonlocal retained_metadata
+        if ((cuda_training_python and _cuda_training_python_excluded_member(artifact, name))
+                or (cuda_training_wheels and _cuda_training_wheel_excluded_member(artifact, name))):
+            entry = _measure_member(handle, size, member_budget)
+            entry["projected_out"] = True
+            inventory.files[name] = entry
+            return
         capture = (artifact["format"] == "wheel" and name.endswith(("/METADATA", "/WHEEL", "/RECORD")))
         capture = capture or roles.get(name) in {"configuration", "tokenizer_configuration", "weights_index"}
         if capture:
             retained_metadata += size
             if retained_metadata > 16 * _CHUNK:
                 _fail("archive_metadata_limit")
-        inventory.files[name] = _measure_member(handle, size, member_budget,
-                                                capture=capture, binary=name == entrypoint)
+        if linux_native:
+            # Neither tar streams nor ZipExtFile seeks provide bounded native
+            # random access. Spool in chunks to a private unlinked file first.
+            with tempfile.TemporaryFile() as copied:
+                count = 0
+                while block := _read_content(handle, _CHUNK):
+                    count += len(block)
+                    if count > size:
+                        _fail("archive_member_size_mismatch")
+                    if member_budget is not None:
+                        member_budget.charge(len(block))
+                    copied.write(block)
+                copied.seek(0)
+                entry = _measure_member(copied, size, None, capture=capture, binary=True)
+                if entry["body"].startswith(b"\x7fELF") or re.search(r"\.so(?:\.[A-Za-z0-9_.+-]+)?$", name):
+                    entry["native"] = _elf_metadata(copied, size, artifact, None,
+                        cuda_training_wheel_member=name if cuda_training_wheels else None,
+                        cuda_training_cwd_member=name if cuda_training_wheels else None)
+                inventory.files[name] = entry
+        else:
+            entry = _measure_member(handle, size, member_budget, capture=capture,
+                                    binary=libraries or name == entrypoint)
+            inventory.files[name] = entry
+        if linux_native:
+            magic = inventory.files[name]["body"][:4]
+            if magic[:2] == b"MZ" or magic in _FAT or magic in {b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf"}:
+                _fail("binary_platform_mismatch")
+        if linux_native and not capture and name != entrypoint and not libraries:
+            inventory.files[name]["body"] = b""
 
     magic = stream.read(6)
     stream.seek(0)
     if magic[:2] == b"PK":
         with zipfile.ZipFile(stream) as archive:
-            if len(archive.infolist()) > _ENTRY_LIMIT:
+            if len(archive.infolist()) > inventory.entry_limit:
                 _fail("archive_entry_limit")
             for member in archive.infolist():
                 directory = member.is_dir()
@@ -318,6 +707,12 @@ def _archive(stream, artifact, layout, environment, budget):
                 if member.issym() and artifact["role"] == "runtime":
                     # Only same-directory regular-file aliases are inspected.
                     # Never follow filesystem links or allow directory aliases.
+                    if cuda_training_python and _cuda_training_terminfo_member(member.name):
+                        if member.size:
+                            _fail("unsupported_archive_entry")
+                        name = inventory.add_discarded_terminfo(member.name, False, 0)
+                        inventory.discarded_terminfo_links[name] = _cuda_training_terminfo_link(name, member.linkname)
+                        continue
                     if member.size or "/" in member.linkname:
                         _fail("unsupported_archive_entry")
                     target = _safe_name(member.linkname, False)
@@ -329,7 +724,9 @@ def _archive(stream, artifact, layout, environment, budget):
                         or any(key.startswith("GNU.sparse") for key in member.pax_headers)
                         or (member.isdir() and member.size)):
                     _fail("unsupported_archive_entry")
-                name = inventory.add(member.name, member.isdir(), member.size)
+                add = (inventory.add_discarded_terminfo
+                       if cuda_training_python and _cuda_training_terminfo_member(member.name) else inventory.add)
+                name = add(member.name, member.isdir(), member.size)
                 if member.isfile():
                     with archive.extractfile(member) as handle:
                         visit(name, member.size, handle, None)
@@ -406,7 +803,14 @@ def _marker_environment(artifact, environment):
             "platform_release": "", "platform_version": "", "extra": ""}
 
 
-def _dependencies(message, artifact, environment, artifacts):
+def _dependencies(message, artifact, environment, artifacts, closure=False):
+    """Check Requires-Dist against the request's wheels.
+
+    Default: the active requirements must equal ``artifact["requires"]`` exactly.
+    ``closure``: the artifact declares no edges; every requirement active for the
+    target (no extras requested, so ``extra`` markers evaluate against "") must be
+    satisfied by a wheel of ``artifacts`` - a complete, install-with-no-deps set.
+    """
     python = _one(message, "Requires-Python", required=False)
     if python is not None and not SpecifierSet(python).contains(environment["python_version"], prereleases=True):
         _fail("wheel_python_mismatch")
@@ -416,34 +820,41 @@ def _dependencies(message, artifact, environment, artifacts):
         if name in declared:
             _fail("wheel_dependency_mismatch")
         declared[name] = Version(item["version"])
+    if closure and declared:
+        _fail("wheel_dependency_mismatch")
     available = {canonicalize_name(item["name"]): Version(item["version"])
                  for item in artifacts if item["format"] == "wheel"}
     active = set()
     target = _marker_environment(artifact, environment)
+    unsupported = {"extras", "dependency_groups", "platform_release", "platform_version"}
+    if not closure:
+        unsupported.add("extra")
     for text in message.get_all("Requires-Dist", []):
         requirement = Requirement(str(text))
-        if requirement.url or requirement.extras:
+        if requirement.url or (requirement.extras and not closure):
             _fail("unsupported_wheel_dependency")
         if requirement.marker is not None:
             # Strip quoted literals before identifying variables; never ask packaging
             # to fill an unknown target fact using this inspection host's facts.
             expression = re.sub(r"'[^']*'|\"[^\"]*\"", "", str(requirement.marker))
             variables = set(re.findall(r"[A-Za-z_]+", expression))
-            if variables.intersection({"extra", "extras", "dependency_groups", "platform_release", "platform_version"}):
+            if variables.intersection(unsupported):
                 _fail("unsupported_wheel_marker")
             if not requirement.marker.evaluate(environment=target):
                 continue
+        if requirement.extras:
+            _fail("unsupported_wheel_dependency")
         name = canonicalize_name(requirement.name)
         active.add(name)
-        version = declared.get(name)
+        version = available.get(name) if closure else declared.get(name)
         if (version is None or available.get(name) != version
                 or not requirement.specifier.contains(version, prereleases=True)):
             _fail("wheel_dependency_mismatch")
-    if active != declared.keys():
+    if not closure and active != declared.keys():
         _fail("wheel_dependency_mismatch")
 
 
-def _wheel(inventory, artifact, environment, artifacts):
+def _wheel(inventory, artifact, environment, artifacts, closure=False, cuda_training=False):
     if environment is None or environment.get("kind") != "python_wheels" or not environment.get("dependencies_complete"):
         _fail("artifact_metadata_missing")
     filename = unquote(urlsplit(artifact["source"]).path).rsplit("/", 1)[-1]
@@ -451,11 +862,12 @@ def _wheel(inventory, artifact, environment, artifacts):
     directories = set()
     for path in inventory.files:
         components = path.split("/")
-        for index, component in enumerate(components):
-            if component.endswith(".dist-info"):
-                if index != 0 or len(components) < 2:
-                    _fail("invalid_wheel_metadata")
-                directories.add(component)
+        # Vendored nested .dist-info trees are ordinary RECORD-hashed payload.
+        # Only a root directory identifies the distribution being installed.
+        if components[0].endswith(".dist-info"):
+            if len(components) < 2:
+                _fail("invalid_wheel_metadata")
+            directories.add(components[0])
     if len(directories) != 1:
         _fail("invalid_wheel_metadata")
     directory = directories.pop()
@@ -487,8 +899,20 @@ def _wheel(inventory, artifact, environment, artifacts):
             _fail("wheel_tag_expansion_limit")
         tags.update(parse_tag(text))
     if tags != filename_tags:
-        _fail("wheel_tag_mismatch")
-    _dependencies(metadata, artifact, environment, artifacts)
+        # Only an exact pinned CUDA-profile wheel may carry its declared non-standard WHEEL tags;
+        # installers select by filename tags, so those are the ones checked against the target.
+        exception = (_cuda_training_rules(artifact, "wheel_tag_mismatch")[1].get("wheel_tag_exceptions", {})
+                     .get(filename) if cuda_training else None)
+        if (exception is None or artifact["checksum"] != exception["checksum"]
+                or tags != {tag for text in exception["declared_tags"] for tag in parse_tag(text)}):
+            _fail("wheel_tag_mismatch")
+        tags = filename_tags
+    if artifact["os"] == "linux" and artifact["architecture"] in PROFILE_BY_ARCHITECTURE:
+        _linux_wheel_tags(tags, environment)
+        if (any("native" in entry for entry in inventory.files.values())
+                and not any(tag.platform != "any" for tag in tags)):
+            _fail("wheel_platform_mismatch")
+    _dependencies(metadata, artifact, environment, artifacts, closure)
     rows = csv.reader(io.StringIO(inventory.files[required[2]]["body"].decode("utf-8"), newline=""), strict=True)
     recorded = set()
     for row in rows:
@@ -506,8 +930,48 @@ def _wheel(inventory, artifact, environment, artifacts):
         _fail("wheel_record_mismatch")
 
 
-def inspect_file_artifact(artifact, path, *, model_layout, runtime_environment, artifacts, budget):
-    """Return measured, path-free facts or a sanitized PlanError; execute nothing."""
+def inspect_file_artifact(artifact, path, *, model_layout, runtime_environment, artifacts, budget,
+                          shared_libraries=False, wheel_closure=False, linux_native=False,
+                          archive_entry_limit=_DEFAULT_ENTRY_LIMIT, cuda_training_python=False,
+                          cuda_training_wheels=False):
+    """Return measured, path-free facts or a sanitized PlanError; execute nothing.
+
+    ``shared_libraries`` inspects a ``dependency`` archive that is extracted beside a
+    runtime (e.g. CUDA runtime libraries): every member must be a regular file whose
+    binary header matches the artifact's os/architecture. No entrypoint is required.
+    ``wheel_closure`` checks a wheel's dependencies against ``artifacts`` as a complete
+    closure instead of its declared ``requires`` edges (see ``_dependencies``).
+    ``linux_native`` also inspects every runtime ELF and returns archive-relative
+    native metadata; Linux x86_64/aarch64 wheels enable it automatically. The caller must
+    pass the runtime and complete wheel facts to ``verify_linux_native_closure``
+    before installation. This is metadata validation, never dynamic loading.
+    ``archive_entry_limit`` defaults to 4096; callers validating a pinned product
+    profile can explicitly raise it, never beyond the hard ceiling of 32768.
+    ``cuda_training_python`` applies the fixed GUI/unused-PE-data projection only
+    to the exact pinned CUDA CPython archive. All original entries and payload
+    bytes are validated; excluded members never enter the runtime ELF closure.
+    ``cuda_training_wheels`` admits only this profile's exact pinned wheels.
+    Unused fixed native variants are measured but excluded; two declared RUNPATH
+    slots are represented as rewritten values. The unchanged cuSPARSELt slot has
+    a metadata-only view bound to the mandatory private empty 0500 process cwd.
+    Installed files and cwd must be verified before any framework import.
+    """
+    archive_entry_limit = _entry_limit(archive_entry_limit)
+    if shared_libraries and (artifact["role"] != "dependency" or artifact["format"] != "archive"):
+        _fail("unsupported_artifact_format")
+    linux_native = linux_native or (
+        artifact["format"] == "wheel" and artifact["os"] == "linux"
+        and artifact["architecture"] in PROFILE_BY_ARCHITECTURE)
+    if linux_native and (artifact["os"] != "linux" or artifact["architecture"] not in PROFILE_BY_ARCHITECTURE):
+        _fail("unsupported_binary_platform")
+    if cuda_training_python:
+        _check_cuda_training_python(artifact)
+        if not linux_native:
+            _fail("invalid_cuda_training_python_projection")
+    if cuda_training_wheels:
+        _check_cuda_training_wheel(artifact)
+        if not linux_native:
+            _fail("invalid_cuda_training_wheel_projection")
     try:
         with open_regular(path, budget) as stream:
             checksum, size = hash_stream(stream)
@@ -535,15 +999,55 @@ def inspect_file_artifact(artifact, path, *, model_layout, runtime_environment, 
                 return result
             if artifact["format"] not in {"archive", "wheel"}:
                 _fail("unsupported_artifact_format")
-            inventory = _archive(stream, artifact, model_layout, runtime_environment, budget)
+            inventory = _archive(stream, artifact, model_layout, runtime_environment, budget,
+                                 libraries=shared_libraries, linux_native=linux_native,
+                                 archive_entry_limit=archive_entry_limit, cuda_training_python=cuda_training_python,
+                                 cuda_training_wheels=cuda_training_wheels)
             result["file_count"] = len(inventory.files)
             result["checks"].extend(["archive_inventory_safe", "artifact_installed_size_verified"])
+            if cuda_training_python or cuda_training_wheels:
+                excluded = [entry for entry in inventory.files.values() if entry.get("projected_out")]
+                result["runtime_projection"] = {
+                    "id": RUNTIME_PROJECTION, "excluded_file_count": len(excluded),
+                    "excluded_payload_bytes": sum(entry["size_bytes"] for entry in excluded),
+                    "excluded_symlink_count": len(inventory.discarded_terminfo_links),
+                    "discarded_terminfo_entry_count": len(inventory.discarded_terminfo),
+                }
+                result["runtime_projection"]["runpath_rewrite_count"] = sum(
+                    len(entry.get("native", {}).get("projection_rewrites", []))
+                    for entry in inventory.files.values())
+                result["runtime_projection"]["unchanged_cwd_normalization_count"] = sum(
+                    len(entry.get("native", {}).get("cwd_normalizations", []))
+                    for entry in inventory.files.values())
+                result["checks"].append("cuda_training_python_fixed_projection_verified"
+                                        if cuda_training_python else "cuda_training_wheel_projection_verified")
+            if linux_native:
+                namespace = "wheel" if artifact["format"] == "wheel" else "runtime"
+                result["native_libraries"] = [
+                    dict(entry["native"], path=namespace + "/" + name)
+                    for name, entry in inventory.files.items() if "native" in entry]
+                for name, target in inventory.links.items():
+                    while target in inventory.links:
+                        target = inventory.links[target]
+                    if "native" in inventory.files[target]:
+                        result["native_libraries"].append(
+                            dict(inventory.files[target]["native"], path=namespace + "/" + name))
+                result["checks"].append("linux_native_metadata_verified")
             if inventory.links:
                 result["internal_symlink_count"] = len(inventory.links)
                 result["checks"].append("same_directory_file_symlinks_verified")
-            if artifact["format"] == "wheel":
-                _wheel(inventory, artifact, runtime_environment, artifacts)
-                result["checks"].extend(["wheel_metadata_verified", "wheel_dependencies_verified", "wheel_record_verified"])
+            if shared_libraries:
+                if not inventory.files:
+                    _fail("runtime_library_missing")
+                for entry in inventory.files.values():
+                    _binary_platform(entry["body"], entry["size_bytes"], artifact, entry["slices"])
+                result["checks"].append("runtime_library_platform_headers_verified")
+            elif artifact["format"] == "wheel":
+                _wheel(inventory, artifact, runtime_environment, artifacts, wheel_closure,
+                       cuda_training=cuda_training_wheels)
+                result["checks"].extend(["wheel_metadata_verified",
+                                         "wheel_closure_verified" if wheel_closure else "wheel_dependencies_verified",
+                                         "wheel_record_verified"])
             elif artifact["role"] == "model":
                 result["checks"].extend(_model(inventory, model_layout))
             else:

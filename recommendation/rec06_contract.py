@@ -126,7 +126,7 @@ class Row(Strict):
     workload: Task
     source_ids: list[Text] = Field(min_length=1)
     backend: Literal["llama.cpp", "mlx", "pytorch"]
-    rec07_runner: Literal["cpu-native", "mlx-native", "cuda-worker"] | None
+    rec07_runner: Literal["cpu-native", "mlx-native", "metal-native", "cuda-worker"] | None
     requirement: Literal["required", "optional", "candidate"]
     formats: list[Text] = Field(min_length=1)
     support: Support
@@ -183,9 +183,13 @@ class Catalog(Strict):
             if not set(row.evidence) <= allowed or (row.support != "unknown" and not row.evidence):
                 raise ValueError("support claims require pinned evidence for the row sources")
             platform = platforms[row.platform_id]
-            expected = {"cpu": "cpu-native", "metal": "mlx-native", "cuda": "cuda-worker"}.get(platform.runtime_backend)
+            # Metal has two runners: MLX-LM (mlx-native) and the llama.cpp Metal build (metal-native).
+            expected = {"cpu": "cpu-native", "cuda": "cuda-worker",
+                        "metal": "metal-native" if row.backend == "llama.cpp" else "mlx-native",
+                        }.get(platform.runtime_backend)
             if row.rec07_runner != expected:
-                raise ValueError("do not map ROCm/Vulkan to a REC-07 CUDA runner")
+                raise ValueError("runner must match the platform backend; do not map ROCm/Vulkan to a "
+                                 "REC-07 CUDA runner")
             if platform.device.startswith("amd") and platform.runtime_backend not in {"rocm", "vulkan"}:
                 raise ValueError("AMD source capability is not NVIDIA CUDA capability")
             if row.requirement == "required" and not (platform.device == "cpu" and row.workload == "inference"):

@@ -9,8 +9,9 @@ from starlette.exceptions import HTTPException
 
 import catalog as c
 from contract import plan_digest
+from model_manifests import lease_model, speculative_lease as pinned_speculative
 import models as m
-from runtime_profiles import DESCRIPTIONS, select_runtime
+from runtime_profiles import DESCRIPTIONS, engine, select_runtimes
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 # Existing CONTRACT.md proposals, pending HW/frontend/infrastructure agreement.
@@ -18,6 +19,17 @@ REPORT_MAX_AGE_SECONDS = 600
 REPORT_FUTURE_SKEW_SECONDS = 60
 DIAGNOSTIC_MAX_AGE_SECONDS = 600
 PLAN_TTL_SECONDS = 1800
+MODEL_DESCRIPTIONS = {
+    "gguf": "등록된 GGUF 파일의 크기와 SHA-256을 확인해 로컬 작업 공간에 저장합니다.",
+    "mlx": "고정된 MLX 모델 manifest의 파일마다 크기와 SHA-256을 확인해 로컬 작업 공간의 모델 디렉터리에 저장합니다.",
+    "safetensors-snapshot": "고정된 원본 BF16 safetensors snapshot의 모든 파일 크기·SHA-256을 검증합니다. 실행 BF16/NF4와 학습 recipe는 동의한 PyTorch 런타임 프로필 v1에 별도로 고정됩니다.",
+}
+DRAFT_DESCRIPTIONS = {
+    "mlx": ("speculative decoding 초안 모델: 고정된 MLX manifest의 파일마다 크기와 SHA-256을 확인해 저장하고, "
+            "대상 모델과 tokenizer 파일이 같을 때만 토큰 {tokens}개씩 미리 제안하는 데 사용합니다."),
+    "gguf": ("speculative decoding 초안 모델: 등록된 GGUF 파일의 크기와 SHA-256을 확인해 저장하고, "
+             "고정된 speculative-pairs 표가 대상 모델과 짝지은 경우에만 토큰 {tokens}개씩 미리 제안하는 데 사용합니다."),
+}
 
 
 def report_is_fresh(report, now):
@@ -71,6 +83,64 @@ def plan(connection, plan_id, owner):
     return row
 
 
+def candidate_runtime(snapshot, candidate_id):
+    """The full Lease.runtime the recommendation evaluated this candidate on, else None."""
+    try:
+        chosen = next(item["runtime"]["profile_id"] for item in snapshot["response"]["candidates"]
+                      if item["candidate_id"] == candidate_id)
+        return next(entry["runtime"] for entry in snapshot["runtimes"]
+                    if entry["runtime"]["profile_id"] == chosen)
+    except (KeyError, TypeError, StopIteration):
+        return None
+
+
+def speculative_grants(decision):
+    """{candidate_id: {draft_model_id, draft_model_revision, num_draft_tokens}} the adapter granted."""
+    targets = ((decision or {}).get("rec08") or {}).get("targets", [])
+    return {candidate_id: grant for target in targets
+            for candidate_id, grant in (target.get("speculative") or {}).items()}
+
+
+def candidate_speculative(snapshot, candidate_id):
+    """The pinned draft grant behind a candidate's public `speculative`, None without one.
+
+    Raises ValueError when the stored response and the engine trace disagree.
+    """
+    public = next((item.get("speculative") for item in snapshot["response"]["candidates"]
+                   if item["candidate_id"] == candidate_id), None)
+    grant = speculative_grants(snapshot.get("engine_decision")).get(candidate_id)
+    if public is None and grant is None:
+        return None
+    if public is None or grant is None or public != {key: grant[key] for key in public}:
+        raise ValueError("speculative grant does not match the recommendation")
+    return grant
+
+
+def active_record(connection, model_id, revision, model_format):
+    """The active ungated catalog row (Lease.model fields + a discovered MLX row's `files`) of one revision
+    in one format, else None."""
+    row = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
+        license_id AS license,gated,files,generation_defaults FROM model_revisions
+        WHERE model_id=:model AND revision=:revision AND active AND format=:format AND NOT gated
+        FOR SHARE""", model=model_id, revision=revision, format=model_format).mappings().first()
+    return None if row is None else dict(row)
+
+
+def speculative_lease(connection, target, grant):
+    """Lease.speculative for a target row and a stored grant; ValueError when the draft is no longer an
+    active revision in the target's format that the pair rules (model_manifests.draft_problem) accept."""
+    draft = active_record(connection, grant["draft_model_id"], grant["draft_model_revision"], target["format"])
+    if draft is None:
+        raise ValueError("draft model revision is not active")
+    return pinned_speculative(target, draft, grant["num_draft_tokens"])
+
+
+def runtime_applies(runtime, report, workload="inference"):
+    """The same workload/runtime family still applies to the latest observed host."""
+    return runtime is not None and runtime in [
+        entry["runtime"] for entry in select_runtimes(report, workload)]
+
+
 def plan_response(row):
     return {key: row[key] for key in m.PlanCreate.model_fields} | {
         "plan_id": row["id"], "digest": row["digest"], "expires_at": utc(row["expires_at"])}
@@ -85,7 +155,8 @@ def plan_version(connection, value):
 def store_plan(connection, owner_id, value):
     identifier = "plan_" + uuid4().hex
     changes = [{key: field for key, field in change.items()
-                if key not in ("runtime", "model") or field is not None} for change in value["changes"]]
+                if key not in ("runtime", "model", "speculative") or field is not None}
+               for change in value["changes"]]
     c.execute(connection, """INSERT INTO installation_plans(id,owner_id,host_id,recommendation_id,candidate_id,version,digest,configuration,changes,expires_at)
       VALUES (:id,:owner,:host_id,:recommendation_id,:candidate_id,:version,:digest,CAST(:configuration AS jsonb),CAST(:changes AS jsonb),clock_timestamp()+:ttl*interval '1 second')""",
       **(value | {"configuration": json.dumps(value["configuration"]), "changes": json.dumps(changes)}),
@@ -270,9 +341,13 @@ def create_plan(request: Request, actor: c.Actor, value: Payload):
         if reference is None:
             raise HTTPException(404, "Recommendation candidate not found")
         def create():
-            if reference["status"] != "ready" or reference["configuration"] != value["configuration"]:
+            # Both sides validate through the wire contract, so an absent optional field
+            # (e.g. training on an inference configuration) compares equal to its default.
+            stored = m.Configuration.model_validate(reference["configuration"]).model_dump()
+            submitted = m.Configuration.model_validate(value["configuration"]).model_dump()
+            if reference["status"] != "ready" or stored != submitted:
                 raise HTTPException(409, "Plan does not match the recommendation candidate")
-            if any(change["runtime"] or change["model"] for change in value["changes"]):
+            if any(change["runtime"] or change["model"] or change["speculative"] for change in value["changes"]):
                 raise HTTPException(400, "Structured artifacts must be generated by the server")
             if value["version"] <= plan_version(connection, value):
                 raise HTTPException(409, "A strictly newer plan version is required")
@@ -284,8 +359,8 @@ def create_plan(request: Request, actor: c.Actor, value: Payload):
 def generate_plan(request: Request, actor: c.Actor, value: Payload):
     with c.transaction(actor) as connection:
         host(connection, value["host_id"], actor)
-        candidate = c.execute(connection, """SELECT r.status,r.report_id,r.workload,k.configuration
-            FROM recommendations r JOIN candidates k ON k.recommendation_id=r.id
+        candidate = c.execute(connection, """SELECT r.status,r.report_id,r.workload,r.decision_snapshot,
+            k.configuration FROM recommendations r JOIN candidates k ON k.recommendation_id=r.id
             WHERE r.id=:recommendation_id AND r.host_id=:host_id AND r.owner_id=:owner
               AND k.id=:candidate_id""", **value, owner=actor.user_id).mappings().first()
         if candidate is None:
@@ -295,31 +370,60 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
             current = latest_observation(connection, value["host_id"])
             if current is None or current["id"] != candidate["report_id"] or not report_is_fresh(current["report"], current["now"]):
                 raise HTTPException(409, "Plan needs the latest fresh capability report")
-            runtime = select_runtime(current["report"])
+            runtime = candidate_runtime(candidate["decision_snapshot"], value["candidate_id"])
             configuration = candidate["configuration"]
-            if (candidate["status"] != "ready" or candidate["workload"] != "inference" or runtime is None
-                or configuration["backend"] != "llama.cpp" or configuration["backend_version"] != runtime["version"]):
-                raise HTTPException(409, "Candidate has no supported CPU runtime profile")
-            record = c.execute(connection, """SELECT model_id,revision,source,checksum,size_bytes,format,
-                license_id AS license,gated FROM model_revisions
-                WHERE model_id=:model AND revision=:revision AND active AND format='gguf' AND NOT gated
-                FOR SHARE""", model=configuration["model_id"], revision=configuration["model_revision"]).mappings().first()
-            if record is None:
+            if (candidate["status"] != "ready"
+                or not runtime_applies(runtime, current["report"], configuration["workload"])
+                or configuration["backend"] != engine(runtime)[0]
+                or configuration["backend_version"] != runtime["version"]):
+                raise HTTPException(409, "Candidate has no applicable runtime profile")
+            if configuration["workload"] != "inference":
+                from job_control import require_training_runtime, pinned_training_dataset
+
+                require_training_runtime(configuration, runtime)
+                dataset = candidate["decision_snapshot"]["response"]["input"]["dataset"]
+                c.dataset_access(connection, dataset["dataset_id"], actor)
+                active = c.record(connection, "datasets", dataset["dataset_id"], dataset["revision"])
+                if not active.pop("active") or active != dataset:
+                    raise HTTPException(409, "Training dataset no longer matches the recommendation snapshot")
+                pinned_training_dataset(dataset, configuration)
+            record = active_record(connection, configuration["model_id"], configuration["model_revision"],
+                                   engine(runtime)[1])
+            try:
+                model = None if record is None else lease_model(record)
+            except ValueError:
+                model = None
+            if model is None:
                 raise HTTPException(409, "Candidate model revision is no longer available")
-            model = m.LeaseModel.model_validate(dict(record)).model_dump()
+            try:
+                grant = candidate_speculative(candidate["decision_snapshot"], value["candidate_id"])
+                if configuration["workload"] != "inference" and grant is not None:
+                    raise ValueError("Training cannot use speculative decoding")
+                speculative = None if grant is None else speculative_lease(connection, record, grant)
+            except (KeyError, TypeError, ValueError):
+                raise HTTPException(409, "Candidate draft model is no longer available") from None
             version = plan_version(connection, value) + 1
             if version > 2147483647:
                 raise HTTPException(409, "No further plan version is available")
+            artifacts = [runtime, *runtime["extra_artifacts"]]
+            changes = [
+                {"kind": "package", "name": runtime["name"], "version": runtime["version"],
+                 "download_bytes": sum(item["download_bytes"] for item in artifacts),
+                 "installed_bytes": sum(item["installed_bytes"] for item in artifacts), "privilege": "user",
+                 "description": DESCRIPTIONS[runtime["profile_id"]], "runtime": runtime},
+                {"kind": "model", "name": model["model_id"], "version": model["revision"],
+                 "download_bytes": model["size_bytes"], "privilege": "user",
+                 "description": MODEL_DESCRIPTIONS[model["format"]], "model": model},
+            ]
+            if speculative is not None:
+                draft = speculative["draft_model"]
+                changes.append({"kind": "model", "name": draft["model_id"], "version": draft["revision"],
+                                "download_bytes": draft["size_bytes"], "privilege": "user",
+                                "description": DRAFT_DESCRIPTIONS[draft["format"]].format(
+                                    tokens=speculative["num_draft_tokens"]),
+                                "speculative": speculative})
             plan_value = m.PlanCreate.model_validate(value | {
-                "configuration": configuration, "version": version, "changes": [
-                    {"kind": "package", "name": runtime["name"], "version": runtime["version"],
-                     "download_bytes": runtime["download_bytes"], "privilege": "user",
-                     "description": DESCRIPTIONS[runtime["profile_id"]], "runtime": runtime},
-                    {"kind": "model", "name": model["model_id"], "version": model["revision"],
-                     "download_bytes": model["size_bytes"], "privilege": "user",
-                     "description": "등록된 GGUF 파일의 크기와 SHA-256을 확인해 로컬 작업 공간에 저장합니다.",
-                     "model": model},
-                ]}).model_dump()
+                "configuration": configuration, "version": version, "changes": changes}).model_dump()
             return store_plan(connection, actor.user_id, plan_value)
 
         return c.replayable(connection, request, actor, value, 201, generate)

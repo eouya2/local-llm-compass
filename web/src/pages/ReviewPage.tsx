@@ -1,24 +1,29 @@
-import type { HardwareInfo } from '../types/hardware'
+import { summarizeReport } from '../api/format'
+import type { HardwareReport } from '../api/types'
 import type { Preferences } from '../types/preferences'
-import { experienceLabels, workloadLabels, priorityLabels } from '../types/preferences'
-export default function ReviewPage({ hardware, preferences, onEdit, onNext }: { hardware: HardwareInfo; preferences: Preferences; onEdit: (step: number) => void; onNext: () => void }) {
+import { experienceLabels, workloadLabels, priorityLabels, purposeLabels, MIN_CONTEXT_TOKENS } from '../types/preferences'
+import { STEP } from '../types/steps'
+
+export default function ReviewPage({ hostName, report, preferences, onEdit, onNext }: { hostName: string; report: HardwareReport; preferences: Preferences; onEdit: (step: number) => void; onNext: () => void }) {
   const unknown = '확인되지 않음'
+  const summary = summarizeReport(report)
   const fields = [
-    ['CPU', hardware.cpu.trim() || unknown], ['GPU', hardware.gpu.trim() || unknown],
-    ['RAM', hardware.ram ? `${hardware.ram} GB` : unknown],
-    ['GPU 정보', { complete: '전체 확인', partial: '일부 확인', unknown }[hardware.gpuStatus]],
-    ['메모리 구성', { shared: 'CPU·GPU 공유 메모리', dedicated: '별도 GPU 메모리', unknown }[hardware.memoryType]],
-    ...(hardware.memoryType === 'shared' ? [['공유 메모리', hardware.sharedMemoryGb ? `${hardware.sharedMemoryGb} GB` : unknown]] : []),
-    ['관찰 환경', { host: '실제 컴퓨터', guest: '가상 실행 환경', unknown }[hardware.environment]],
+    ['PC', hostName], ['운영체제', summary.system], ['CPU', summary.cpu],
+    ['GPU', summary.gpus.map(gpu => gpu.name).join(', ') || (summary.gpuStatus === 'complete' ? '감지된 GPU 없음' : unknown)],
+    ['RAM', `${summary.ram} (사용 가능 ${summary.ramAvailable})`],
+    ...summary.storage.map(volume => [volume.label, volume.value]),
   ]
   return <section className="review-page"><p className="page-description">입력한 내용을 살펴보고, 필요한 항목만 수정하세요.</p><div className="review-grid">
-    <section className="review-section"><div className="section-title"><h2>하드웨어</h2><button type="button" onClick={() => onEdit(0)}>하드웨어 수정</button></div><dl className="summary-list">{fields.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl><p className="field-help">직접 입력하거나 예제에서 선택한 정보입니다. 실제 진단으로 검증되지 않았으며, 공유 메모리는 중복 합산하지 않습니다.</p></section>
+    <section className="review-section"><div className="section-title"><h2>하드웨어</h2><button type="button" onClick={() => onEdit(STEP.hardware)}>다시 진단</button></div><dl className="summary-list">{fields.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl><p className="field-help">에이전트가 이 PC에서 관측한 진단 결과입니다. 공유 메모리는 중복 합산하지 않습니다.</p></section>
     <section className="review-section"><h2>추천 설정</h2><dl className="summary-list">{[
-      ['사용 경험', preferences.experience ? experienceLabels[preferences.experience] : unknown, 1],
-      ['사용 목적', preferences.workload ? workloadLabels[preferences.workload] : unknown, 2],
-      ['추천 우선순위', preferences.priority ? priorityLabels[preferences.priority] : unknown, 3],
-    ].map(([label, value, step]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><button type="button" aria-label={`${label} 수정`} onClick={() => onEdit(Number(step))}>수정</button></div>)}</dl></section>
-    </div><p className="review-note">다음 화면은 예시 결과입니다. 입력값에 맞춘 실제 추천은 아직 제공되지 않습니다.</p>
-    <div className="wizard-actions"><button type="button" onClick={() => onEdit(3)}>← 이전</button><button type="button" className="confirm-button" onClick={onNext}>추천 결과 보기 →</button></div>
+      ['사용 경험', preferences.experience ? experienceLabels[preferences.experience] : unknown, STEP.experience],
+      ['작업 유형', preferences.workload ? workloadLabels[preferences.workload] : unknown, STEP.workload],
+      ['사용 목적', purposeLabels[preferences.purpose ?? 'chat_ko'], STEP.workload],
+      ['추천 우선순위', preferences.priority ? priorityLabels[preferences.priority] : unknown, STEP.priority],
+    ].map(([label, value, step]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><button type="button" aria-label={`${label} 수정`} onClick={() => onEdit(Number(step))}>수정</button></div>)}
+      <div><dt>{preferences.workload === 'lora' || preferences.workload === 'qlora' ? '학습 후보 최소 시퀀스' : '최소 문맥 길이'}</dt><dd>{(preferences.workload === 'lora' || preferences.workload === 'qlora' ? 256 : MIN_CONTEXT_TOKENS).toLocaleString('ko-KR')} 토큰</dd></div>
+    </dl></section>
+    </div><p className="review-note">다음 화면에서 서버가 이 PC의 진단 결과와 선택한 기준으로 실행 가능한 모델을 추천합니다.</p>
+    <div className="wizard-actions"><button type="button" onClick={() => onEdit(STEP.priority)}>← 이전</button><button type="button" className="confirm-button" onClick={onNext}>추천 결과 보기 →</button></div>
   </section>
 }

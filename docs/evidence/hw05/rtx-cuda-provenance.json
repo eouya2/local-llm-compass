@@ -1,0 +1,27 @@
+{
+  "schema_version": "submitted-discrete-gpu-evidence-v1",
+  "source_issue": "https://github.com/eouya2/local-llm-compass/issues/62#issuecomment-6878557759",
+  "source_attachment": "https://github.com/user-attachments/files/34852535/rtx-cuda-evidence.zip",
+  "reported_by": "Henrik-404",
+  "original_archive_sha256": "fd4198696b7909fdf6bd928f402b7c4055ca66a2616a3617c0c9984ad58b9800",
+  "source_member_sha256": {
+    "rtx-cuda-retry.json": "9c5ff9e2605633c4d7dbeff997c449448ac8e4e45895dbb36fb9eef48c2d2a6e",
+    "rtx-cuda-detection-summary.json": "607b8bb6c3b9e7fcc09c29df21e60a8661d8070bf918eb067cc5c529e86943bb",
+    "cuda-archive-pins.json": "7b5b993e80a5de8b007752a4a3d698a20a05850fcfada2c3bdcd7e4a468ae85d"
+  },
+  "saved_files": {
+    "rtx-cuda-retry.json": "docs/evidence/hw05/rtx-cuda-retry.json",
+    "rtx-cuda-detection-summary.json": "docs/evidence/hw02/rtx-cuda-detection-summary.json",
+    "cuda-archive-pins.json": "docs/evidence/hw05/rtx-cuda-archive-pins.json"
+  },
+  "integrity": "All three source member SHA256 values matched submitted sha256.json; JSON files preserved byte-identically. Hash integrity is not independent hardware execution.",
+  "validated_scope": "Contributor-reported RTX4080SUPER WSL2 local llama.cpp CUDA inference: six pinned models x contexts2048/8192, one sample each, 12/12 complete/full-offload.",
+  "not_validated": [
+    "product plan/consent/job E2E on RTX4080SUPER",
+    "LoRA or QLoRA on discrete GPU",
+    "driver automatic fallback",
+    "other NVIDIA devices",
+    "full VRAM peak (reported CUDA buffers are not allocator/device peak)"
+  ],
+  "dependency_condition": "Contributor initially encountered missing libgomp.so.1 (exit127), then installed libgomp1 on their WSL Ubuntu before successful measurement. This repository change does not claim an untouched OS measurement."
+}

@@ -72,7 +72,9 @@ def server():
                 return self.reply(401, error("UNAUTHENTICATED"))
             if self.path.endswith("/heartbeat"):
                 kind, default = "heartbeat", (200, {"runner_id": "runner-1", "host_id": "host-1",
-                                                    "kind": "agent", "state": "active"})
+                                                    "kind": "agent", "state": "active",
+                                                    "credential_expires_at": (datetime.now(timezone.utc) +
+                                                                              timedelta(hours=1)).isoformat()})
             elif method == "GET":
                 kind, default = "list", (200, [])
             elif self.path.endswith("/events"):
@@ -335,7 +337,7 @@ def test_cli_connect_serves_diagnostic_with_real_detector(server, tmp_path):
         "connecting", "connected", "running", "uploaded", "connection_failed"]
     upload = uploads(server)[0]
     uploaded = upload.body["report"]
-    assert uploaded["schema_version"] == "0.1.0"
+    assert uploaded["schema_version"] == "0.2.0"
     assert any(item["code"] == "command_unavailable" for item in uploaded["errors"])
     for sensitive in (SECRET, TOKEN, str(tmp_path)):
         assert sensitive not in result.stdout + result.stderr

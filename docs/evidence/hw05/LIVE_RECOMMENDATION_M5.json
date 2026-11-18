@@ -1,0 +1,1845 @@
+{
+  "schema_version": "purpose-live-recommendation-proof-v1",
+  "hardware": "Apple M5 Max",
+  "http_status": 201,
+  "elapsed_seconds": 24.953,
+  "purpose": "coding",
+  "status": "ready",
+  "live_search": {
+    "status": "completed",
+    "formats": [
+      "mlx",
+      "gguf"
+    ],
+    "fetched_at": "2026-11-15T07:01:19Z",
+    "message": "인기·다운로드 전역 상위 표본에서 허용 게시자만 선택했습니다(정렬별 최대 80개, 형식당 최대 6개 저장소, 전체 탐색 아님)."
+  },
+  "live_candidates": [
+    {
+      "candidate_id": "rec08-b6620ce87e6729472f37193c2ff04a1ea644dfca3f1c9dbf56a2fe1b37661371",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "mlx",
+        "backend_version": "0.32.2",
+        "model_id": "hf-mlx-community-qwen2-5-coder-14b-instruct-4bit",
+        "model_revision": "29efdbab55a161237ab1e432a3abaf6c7ae2b477",
+        "workload": "inference",
+        "context_length": 8192,
+        "batch_size": 512,
+        "quantization": "4bit"
+      },
+      "estimated_memory_bytes": 12348030976,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 12348030976 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+        "backend": "mlx",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-12470cc6e388ff40cc015ba416fb7d620c0201097885863121b4112d75f71d51",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "mlx",
+        "backend_version": "0.32.2",
+        "model_id": "hf-mlx-community-qwen2-5-coder-14b-instruct-4bit",
+        "model_revision": "29efdbab55a161237ab1e432a3abaf6c7ae2b477",
+        "workload": "inference",
+        "context_length": 16384,
+        "batch_size": 512,
+        "quantization": "4bit"
+      },
+      "estimated_memory_bytes": 14495514624,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 14495514624 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+        "backend": "mlx",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-03af5a0944415b6923da14da5f44feddcd1fbdf898f0a723f2b303ed4fe82c11",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "mlx",
+        "backend_version": "0.32.2",
+        "model_id": "hf-mlx-community-qwen2-5-coder-14b-instruct-4bit",
+        "model_revision": "29efdbab55a161237ab1e432a3abaf6c7ae2b477",
+        "workload": "inference",
+        "context_length": 32768,
+        "batch_size": 512,
+        "quantization": "4bit"
+      },
+      "estimated_memory_bytes": 18253611008,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 18253611008 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+        "backend": "mlx",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-db3025e7057f6b9d558386342da2bcdfa3ef0743edb70a2ced36716f0efcc744",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-14b-instruct-gguf-qwen2-5-coder-14b-instruct-q4-k-m",
+        "model_revision": "d0a692ef765eefbf2fabb130b3cb2e8917e3d225",
+        "workload": "inference",
+        "context_length": 8192,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 15569256448,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 15569256448 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-metal-macos-aarch64",
+        "backend": "metal",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-46634868fcafdad807d712a99a1fc0e63164b21522afd4e57997d9e908df7c89",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-14b-instruct-gguf-qwen2-5-coder-14b-instruct-q4-k-m",
+        "model_revision": "d0a692ef765eefbf2fabb130b3cb2e8917e3d225",
+        "workload": "inference",
+        "context_length": 16384,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 19327352832,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 19327352832 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-metal-macos-aarch64",
+        "backend": "metal",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-adb137736b7fe76bc9fc5d3abb5601cafe31a0dc84a5781d19ae90ff9d367926",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-14b-instruct-gguf-qwen2-5-coder-14b-instruct-q4-k-m",
+        "model_revision": "d0a692ef765eefbf2fabb130b3cb2e8917e3d225",
+        "workload": "inference",
+        "context_length": 32768,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 27380416512,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 27380416512 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-metal-macos-aarch64",
+        "backend": "metal",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-9387fbde1b15cc079703ecb86a3c51bb6a84a93ee6ab30e967f6c02ec971a922",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-14b-instruct-gguf-qwen2-5-coder-14b-instruct-q4-k-m",
+        "model_revision": "d0a692ef765eefbf2fabb130b3cb2e8917e3d225",
+        "workload": "inference",
+        "context_length": 8192,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 22548578304,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 22548578304 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+        "backend": "cpu",
+        "device_id": "cpu"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-dcd23cef9cea16c857e6dbf1bd0aef4c7eea04ccb248cfe51b8634dab4362e62",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-14b-instruct-gguf-qwen2-5-coder-14b-instruct-q4-k-m",
+        "model_revision": "d0a692ef765eefbf2fabb130b3cb2e8917e3d225",
+        "workload": "inference",
+        "context_length": 16384,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 24696061952,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 24696061952 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+        "backend": "cpu",
+        "device_id": "cpu"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-42ebbf9346ef1a574203ff16a2fe687460c17866f96bc97c6db18c67fcfe72ba",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-14b-instruct-gguf-qwen2-5-coder-14b-instruct-q4-k-m",
+        "model_revision": "d0a692ef765eefbf2fabb130b3cb2e8917e3d225",
+        "workload": "inference",
+        "context_length": 32768,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 28454158336,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 28454158336 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+        "backend": "cpu",
+        "device_id": "cpu"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6907560827493273,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.6140296423661326,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.324773413897281,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.30453020134228187,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3914583333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3939494680851064,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.6140296423661326,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/resolve/aedcc2d42b622764e023cf882b6652e646b95671/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-b22bb72644cfec14bd4fceb249183f78519fadb1a4ae7758dbd634487894a8c5",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-7b-instruct-gguf-qwen2-5-coder-7b-instruct-q4-k-m",
+        "model_revision": "13fb94bfda8c8cf22497dc57b78f391a9acb426a",
+        "workload": "inference",
+        "context_length": 8192,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 7516192768,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 7516192768 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-metal-macos-aarch64",
+        "backend": "metal",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6101477413263474,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.5007976986224548,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.3716012084592145,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.29194630872483224,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.4072708333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3351894946808511,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.5007976986224548,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.1,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/resolve/c03e6d358207e414f1eca0bb1891e29f1db0e242/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-99e908657a03c6ded498b0d2af4c45f335bd7befce029fd97f92db1fdc9b14c6",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-7b-instruct-gguf-qwen2-5-coder-7b-instruct-q4-k-m",
+        "model_revision": "13fb94bfda8c8cf22497dc57b78f391a9acb426a",
+        "workload": "inference",
+        "context_length": 16384,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 8589934592,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 8589934592 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-metal-macos-aarch64",
+        "backend": "metal",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6101477413263474,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.5007976986224548,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.3716012084592145,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.29194630872483224,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.4072708333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3351894946808511,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.5007976986224548,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.1,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/resolve/c03e6d358207e414f1eca0bb1891e29f1db0e242/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-b93dd5a640923884cf0a9714dec5db8f42c7b906f8a5087de95dcc94e9020433",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-7b-instruct-gguf-qwen2-5-coder-7b-instruct-q4-k-m",
+        "model_revision": "13fb94bfda8c8cf22497dc57b78f391a9acb426a",
+        "workload": "inference",
+        "context_length": 32768,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 11274289152,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 11274289152 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-metal-macos-aarch64",
+        "backend": "metal",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6101477413263474,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.5007976986224548,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.3716012084592145,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.29194630872483224,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.4072708333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3351894946808511,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.5007976986224548,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.1,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/resolve/c03e6d358207e414f1eca0bb1891e29f1db0e242/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-a920a8440f52576546e2f79173ad507dd4e41d6b8d52a50e301c03431e1adae9",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-7b-instruct-gguf-qwen2-5-coder-7b-instruct-q4-k-m",
+        "model_revision": "13fb94bfda8c8cf22497dc57b78f391a9acb426a",
+        "workload": "inference",
+        "context_length": 8192,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 11274289152,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 11274289152 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+        "backend": "cpu",
+        "device_id": "cpu"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6101477413263474,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.5007976986224548,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.3716012084592145,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.29194630872483224,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.4072708333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3351894946808511,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.5007976986224548,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.1,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/resolve/c03e6d358207e414f1eca0bb1891e29f1db0e242/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-14f5e163118120457ade50ce057eea86d8e1dfb38250ff80bf3ed46d05c9892a",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-7b-instruct-gguf-qwen2-5-coder-7b-instruct-q4-k-m",
+        "model_revision": "13fb94bfda8c8cf22497dc57b78f391a9acb426a",
+        "workload": "inference",
+        "context_length": 16384,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 11811160064,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 11811160064 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+        "backend": "cpu",
+        "device_id": "cpu"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6101477413263474,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.5007976986224548,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.3716012084592145,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.29194630872483224,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.4072708333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3351894946808511,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.5007976986224548,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.1,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/resolve/c03e6d358207e414f1eca0bb1891e29f1db0e242/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-7d9c179eb6611b147753437f0af64774e174b3eaa0592fad2209a990b0aa549c",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "llama.cpp",
+        "backend_version": "b12110",
+        "model_id": "hf-qwen-qwen2-5-coder-7b-instruct-gguf-qwen2-5-coder-7b-instruct-q4-k-m",
+        "model_revision": "13fb94bfda8c8cf22497dc57b78f391a9acb426a",
+        "workload": "inference",
+        "context_length": 32768,
+        "batch_size": 512,
+        "quantization": "Q4_K_M"
+      },
+      "estimated_memory_bytes": 13421772800,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 13421772800 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "llama-cpp-b12110-cpu-macos-aarch64",
+        "backend": "cpu",
+        "device_id": "cpu"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.6101477413263474,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.5007976986224548,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.3716012084592145,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.29194630872483224,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.4072708333333333,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3351894946808511,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.5007976986224548,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "generation_defaults": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "repetition_penalty": 1.1,
+        "source": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/resolve/c03e6d358207e414f1eca0bb1891e29f1db0e242/generation_config.json"
+      },
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-845196f76c6b985d2b8d8439173df9b09102dc34eed6e847c3807c071b431cb0",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "mlx",
+        "backend_version": "0.32.2",
+        "model_id": "hf-mlx-community-qwen2-5-coder-7b-instruct-4bit",
+        "model_revision": "019cc73c45c770444708a6dd8690c66243cc5c80",
+        "workload": "inference",
+        "context_length": 8192,
+        "batch_size": 512,
+        "quantization": "4bit"
+      },
+      "estimated_memory_bytes": 6442450944,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 6442450944 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 확인하지 못해 런타임 기본 프리셋을 사용합니다. 모델별 최적값이라는 뜻은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+        "backend": "mlx",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.344592348302504,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.48556405534214747,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.19184290030211482,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.25922818791946306,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3448541666666667,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3679355053191489,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.48556405534214747,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-53af9e04c164ac48c77a89c25e0671de87558158ed940fc6a9a9f2bf7163a3ef",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "mlx",
+        "backend_version": "0.32.2",
+        "model_id": "hf-mlx-community-qwen2-5-coder-7b-instruct-4bit",
+        "model_revision": "019cc73c45c770444708a6dd8690c66243cc5c80",
+        "workload": "inference",
+        "context_length": 16384,
+        "batch_size": 512,
+        "quantization": "4bit"
+      },
+      "estimated_memory_bytes": 6979321856,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 6979321856 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 확인하지 못해 런타임 기본 프리셋을 사용합니다. 모델별 최적값이라는 뜻은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+        "backend": "mlx",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.344592348302504,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.48556405534214747,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.19184290030211482,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.25922818791946306,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3448541666666667,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3679355053191489,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.48556405534214747,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    },
+    {
+      "candidate_id": "rec08-97c19c2afdb63454a9f4408a5ba1e36c6ddeb42458edb2ef56823fec81fa14a7",
+      "configuration": {
+        "schema_version": "config-v1",
+        "backend": "mlx",
+        "backend_version": "0.32.2",
+        "model_id": "hf-mlx-community-qwen2-5-coder-7b-instruct-4bit",
+        "model_revision": "019cc73c45c770444708a6dd8690c66243cc5c80",
+        "workload": "inference",
+        "context_length": 32768,
+        "batch_size": 512,
+        "quantization": "4bit"
+      },
+      "estimated_memory_bytes": 8053063680,
+      "confidence": "low",
+      "reasons": [
+        "작업별 지원 근거와 동일 대상·최소 문맥 제약을 충족했습니다.",
+        "추정 메모리 8053063680 bytes가 예산 70271582208 bytes 이내입니다.",
+        "설치·모델 실행은 검증하지 않았습니다.",
+        "이 모델은 이 플랫폼에서 실측하지 않아 메모리는 실측 장비로 맞춘 추정식의 추정값입니다.",
+        "같은 평가 세트의 실측·추정 정답률 순으로 정렬했습니다. 실측이 없는 모델은 추정값입니다.",
+        "이 모델의 정답률은 실측이 아니라 실측 모델의 크기별 추세로 계산한 추정값입니다.",
+        "리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.",
+        "목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.",
+        "공식 샘플링 설정을 확인하지 못해 런타임 기본 프리셋을 사용합니다. 모델별 최적값이라는 뜻은 아닙니다."
+      ],
+      "execution_validation": "NOT_TESTED",
+      "runtime": {
+        "profile_id": "mlx-lm-0-32-2-macos-aarch64",
+        "backend": "mlx",
+        "device_id": "gpu-0"
+      },
+      "source": "live",
+      "metrics": [
+        {
+          "benchmark": "ifeval",
+          "value": 0.344592348302504,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "bbh",
+          "value": 0.48556405534214747,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "math_lvl_5",
+          "value": 0.19184290030211482,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "gpqa",
+          "value": 0.25922818791946306,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "musr",
+          "value": 0.3448541666666667,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        },
+        {
+          "benchmark": "mmlu_pro",
+          "value": 0.3679355053191489,
+          "source": "leaderboard",
+          "url": "https://huggingface.co/datasets/open-llm-leaderboard/contents/blob/9c09a7cae43334062a82cb164f2ef255013dafa2/data/train-00000-of-00001.parquet",
+          "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2"
+        }
+      ],
+      "purpose_score": {
+        "value": 0.48556405534214747,
+        "source": "leaderboard",
+        "comparison_group": "open-llm-leaderboard-v2:raw:bfloat16@9c09a7cae43334062a82cb164f2ef255013dafa2",
+        "benchmarks": [
+          "bbh"
+        ]
+      },
+      "observed_performance": null,
+      "evidence": {
+        "memory": "estimated",
+        "speed": "estimated",
+        "quality": "estimated"
+      }
+    }
+  ],
+  "registered_catalog": {
+    "hf-mlx-community-qwen2-5-coder-14b-instruct-4bit@29efdbab55a161237ab1e432a3abaf6c7ae2b477": {
+      "http_status": 200,
+      "active": true,
+      "origin": "discovered",
+      "format": "mlx",
+      "checksum": "sha256:60eadc4847f4cb9df3cbcca48bcfd72084337562b14513bbd48b6a9e50110794",
+      "size_bytes": 8321091319,
+      "hf": {
+        "repo": "mlx-community/Qwen2.5-Coder-14B-Instruct-4bit",
+        "url": "https://huggingface.co/mlx-community/Qwen2.5-Coder-14B-Instruct-4bit",
+        "downloads": 4964,
+        "likes": 21,
+        "fetched_at": "2026-11-15T07:01:19Z"
+      }
+    },
+    "hf-qwen-qwen2-5-coder-14b-instruct-gguf-qwen2-5-coder-14b-instruct-q4-k-m@d0a692ef765eefbf2fabb130b3cb2e8917e3d225": {
+      "http_status": 200,
+      "active": true,
+      "origin": "discovered",
+      "format": "gguf",
+      "checksum": "sha256:c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+      "size_bytes": 8988110272,
+      "hf": {
+        "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+        "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+        "downloads": 194148,
+        "likes": 281,
+        "fetched_at": "2026-11-15T07:01:19Z"
+      }
+    },
+    "hf-qwen-qwen2-5-coder-7b-instruct-gguf-qwen2-5-coder-7b-instruct-q4-k-m@13fb94bfda8c8cf22497dc57b78f391a9acb426a": {
+      "http_status": 200,
+      "active": true,
+      "origin": "discovered",
+      "format": "gguf",
+      "checksum": "sha256:509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c",
+      "size_bytes": 4683073536,
+      "hf": {
+        "repo": "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+        "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+        "downloads": 376541,
+        "likes": 658,
+        "fetched_at": "2026-11-15T07:01:19Z"
+      }
+    },
+    "hf-mlx-community-qwen2-5-coder-7b-instruct-4bit@019cc73c45c770444708a6dd8690c66243cc5c80": {
+      "http_status": 200,
+      "active": true,
+      "origin": "discovered",
+      "format": "mlx",
+      "checksum": "sha256:a08638470629d2df7592e46a4c48b8e0b378656e224ea97c6b9a4ca0d4e51bac",
+      "size_bytes": 4295887638,
+      "hf": {
+        "repo": "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit",
+        "url": "https://huggingface.co/mlx-community/Qwen2.5-Coder-7B-Instruct-4bit",
+        "downloads": 263766,
+        "likes": 33,
+        "fetched_at": "2026-11-15T07:01:19Z"
+      }
+    }
+  },
+  "created_installation_plans": false,
+  "created_jobs": false,
+  "scope": "Actual diagnosis and purpose-based HF search/import; not model execution. Historical unquantized base leaderboard figures are not measurements of the discovered quantized files."
+}

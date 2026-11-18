@@ -43,6 +43,9 @@ trace에는 알고리즘 version/revision, 요청·catalog·platform fingerprint
   호스트 가용량으로 대신 채우지 않으며 scope/연결이 불명확하면 target=None 또는 null 관측으로 보류한다.
 - GPU는 REC-06의 context/vendor/device_kind 조건을 그대로 지킨다. Spark에는 별도
   verified_platform=dgx-spark 확인이 필요하다. AMD를 CUDA runner로 대체하지 않는다.
+  선택기 한 번은 대상 하나만 다룬다. 백엔드는 적용 가능한 런타임마다(GPU 먼저, 그다음 CPU)
+  Target을 하나씩 만들어 따로 호출하고 각 trace를 보존한 뒤 GPU 순위 다음에 CPU 순위를 잇는다.
+  llama.cpp Metal 후보는 runner `metal-native`, CUDA 후보는 `cuda-worker`를 쓴다.
 - REC-06의 conditional 행은 각 **정확한 condition 문구**에 대응하는 검증 참조가 모두 있어야 한다.
   플랫폼 계약 자체를 모델 지원 근거로 사용하지 않는다. REC-01 exact Cell의 유효하고
   충돌 없는 supported 근거도 별도로 필요하다. unknown 행은 이 참조로 승격할 수 없다.
@@ -72,12 +75,21 @@ M5 메모리·속도 측정값을 Spark/WSL 실측값으로 재사용하지 않�
 |---|---|
 | memory | 예상 bytes 오름차순 |
 | context | 최소 문맥 충족 후 context_tokens 내림차순 |
-| quality | 명시적 카탈로그 quality_rank 오름차순 |
-| speed | 전 후보에 동일 comparison_group의 실측이 있으면 tok/s 내림차순 |
+| quality | 전 후보에 동일 comparison_group의 실측 정답률이 있으면 score 내림차순, 아니면 quality_rank 오름차순 |
+| speed | 전 후보에 동일 comparison_group의 실측이 있으면 tok/s 내림차순, 아니면 speed_rank 오름차순 |
 
-speed 측정이 하나라도 없거나 비교군이 다르면 **전 후보에** 명시적 speed_rank를 사용하고
-한국어 reasons에 정책 순위임을 표시한다. 필요한 정책 순위가 없으면 추가 정보를 요구한다.
-속도 비교군은 adapter가 같은 장비/설정/측정 조건으로 비교 가능함을 확인해야 한다.
+`quality`는 `{score: 0..1, comparison_group, reference}`로, 그 카탈로그 모델 파일(GGUF 양자화
+또는 MLX snapshot)을 고정·버전 관리된 평가 세트로 측정한 정답률이다. `speed`는
+`{tokens_per_second, comparison_group, reference}`다. 두 측정 모두 후보 ID·digest에 들어가지 않는다.
+측정이 하나라도 없거나 비교군이 다르면 **전 후보에** 명시적 정책 순위(quality_rank/speed_rank)를
+사용하고 한국어 reasons에 정책 순위임을 표시한다. 필요한 정책 순위가 없으면 추가 정보를 요구한다.
+실측으로 정렬하면 trace의 `ranking_policy`는 `measured_quality`/`measured_speed`이고 reasons에
+"같은 평가 세트에서 실측한 정답률 순" 또는 "같은 비교군에서 실측한 생성 속도(tok/s) 순"을 남긴다.
+비교군은 adapter가 같은 평가 세트·장비/설정/측정 조건으로 비교 가능함을 확인해야 한다.
+`speed`·`quality`·`memory`에 `estimated: true`가 있으면 그 값은 측정이 아니라 HW-05 측정으로 맞춘
+추정식의 값이다(C8: 측정하지 않은 카탈로그 모델, 예: Hugging Face에서 가져온 모델). 같은 단위·같은
+비교군이면 실측값과 함께 정렬하며, 그 경우 정렬 reasons는 "실측·추정 … 순"으로 바뀌고, 추정값을 쓴
+후보에는 메모리·순위 값이 추정임을 밝히는 reasons를 더한다. `estimated`는 후보 ID에 들어가지 않는다.
 공통 tie-break는 설치 항목 수 → 예상 bytes → candidate_id 오름차순이다.
 
 카탈로그가 FAILED를 보고한 후보는 제외한다. PASSED를 받더라도 선택기는 실제 실행 증거의

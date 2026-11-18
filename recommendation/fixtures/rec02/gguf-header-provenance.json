@@ -1,0 +1,56 @@
+[
+  {
+    "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/afe8ad3577aa22500b3cd1c880f153b3b0e1cae8/Qwen3-0.6B-Q8_0.gguf",
+    "revision": "afe8ad3577aa22500b3cd1c880f153b3b0e1cae8",
+    "content_range": "bytes 0-8388607/804753632",
+    "prefix_sha256": "a50035ed8844d93340462ab9c385971b6d9fdb03e99a20bc631d8995b0ff16ae",
+    "metadata_end_offset": 5951697,
+    "tensor_count": 311,
+    "tensor_storage_bytes": 798801920
+  },
+  {
+    "source": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf",
+    "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+    "content_range": "bytes 0-8388607/1282439264",
+    "prefix_sha256": "b0cfe306ebd8f4bb0880ad3f74c6f34941b0f4d83d147b495d514b8402076119",
+    "metadata_end_offset": 5951573,
+    "tensor_count": 311,
+    "tensor_storage_bytes": 1276487680
+  },
+  {
+    "source": "https://huggingface.co/ggml-org/SmolLM3-3B-GGUF/resolve/4965cb60b150737b68a0408c36aeefb65078f894/SmolLM3-Q4_K_M.gguf",
+    "revision": "4965cb60b150737b68a0408c36aeefb65078f894",
+    "content_range": "bytes 0-8388607/1915305312",
+    "prefix_sha256": "e758413e9cebcf1421419c49109c9bae75e4268b89534d94e3e25099614418c4",
+    "metadata_end_offset": 7843160,
+    "tensor_count": 326,
+    "tensor_storage_bytes": 1907462144
+  },
+  {
+    "source": "https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf",
+    "revision": "2f3b082b1356a6123f7ed71e65aea340da25d53c",
+    "content_range": "bytes 0-8388607/2497280640",
+    "prefix_sha256": "675b6d467588d48ce836ecf7340291c4f9397b06ed3afd633a08ff757ce21e52",
+    "metadata_end_offset": 5956726,
+    "tensor_count": 398,
+    "tensor_storage_bytes": 2491323904
+  },
+  {
+    "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+    "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+    "content_range": "bytes 0-8388607/5027783488",
+    "prefix_sha256": "a4148005891c2a41bb9196c6928ff133a65d5bb6a070fe706e4e3200ef47184e",
+    "metadata_end_offset": 5956403,
+    "tensor_count": 399,
+    "tensor_storage_bytes": 5021827072
+  },
+  {
+    "source": "https://huggingface.co/ggml-org/Qwen3-14B-GGUF/resolve/af3732ec4e23a1dfff21a0479cd3545ace763e38/Qwen3-14B-Q4_K_M.gguf",
+    "revision": "af3732ec4e23a1dfff21a0479cd3545ace763e38",
+    "content_range": "bytes 0-8388607/9001753376",
+    "prefix_sha256": "33d7bd4cf9026ed01cbd589ef7988197c20f2f96b9d42992245a22524435637d",
+    "metadata_end_offset": 5959444,
+    "tensor_count": 443,
+    "tensor_storage_bytes": 8995793920
+  }
+]
