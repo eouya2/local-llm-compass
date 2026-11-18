@@ -128,3 +128,13 @@ BE-01/02 PR을 develop에 병합한 것은 아니며 REC의 미수정 구현을 
 
 - 고정 작업·계획·동의·lease로 작업 조회, 진행 이벤트, 취소 요청, runner 종료 보고, 재시도, 만료 처리를 PostgreSQL에서 검증한다. API 동작과 조건은 JOB_CONTROL.md에 기록한다.
 - 실제 추천·작업 생성과 runner 배정·갱신, 만료·폐기 이후 중지 확인은 후속 작업이다.
+
+## 2026-11-18 PR #70 수정 요청 후속 처리
+
+- 작성자 소유의 충돌·수정 요청을 #89 통합 작업에만 맡겨 두지 않고 #70에서 처리한다. 최신 develop `f5cd1ca`를 일반 merge하고 `pyproject.toml`의 추천 adapter와 evidence bundle 모듈을 모두 보존했다. 강제 push·develop 직접 변경은 하지 않는다.
+- 팀원 eouya2의 기존 CPU 수정 `ef970b0`를 원저자 그대로 cherry-pick했다. CPU가 직접 참조하는 실행 환경의 shared_system을 허용하고, CPU 모델 pin 생략과 이름 공백 정규화를 지원한다. 실제 M5 보고서 75,493,818,368 bytes, 중복 pool 참조, GPU 전용/physical_host 배제와 관측 실패를 검증했다.
+- 모델 revision/checksum·런타임 checksum·플랫폼·CPU 이름·지원 근거 기간·배치 규칙의 거절 사유와 option별 기록을 구분한다. REC-06 CPU 추론 조건 키 오타는 503이며 근거의 날짜는 UTC임을 문서화했다.
+- 초기 회귀 테스트는 종전 구현에서 `1 failed, 8 passed`로 잘못된 `exact_cpu_model_evidence` 반환을 검출했다. 후속 대조군에서 플랫폼만 바꾸고 이전 플랫폼의 조건 근거를 유지한 설정은 의도대로 503이었다. 대조군을 해당 플랫폼의 유효한 조건으로 수정해 플랫폼 불일치 경로와 설정 오류 경로를 각각 확인했다.
+- 소스 `c2604755fd6230df9a7f9821a19b1ea34f2c0e35`, Windows/Python 3.14/PostgreSQL 17.11, `COMPASS_TEST_BACKEND=rec08-api-integration/backend python verify-runner-lifecycle-postgres.py`: `468 passed, 1 warning in 91.46s`; Alembic upgrade head → downgrade base → upgrade head 포함, exit 0. Starlette/httpx deprecation 경고 1개. 변경 Python 파일 Ruff·패키지 모듈 실재 확인·git diff --check도 통과했다. 전체 원문은 작업공간 `work/pr70-review-fix-full-20261118.log`에 보존했다.
+- 이 검증의 보고서·정책·Agent 이벤트는 테스트 입력이며 실제 모델 실행 증거와 구분한다. 이번 수정에서는 REC 알고리즘·HW collector·인프라 구성을 구현하지 않았다.
+- 남은 gate: 관측 `runtimes[].id`와 설치용 `profile_id`를 분리하고 미설치 runtime의 planned 상태를 REC-07에서 표현하는 계약 합의. 현재 adapter의 runtime_id 대입을 해결됐다고 표시하지 않는다. Henrik-404/eouya2의 재검토와 후속 #89의 수정 인수가 필요하며 PR 병합·Issue 종료는 별도다.
