@@ -169,6 +169,19 @@ def test_adapter_grants_valid_drafts_and_drops_the_rest_with_a_reason(selector, 
     assert len(mlx["catalog"]["candidates"]) == 5 and len(metal["catalog"]["candidates"]) == 1
 
 
+def test_dropped_draft_cannot_keep_its_measured_speed_or_memory_label(selector, tmp_path):
+    report = gpu_reports.apple()
+    value = option("qwen3-8b-mlx", "mlx", report, DRAFT | {"draft_model_id": "missing-draft"})
+    value["speed"] = {"tokens_per_second": 99.0, "comparison_group": "test-only-draft", "reference": SOURCE}
+    value["memory_basis"] = "measured"
+    decision = run(selector, tmp_path, report, [value])
+    target = next(target for target in decision["rec08"]["targets"] if target["backend"] == "mlx")
+    candidate, = target["catalog"]["candidates"]
+    assert candidate["speed"] is None
+    assert candidate["memory"]["estimated"] is True
+    assert target["evidence"][candidate["candidate_id"]]["memory"] == "estimated"
+
+
 GGUF_DRAFT = {"draft_model_id": "qwen3-0-6b", "num_draft_tokens": 4}
 
 

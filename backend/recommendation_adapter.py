@@ -25,7 +25,7 @@ from contract import ROOT
 from model_manifests import draft_problem
 import models as m
 from cuda_training import (
-    DevicePlatform, Measurement, matches_host, memory_budget, memory_need, platform_id, runtime_bundle_checksum,
+    DevicePlatform, Measurement, matches_host, memory_budget, memory_need, platform_id as training_platform_id, runtime_bundle_checksum,
 )
 from runtime_profiles import engine, select_runtimes
 
@@ -169,7 +169,7 @@ class InputOption(m.Contract):
                     or config.workload != self.training.workload
                     or config.context_length != self.context_tokens or config.batch_size != self.batch_size
                     or self.cpu_model != measured.platform.cpu_model
-                    or self.platform_id != platform_id(measured)
+                    or self.platform_id != training_platform_id(measured)
                     or self.memory_bytes != memory_budget(memory_need(measured))
                     or self.training.seconds_per_iter != measured.training_metrics.seconds_per_iter
                     or self.collected != measured.collected_at.date()
@@ -455,6 +455,8 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             license=record["license"], active=True, accessible=True, placeholder=False,
             max_context_tokens=option.max_context_tokens)
         grant, reason = speculation(option, record, models, backend)
+        # The retained memory figure is a conservative borrowed bound for a different run plan.
+        memory_basis = option.memory_basis if reason is None else "borrowed"
         quantization = (option.cuda_training_measurement.configuration.quantization
                         if runtime["name"] == "pytorch" else record["quantization"])
         settings = selector.Option.model_validate_json(json.dumps({
@@ -470,11 +472,11 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                 "num_layers": option.training.num_layers},
             "platform_id": option.platform_id, "platform_conditions": option.platform_conditions,
             "memory": {"bytes": option.memory_bytes, "confidence": option.memory_confidence,
-                       "reference": option.memory_reference, "estimated": option.memory_basis != "measured",
-                       "basis": option.memory_basis},
+                       "reference": option.memory_reference, "estimated": memory_basis != "measured",
+                       "basis": memory_basis},
             "quality_rank": option.quality_rank,
             "speed_rank": training_speed[option.training.seconds_per_iter] if training_request else option.speed_rank,
-            "speed": None if training_request or option.speed is None else option.speed.model_dump(),
+            "speed": None if training_request or option.speed is None or reason is not None else option.speed.model_dump(),
             "quality": None if training_request or option.quality is None else option.quality.model_dump(),
             "install_items": 2 + len(runtime["extra_artifacts"]) + (grant is not None),
         }))
@@ -483,17 +485,17 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             record=record, runtime=runtime, target=target.model_dump(mode="json"), report=report,
             host_pool_id=cpu_pool(report)[0], addressable_limit=target_info.get("limit"),
             limit_source=target_info.get("limit_source"), reserved_bytes=inputs.reserved_bytes,
-            evidence_as_of=evidence_as_of, dataset=request.get("dataset"), memory_basis=option.memory_basis)
+            evidence_as_of=evidence_as_of, dataset=request.get("dataset"), memory_basis=memory_basis)
         settings = selector.Option.model_validate_json(json.dumps(
             settings.model_dump(mode="json") | {"calculator": calculator_check(calculation, target.memory_pool_id)}))
         candidate, = selector.expand_candidates(model, [settings])
         candidates.append(candidate)
         calculations[candidate.candidate_id] = calculation
         sources[candidate.candidate_id] = {
-            "memory": "measured" if option.memory_basis == "measured" else "estimated",
-            "memory_basis": option.memory_basis,
+            "memory": "measured" if memory_basis == "measured" else "estimated",
+            "memory_basis": memory_basis,
             **{field: None if value is None else "estimated" if value.estimated else "measured"
-               for field, value in (("speed", option.speed), ("quality", option.quality))}}
+               for field, value in (("speed", option.speed if reason is None else None), ("quality", option.quality))}}
         if grant is not None:
             grants[candidate.candidate_id] = grant
         elif reason is not None:

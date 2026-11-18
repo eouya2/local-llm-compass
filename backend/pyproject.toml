@@ -12,7 +12,7 @@ dependencies = ["fastapi>=0.115,<1", "pydantic>=2.10,<3", "uvicorn>=0.34,<1", "j
 test = ["pytest>=8,<10", "httpx>=0.28,<1", "openapi-spec-validator>=0.7,<0.9"]
 
 [tool.setuptools]
-py-modules = ["app", "models", "contract", "hardware", "validation", "database", "catalog", "catalog_seed", "capabilities", "runner_lifecycle", "job_control", "runtime_profiles", "cuda_training", "model_manifests", "recommendations_api", "recommendation_adapter", "live_recommendations", "evidence_bundle", "chat", "host_performance", "model_discovery", "datasets", "agent_install", "hardware_snapshots", "artifact_store", "guidebook", "workload_availability"]
+py-modules = ["app", "models", "contract", "hardware", "validation", "database", "catalog", "catalog_seed", "capabilities", "runner_lifecycle", "job_control", "runtime_profiles", "cuda_training", "model_manifests", "recommendations_api", "recommendation_adapter", "live_recommendations", "evidence_bundle", "chat", "host_performance", "model_discovery", "datasets", "agent_install", "hardware_snapshots", "artifact_store", "guidebook", "workload_availability", "privacy"]
 packages = ["compass_guidebook"]
 
 [tool.setuptools.package-data]

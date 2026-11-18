@@ -69,6 +69,8 @@ def observed(api, recommendation):
 def test_candidates_carry_the_latest_matching_measurement_of_this_host(api, monkeypatch):
     # The cancelled chat session needs context headroom (C12): build the fixture at 8192.
     monkeypatch.setitem(test_database.CONFIG, "context_length", 8192)
+    monkeypatch.setitem(test_database.CONFIG, "backend_version", "b12110")
+    monkeypatch.setitem(test_database.CONFIG, "quantization", None)
     item = test_job_control_database.fixture(api)
     monkeypatch.setattr(recommendations_api, "recommendation_engine", lambda: (
         lambda **inputs: engine(**(inputs | {"models": [next(record for record in inputs["models"]
@@ -91,7 +93,7 @@ def test_candidates_carry_the_latest_matching_measurement_of_this_host(api, monk
     # Not eligible: failed and cancelled single runs, other backends, no Performance line, unknown rate.
     run(api, item, status="failed", message=line(generation="99.00"))
     run(api, item, status="cancelled", message=line(generation="98.00"))
-    metal = run(api, item, message=line("metal", "87.73", "1346.45"))
+    run(api, item, message=line("metal", "87.73", "1346.45"))
     run(api, item, message="Run finished")
     run(api, item, message=line(generation="unknown"))
     assert observed(api, identifier) == measured
@@ -104,6 +106,9 @@ def test_candidates_carry_the_latest_matching_measurement_of_this_host(api, monk
         chat, 55.25, 300.0)
     newest = run(api, item, message=line(generation="60.00"))
     assert observed(api, identifier)["job_id"] == newest
+    # A draft measurement must never annotate this non-speculative candidate.
+    run(api, item, message=line(generation="99.00").replace("speculative=none", "speculative=draft:other-model"))
+    assert observed(api, identifier)["job_id"] == newest
 
     # Matching keys: runtime backend, context and revision must all agree.
     response = copy.deepcopy(call(api, "GET", f"/recommendations/{identifier}").json())
@@ -115,10 +120,15 @@ def test_candidates_carry_the_latest_matching_measurement_of_this_host(api, monk
             return host_performance.annotate(connection, "alice", item.host, value)["candidates"][0][
                 "observed_performance"]
 
-        assert annotate(runtime={"backend": "metal"})["job_id"] == metal
+        # A CPU lease cannot manufacture a Metal measurement by changing its log text.
+        assert annotate(runtime={"backend": "metal", "profile_id": "metal-profile"}) is None
         assert annotate(runtime={"backend": "cuda"}) is None
         assert annotate(context_length=4096) is None
         assert annotate(model_revision="c" * 40) is None
+        assert annotate(batch_size=2) is None
+        assert annotate(backend_version="b2") is None
+        assert annotate(quantization="Q8_0") is None
+        assert annotate(runtime={"profile_id": "different-runtime-profile"}) is None
         assert host_performance.annotate(connection, "bob", item.host, copy.deepcopy(response))[
             "candidates"][0]["observed_performance"] is None
         assert host_performance.annotate(connection, "alice", None, copy.deepcopy(response))[

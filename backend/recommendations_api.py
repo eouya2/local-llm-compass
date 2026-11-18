@@ -387,7 +387,23 @@ def get(recommendation_id: m.ID, actor: c.Actor):
         if "response" not in saved["decision_snapshot"]:
             raise HTTPException(409, "Recommendation predates stored responses")
         try:
-            response = m.Recommendation.model_validate(saved["decision_snapshot"]["response"]).model_dump()
-        except ValidationError:
+            response = historical_response(saved["decision_snapshot"])
+        except (ValidationError, KeyError, TypeError, ValueError):
             raise HTTPException(409, "Recommendation predates per-candidate runtimes") from None
         return host_performance.annotate(connection, actor.user_id, saved["host_id"], response)
+
+
+def historical_response(snapshot):
+    """Project #63's single pinned CPU profile on read; never rewrite its immutable snapshot."""
+    response = snapshot["response"]
+    legacy = snapshot.get("runtime") or {}
+    candidates = []
+    for candidate in response["candidates"]:
+        if "runtime" not in candidate:
+            configuration = candidate["configuration"]
+            if (legacy.get("name"), legacy.get("backend"), legacy.get("version")) != (
+                    "llama.cpp", "cpu", configuration["backend_version"]) or configuration["backend"] != "llama.cpp":
+                raise ValueError("Legacy candidate has no pinned matching CPU runtime")
+            candidate = candidate | {"runtime": {"profile_id": legacy["profile_id"], "backend": "cpu", "device_id": "cpu"}}
+        candidates.append(candidate)
+    return m.Recommendation.model_validate(response | {"candidates": candidates}).model_dump()

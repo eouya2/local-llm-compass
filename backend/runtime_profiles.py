@@ -5,6 +5,7 @@ A profile applies only to exact observed HW-01 values; nothing is inferred from 
 import copy
 import json
 import re
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -121,6 +122,8 @@ def select_runtimes(report, workload="inference"):
             continue
         if PLATFORMS[runtime["profile_id"]] != (os_name, architecture):
             continue
+        if runtime["name"] == "mlx-lm" and not mlx_os_applies(runtime, observed(system.get("os_version"))):
+            continue
         accelerator = runtime["accelerator"]
         if accelerator is None:
             chosen[(runtime["name"], "cpu")] = {"runtime": runtime, "device_id": "cpu"}
@@ -136,3 +139,22 @@ def select_runtimes(report, workload="inference"):
             chosen[key] = {"runtime": runtime, "device_id": device["id"]}
     return [copy.deepcopy(selection) for _, selection in sorted(
         chosen.items(), key=lambda item: (BACKEND_ORDER.index(item[0][1]), item[0][0]))]
+
+
+def mlx_os_applies(runtime, version):
+    """Match the agent's floor: each wheel's oldest Apple tag, then the newest required floor."""
+    floor = (11, 0)
+    for artifact in runtime["extra_artifacts"]:
+        filename = urlsplit(artifact["source"]).path.rsplit("/", 1)[-1]
+        if not filename.endswith(".whl"):
+            return False
+        versions = []
+        for tag in filename[:-4].rsplit("-", 1)[-1].split("."):
+            match = re.fullmatch(r"macosx_([0-9]{1,2})_([0-9]{1,2})_(arm64|universal2)", tag)
+            if match:
+                versions.append((int(match[1]), int(match[2])))
+            elif tag != "any":
+                return False
+        if versions:
+            floor = max(floor, min(versions))
+    return driver_at_least(version, ".".join(map(str, floor)))
