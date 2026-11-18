@@ -6,6 +6,7 @@ whether a draft may speculate for a target comes from the vendored speculative-p
 installed or executed.
 """
 import json
+import copy
 
 import pytest
 
@@ -16,6 +17,7 @@ import gpu_reports
 from gpu_reports import GIB
 import model_manifests
 import runtime_profiles
+import host_performance
 from synthetic_models import unpaired_gguf
 import test_database
 from test_database import sql
@@ -113,6 +115,25 @@ def test_paired_gguf_draft_is_planned_and_leased(api, runtime_backend):
         "failure_code": None, "artifacts": []}, token=item.runner).status_code == 200
     measured = call(api, "GET", f"/recommendations/{recommendation['recommendation_id']}").json()
     assert measured["candidates"][0]["observed_performance"]["job_id"] == job_id
+    if runtime_backend != "cpu":
+        other = copy.deepcopy(measured)
+        other["candidates"][0]["runtime"]["device_id"] = "gpu-other"
+        with api.engine.connect() as connection:
+            assert host_performance.annotate(connection, "alice", item.host, other)["candidates"][0][
+                "observed_performance"] is None
+            other["candidates"][0]["runtime"].pop("device_id")
+            assert host_performance.annotate(connection, "alice", item.host, other)["candidates"][0][
+                "observed_performance"] is None
+        # IDs are report-local: a fresh report reusing gpu-0 is not physical device identity evidence.
+        report = HOSTS[runtime_backend][0]()
+        diagnostic = call(api, "POST", f"/hosts/{item.host}/diagnostics", {}).json()["diagnostic_id"]
+        assert call(api, "POST", f"/hosts/{item.host}/capabilities?response=receipt", {
+            "diagnostic_id": diagnostic, "report": report}, token=item.runner).status_code == 201
+        fresh = recommend(api, item, report)
+        assert fresh["candidates"][0]["observed_performance"] is None
+        # Historical reads still use their exact original report/target.
+        assert call(api, "GET", f"/recommendations/{recommendation['recommendation_id']}").json()[
+            "candidates"][0]["observed_performance"]["job_id"] == job_id
 
 
 def test_unpaired_gguf_draft_is_dropped_with_a_trace_reason(api):

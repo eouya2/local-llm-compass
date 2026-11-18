@@ -71,6 +71,30 @@ def targets(decision):
     return [(t["runtime_id"], t["status"], t.get("reason")) for t in decision["rec08"]["targets"]]
 
 
+@pytest.mark.parametrize("changes,reason", [
+    ({"runtime_checksum": "sha256:" + "f" * 64}, "runtime_checksum_evidence"),
+    ({"model_checksum": "sha256:" + "f" * 64}, "model_revision_checksum_evidence"),
+    ({"expires": "2020-01-01"}, "current_support_evidence"),
+])
+def test_input_rejection_names_the_actual_candidate_constraint(selector, tmp_path, changes, reason):
+    report = gpu_reports.apple()
+    value = option("small-model", "cpu-apple", report) | changes
+    decision = run(selector, tmp_path, report, [value])
+    assert decision["status"] == "needs_information"
+    assert decision["missing_fields"] == [reason]
+    cpu = next(target for target in decision["rec08"]["targets"] if target["backend"] == "cpu")
+    assert cpu["input_rejections"][0]["reasons"] == [reason]
+
+
+def test_unknown_condition_key_is_a_configuration_error(selector, tmp_path):
+    report = gpu_reports.apple()
+    value = option("small-model", "cpu-apple", report)
+    value["platform_conditions"]["misspelled condition"] = [SOURCE]
+    with pytest.raises(HTTPException) as error:
+        run(selector, tmp_path, report, [value])
+    assert error.value.status_code == 503
+
+
 def test_apple_metal_candidates_come_first(selector, tmp_path):
     report = gpu_reports.apple()
     decision = run(selector, tmp_path, report, [

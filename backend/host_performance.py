@@ -36,9 +36,22 @@ def parse_performance(message):
     return backend, generation, rate(pairs.get("prompt_tokens_per_second"))
 
 
-def measurement_key(configuration, runtime, speculative):
+def gpu_scope(report_id, device_id, report):
+    """Device IDs are report-local; a new diagnosis supplies no stable physical identity."""
+    if (not report_id or not device_id or not isinstance(report, dict)
+            or report.get("report_id") != report_id or report.get("report_kind") != "observation"):
+        return None
+    devices = (report.get("gpu_inventory") or {}).get("devices", [])
+    if sum(isinstance(item, dict) and item.get("id") == device_id for item in devices) != 1:
+        return None
+    return report_id, device_id
+
+
+def measurement_key(configuration, runtime, speculative, target=None):
+    if runtime["backend"] != "cpu" and target is None:
+        return None
     return (c.canonical(m.Configuration.model_validate(configuration).model_dump()),
-            runtime["profile_id"], runtime["backend"], c.canonical(speculative))
+            runtime["profile_id"], runtime["backend"], c.canonical(speculative), target)
 
 
 def observations(connection, owner_id, host_id, model_ids):
@@ -50,8 +63,10 @@ def observations(connection, owner_id, host_id, model_ids):
     from job_control import plan_speculative
 
     rows = c.execute(connection, """SELECT j.id AS job_id,j.configuration,r.created_at,l.redacted_message,
-        pinned.runtime,p.changes
+        pinned.runtime,p.changes,j.candidate_id,rec.report_id,rec.decision_snapshot,cr.report
         FROM jobs j JOIN job_results r ON r.job_id=j.id
+        JOIN recommendations rec ON rec.id=j.recommendation_id
+        LEFT JOIN capability_reports cr ON cr.id=rec.report_id AND cr.host_id=j.host_id AND cr.owner_id=j.owner_id
         JOIN installation_plans p ON p.id=j.plan_id
         JOIN job_logs l ON l.job_id=j.id AND l.redacted_message LIKE 'Performance: %'
         JOIN leases pinned ON pinned.id=l.lease_id AND pinned.job_id=j.id
@@ -77,7 +92,17 @@ def observations(connection, owner_id, host_id, model_ids):
         expected = "none" if grant is None else f"draft:{grant['draft_model_id']}/{grant['num_draft_tokens']}"
         if declared.get("speculative") != expected:
             continue
-        key = measurement_key(configuration, runtime, grant)
+        target = None
+        if backend != "cpu":
+            candidates = [item for item in row["decision_snapshot"].get("response", {}).get("candidates", [])
+                          if item.get("candidate_id") == row["candidate_id"]]
+            selected = candidates[0].get("runtime", {}) if len(candidates) == 1 else {}
+            if (selected.get("profile_id"), selected.get("backend")) != (runtime["profile_id"], backend):
+                continue
+            target = gpu_scope(row["report_id"], selected.get("device_id"), row["report"])
+        key = measurement_key(configuration, runtime, grant, target)
+        if key is None:
+            continue
         found.setdefault(key, {"generation_tokens_per_second": generation, "prompt_tokens_per_second": prompt,
                                "job_id": row["job_id"], "measured_at": utc(row["created_at"])})
     return found
@@ -90,12 +115,18 @@ def annotate(connection, owner_id, host_id, response):
     if host_id is not None and candidates:
         found = observations(connection, owner_id, host_id,
                              {candidate["configuration"]["model_id"] for candidate in candidates})
-    snapshot = c.execute(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id AND owner_id=:owner",
-                         id=response["recommendation_id"], owner=owner_id).scalar_one_or_none()
+    saved = c.execute(connection, """SELECT r.decision_snapshot,r.report_id,h.report FROM recommendations r
+        LEFT JOIN capability_reports h ON h.id=r.report_id AND h.owner_id=r.owner_id
+        WHERE r.id=:id AND r.owner_id=:owner""",
+        id=response["recommendation_id"], owner=owner_id).mappings().first()
+    snapshot = saved["decision_snapshot"] if saved is not None else {}
     for candidate in candidates:
         try:
             grant = candidate_speculative(snapshot, candidate["candidate_id"]) if candidate.get("speculative") else None
-            key = measurement_key(candidate["configuration"], candidate["runtime"], grant)
+            runtime = candidate["runtime"]
+            target = (gpu_scope(saved["report_id"], runtime.get("device_id"), saved["report"])
+                      if runtime["backend"] != "cpu" and saved is not None else None)
+            key = measurement_key(candidate["configuration"], runtime, grant, target)
             candidate["observed_performance"] = found.get(key)
         except (KeyError, TypeError, ValueError):
             candidate["observed_performance"] = None

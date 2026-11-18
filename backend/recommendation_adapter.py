@@ -323,6 +323,17 @@ def load_platforms(path):
     return load_catalog(path)
 
 
+def validate_condition_keys(inputs, platforms):
+    allowed = {}
+    for row in platforms.rows:
+        allowed.setdefault((row.platform_id, row.workload, row.rec07_runner), set()).update(row.conditions)
+    for option in inputs.options:
+        workload = option.training.workload if option.training else "inference"
+        conditions = allowed.get((option.platform_id, workload, RUNNERS[option.backend]), set())
+        if set(option.platform_conditions) - conditions:
+            raise ValueError("Unknown platform condition key")
+
+
 def gpu_target(report, selection, base):
     """Target fields and memory for one GPU selection, or a skip reason."""
     backend = selection["runtime"]["backend"]
@@ -435,6 +446,32 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                             (records[(option.model_id, option.model_revision, option.model_checksum)].get("architecture")
                              or {}).get("context_length", option.max_context_tokens))]
     measured_ids = {option.model_id for option in measured_options}
+    measured_refs = {id(option) for option in measured_options}
+    calibration_refs = {id(option) for option in calibration_options}
+    rejected = []
+    for index, option in enumerate(inputs.options):
+        if option.backend != backend or id(option) in measured_refs:
+            continue
+        record = records.get((option.model_id, option.model_revision, option.model_checksum))
+        reasons = [reason for reason, invalid in (
+            ("model_revision_checksum_evidence", record is None),
+            ("runtime_checksum_evidence", option.runtime_checksum != runtime["checksum"]),
+            ("platform_evidence", option.platform_id not in platform_ids),
+            ("exact_cpu_model_evidence", not same_cpu(option.cpu_model, cpu_model)),
+            ("current_support_evidence", not option.collected <= evidence_as_of <= option.expires),
+            ("workload_evidence", (option.training.workload if option.training else "inference") != workload),
+            ("dataset_revision_evidence", option.training is not None
+             and option.training.dataset_revision != request.get("dataset_revision")),
+            ("model_context_evidence", option.context_tokens > min(option.max_context_tokens,
+             ((record or {}).get("architecture") or {}).get("context_length", option.max_context_tokens))),
+            ("inference_batch_policy", not training_request and option.batch_size != min(option.context_tokens, 512)),
+            ("gpu_device_evidence", option.cuda_inference_device is not None
+             and not matches_host(option.cuda_inference_device, report, selection)),
+        ) if invalid]
+        rejected.append({"option_index": index, "reasons": reasons or ["exact_training_configuration_evidence"],
+                         "calibration_usable": id(option) in calibration_refs})
+    if rejected:
+        entry["input_rejections"] = rejected
     unknown = [{"model_id": record["model_id"], "reason": "memory_estimate_unknown"}
                for record in records.values() if record["model_id"] not in measured_ids
                and record.get("architecture") is not None
@@ -513,7 +550,8 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         if gpu:
             return entry | {"status": "skipped", "reason": "no_option_evidence"}, None
         response = NeedsInformation(**identity, status="needs_information",
-            missing_fields=["model_cache_layout"] if unknown else ["exact_cpu_model_evidence"],
+            missing_fields=["model_cache_layout"] if unknown else list(dict.fromkeys(
+                reason for item in rejected for reason in item["reasons"])) or ["exact_cpu_model_evidence"],
             question="모델 캐시 구조·상태 크기 근거를 확인해 주세요." if unknown else
                      "현재 플랫폼·런타임에 맞는 모델 근거를 확인해 주세요.").model_dump(mode="json")
         return entry | {"status": "needs_information", "response": response}, response
@@ -798,6 +836,7 @@ def select(selector, *, request, report, models, runtimes, catalog_revision, alg
         inputs = Inputs.model_validate_json(Path(inputs_path).read_bytes())
         path = Path(platforms_path) if platforms_path else ROOT.parent / "recommendation/contracts/rec06/catalog.json"
         platforms = load_platforms(path.resolve())
+        validate_condition_keys(inputs, platforms)
         base = dict(report_id=request["report_id"], os=os_name, architecture=architecture,
                     execution_context=context)
         targets, responses = [], []
@@ -870,6 +909,7 @@ def estimate_record(record, report, context_length, inputs_path=None, platforms_
         inputs = cached_inputs(str(Path(inputs_path).resolve()), stat.st_mtime_ns, stat.st_size)
         path = Path(platforms_path) if platforms_path else ROOT.parent / "recommendation/contracts/rec06/catalog.json"
         platforms = load_platforms(path.resolve())
+        validate_condition_keys(inputs, platforms)
         system = report["system"]
         base = dict(report_id="estimate", os=observed(system["os"], str),
                     architecture=observed(system["architecture"], str),
