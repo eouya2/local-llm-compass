@@ -78,7 +78,7 @@ Refs #9. BE-04의 작업 실행 경로입니다. 사용자가 동의한 CPU 추�
 
 - `LogEntry.sequence`는 작업별 로그 전용 카운터(1부터)이며 이벤트·결과 sequence와 별개입니다.
 - 같은 log_id·같은 내용은 중복 재전송으로 보고 건너뜁니다. 다른 내용이면 409 `LOG_ID_REUSED`, 다른 log_id가 쓴 sequence면 409 `LOG_SEQUENCE_REUSED`이며 batch 전체가 롤백됩니다.
-- message는 1~4096자(DB check 포함), level은 info/warning/error, `recorded_at`은 runner가 보낸 RFC 3339 시각입니다. 서버는 `lc_runner_`/`lc_enroll_` 자격 증명 형태를 `[REDACTED]`로 바꿔 저장합니다. 그 외 내용(출력 미리보기)은 runner가 경로·토큰을 넣지 않아야 합니다.
+- message는 1~4096자(DB check 포함), level은 info/warning/error, `recorded_at`은 runner가 보낸 RFC 3339 시각입니다. 서버는 저장 전에 runner/enroll/install·HF·Bearer 토큰, 설정된 LOCAL_OWNER_TOKEN 및 사용자 경로를 마스킹합니다(privacy.py). 모든 임의 비밀 형식을 인식한다는 보장은 아니므로 runner도 원문에 경로·토큰을 넣지 않아야 합니다.
 - 각 로그는 업로드한 lease_id를 함께 저장합니다. 조회는 소유자만 가능하고 runner는 403, 다른 사용자는 404입니다.
 
 ## 취소·결과·재시도

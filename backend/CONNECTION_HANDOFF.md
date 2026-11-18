@@ -1,4 +1,14 @@
-# 백엔드 연결 인계 — 검토 초안
+# 백엔드 연결 인계
+
+## 2026-11-18 현재 기준
+
+#89 `2c1ae37` 및 백엔드 후속 수정 기준이다. 최신 기능·명령은 README.md, 완료 조건은 COMPLETION_AUDIT_20261118.md, 실제 검사와 한계는 FINAL_REVIEW_20261118.md를 따른다.
+
+프론트는 상대 경로 `/api/v1`을 사용한다. 로컬 소유자 인증 `GET /me` → host → runner 설치/등록 → 진단 → capabilities → 추천 → 계획/digest 동의 → jobs → logs/result 순서다. 이번 검토는 백엔드 API·실DB이며 web 프록시·Agent 전체 여정과 구분한다. 통합 브랜치의 새 기능이 develop에 모두 반영됐다고 표시하지 않는다.
+
+runtime의 observed/planned 계약, REC-04 정책·metadata 검증, 보존/purge 운영 합의는 남아 있다. 아래 stub·미구현 설명은 이전 revision의 이력이며 현재 전체 API 상태로 해석하지 않는다.
+
+## 이전 revision의 연결 기록
 
 Refs #7. 백엔드 소유 범위의 연결 조건이다. web·Dockerfile/이미지·Compose·통합 실행 환경은 각 담당자가 구현한다.
 현재 프로젝트의 web→api→DB 업무 데이터 저장·조회·재기동 검증이 완료되었다는 증거가 아니다.

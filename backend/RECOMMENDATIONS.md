@@ -70,7 +70,9 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 추천 응답(`POST /api/v1/recommendations`, `GET /api/v1/recommendations/{id}`)의 모든 후보에는 `observed_performance`가 있다. 값은 null 또는 `{generation_tokens_per_second, prompt_tokens_per_second|null, job_id, measured_at}`이며, 응답할 때 저장된 작업 로그에서 계산한다(`host_performance.py`). 추천 snapshot·plan digest·순위에는 들어가지 않는다(snapshot에 저장하는 응답에서는 제거한다). 같은 키의 POST 재전송은 처음 응답을 그대로 재생한다.
 
 - 대상: 추천의 호스트에서 같은 소유자의 작업 중 결과가 `succeeded`이거나, 대화 모드 작업이 `cancelled`(소유자의 대화 종료)로 끝났고 `Performance:` 로그가 있는 것. 단일 실행의 cancelled·failed·timed_out은 제외한다. 수동 입력(snapshot) 추천은 호스트가 없어 항상 null이다.
-- 일치 조건: 작업 설정의 `model_id`·`model_revision`·`context_length`가 후보 설정과 같고, agent가 올린 `Performance: backend=<cpu|metal|cuda|vulkan|mlx> … prompt_tokens_per_second=<float|unknown> … generation_tokens_per_second=<float|unknown> …` 줄의 `backend`가 후보 `runtime.backend`와 같아야 한다. 생성 속도가 양의 유한 숫자가 아니면 그 줄은 쓰지 않고, 입력 처리 속도가 `unknown`이면 null이다. speculative 사용 여부는 일치 조건에 없다.
+- 일치 조건: 정규화한 전체 Configuration과 실제 log lease의 runtime profile/backend, 동의한 draft ID·revision·token 수가 후보 snapshot과 같아야 한다. `Performance:` 줄의 backend와 speculative 표기도 동의한 실행과 일치해야 한다. 다른 batch·quantization·backend version·profile 또는 draft 여부의 측정은 붙이지 않는다. 생성 속도가 양의 유한 숫자가 아니면 제외하고 입력 처리 속도가 unknown이면 null이다.
+
+draft를 사용할 수 없어 제외한 option은 그 draft 실행에서 잰 속도를 넘기지 않는다. 유지한 메모리 상한은 다른 실행 설정에서 차용한 보수적 추정(borrowed/estimated)으로 표시하고 `speculative_dropped`에 이유를 남긴다. 기존 타 장비 차용과 이 경우를 소비자가 구분할 때는 해당 trace도 확인한다. 이 표시 변경은 REC 역할의 독립 검토 대상이다.
 - 가장 최근 결과(`job_results.created_at`, 같은 작업은 마지막 `Performance:` 줄)를 쓰며, `measured_at`은 그 결과의 서버 저장 시각(UTC)이다.
 
 ## 목적별 실시간 추천 (C11)

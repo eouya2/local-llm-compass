@@ -1,5 +1,7 @@
 # HW·frontend 연동 기준과 남은 백엔드 작업
 
+2026-11-18 현재 기준은 #89 2c1ae37와 백엔드 후속 소스 33bb304다. 아래 미구현/인증 stub 설명은 이전 revision의 기록이다. 최신 실제 구현·완료 조건은 README.md와 COMPLETION_AUDIT_20261118.md, 검증 원문과 미합의 gate는 FINAL_REVIEW_20261118.md를 우선한다. 최종 통합 병합·승인 여부는 해당 PR에서 따로 확인한다.
+
 2026-11-13 KST. Refs #6, #9, #10, #13. [HW 연결 기준 요청](https://github.com/eouya2/local-llm-compass/pull/38#issuecomment-6774472545)과 [runner lifecycle 검토](https://github.com/eouya2/local-llm-compass/pull/47#pullrequestreview-5885794185)를 반영했다.
 
 ## 기준 revision과 소스

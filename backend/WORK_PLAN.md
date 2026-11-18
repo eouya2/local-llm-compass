@@ -1,6 +1,18 @@
 # 백엔드 작업 계획과 인계 상태
 
-업데이트: 2026-11-10. 사용자와 합의한 진행 순서의 기록이다. 팀의 승인 기록을 대신하지 않는다.
+# 2026-11-18 현재 작업 기준
+
+- 사용자 요청 1~4: #89 백엔드 검토·수정, #70 runtime 계약 준비, BE-01~06 완료 조건 전수 대조, 문서·증적 정리.
+- #89 2c1ae37 기반 feature/9-final-backend-followup. 백엔드 수정 133d118, 초안 포함 검증 소스 33bb304: 실제 PostgreSQL 전체 989 passed / opt-in installer smoke 2 skipped, migration head/base/head exit 0. 과거 실행 이력과 최신 결과를 구분한다.
+- 실측의 전체 설정/lease runtime/draft 대조, draft 제외 시 속도·메모리 출처, MLX OS 최소 버전, 과거 CPU 추천 조회, 저장 로그의 민감값 마스킹과 backend vendor 바이트 규칙을 보완했다. 타 역할 구현은 수정하지 않았다.
+- #70에는 a3019c5로 observed/planned 초안·성공/실패 예제·schema 테스트 6개를 준비했다. API/REC 공통 계약에는 적용하지 않았다. #70 기존 런타임 P2는 계속 열려 있다.
+- COMPLETION_AUDIT_20261118.md의 49개 조건 중 46개에 코드·테스트·리뷰 증거를 연결했다. 보존 정책과 REC runtime/알고리즘 소유권 3개는 미완료다. 체크는 develop 반영·최종 통합 승인·Issue 종료를 뜻하지 않는다.
+- FINAL_REVIEW_20261118.md와 README/CONNECTION_HANDOFF를 현재 구현에 맞췄다. REC-04 2건과 Windows Agent collection 결함은 담당자 재검토 대상으로 남긴다. 기존 098e48a 실제 CPU 증거를 이번 소스의 실장비 성공으로 바꾸지 않는다.
+- 다음: 새 PR의 backend 수정 인수·독립 리뷰, REC 계약/계산기 수정, 운영 보존 정책과 완료 연동 gate 확인. 병합·Issue 종료는 하지 않는다.
+
+## 이전 revision의 작업 이력
+
+업데이트: 2026-11-18. 최신 상태는 아래에, 이전 revision 이력은 그 뒤에 보존한다. 팀 승인 기록을 대신하지 않는다.
 이후 작업 시작 시 이 문서와 PR의 최신 리뷰/Checks, git status를 함께 확인한다.
 
 ## 진행 순서

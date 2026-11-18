@@ -1,68 +1,47 @@
-# 백엔드 API 계약·DB·카탈로그 리뷰 초안
+# 백엔드 API
 
-Refs #6, #7, #8, #10. Python/FastAPI 기반 계약·DB·카탈로그·진단/동의 검토 초안이다.
-44개 API 동작의 요청·응답, 인증 경계, 소유권, 오류, idempotency, 학습 데이터와 HW-01 연결을 정의한다.
+Python/FastAPI와 PostgreSQL을 사용한다. 인증·소유권, 카탈로그, 진단 보고서, 추천 snapshot, 설치 계획·동의, 작업·lease·취소·재시도, 로그·결과와 증적 번들을 구현한다. #89에는 수동 사양 미리보기, 대화, 고정 데이터셋, 학습 어댑터 업로드·다운로드도 포함된다.
+
+최신 문서 기준은 #89 `2c1ae37`와 백엔드 후속 브랜치다. **develop 병합·현재 head의 독립 승인은 별도**다. 완료 조건은 [대조표](COMPLETION_AUDIT_20261118.md), 실제 실행·실패와 수정·한계는 [최종 검토 기록](FINAL_REVIEW_20261118.md)을 따른다. 이전 VERIFICATION 문서의 커밋별 결과는 당시의 이력이다.
 
 ## 실행
 
-Python 3.13 이상, backend 디렉터리에서:
+Python 3.13 이상에서 저장소 루트 기준:
 
 ```sh
 python -m venv .venv
-# Windows: .venv/Scripts/activate / POSIX: source .venv/bin/activate
-python -m pip install -e '.[test]'
-python app.py
-python -m pytest tests -q
+# POSIX: source .venv/bin/activate
+# Windows PowerShell: .venv/Scripts/Activate.ps1
+python -m pip install -e './backend[test]' -e './recommendation[test]'
+cd backend
+python -m alembic upgrade head
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-http://127.0.0.1:8000/docs 에서 요청/응답 예제를 본다.
-명세 원본은 models.py + contract.py, 생성물은 openapi.json이다. 변경 후 생성 및 테스트한다.
-/health는 프로세스 생존만 확인한다. /health/ready는 실제 DB 연결과 migration head가 일치할 때만 200이며 설정 누락·연결 실패·head 불일치에는 503이다.
-업무 API는 토큰 누락 401이다. `LOCAL_OWNER_TOKEN`을 설정하면 로컬 단일 사용자 모드(D1)로 그 토큰만 사용자 `local-owner`로 인정하고(처음 사용 시 생성, 비활성화되면 401), 틀린 토큰은 401, 형식이 잘못된 설정은 503이다. 설정하지 않으면 사용자 토큰은 기존대로 501이다.
-성공 schema는 후속 구현용 계약이며 Try it out으로 데이터 저장·설치·작업 실행이 일어나지 않는다.
-BE-03의 8개 카탈로그 동작은 DB 구현과 HTTP/실DB 테스트가 있다. 사용자 인증은 D1 로컬 소유자 토큰만 있으며 다중 사용자 로그인은 없다.
-BE-05의 진단·capability·설치 계획·동의 12개 동작도 DB 구현이 있다. CAPABILITIES.md에서 서명·인증·HW-03 연결의 남은 경계를 확인한다.
-BE-04 작업 API는 llama.cpp·MLX 추론과 실측 설정이 있는 MLX LoRA/QLoRA 학습을 생성·claim한다. claim 응답에 후보가 고른 고정 런타임과 모델 revision(MLX 파일 목록 포함), 학습이면 생성 때 고정한 dataset_manifest를 담는다. runner는 자신의 유효 lease에 묶인 파일만 받는다. 학습 준비·전후 비교 방법과 한계는 [TRAINING.ko.md](TRAINING.ko.md), 작업 제어 규칙은 JOB_CONTROL.md를 참조한다.
-신뢰된 서버 principal 연결, 암호화 key 환경·공용 예제 등록과 남은 합의는 CATALOG.md를 참조한다.
+DB와 암호화 key 환경은 [DATABASE.md](DATABASE.md), [CATALOG.md](CATALOG.md)를 따른다. 로컬 사용자 인증은 운영자의 `LOCAL_OWNER_TOKEN` Bearer 하나를 `local-owner`로 인정한다. 미설정은 사용자 verifier 미연결 501, 누락·잘못된 토큰은 401이다. 다중 사용자 로그인·외부 공개는 현재 운영 범위가 아니다.
 
-## 검토 순서
+프론트 기준은 상대 경로 `/api/v1`이다. API 직접 주소와 Compose의 web 프록시 주소는 실행 경로가 다르므로 [인계 문서](CONNECTION_HANDOFF.md)를 확인한다. `/health`는 프로세스 생존, `/health/ready`는 실제 DB 연결과 정확한 Alembic head를 검사한다. `/docs`에서 계약을 확인하며, 계약 원본은 models.py와 contract.py이다. `python app.py`로 openapi.json과 AUTHORIZATION.md를 갱신한다.
 
-1. CONTRACT.md: 인증·중복 요청·소유권·HW/추천·동의·lease·학습 데이터 규칙.
-2. AUTHORIZATION.md: API별 역할/소유권 매트릭스.
-3. openapi.json 및 examples/api.json: 모든 요청 DTO와 응답 DTO의 합성 예제.
-4. tests/: 정상/거부 예제, OpenAPI lint, 정책 결정, fail-closed, HW schema/format/의미 검사.
-5. VERIFICATION.md: 실행 명령·revision·성공/실패 원문.
-6. WORK_PLAN.md: 합의한 전체 백엔드 순서·현재 완료 항목·팀 답변 대기 항목.
-7. DATABASE.md: BE-02 실제 스키마·ERD·migration·제약·보존 정책 초안과 남은 합의.
-8. BE02_VERIFICATION.md: 실제 PostgreSQL 검증·동시성·query plan 증적. BE02_PREPARATION.md는 착수 전 검토 이력.
-9. CONNECTION_HANDOFF.md: 인프라·프론트 담당에게 전달할 백엔드 연결 조건과 현재 미구현 경계.
-10. CATALOG.md: BE-03 등록·조회·비활성화, 소유권·중복 요청·암호화·공용 예제와 테스트 경계.
-11. BE03_VERIFICATION.md: BE-03 실제 HTTP/DB 검사와 실패 검출·수정 기록.
-12. BE02_REVIEW_FIX_20261110.md / BE03_REVIEW_FIX_20261110.md: 숫자 타입·목록 snapshot 리뷰 수정의 재현과 검증.
-13. CAPABILITIES.md / BE05_VERIFICATION.md: 진단·보고서·설치 계획·동의 구현과 실제 검사 범위.
+## 테스트
 
-`python app.py`는 인가 매트릭스도 함께 갱신한다. `validation.validate_payload`로 schema/format/교차 필드/HW 의미를 오프라인 검증한다.
-동의 해시는 `contract.plan_digest`로 계산하며 configuration 변경도 감지한다.
+Python·venv와 Docker가 준비된 Linux/WSL에서 저장소 루트 기준:
 
-HW-01은 vendor/hw01, HW-04 런타임 프로필 표는 vendor/runtime-profiles, MLX 모델 manifest는 vendor/mlx-model-manifests에 revision을 고정했다. 임시 복사본의 출처·해시는 각 디렉터리 문서에 있다.
-DESIGN_REVIEW.md는 초기 FE/HW 비교 이력이며 현재 규칙은 CONTRACT.md를 우선한다.
-examples/api.json은 독립 DTO 예제이며 상호 연결된 실행 시나리오가 아니다. 실제 token이나 데이터는 포함하지 않는다.
+```sh
+bash scripts/test-local.sh contract backend
+```
 
-## 완료 상태
+이 스크립트는 임시 PostgreSQL에서 migration 왕복과 전체 backend 검사를 실행한다. 개별 실행은 backend에서 `python -m pytest tests -m 'not database' -q`, 전용 `_test` DB 설정 후 `python -m pytest tests -q`이다. 실제 데이터가 있는 DB에서 downgrade 왕복을 실행하지 않는다.
 
-- [x] 전체 OpenAPI 요청/응답, 비공개 API 인증 경계, 소유권·오류·중복 키 정책
-- [x] dataset 필수 metadata, non-empty JSONL text, 정상/실패 검증
-- [x] HW-01 고정 revision의 schema·format·의미 검사 연결
-- [ ] frontend/infrastructure 승인 및 인증/TTL/추천 제안 확정
-- [ ] HW-01 리뷰 수정·최종 공통 계약 연결
-- [ ] BE-02 DB migration 및 이후 실제 인증/권한/작업 API 구현 (후속 이슈)
+Windows 네이티브와 Linux API 컨테이너 검증을 구분한다. directory fsync·프로세스 신호에는 OS 제약이 있다. 이번 실제 환경·의존성·skip·날짜·소스는 FINAL_REVIEW_20261118.md에 기록한다. 시작되지 않은 Actions를 테스트 성공으로 표시하지 않는다.
 
-BE-02 브랜치에는 실제 Alembic migration이 있다. DATABASE_URL을 설정한 테스트 DB에서
-`python -m alembic upgrade head` 후 전체 pytest를 실행한다. 임시 DB에서만 downgrade 왕복을 검사한다.
-계약 CI는 DB 테스트를 명시적으로 제외하고 migration CI는 PostgreSQL에서 전체 테스트를 실행한다.
-계약 전용 revision에서도 backend 테스트는 실제 실행한다. DB 모듈·migration·Alembic 설정이 모두 없는 단계만 migration을 생략하고 Actions summary에 미실행을 기록한다.
-DB 구현이 하나라도 들어오면 `alembic.ini`와 `migrations/versions`를 필수로 검사하고 upgrade → downgrade → upgrade를 수행한다. 일부 파일 누락을 계약 단계로 숨기지 않는다.
-카탈로그/진단/계획/동의의 테스트용 HTTP→DB 연동과 제품 인증·작업 실행은 구분한다. 미합의 항목은 Draft로 공유하고 승인·연결 검증 전 이슈를 닫거나 병합하지 않는다.
+## 인계 문서
 
-프론트의 기본 화면 mock·수동 입력 분리·추천 상태 연결은 FRONTEND_HANDOFF.md를 참조한다. HW-01 pin은 고정 model revision 검증을 포함한 e5af805이며 공통 계약 병합/실제 업로드 검증은 남아 있다.
+- AUTHORIZATION.md: API별 역할·소유권. 실제 HTTP/DB 검증은 tests에 있다.
+- RUNNER_LIFECYCLE.md: 등록·credential·heartbeat·폐기·갱신.
+- CAPABILITIES.md와 RECOMMENDATIONS.md: 진단·추천·서버 계획·동의. 수동 미리보기와 실행 가능한 관측을 구분한다.
+- JOB_CONTROL.md: 배정·lease·종료·늦은 중지 확인·재시도·대화.
+- TRAINING.ko.md와 ARTIFACTS.md: 지원 근거가 있는 고정 학습 설정과 어댑터 무결성·소유자 다운로드.
+- EVIDENCE_BUNDLE.md: 비밀·프롬프트 원문을 제외한 증적과 재현 기준. checksum은 발급자 서명이 아니다.
+- proposals/REC07_RUNTIME_BINDING.md: 미승인 runtime 상태 초안. 운영 API에 적용하지 않았다.
+
+합성 보고서·정책·Agent 이벤트 테스트와 실제 장비 실행을 구분한다. 실제 CPU D6 증거는 #52의 `098e48a` 기록이며, #89의 모든 장비·학습 실행을 이번 검토에서 다시 수행한 것은 아니다. 완료 연동 조건과 타 역할 검토 후 이슈 종료를 별도로 판단한다.
