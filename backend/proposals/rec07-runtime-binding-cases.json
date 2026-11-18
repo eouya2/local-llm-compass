@@ -1,0 +1,7 @@
+[
+  {"case": "planned CPU before installation", "valid": true, "binding": {"report_id": "report-owned", "installation_profile_id": "llama-cpp-profile", "runtime_state": "planned", "observed_runtime_id": null, "device_id": "cpu", "memory_pool_id": "environment-ram"}},
+  {"case": "observed report runtime kept separately", "valid": true, "binding": {"report_id": "report-owned", "installation_profile_id": "llama-cpp-profile", "runtime_state": "observed", "observed_runtime_id": "runtime-observed-1", "device_id": "gpu-0", "memory_pool_id": "shared-ram"}},
+  {"case": "planned must not invent an observed ID", "valid": false, "binding": {"report_id": "report-owned", "installation_profile_id": "llama-cpp-profile", "runtime_state": "planned", "observed_runtime_id": "llama-cpp-profile", "device_id": "cpu", "memory_pool_id": "environment-ram"}},
+  {"case": "observed needs its own reference", "valid": false, "binding": {"report_id": "report-owned", "installation_profile_id": "llama-cpp-profile", "runtime_state": "observed", "observed_runtime_id": null, "device_id": "cpu", "memory_pool_id": "environment-ram"}},
+  {"case": "old ambiguous runtime_id is not silently accepted", "valid": false, "binding": {"report_id": "report-owned", "installation_profile_id": "llama-cpp-profile", "runtime_state": "planned", "observed_runtime_id": null, "runtime_id": "llama-cpp-profile", "device_id": "cpu", "memory_pool_id": "environment-ram"}}
+]

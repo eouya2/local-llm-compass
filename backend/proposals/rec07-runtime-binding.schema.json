@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:local-llm-compass:proposal:rec07-runtime-binding-v1",
+  "$comment": "Unapproved backend proposal. Not imported by the API or REC-07 production contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["report_id", "installation_profile_id", "runtime_state", "observed_runtime_id", "device_id", "memory_pool_id"],
+  "properties": {
+    "report_id": {"type": "string", "minLength": 1},
+    "installation_profile_id": {"type": "string", "minLength": 1},
+    "runtime_state": {"enum": ["planned", "observed"]},
+    "observed_runtime_id": {"type": ["string", "null"], "minLength": 1},
+    "device_id": {"type": "string", "minLength": 1},
+    "memory_pool_id": {"type": "string", "minLength": 1}
+  },
+  "oneOf": [
+    {"properties": {"runtime_state": {"const": "planned"}, "observed_runtime_id": {"type": "null"}}},
+    {"properties": {"runtime_state": {"const": "observed"}, "observed_runtime_id": {"type": "string"}}}
+  ]
+}
