@@ -17,10 +17,11 @@ from test_database import sql
 from test_datasets import create_training, metrics, pinned  # noqa: F401
 from test_job_control_database import backend, db  # noqa: F401
 from test_job_dispatch_database import call, detail
-from test_gpu_dispatch_database import api  # noqa: F401
+from test_gpu_dispatch_database import api as dispatch_api
 from validation import validate_payload
 
 pytestmark = pytest.mark.database
+api = dispatch_api
 CONFIG = b'{"lora_parameters": {"rank": 8}}'
 WEIGHTS = bytes(range(256)) * 7
 

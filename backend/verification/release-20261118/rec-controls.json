@@ -1,0 +1,62 @@
+{
+  "nf4_without_double_with_nested": {
+    "status": "fits",
+    "quant_metadata": 168
+  },
+  "int8_with_double": {
+    "status": "fits",
+    "quant_metadata": 160
+  },
+  "mlx_affine_with_nested": {
+    "status": "fits",
+    "quant_metadata": 160
+  },
+  "rejected_allocation": {
+    "status": "needs_information",
+    "policy_revision": "dddddddddddddddddddddddddddddddddddddddd",
+    "retains_assumptions": true
+  },
+  "does_not_fit_with_target_pool_in_budget": {
+    "selected_rejected_id": true,
+    "calculator": {
+      "calculator": "rec02_memory",
+      "status": "does_not_fit",
+      "required_bytes": 1073741824,
+      "selection_memory_bytes": 1073741824,
+      "memory_basis": "borrowed",
+      "tolerance": 0.25,
+      "gap": 0.0,
+      "effect": "agreement",
+      "reason": "분석 계산기 추정 1073741824 bytes가 추정 예산 1073741824 bytes와 허용 오차 ±25% 이내로 일치합니다."
+    },
+    "disposition": "eligible"
+  },
+  "rec04_host_deficit_projected_to_rec08_policy": {
+    "calculator_status": "does_not_fit",
+    "target_pool": {
+      "pool_id": "vram-0",
+      "required_bytes": 10224,
+      "budget_bytes": 99000,
+      "headroom_bytes": 88776
+    },
+    "host_pool": {
+      "pool_id": "ram-0",
+      "required_bytes": 2458,
+      "budget_bytes": 1,
+      "headroom_bytes": -2457
+    },
+    "selected": true,
+    "trace": {
+      "calculator": "rec04_qlora_memory",
+      "status": "does_not_fit",
+      "required_bytes": 10224,
+      "selection_memory_bytes": 1073741824,
+      "memory_basis": "borrowed",
+      "tolerance": 0.25,
+      "gap": -1.0,
+      "effect": "disagreement",
+      "reason": "분석 계산기 추정 10224 bytes가 추정 예산 1073741824 bytes와 -100.0% 차이 납니다(허용 ±25%). 계산기 추정도 예산 16106127360 bytes 이내입니다."
+    },
+    "scope": "Synthetic REC-04 result -> REC-08 policy projection; no product training execution"
+  }
+}

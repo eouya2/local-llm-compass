@@ -18,6 +18,7 @@ from evidence_bundle import manifest_for
 from contract import transition_allowed
 import model_manifests
 import models as m
+from privacy import mask_sensitive
 from runner_lifecycle import Policy
 from runtime_profiles import engine, select_runtimes
 
@@ -659,7 +660,7 @@ def upload_logs(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
         def append():
             require_live_lease(connection, lease)
             for entry in value["entries"]:
-                entry = entry | {"message": CREDENTIAL.sub("[REDACTED]", entry["message"]),
+                entry = entry | {"message": mask_sensitive(CREDENTIAL.sub("[REDACTED]", entry["message"])),
                                  "recorded_at": log_timestamp(entry["recorded_at"])}
                 saved = c.execute(connection, """SELECT sequence,level,redacted_message AS message,recorded_at
                     FROM job_logs WHERE job_id=:job AND id=:id""", job=job_id, id=entry["log_id"]).mappings().first()

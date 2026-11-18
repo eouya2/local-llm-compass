@@ -250,7 +250,7 @@ def test_unclaimed_job_with_expired_consent_is_not_claimed(api):
     assert claim(api, item.runner).json()["job"] is None
 
 
-def test_logs_are_idempotent_bounded_redacted_and_owner_only(api):
+def test_logs_are_idempotent_bounded_redacted_and_owner_only(api, monkeypatch):
     item = fixture(api)
     lease = claim(api, item.runner).json()["lease_id"]
     path = f"/jobs/{item.job}/logs"
@@ -271,13 +271,18 @@ def test_logs_are_idempotent_bounded_redacted_and_owner_only(api):
                     [entry(4) | {"sequence": 0}], [entry(4, recorded_at="yesterday")], [entry(4, level="debug")]):
         assert call(api, "POST", path, {"lease_id": lease, "entries": invalid}, token=item.runner).status_code == 400
     secret = "lc_runner_" + "A" * 43
-    assert call(api, "POST", path, {"lease_id": lease, "entries": [entry(4, message=f"echo {secret} done")]},
+    owner = "test-only-owner-" + "A" * 43
+    monkeypatch.setenv("LOCAL_OWNER_TOKEN", owner)
+    extra = f"{owner} hf_TestSecret12345 Bearer private.bearer lc_install_private /home/privateuser/model"
+    assert call(api, "POST", path, {"lease_id": lease, "entries": [entry(4, message=f"echo {secret} done {extra}")]},
                 token=item.runner).status_code == 202
     assert call(api, "GET", path, token="bob").status_code == 404
     assert call(api, "GET", path, token=item.runner).status_code == 403
     logs = call(api, "GET", path).json()
     assert [row["sequence"] for row in logs] == [1, 2, 4] and logs[0]["level"] == "warning"
-    assert logs[2]["message"] == "echo [REDACTED] done" and secret not in json.dumps(logs)
+    assert logs[2]["message"].startswith("echo [REDACTED] done ")
+    for private in (secret, owner, "TestSecret12345", "private.bearer", "lc_install_private", "privateuser"):
+        assert private not in json.dumps(logs)
     for row in logs:
         models.LogEntry.model_validate(row)
     assert call(api, "GET", path, params={"limit": 1, "after_sequence": 1}).json() == [logs[1]]

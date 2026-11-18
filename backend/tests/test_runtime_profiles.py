@@ -42,6 +42,7 @@ def gpu(vendor, driver=None, model="GPU", device_id="gpu-0"):
 
 def report(os_value, architecture, context=None, devices=()):
     return {"system": {"os": fact(os_value), "architecture": fact(architecture),
+                       "os_version": fact("27.2" if os_value == "macos" else None),
                        "execution_context": fact(context)},
             "gpu_inventory": {"devices": list(devices)}}
 
@@ -52,6 +53,16 @@ def profile(profile_id):
 
 def selected(value):
     return [(entry["runtime"]["profile_id"], entry["device_id"]) for entry in runtime_profiles.select_runtimes(value)]
+
+
+@pytest.mark.parametrize("version,allowed", [("15.7.2", False), (None, False), ("unknown", False),
+                                            ("26.0", True), ("27.2.1", True)])
+def test_mlx_requires_the_observed_macos_version_of_its_pinned_wheels(version, allowed):
+    value = report("macos", "aarch64", None, [gpu("apple", None, "Apple M5 Max")])
+    value["system"]["os_version"] = fact(version)
+    backends = [entry["runtime"]["backend"] for entry in runtime_profiles.select_runtimes(value)]
+    assert ("mlx" in backends) is allowed
+    assert "metal" in backends and "cpu" in backends
 
 
 def test_cpu_profile_is_copied_verbatim():

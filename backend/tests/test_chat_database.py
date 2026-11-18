@@ -56,6 +56,26 @@ def reply(api, job, message, lease, *, token, content="Synthetic answer", status
                 token=token, **kwargs)
 
 
+def test_multiline_input_survives_job_storage_lease_chat_poll_and_reply(api):
+    item = test_job_control_database.fixture(api)
+    prompt = "첫 줄 질문\n둘째 줄 조건\n\n마지막 줄"
+    job, lease = chat_session(api, item, CHAT | {"prompt": prompt})
+    renewed = call(api, "POST", f"/jobs/{job}/lease", {"lease_id": lease}, token=item.runner)
+    assert renewed.status_code == 200 and renewed.json()["job"]["input"]["prompt"] == prompt
+    assert call(api, "GET", f"/jobs/{job}").json()["input"]["prompt"] == prompt
+    with api.engine.connect() as connection:
+        assert sql(connection, "SELECT input->>'prompt' FROM jobs WHERE id=:id", id=job).scalar_one() == prompt
+    first = poll(api, job, lease, token=item.runner).json()["message"]
+    assert first["content"] == prompt
+    answer = "첫 줄 답변\n둘째 줄 답변"
+    assert reply(api, job, first["message_id"], lease, token=item.runner, content=answer).status_code == 201
+    second = "다음 질문\n상세 조건"
+    assert call(api, "POST", f"/jobs/{job}/chat/messages", {"content": second, "max_tokens": 16}).status_code == 201
+    assert poll(api, job, lease, token=item.runner).json()["message"]["content"] == second
+    stored = messages(api, job)
+    assert [row["content"] for row in stored] == [prompt, answer, second]
+
+
 def test_chat_input_shape_and_first_message(api):
     item = test_job_control_database.fixture(api)
     single = call(api, "GET", f"/jobs/{item.job}").json()["input"]

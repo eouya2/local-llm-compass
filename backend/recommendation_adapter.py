@@ -25,7 +25,7 @@ from contract import ROOT
 from model_manifests import draft_problem
 import models as m
 from cuda_training import (
-    DevicePlatform, Measurement, matches_host, memory_budget, memory_need, platform_id, runtime_bundle_checksum,
+    DevicePlatform, Measurement, matches_host, memory_budget, memory_need, platform_id as training_platform_id, runtime_bundle_checksum,
 )
 from runtime_profiles import engine, select_runtimes
 
@@ -169,7 +169,7 @@ class InputOption(m.Contract):
                     or config.workload != self.training.workload
                     or config.context_length != self.context_tokens or config.batch_size != self.batch_size
                     or self.cpu_model != measured.platform.cpu_model
-                    or self.platform_id != platform_id(measured)
+                    or self.platform_id != training_platform_id(measured)
                     or self.memory_bytes != memory_budget(memory_need(measured))
                     or self.training.seconds_per_iter != measured.training_metrics.seconds_per_iter
                     or self.collected != measured.collected_at.date()
@@ -323,6 +323,17 @@ def load_platforms(path):
     return load_catalog(path)
 
 
+def validate_condition_keys(inputs, platforms):
+    allowed = {}
+    for row in platforms.rows:
+        allowed.setdefault((row.platform_id, row.workload, row.rec07_runner), set()).update(row.conditions)
+    for option in inputs.options:
+        workload = option.training.workload if option.training else "inference"
+        conditions = allowed.get((option.platform_id, workload, RUNNERS.get(option.backend)), set())
+        if set(option.platform_conditions) - conditions:
+            raise ValueError("Unknown platform condition key")
+
+
 def gpu_target(report, selection, base):
     """Target fields and memory for one GPU selection, or a skip reason."""
     backend = selection["runtime"]["backend"]
@@ -435,6 +446,32 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                             (records[(option.model_id, option.model_revision, option.model_checksum)].get("architecture")
                              or {}).get("context_length", option.max_context_tokens))]
     measured_ids = {option.model_id for option in measured_options}
+    measured_refs = {id(option) for option in measured_options}
+    calibration_refs = {id(option) for option in calibration_options}
+    rejected = []
+    for index, option in enumerate(inputs.options):
+        if option.backend != backend or id(option) in measured_refs:
+            continue
+        record = records.get((option.model_id, option.model_revision, option.model_checksum))
+        reasons = [reason for reason, invalid in (
+            ("model_revision_checksum_evidence", record is None),
+            ("runtime_checksum_evidence", option.runtime_checksum != runtime["checksum"]),
+            ("platform_evidence", option.platform_id not in platform_ids),
+            ("exact_cpu_model_evidence", not same_cpu(option.cpu_model, cpu_model)),
+            ("current_support_evidence", not option.collected <= evidence_as_of <= option.expires),
+            ("workload_evidence", (option.training.workload if option.training else "inference") != workload),
+            ("dataset_revision_evidence", option.training is not None
+             and option.training.dataset_revision != request.get("dataset_revision")),
+            ("model_context_evidence", option.context_tokens > min(option.max_context_tokens,
+             ((record or {}).get("architecture") or {}).get("context_length", option.max_context_tokens))),
+            ("inference_batch_policy", not training_request and option.batch_size != min(option.context_tokens, 512)),
+            ("gpu_device_evidence", option.cuda_inference_device is not None
+             and not matches_host(option.cuda_inference_device, report, selection)),
+        ) if invalid]
+        rejected.append({"option_index": index, "reasons": reasons or ["exact_training_configuration_evidence"],
+                         "calibration_usable": id(option) in calibration_refs})
+    if rejected:
+        entry["input_rejections"] = rejected
     unknown = [{"model_id": record["model_id"], "reason": "memory_estimate_unknown"}
                for record in records.values() if record["model_id"] not in measured_ids
                and record.get("architecture") is not None
@@ -455,6 +492,8 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             license=record["license"], active=True, accessible=True, placeholder=False,
             max_context_tokens=option.max_context_tokens)
         grant, reason = speculation(option, record, models, backend)
+        # The retained memory figure is a conservative borrowed bound for a different run plan.
+        memory_basis = option.memory_basis if reason is None else "borrowed"
         quantization = (option.cuda_training_measurement.configuration.quantization
                         if runtime["name"] == "pytorch" else record["quantization"])
         settings = selector.Option.model_validate_json(json.dumps({
@@ -470,11 +509,11 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                 "num_layers": option.training.num_layers},
             "platform_id": option.platform_id, "platform_conditions": option.platform_conditions,
             "memory": {"bytes": option.memory_bytes, "confidence": option.memory_confidence,
-                       "reference": option.memory_reference, "estimated": option.memory_basis != "measured",
-                       "basis": option.memory_basis},
+                       "reference": option.memory_reference, "estimated": memory_basis != "measured",
+                       "basis": memory_basis},
             "quality_rank": option.quality_rank,
             "speed_rank": training_speed[option.training.seconds_per_iter] if training_request else option.speed_rank,
-            "speed": None if training_request or option.speed is None else option.speed.model_dump(),
+            "speed": None if training_request or option.speed is None or reason is not None else option.speed.model_dump(),
             "quality": None if training_request or option.quality is None else option.quality.model_dump(),
             "install_items": 2 + len(runtime["extra_artifacts"]) + (grant is not None),
         }))
@@ -483,17 +522,17 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             record=record, runtime=runtime, target=target.model_dump(mode="json"), report=report,
             host_pool_id=cpu_pool(report)[0], addressable_limit=target_info.get("limit"),
             limit_source=target_info.get("limit_source"), reserved_bytes=inputs.reserved_bytes,
-            evidence_as_of=evidence_as_of, dataset=request.get("dataset"), memory_basis=option.memory_basis)
+            evidence_as_of=evidence_as_of, dataset=request.get("dataset"), memory_basis=memory_basis)
         settings = selector.Option.model_validate_json(json.dumps(
             settings.model_dump(mode="json") | {"calculator": calculator_check(calculation, target.memory_pool_id)}))
         candidate, = selector.expand_candidates(model, [settings])
         candidates.append(candidate)
         calculations[candidate.candidate_id] = calculation
         sources[candidate.candidate_id] = {
-            "memory": "measured" if option.memory_basis == "measured" else "estimated",
-            "memory_basis": option.memory_basis,
+            "memory": "measured" if memory_basis == "measured" else "estimated",
+            "memory_basis": memory_basis,
             **{field: None if value is None else "estimated" if value.estimated else "measured"
-               for field, value in (("speed", option.speed), ("quality", option.quality))}}
+               for field, value in (("speed", option.speed if reason is None else None), ("quality", option.quality))}}
         if grant is not None:
             grants[candidate.candidate_id] = grant
         elif reason is not None:
@@ -511,7 +550,8 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         if gpu:
             return entry | {"status": "skipped", "reason": "no_option_evidence"}, None
         response = NeedsInformation(**identity, status="needs_information",
-            missing_fields=["model_cache_layout"] if unknown else ["exact_cpu_model_evidence"],
+            missing_fields=["model_cache_layout"] if unknown else list(dict.fromkeys(
+                reason for item in rejected for reason in item["reasons"])) or ["exact_cpu_model_evidence"],
             question="모델 캐시 구조·상태 크기 근거를 확인해 주세요." if unknown else
                      "현재 플랫폼·런타임에 맞는 모델 근거를 확인해 주세요.").model_dump(mode="json")
         return entry | {"status": "needs_information", "response": response}, response
@@ -796,6 +836,7 @@ def select(selector, *, request, report, models, runtimes, catalog_revision, alg
         inputs = Inputs.model_validate_json(Path(inputs_path).read_bytes())
         path = Path(platforms_path) if platforms_path else ROOT.parent / "recommendation/contracts/rec06/catalog.json"
         platforms = load_platforms(path.resolve())
+        validate_condition_keys(inputs, platforms)
         base = dict(report_id=request["report_id"], os=os_name, architecture=architecture,
                     execution_context=context)
         targets, responses = [], []
@@ -868,6 +909,7 @@ def estimate_record(record, report, context_length, inputs_path=None, platforms_
         inputs = cached_inputs(str(Path(inputs_path).resolve()), stat.st_mtime_ns, stat.st_size)
         path = Path(platforms_path) if platforms_path else ROOT.parent / "recommendation/contracts/rec06/catalog.json"
         platforms = load_platforms(path.resolve())
+        validate_condition_keys(inputs, platforms)
         system = report["system"]
         base = dict(report_id="estimate", os=observed(system["os"], str),
                     architecture=observed(system["architecture"], str),

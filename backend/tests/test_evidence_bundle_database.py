@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from evidence_bundle import checksum
+from evidence_bundle import checksum, observation_value
 import test_database
 from test_database import DIGEST, sql
 import test_job_control_database
@@ -14,6 +14,12 @@ from validation import validate_payload
 pytestmark = pytest.mark.database
 backend = test_job_control_database.backend
 db = test_database.db
+
+
+def test_observation_status_preserves_explicit_unknown_separately_from_missing():
+    assert observation_value({}, "os", ("macos", "linux", "windows")) == {"status": "missing", "value": None}
+    assert observation_value({"os": {"status": "unknown", "value": None}}, "os",
+                             ("macos", "linux", "windows")) == {"status": "unknown", "value": None}
 
 
 def test_owner_bundle_has_verifiable_artifacts_and_omits_private_fields(backend):

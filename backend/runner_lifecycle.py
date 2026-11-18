@@ -66,8 +66,9 @@ def owned_runner(connection, runner_id, owner_id):
 
 def issue_credential(connection, runner_id, purpose, prefix, ttl):
     secret = prefix + secrets.token_urlsafe(32)
-    expires_at = c.execute(connection, """INSERT INTO credentials(id,runner_id,purpose,secret_hash,expires_at)
-        VALUES (:id,:runner,:purpose,:digest,clock_timestamp()+make_interval(secs=>:ttl))
+    expires_at = c.execute(connection, """WITH issued_at AS MATERIALIZED (SELECT clock_timestamp() AS at)
+        INSERT INTO credentials(id,runner_id,purpose,secret_hash,created_at,expires_at)
+        SELECT :id,:runner,:purpose,:digest,at,at+make_interval(secs=>:ttl) FROM issued_at
         RETURNING expires_at""", id=uuid4().hex, runner=runner_id, purpose=purpose,
         digest=c.secret_digest(secret), ttl=ttl).scalar_one()
     return secret, expires_at.isoformat()

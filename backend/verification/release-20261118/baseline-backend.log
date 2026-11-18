@@ -1,0 +1,45 @@
+
+[notice] A new release of pip is available: 26.2.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Python 3.13.18
+{"dependency_versions": {"fastapi": "0.163.1", "pydantic": "2.14.3", "uvicorn": "0.54.0", "jsonschema": "4.26.0", "sqlalchemy": "2.0.57", "alembic": "1.20.1", "psycopg": "3.3.9", "cryptography": "50.0.2", "huggingface_hub": "2.4.0", "httpx2": "2.16.0", "duckdb": "1.5.6", "pytest": "9.2.0", "httpx": "0.28.1", "openapi-spec-validator": "0.8.5"}, "licenses": {"fastapi": "MIT", "pydantic": "MIT", "sqlalchemy": ["MIT"], "alembic": "MIT", "psycopg": "LGPL-3.0-only"}}
+F..ss................................................................... [  6%]
+........................................................................ [ 13%]
+........................................................................ [ 20%]
+........................................................................ [ 26%]
+........................................................................ [ 33%]
+........................................................................ [ 40%]
+........................................................................ [ 46%]
+........................................................................ [ 53%]
+........................................................................ [ 60%]
+........................................................................ [ 66%]
+........................................................................ [ 73%]
+........................................................................ [ 80%]
+........................................................................ [ 87%]
+........................................................................ [ 93%]
+...................................................................      [100%]
+=================================== FAILURES ===================================
+___________ test_install_owner_code_expiry_replay_and_exchange_once ____________
+tests/test_agent_install.py:65: in test_install_owner_code_expiry_replay_and_exchange_once
+    assert 599 < remaining <= 600
+E   AssertionError: assert Decimal('600.000001') <= 600
+----------------------------- Captured stdout call -----------------------------
+{"event": "http_request", "request_id": "dd6dbc97-e8ea-4749-9364-c06387b755d9", "method": "POST", "path": "/api/v1/hosts", "status": 201, "duration_ms": 193.5}
+{"event": "http_request", "request_id": "fb66bdac-8a9c-4c06-b0e5-3c2632046bc7", "method": "POST", "path": "/api/v1/hosts/host_a52e01d90a684efc85386ce7ef538dd0/install-command", "status": 404, "duration_ms": 150.1}
+{"event": "http_request", "request_id": "0977fefa-aa93-46a2-bc01-cc35749113c1", "method": "POST", "path": "/api/v1/hosts/host_a52e01d90a684efc85386ce7ef538dd0/install-command", "status": 201, "duration_ms": 158.0}
+{"event": "http_request", "request_id": "e564c1c7-12a9-48f4-b50d-2064cb004111", "method": "POST", "path": "/api/v1/hosts/host_a52e01d90a684efc85386ce7ef538dd0/install-command", "status": 201, "duration_ms": 165.1}
+{"event": "http_request", "request_id": "4747d6e7-ad75-4a82-abb9-d7eb456fe18d", "method": "POST", "path": "/api/v1/agent/install-exchange", "status": 200, "duration_ms": 380.8}
+{"event": "http_request", "request_id": "31ace749-635c-46d7-b344-eb1990281f30", "method": "POST", "path": "/api/v1/agent/install-exchange", "status": 401, "duration_ms": 336.4}
+{"event": "http_request", "request_id": "e98868d9-4a59-49db-8a02-a0e5f1393e2f", "method": "POST", "path": "/api/v1/hosts/host_a52e01d90a684efc85386ce7ef538dd0/install-command", "status": 409, "duration_ms": 139.3}
+------------------------------ Captured log call -------------------------------
+INFO     compass.access:app.py:109 {"event": "http_request", "request_id": "dd6dbc97-e8ea-4749-9364-c06387b755d9", "method": "POST", "path": "/api/v1/hosts", "status": 201, "duration_ms": 193.5}
+INFO     compass.access:app.py:109 {"event": "http_request", "request_id": "fb66bdac-8a9c-4c06-b0e5-3c2632046bc7", "method": "POST", "path": "/api/v1/hosts/host_a52e01d90a684efc85386ce7ef538dd0/install-command", "status": 404, "duration_ms": 150.1}
+INFO     compass.access:app.py:109 {"event": "http_request", "request_id": "0977fefa-aa93-46a2-bc01-cc35749113c1", "method": "POST", "path": "/api/v1/hosts/host_a52e01d90a684efc85386ce7ef538dd0/install-command", "status": 201, "duration_ms": 158.0}
+INFO     compass.access:app.py:109 {"event": "http_request", "request_id": "e564c1c7-12a9-48f4-b50d-2064cb004111", "method": "POST", "path": "/api/v1/hosts/host_a52e01d90a684efc85386ce7ef538dd0/install-command", "status": 201, "duration_ms": 165.1}
+INFO     compass.access:app.py:109 {"event": "http_request", "request_id": "4747d6e7-ad75-4a82-abb9-d7eb456fe18d", "method": "POST", "path": "/api/v1/agent/install-exchange", "status": 200, "duration_ms": 380.8}
+INFO     compass.access:app.py:109 {"event": "http_request", "request_id": "31ace749-635c-46d7-b344-eb1990281f30", "method": "POST", "path": "/api/v1/agent/install-exchange", "status": 401, "duration_ms": 336.4}
+INFO     compass.access:app.py:109 {"event": "http_request", "request_id": "e98868d9-4a59-49db-8a02-a0e5f1393e2f", "method": "POST", "path": "/api/v1/hosts/host_a52e01d90a684efc85386ce7ef538dd0/install-command", "status": 409, "duration_ms": 139.3}
+=========================== short test summary info ============================
+SKIPPED [2] tests/test_agent_install.py:103: Set AGENT_INSTALL_SMOKE=1 with a built AGENT_INSTALL_ASSETS bundle
+FAILED tests/test_agent_install.py::test_install_owner_code_expiry_replay_and_exchange_once
+1 failed, 1072 passed, 2 skipped in 348.95s (0:05:48)

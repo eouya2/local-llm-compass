@@ -62,7 +62,7 @@ def test_install_owner_code_expiry_replay_and_exchange_once(http, bundle):
             id=uuid4().hex, runner=accepted["runner_id"], digest=agent_install.c.secret_digest(expired))
         remaining = sql(connection, "SELECT EXTRACT(EPOCH FROM expires_at-created_at) FROM credentials WHERE secret_hash=:digest",
                         digest=agent_install.c.secret_digest(value["install_code"])).scalar_one()
-        assert 599 < remaining <= 600
+        assert remaining == 600
     assert client.post("/api/v1/agent/install-exchange", json={"install_code": expired}).status_code == 401
     response = client.post("/api/v1/runners/" + accepted["runner_id"] + "/enrollment",
                            json={"enrollment_secret": accepted["enrollment_secret"]})

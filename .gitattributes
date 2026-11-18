@@ -2,5 +2,8 @@
 backend/examples/train.jsonl -text
 backend/vendor/hw01/** -text whitespace=cr-at-eol
 backend/vendor/runtime-profiles/*.json -text whitespace=cr-at-eol
+backend/vendor/mlx-model-manifests/*.json -text whitespace=cr-at-eol
+backend/vendor/speculative-pairs/*.json -text whitespace=cr-at-eol
+backend/vendor/torch-model-manifests/*.json -text whitespace=cr-at-eol
 # REC-02 stores the checksum of this source's LF bytes on every platform.
 recommendation/fixtures/rec02/MODEL_MATRIX_M5.source.json text eol=lf

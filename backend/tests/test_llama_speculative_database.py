@@ -6,6 +6,7 @@ whether a draft may speculate for a target comes from the vendored speculative-p
 installed or executed.
 """
 import json
+import copy
 
 import pytest
 
@@ -16,6 +17,7 @@ import gpu_reports
 from gpu_reports import GIB
 import model_manifests
 import runtime_profiles
+import host_performance
 from synthetic_models import unpaired_gguf
 import test_database
 from test_database import sql
@@ -24,6 +26,8 @@ from test_gpu_dispatch_database import plan_and_claim, recommend, store_report
 import test_job_control_database
 from test_job_control_database import fixture
 from test_job_dispatch_database import call
+from test_job_dispatch_database import entry
+from test_host_performance_database import line
 
 pytestmark = pytest.mark.database
 db = test_database.db
@@ -99,6 +103,37 @@ def test_paired_gguf_draft_is_planned_and_leased(api, runtime_backend):
     digest_input = {key: value for key, value in plan.items() if key not in ("digest", "plan_id", "expires_at")}
     digest_input["changes"][2]["speculative"]["num_draft_tokens"] = 2
     assert plan_digest(digest_input) != plan["digest"]
+    job_id = lease["job"]["job_id"]
+    lease_ref = {"lease_id": lease["lease_id"]}
+    assert call(api, "POST", f"/jobs/{job_id}/events", lease_ref | {
+        "sequence": 1, "status": "running", "progress": 0, "message": None}, token=item.runner).status_code == 200
+    message = line(runtime_backend).replace("speculative=none", "speculative=draft:qwen3-0-6b/4")
+    assert call(api, "POST", f"/jobs/{job_id}/logs", lease_ref | {
+        "entries": [entry(1, message=message)]}, token=item.runner).status_code == 202
+    assert call(api, "POST", f"/jobs/{job_id}/result", lease_ref | {
+        "job_id": job_id, "sequence": 2, "status": "succeeded", "execution_validation": "PASSED",
+        "failure_code": None, "artifacts": []}, token=item.runner).status_code == 200
+    measured = call(api, "GET", f"/recommendations/{recommendation['recommendation_id']}").json()
+    assert measured["candidates"][0]["observed_performance"]["job_id"] == job_id
+    if runtime_backend != "cpu":
+        other = copy.deepcopy(measured)
+        other["candidates"][0]["runtime"]["device_id"] = "gpu-other"
+        with api.engine.connect() as connection:
+            assert host_performance.annotate(connection, "alice", item.host, other)["candidates"][0][
+                "observed_performance"] is None
+            other["candidates"][0]["runtime"].pop("device_id")
+            assert host_performance.annotate(connection, "alice", item.host, other)["candidates"][0][
+                "observed_performance"] is None
+        # IDs are report-local: a fresh report reusing gpu-0 is not physical device identity evidence.
+        report = HOSTS[runtime_backend][0]()
+        diagnostic = call(api, "POST", f"/hosts/{item.host}/diagnostics", {}).json()["diagnostic_id"]
+        assert call(api, "POST", f"/hosts/{item.host}/capabilities?response=receipt", {
+            "diagnostic_id": diagnostic, "report": report}, token=item.runner).status_code == 201
+        fresh = recommend(api, item, report)
+        assert fresh["candidates"][0]["observed_performance"] is None
+        # Historical reads still use their exact original report/target.
+        assert call(api, "GET", f"/recommendations/{recommendation['recommendation_id']}").json()[
+            "candidates"][0]["observed_performance"]["job_id"] == job_id
 
 
 def test_unpaired_gguf_draft_is_dropped_with_a_trace_reason(api):
