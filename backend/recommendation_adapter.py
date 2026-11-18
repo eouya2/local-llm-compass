@@ -104,15 +104,26 @@ def select(selector, *, request, report, models, runtime, catalog_revision, algo
             device_id="cpu", memory_pool_id=pool_id, os=os_name, architecture=architecture,
             execution_context=context, runtime_backend="cpu")
         platform_ids = selector.matching_platforms(platforms, target)
-        candidates, evidence = [], []
+        candidates, evidence, rejected = [], [], []
         records = {(record["model_id"], record["revision"], record["checksum"]): record for record in models}
-        for option in inputs.options:
+        for index, option in enumerate(inputs.options):
+            conditions = {condition for row in platforms.rows
+                          if (row.platform_id, row.workload, row.backend, row.rec07_runner)
+                          == (option.platform_id, "inference", "llama.cpp", "cpu-native")
+                          for condition in row.conditions}
+            if set(option.platform_conditions) - conditions:
+                raise ValueError("Unknown CPU platform condition")
             record = records.get((option.model_id, option.model_revision, option.model_checksum))
-            if (record is None or option.runtime_checksum != runtime["checksum"]
-                    or option.platform_id not in platform_ids
-                    or not same_cpu(option.cpu_model, cpu_model)
-                    or not option.collected <= evidence_as_of <= option.expires
-                    or option.batch_size != min(option.context_tokens, 512)):
+            reasons = [reason for reason, invalid in (
+                ("model_revision_checksum_evidence", record is None),
+                ("runtime_checksum_evidence", option.runtime_checksum != runtime["checksum"]),
+                ("platform_evidence", option.platform_id not in platform_ids),
+                ("exact_cpu_model_evidence", not same_cpu(option.cpu_model, cpu_model)),
+                ("current_support_evidence", not option.collected <= evidence_as_of <= option.expires),
+                ("cpu_batch_policy", option.batch_size != min(option.context_tokens, 512)),
+            ) if invalid]
+            if reasons:
+                rejected.append({"option_index": index, "reasons": reasons})
                 continue
             model = selector.ModelIdentity(model_id=option.model_id, revision=option.model_revision,
                 license=record["license"], active=True, accessible=True, placeholder=False,
@@ -133,8 +144,10 @@ def select(selector, *, request, report, models, runtime, catalog_revision, algo
                                      option.support_reference, option.collected, option.expires))
         if not candidates:
             return NeedsInformation(**identity, status="needs_information",
-                missing_fields=["exact_cpu_model_evidence"],
-                question="현재 플랫폼·런타임에 맞는 모델 근거를 확인해 주세요.").model_dump(mode="json")
+                missing_fields=list(dict.fromkeys(reason for item in rejected for reason in item["reasons"]))
+                    or ["model_support_evidence"],
+                question="현재 플랫폼·런타임에 맞는 모델 근거를 확인해 주세요.").model_dump(mode="json") | {
+                    "rec08": {"input_rejections": rejected}}
         snapshot = selector.CatalogSnapshot(revision=identity["catalog_revision"], placeholder=False,
             evidence_as_of=evidence_as_of, target=target, candidates=candidates, evidence=evidence)
         engine_request = Request.model_validate_json(json.dumps(identity | {
@@ -149,5 +162,5 @@ def select(selector, *, request, report, models, runtime, catalog_revision, algo
         raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
     return result.response.model_dump(mode="json") | {
         "rec08": {"request": engine_request.model_dump(mode="json"), "catalog": snapshot.model_dump(mode="json"),
-                  "trace": result.trace},
+                  "trace": result.trace, "input_rejections": rejected},
     }

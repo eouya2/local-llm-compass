@@ -190,6 +190,26 @@ def test_real_rec08_persists_choice_and_runs_backend_dispatch_flow(backend, monk
     unmatched = call(backend, "POST", "/recommendations", value)
     assert unmatched.status_code == 201
     assert unmatched.json()["missing_fields"] == ["exact_cpu_model_evidence"]
+    for patch, reason in [
+        ({"model_checksum": "sha256:" + "f" * 64}, "model_revision_checksum_evidence"),
+        ({"runtime_checksum": "sha256:" + "f" * 64}, "runtime_checksum_evidence"),
+        ({"platform_id": "cpu-linux", "platform_conditions": {
+            condition: [source] for row in platforms.rows
+            if row.id == "cpu-linux-inference" for condition in row.conditions}}, "platform_evidence"),
+        ({"collected": "2099-01-01"}, "current_support_evidence"),
+        ({"batch_size": 1}, "cpu_batch_policy"),
+    ]:
+        inputs.write_text(json.dumps(policy_data | {"options": [model | patch]}), encoding="utf-8")
+        rejected = call(backend, "POST", "/recommendations", value)
+        assert rejected.status_code == 201, rejected.text
+        assert rejected.json()["missing_fields"] == [reason]
+        with backend.engine.connect() as connection:
+            saved = sql(connection, "SELECT decision_snapshot FROM recommendations WHERE id=:id",
+                        id=rejected.json()["recommendation_id"]).scalar_one()
+        assert saved["engine_decision"]["rec08"]["input_rejections"] == [{"option_index": 0, "reasons": [reason]}]
+    inputs.write_text(json.dumps(policy_data | {"options": [model | {
+        "platform_conditions": model["platform_conditions"] | {"misspelled condition": [source]}}]}), encoding="utf-8")
+    assert call(backend, "POST", "/recommendations", value).status_code == 503
     generic = {key: value for key, value in model.items() if key != "cpu_model"}
     inputs.write_text(json.dumps(policy_data | {"options": [generic]}), encoding="utf-8")
 
