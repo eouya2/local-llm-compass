@@ -20,6 +20,7 @@ from compass_agent.artifact_io import CHUNK_BYTES
 from compass_agent.planning_validation import PlanError, canonical_digest
 from compass_agent.runner_contract import validate_request
 from test_runner import request
+from test_model_cache import cache_payloads
 
 SIZE = 2 * CHUNK_BYTES + 123
 DATA = bytes(range(256)) * (SIZE // 256) + bytes(range(SIZE % 256))
@@ -162,7 +163,7 @@ def interrupted_first_call(tmp_path, server):
     kept = partial.read_bytes()
     assert 0 < len(kept) <= CUT and DATA.startswith(kept)
     # Never served as complete: no cache entry exists, only the hidden partial.
-    assert list(root.iterdir()) == [partial]
+    assert cache_payloads(root) == [partial]
     if os.name == "posix":
         assert stat.S_IMODE(partial.stat().st_mode) == 0o600
     return spec, path, root, partial, len(kept)
@@ -171,7 +172,7 @@ def interrupted_first_call(tmp_path, server):
 def assert_published(result, root, data=DATA):
     assert result["model_path"].read_bytes() == data
     assert result["cache_hit"] is False
-    assert [item.name for item in root.iterdir()] == [result["cache_key"]]
+    assert [item.name for item in cache_payloads(root)] == [result["cache_key"]]
 
 
 def test_disconnect_resumes_with_206_in_the_same_call(tmp_path, server):
@@ -210,7 +211,7 @@ def test_wrong_range_answer_discards_the_partial_and_refetches_whole(tmp_path, s
     with pytest.raises(PlanError) as error:
         fetch(spec, root, max_attempts=1)
     assert error.value.code == "model_download_failed"
-    assert list(root.iterdir()) == []  # the untrusted prefix is gone
+    assert cache_payloads(root) == []  # the untrusted prefix is gone
     result = fetch(spec, root)
     assert_published(result, root)
     assert server.log[1:] == [(path, f"bytes={held}-"), (path, None)]
@@ -231,7 +232,7 @@ def test_hash_mismatch_after_resume_deletes_everything(tmp_path, server):
     with pytest.raises(PlanError) as error:
         fetch(spec, root)
     assert error.value.code == "artifact_checksum_mismatch"
-    assert list(root.iterdir()) == []
+    assert cache_payloads(root) == []
     server.mode = "range"
     result = fetch(spec, root)
     assert_published(result, root)
@@ -260,7 +261,7 @@ def test_cancel_mid_resume_keeps_the_grown_prefix(tmp_path, server):
     server.release.set()
     kept = partial.read_bytes()
     assert held < len(kept) <= held + CHUNK_BYTES // 2 and DATA.startswith(kept)
-    assert list(root.iterdir()) == [partial]
+    assert cache_payloads(root) == [partial]
     server.stall = False
     result = fetch(spec, root)
     assert_published(result, root)

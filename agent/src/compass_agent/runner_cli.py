@@ -17,7 +17,8 @@ def main(argv=None):
     run.add_argument("--runtime", type=Path, required=True, help="Pinned local runtime archive")
     run.add_argument("--runtime-extra", type=Path, action="append", default=[],
                      help="Pinned local archive for each request runtime_extras entry, in order")
-    run.add_argument("--model", type=Path, required=True, help="Pinned local GGUF file")
+    run.add_argument("--model", type=Path, action="append", required=True,
+                     help="Pinned local GGUF; repeat in manifest order for split files")
     run.add_argument("--workspace", type=Path, required=True, help="Existing parent for private jobs")
     run.add_argument("--approve-development-digest", required=True)
     fetch = commands.add_parser("fetch-model", help="Download an explicitly approved public model")
@@ -66,7 +67,9 @@ def main(argv=None):
         else:
             from .runner import LlamaRunner
 
-            runner = LlamaRunner(spec, args.runtime, args.model, args.workspace,
+            if not spec.get("model_files") and len(args.model) != 1:
+                raise PlanError("model_file_paths_mismatch")
+            runner = LlamaRunner(spec, args.runtime, args.model if spec.get("model_files") else args.model[0], args.workspace,
                                  approved_digest=args.approve_development_digest,
                                  extra_paths=args.runtime_extra)
 
@@ -87,7 +90,9 @@ def main(argv=None):
                 cancel_event=download_cancel, timeout_seconds=args.timeout,
                 max_attempts=args.attempts,
             )
-            print(json.dumps({**result, "state": "cached", "model_path": str(result["model_path"])}))
+            paths = result["model_path"]
+            print(json.dumps({**result, "state": "cached",
+                              "model_path": [str(path) for path in paths] if isinstance(paths, list) else str(paths)}))
             return 128 + interrupted[0] if interrupted else 0
         runner.start()
         print(json.dumps({"state": "started", "job_dir": str(runner.job_dir),

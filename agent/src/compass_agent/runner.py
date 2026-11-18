@@ -160,7 +160,8 @@ def prompt_format(template):
 def prompt_arguments(fmt):
     if fmt["mode"] == "raw":
         return ["--no-conversation"]
-    arguments = ["--conversation", "--single-turn", "--jinja"]
+    # This text-only API renders the real template; it does not need synthetic tool-parser probes.
+    arguments = ["--conversation", "--single-turn", "--jinja", "--skip-chat-parsing"]
     if fmt["thinking"] == "disabled":
         arguments += ["--system-prompt", _NO_THINK]
     return arguments
@@ -272,16 +273,16 @@ class LlamaRunner:
     extracted library directory is put on ``LD_LIBRARY_PATH``. A GPU run only
     succeeds when the log proves a full offload to that device (``gpu_offload``).
 
-    A request with ``speculative`` (``draft_path`` = its verified draft GGUF) runs
-    ``llama-server`` from the same archive instead: target and draft on the same
-    device (CPU: none/0 layers; GPU: every layer of both), greedy draft-simple
-    speculation with ``num_draft_tokens``, loopback only on a port the server picks
-    itself, a private API key file, no web UI and no slot endpoint. Before launch the
-    draft's GGUF tokenizer (``tokenizer_identity``) must equal the target's
-    (``draft_tokenizer_mismatch``). One request is sent once ``/health`` is ready;
-    the answer goes to ``output.txt`` and llama-server's own ``timings`` become the
-    performance facts; then the server is asked to exit (SIGTERM) and must exit 0.
-    A GPU run needs the log to prove a full offload of BOTH models (``server_offload``).
+    The server adapter renders a whole user conversation with the model's real
+    template, or completes a raw prompt without a template. It uses a private API
+    key, a loopback-only port, no web UI and no slot endpoint. Once ``/health`` is
+    ready it sends one greedy request, writes its answer to ``output.txt``, records
+    the server's ``timings``, and requires a clean exit after SIGTERM.
+
+    ``speculative`` also stages a verified draft GGUF (``draft_path``). Its
+    tokenizer must match the target's (``draft_tokenizer_mismatch``). Greedy
+    draft-simple uses ``num_draft_tokens``; GPU success requires full offload of
+    both models (``server_offload``), not just the target.
     """
 
     def __init__(self, spec, runtime_path, model_path, workspace, *, approved_digest, extra_paths=(),
@@ -300,11 +301,14 @@ class LlamaRunner:
         self.extra_paths = [Path(path) for path in extra_paths]
         if len(self.extra_paths) != len(self.spec.get("runtime_extras", ())):
             raise PlanError("runtime_extra_paths_mismatch")
-        self.model_path = Path(model_path)
+        self.model_path = ([Path(path) for path in model_path] if self.spec.get("model_files")
+                           else Path(model_path))
         self.server = is_server_request(self.spec)
-        if self.server != (draft_path is not None):
+        if ("speculative" in self.spec) != (draft_path is not None):
             raise PlanError("draft_model_path_mismatch")
-        self.draft_path = None if draft_path is None else Path(draft_path)
+        self.draft_path = (None if draft_path is None else
+                           [Path(path) for path in draft_path] if self.spec.get("speculative", {}).get("draft_files")
+                           else Path(draft_path))
         self.workspace = Path(workspace)
         self.job_dir = None
         self._process = None
@@ -341,23 +345,26 @@ class LlamaRunner:
         return draft_device_arguments(self.spec)
 
     def _offload(self, log):
-        return (server_offload if self.server else gpu_offload)(log, self.spec["accelerator"]["device"])
+        check = server_offload if "speculative" in self.spec else gpu_offload
+        return check(log, self.spec["accelerator"]["device"])
 
     def _check_draft_tokenizer(self, staged):
         return check_draft_tokenizer(staged)
 
     def _server_argv(self, staged, key_file):
-        p, speculative = self.spec["parameters"], self.spec["speculative"]
-        return [str(staged["executable"]), "--model", str(staged["model"]), "--model-draft", str(staged["draft"]),
-                "--spec-type", "draft-simple", "--spec-draft-n-max", str(speculative["num_draft_tokens"]),
+        p, speculative = self.spec["parameters"], self.spec.get("speculative")
+        draft = (["--model-draft", str(staged["draft"]), "--spec-type", "draft-simple",
+                  "--spec-draft-n-max", str(speculative["num_draft_tokens"])] if speculative else [])
+        return [str(staged["executable"]), "--model", str(staged["model"]), *draft,
                 "--ctx-size", str(p["context_tokens"]), "--parallel", "1",
                 "--batch-size", str(min(p["context_tokens"], 512)),
                 "--ubatch-size", str(min(p["context_tokens"], 512)),
                 "--log-verbosity", "4", "--log-colors", "off",
                 "--threads", str(p["threads"]), "--threads-batch", str(p["threads"]),
-                "--seed", str(p["seed"]), *self._device_arguments(), *self._draft_device_arguments(),
+                "--seed", str(p["seed"]), *self._device_arguments(),
+                *(self._draft_device_arguments() if speculative else ()),
                 "--fit", "off", "--offline", "--host", "127.0.0.1", "--port", "0",
-                "--api-key-file", str(key_file), "--no-webui", "--no-slots", "--jinja",
+                "--api-key-file", str(key_file), "--no-webui", "--no-slots", "--jinja", "--skip-chat-parsing",
                 "--reasoning-format", "none", "--cache-ram", "0"]
 
     def _serve(self, process, endpoint, body, key, deadline):
@@ -425,8 +432,7 @@ class LlamaRunner:
             staged = stage_artifacts(self.spec, self.runtime_path, self.model_path, self.job_dir,
                                      self.extra_paths, draft_path=self.draft_path)
             self._manifest["artifacts"] = staged["measurements"]
-            self._model = ((staged["model"], staged["model_identity"]),
-                           *(((staged["draft"], staged["draft_identity"]),) if self.server else ()))
+            self._model = staged["model_identities"]
             for name in ("home", "tmp"):
                 (self.job_dir / name).mkdir(mode=0o700)
             _private_text(self.job_dir / "prompt.txt", self.spec["parameters"]["prompt"])
@@ -439,13 +445,14 @@ class LlamaRunner:
             p = self.spec["parameters"]
             executable = staged["executable"]
             if self.server:
-                tokenizer = self._check_draft_tokenizer(staged)
-                self._manifest["speculative"] = {
-                    "draft_model": self.spec["speculative"]["draft"]["name"],
-                    "num_draft_tokens": self.spec["speculative"]["num_draft_tokens"], "type": "draft-simple",
-                    "tokenizer": {"model": tokenizer["model"], "tokens": tokenizer["tokens"],
-                                  "merges": tokenizer["merges"], "digest": tokenizer["digest"],
-                                  "draft_matches_target": True}}
+                if "speculative" in self.spec:
+                    tokenizer = self._check_draft_tokenizer(staged)
+                    self._manifest["speculative"] = {
+                        "draft_model": self.spec["speculative"]["draft"]["name"],
+                        "num_draft_tokens": self.spec["speculative"]["num_draft_tokens"], "type": "draft-simple",
+                        "tokenizer": {"model": tokenizer["model"], "tokens": tokenizer["tokens"],
+                                      "merges": tokenizer["merges"], "digest": tokenizer["digest"],
+                                      "draft_matches_target": True}}
                 key = secrets.token_hex(32)
                 key_file = self.job_dir / "home" / "api-key"
                 _private_text(key_file, key + "\n")
@@ -509,7 +516,7 @@ class LlamaRunner:
             raise PlanError(code) from None
 
     def _remove_runtime(self):
-        for name in ("runtime", "model", "staging", "home", "tmp"):
+        for name in ("runtime", "model", "draft", "staging", "home", "tmp"):
             path = self.job_dir / name
             if path.is_symlink():
                 path.unlink()
@@ -640,7 +647,7 @@ def cleanup_run(job_dir):
                 "succeeded", "failed", "timed_out", "stopped", "cancelled", "output_limit"}
             or validate_request(manifest.get("request")) != manifest.get("request_digest")):
         raise PlanError("job_not_finished")
-    for name in ("runtime", "model", "staging", "home", "tmp"):
+    for name in ("runtime", "model", "draft", "staging", "home", "tmp"):
         path = job_dir / name
         if path.is_symlink():
             path.unlink()

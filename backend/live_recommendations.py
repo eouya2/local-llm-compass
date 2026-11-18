@@ -1,6 +1,7 @@
-"""Purpose-driven, figures-backed recommendations; remote cards remain inert data."""
-from collections import Counter, defaultdict
+"""Hardware-sized model discovery and source-aware quality evidence; remote cards stay inert data."""
+from collections import Counter, OrderedDict, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from dataclasses import dataclass
 from itertools import zip_longest
 import hashlib
@@ -9,6 +10,8 @@ import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
+from threading import Lock
+import time
 
 import httpx2
 
@@ -18,15 +21,15 @@ from model_manifests import RESOLVE
 from recommendation_adapter import Inputs
 from runtime_profiles import engine
 
-# Values are normalized accuracies, never blended between sources or evaluation setups.
+# Scores retain their exact benchmark set and evaluation setup. Only matching cohorts are numerically
+# comparable; model size is an explicitly labelled fallback, never a calibrated quality measurement.
 WEIGHTS = {
-    "chat_ko": {"ifeval": 3, "mmlu_pro": 2, "bbh": 2, "kmmlu": 3, "global_mmlu_ko_en": 3},
-    "chat": {"ifeval": 3, "mmlu_pro": 2, "bbh": 2},
+    "chat": {"ifeval": 3, "mmlu_pro": 2, "bbh": 2, "kmmlu": 3, "global_mmlu_ko_en": 3},
     "coding": {"humaneval": 3, "mbpp": 2, "livecodebench": 3, "bbh": 1},
     "reasoning": {"math_lvl_5": 3, "gpqa": 3, "gsm8k": 2, "math": 2},
     "docs": {"ifeval": 3, "musr": 2, "mmlu_pro": 2},
 }
-QUERY = {"chat_ko": "instruct", "chat": "instruct", "coding": "coder", "reasoning": "reasoning", "docs": "instruct"}
+QUERY = {"chat": "instruct", "coding": "coder", "reasoning": "reasoning", "docs": "instruct"}
 BENCHMARKS = {
     "ifeval": "ifeval", "mmlupro": "mmlu_pro", "bbh": "bbh", "kmmlu": "kmmlu",
     "humaneval": "humaneval", "mbpp": "mbpp", "livecodebench": "livecodebench",
@@ -34,9 +37,61 @@ BENCHMARKS = {
 }
 LEADERBOARD = "https://huggingface.co/datasets/open-llm-leaderboard/contents"
 CARD_CAP = 512 * 1024
-LIVE_SECONDS = 25
-REPOS_PER_FORMAT = 6
+LIVE_SECONDS = 90  # bounded metadata work; nginx allows 180 s and completed artifacts survive an outage
+REPOS_PER_FORMAT = 64
 RANKING_SAMPLE = 80
+CACHE_SECONDS = 300
+_CACHE_LOCK = Lock()
+_SEARCH_CACHE = OrderedDict()
+_MODEL_CACHE = OrderedDict()
+_FIGURES_CACHE = OrderedDict()
+_ARCHIVE_CACHE = OrderedDict()
+
+
+def cached(cache, key, load):
+    """Bounded public metadata cache. Never cache transport failures or unfinished artifacts."""
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        entry = cache.get(key)
+        if entry is not None and entry[0] > now:
+            cache.move_to_end(key)
+            return deepcopy(entry[1]), True
+        cache.pop(key, None)
+    value = load()
+    with _CACHE_LOCK:
+        cache[key] = (time.monotonic() + CACHE_SECONDS, deepcopy(value))
+        cache.move_to_end(key)
+        while len(cache) > 256:
+            cache.popitem(last=False)
+    return value, False
+
+
+def sample_key(repo):
+    """Family key for fair round-robin inspection, not a reason to discard quantized alternatives."""
+    name = repo.split("/", 1)[1].lower()
+    name = re.sub(r"^[a-z0-9]+_", "", name)
+    name = re.sub(r"[-_.](mlx|gguf)(?=$|[-_.])", "", name)
+    return re.sub(r"[-_.](?:\d+(?:\.\d+)?[-_]?bit(?:-mixed)?|[mn]xfp[48](?:-q[48])?|nvfp4)$", "", name)
+
+
+def sampled(repos, model_format):
+    """Inspect multiple families before their additional variants, without suffix-based exclusions."""
+    families = defaultdict(list)
+    for repo in dict.fromkeys(repos):
+        families[sample_key(repo)].append(repo)
+    return [repo for batch in zip_longest(*families.values()) for repo in batch if repo is not None][:REPOS_PER_FORMAT]
+
+
+def search_ranges(report):
+    """Parameter-count strata keep large machines from receiving only globally popular small models."""
+    available = ((report or {}).get("memory") or {}).get("environment_available_bytes", {})
+    available = available.get("value") if isinstance(available, dict) else available
+    capacity = available if type(available) is int and available > 0 else 16 * 2**30
+    # Two-bit weights are only a discovery envelope; actual file bytes and cache decide admission.
+    maximum = min(600, max(8, math.ceil(capacity / 2**30 * 4)))
+    bounds = (0, 8, 32, 80, 200, 600)
+    return [f"min:{low}B,max:{min(high, maximum)}B" for low, high in zip(bounds, bounds[1:])
+            if low < maximum]
 
 
 def normalized(value):
@@ -162,7 +217,7 @@ def archive_rows(content, repos):
 
 
 def fetch_leaderboards(hub, repos):
-    """Read the small official archived dataset once; never invoke slow viewer SQL/filter."""
+    """Query a checksum-verified cached archive; unavailable scores never erase runnable models."""
     import duckdb
 
     repos = sorted(set(repos))
@@ -170,8 +225,9 @@ def fetch_leaderboards(hub, repos):
         return {}
     if any(not d.REPO.fullmatch(repo) for repo in repos):
         raise ValueError("Invalid leaderboard repo")
-    hub.check_deadline()
-    try:
+
+    def load_archive():
+        hub.check_deadline()
         info = hub.api.dataset_info("open-llm-leaderboard/contents", files_metadata=True,
                                     token=hub.token, timeout=hub.timeout())
         if not re.fullmatch(r"[a-f0-9]{40}", info.sha or ""):
@@ -181,18 +237,21 @@ def fetch_leaderboards(hub, repos):
         if (sibling is None or sibling.lfs is None or not sibling.size or sibling.size > 4 * 1024 * 1024
                 or not re.fullmatch(r"[a-f0-9]{64}", sibling.lfs.sha256 or "")):
             raise d.HubUnavailable("leaderboard_archive_metadata_invalid")
-        url = f"https://huggingface.co/datasets/open-llm-leaderboard/contents/resolve/{info.sha}/{path}"
-        content = d.download(hub, url, sibling.size)
+        content = d.download(hub, f"{LEADERBOARD}/resolve/{info.sha}/{path}", sibling.size)
         if hashlib.sha256(content).hexdigest() != sibling.lfs.sha256:
             raise d.HubUnavailable("leaderboard_archive_checksum_mismatch")
+        return info.sha, path, content
+
+    try:
+        (revision, path, content), _ = cached(_ARCHIVE_CACHE, "leaderboard", load_archive)
         rows = archive_rows(content, repos)
         result = {}
         for repo in repos:
             row = select_leaderboard_row(rows, repo)
             result[repo] = leaderboard_metrics(row, repo) if row else []
             for item in result[repo]:
-                item["url"] = f"{LEADERBOARD}/blob/{info.sha}/{path}"
-                item["comparison_group"] += "@" + info.sha
+                item["url"] = f"{LEADERBOARD}/blob/{revision}/{path}"
+                item["comparison_group"] += "@" + revision
         return result
     except (httpx2.HTTPError, OSError, ValueError, TypeError, duckdb.Error) as error:
         raise d.HubUnavailable("leaderboard_archive:" + type(error).__name__) from None
@@ -212,9 +271,9 @@ def info_figures(hub, info):
 
 
 def figures(hub, policy, repo):
-    cached = getattr(hub, "figures_by_repo", {})
-    if repo in cached:
-        return cached[repo]
+    memo = getattr(hub, "figures_by_repo", {})
+    if repo in memo:
+        return memo[repo]
     try:
         info = hub.info(repo)
         if info.gated:
@@ -226,7 +285,8 @@ def figures(hub, policy, repo):
                 return []
         if not d.REPO.fullmatch(info.id or "") or not re.fullmatch(r"[a-f0-9]{40}", info.sha or ""):
             return []
-        return info_figures(hub, info)
+        items, _ = cached(_FIGURES_CACHE, (info.id, info.sha), lambda: info_figures(hub, info))
+        return items
     except d.Excluded:
         return []
 
@@ -256,48 +316,75 @@ def purpose_scores(metrics, purpose):
     for item in metrics:
         if item["benchmark"] in WEIGHTS[purpose]:
             groups[item["source"], item["comparison_group"]][item["benchmark"]] = item["value"]
+    total = sum(WEIGHTS[purpose].values())
     return [{"value": sum(value * WEIGHTS[purpose][key] for key, value in values.items())
                        / sum(WEIGHTS[purpose][key] for key in values),
-             "source": source, "comparison_group": group, "benchmarks": sorted(values)}
+             "source": source, "comparison_group": group, "benchmarks": sorted(values),
+             "coverage": sum(WEIGHTS[purpose][key] for key in values) / total}
             for (source, group), values in groups.items()]
 
 
-def score_key(score):
+def preferred_score(options, purpose):
+    """Prefer coverage, then original-scale evidence; never cherry-pick the largest numeric score."""
+    order = {"measured": 0, "leaderboard": 1, "model_card": 2}
+    return min(options, key=lambda score: (-sum(WEIGHTS[purpose][name] for name in score["benchmarks"]),
+                                           ":normalized:" in score["comparison_group"],
+                                           order[score["source"]], score["comparison_group"]), default=None)
+
+
+def score_cohort(score):
     return score["source"], score["comparison_group"], tuple(score["benchmarks"])
 
 
 def annotate(candidates, metrics, records, purpose, priority):
+    """Order numeric scores within matching evaluations, with an explicitly uncertain capacity tie-break."""
     by_id = {record["model_id"]: record for record in records}
-    scores = {model_id: purpose_scores(items, purpose) for model_id, items in metrics.items()}
-    coverage = defaultdict(set)
-    for candidate in candidates:
-        identifier = candidate["configuration"]["model_id"]
-        for score in scores.get(identifier, []):
-            coverage[score_key(score)].add(identifier)
-    source_order = {"measured": 0, "leaderboard": 1, "model_card": 2}
-    shared = min(coverage, key=lambda key: (-len(coverage[key]), source_order[key[0]], key)) if coverage else None
-    for candidate in candidates:
-        identifier = candidate["configuration"]["model_id"]
-        candidate["source"] = "live" if by_id[identifier].get("origin") == "discovered" else "curated"
-        candidate["metrics"] = metrics.get(identifier, [])
-        if any(item["source"] == "leaderboard" for item in candidate["metrics"]):
-            candidate["reasons"].append("리더보드 수치는 원본 비양자화 base 모델의 과거 평가입니다. 이 최신 revision/양자화 파일의 실측 성능이 아닙니다.")
-        options = scores.get(identifier, [])
-        score = next((value for value in options if score_key(value) == shared), None)
-        candidate["purpose_score"] = score or (options[0] if options else None)
+    eligible = {candidate["configuration"]["model_id"] for candidate in candidates}
+    scores = {identifier: preferred_score(purpose_scores(items, purpose), purpose)
+              for identifier, items in metrics.items() if identifier in eligible}
+    cohorts = defaultdict(set)
+    for score in scores.values():
         if score is not None:
-            candidate["reasons"].append("목적 점수는 같은 출처·평가 설정·벤치마크 범위에서만 비교합니다.")
+            cohorts[score_cohort(score)].add(score["value"])
+    for candidate in candidates:
+        identifier = candidate["configuration"]["model_id"]
+        record = by_id[identifier]
+        architecture = record.get("architecture") or {}
+        repo = (record.get("hf") or {}).get("repo")
+        candidate["source"] = "live" if record.get("origin") == "discovered" else "curated"
+        candidate["model_info"] = {
+            "name": repo.split("/", 1)[-1] if repo else identifier, "repo": repo,
+            "parameters": architecture.get("parameters"), "active_parameters": architecture.get("active_parameters"),
+            "size_bytes": record.get("size_bytes", 0), "quantization": candidate["configuration"].get("quantization")}
+        candidate["metrics"] = metrics.get(identifier, [])
+        candidate["purpose_score"] = scores.get(identifier)
+        candidate["reasons"].append("서로 다른 평가군은 점수로 우열을 단정하지 않습니다. 같은 출처·평가 조건·벤치마크 "
+                                    "집합 안에서만 점수를 비교하며, 비교 불가 후보는 모델 규모·양자화 참고 순서입니다.")
+        if candidate["purpose_score"] is None:
+            candidate["reasons"].append("목적 품질 미평가: 실행 가능한 후보로 유지하지만 다른 모델보다 품질이 높거나 낮다는 뜻이 아닙니다.")
+        if any(item["source"] != "measured" for item in candidate["metrics"]):
+            candidate["reasons"].append("외부 성능 수치는 원본/base 모델의 평가일 수 있으며 이 revision·양자화 파일의 "
+                                        "실측 성능이 아닙니다. 양자화별 점수 차이는 확인되지 않았습니다.")
+        if purpose == "chat" and not any(item["benchmark"] in ("kmmlu", "global_mmlu_ko_en")
+                                           for item in candidate["metrics"]):
+            candidate["reasons"].append("한국어 품질 직접 평가가 없습니다.")
+        if candidate["configuration"]["context_length"] < 16384 and purpose == "chat":
+            candidate["reasons"].append("큰 모델·짧은 문맥 대안: 사용자 최소 문맥을 만족하지만 대화 권장 16K보다 짧습니다.")
+        if record.get("generation_defaults") is None:
+            candidate["reasons"].append("공식 샘플링 설정 미확인: 런타임 기본 프리셋을 사용합니다.")
         else:
-            candidate["reasons"].append("공통 목적 평가 수치가 없어 기존 품질 근거/추정 순위를 유지합니다.")
-        if by_id[identifier].get("generation_defaults") is None:
-            candidate["reasons"].append("공식 샘플링 설정을 확인하지 못해 런타임 기본 프리셋을 사용합니다. 모델별 최적값이라는 뜻은 아닙니다.")
-        else:
-            candidate["reasons"].append("공식 샘플링 설정을 사용합니다. 미지원·잘못된 선택 항목은 생략될 수 있으며 실측 최적화 주장은 아닙니다.")
-    if priority == "quality" and shared is not None:
+            candidate["reasons"].append("공식 샘플링 설정을 사용합니다. 실측 최적화 주장은 아닙니다.")
+    if priority == "quality":
         def rank(candidate):
             score = candidate["purpose_score"]
-            return (0, -score["value"]) if score and score_key(score) == shared else (1, 0)
-        candidates.sort(key=rank)  # stable: preserve evidence-based fallback order
+            record = by_id[candidate["configuration"]["model_id"]]
+            architecture = record.get("architecture") or {}
+            position = sum(value > score["value"] for value in cohorts[score_cohort(score)]) if score else 0
+            context = candidate["configuration"]["context_length"]
+            return (candidate["runtime"]["backend"] == "cpu", position, -architecture.get("parameters", 0),
+                    -architecture.get("bits_per_weight", 0), context < 16384,
+                    abs(context - 16384), candidate["estimated_memory_bytes"] or 0)
+        candidates.sort(key=rank)
     return candidates
 
 
@@ -306,86 +393,94 @@ def formats_for(runtimes):
     return [value for value in ("mlx", "gguf") if value in formats]
 
 
-def search_live(hub, policy, formats, purpose, fetched_at):
+def search_live(hub, policy, formats, purpose, fetched_at, *, report=None):
+    """Stratified public metadata search. Each complete artifact is useful independently of its scores."""
+    policy_key = hashlib.sha256(policy.model_dump_json().encode()).hexdigest()
     records, exclusions = [], []
-    tasks = [(model_format, sort) for model_format in formats for sort in ("trendingScore", "downloads")]
+    tasks = []
+    for model_format in formats:
+        for parameter_range in reversed(search_ranges(report)):
+            tasks.extend((model_format, sort, "", parameter_range) for sort in ("downloads", "trendingScore"))
+        tasks.extend((model_format, sort, query, None) for sort, query in
+                     (("downloads", QUERY[purpose]), ("downloads", "nvfp4"), ("downloads", "mxfp4"),
+                      ("trendingScore", ""), ("downloads", "")))
+    errors = []
+    summary = {"searched": 0, "inspected": 0, "accepted": 0, "failed": 0, "cached": 0, "truncated": False}
+
+    def listing(task):
+        model_format, sort, query, parameter_range = task
+        try:
+            rows, hit = cached(_SEARCH_CACHE, task, lambda: hub.search(
+                None, model_format, query, RANKING_SAMPLE, sort, num_parameters=parameter_range))
+            return rows, hit, None
+        except d.HubUnavailable as error:
+            return [], False, str(error) or "model_list"
+
     with ThreadPoolExecutor(d.WORKERS) as pool:
-        listed = list(pool.map(lambda task: hub.search(
-            None, task[0], QUERY[purpose], RANKING_SAMPLE, task[1]), tasks))
+        listed = list(pool.map(listing, tasks))
+    summary["cached"] = sum(hit for _, hit, _ in listed)
+    errors.extend(error for _, _, error in listed if error)
     selected = []
     for model_format in formats:
-        batches = [batch for task, batch in zip(tasks, listed) if task[0] == model_format]
+        batches = [rows for task, (rows, _, _) in zip(tasks, listed) if task[0] == model_format]
         approved = {publisher.lower() for publisher in policy.publishers[model_format]}
         repos = list(dict.fromkeys(stub.id for batch in zip_longest(*batches) for stub in batch
-                                  if stub is not None and d.REPO.fullmatch(stub.id or "")
-                                  and stub.id.split("/", 1)[0].lower() in approved))[:REPOS_PER_FORMAT]
-        selected.extend((model_format, repo) for repo in repos)
+                                   if stub is not None and d.REPO.fullmatch(stub.id or "")
+                                   and getattr(stub, "pipeline_tag", None) in (None, "text-generation", "image-text-to-text")
+                                   and stub.id.split("/", 1)[0].lower() in approved))
+        summary["searched"] += len(repos)
+        chosen = sampled(repos, model_format)
+        summary["truncated"] |= len(chosen) < len(repos)
+        selected.extend((model_format, repo) for repo in chosen)
 
     def inspect(task):
         model_format, repo = task
         try:
-            info = hub.info(repo)
-            if info.id != repo or not re.fullmatch(r"[a-f0-9]{40}", info.sha or ""):
-                raise d.Excluded("metadata_unreadable")
-            if info.gated:
-                raise d.Excluded("gated")
-            if d.license_of(info) not in policy.licenses:
-                raise d.Excluded("license_not_allowed")
-            base = d.trusted_base_repo(info, policy)
-            base_info = hub.info(base) if base and base != repo else info
-            if base_info.gated:
-                raise d.Excluded("gated")
-            if not re.fullmatch(r"[a-f0-9]{40}", base_info.sha or ""):
-                raise d.Excluded("metadata_unreadable")
-            return model_format, repo, base_info
-        except d.Excluded as error:
-            return {"repo": repo, "reason": error.reason}
+            key = (*task, policy_key)
+            outcome, hit = cached(_MODEL_CACHE, key, lambda: d.evaluate(hub, policy, model_format, repo, fetched_at))
+            if outcome.get("errors"):
+                # Completed variants remain usable, but an interrupted repo must be revisited.
+                with _CACHE_LOCK:
+                    _MODEL_CACHE.pop(key, None)
+            return outcome, hit, None
+        except d.HubUnavailable as error:
+            return {"records": [], "excluded": []}, False, f"{repo}: {error or 'metadata_timeout'}"
 
     with ThreadPoolExecutor(d.WORKERS) as pool:
-        inspected = list(pool.map(inspect, selected))
-    exclusions.extend(item for item in inspected if isinstance(item, dict))
-    eligible = [item for item in inspected if not isinstance(item, dict)]
-    base_infos = {info.id: info for _, _, info in eligible}
-    hub.leaderboard_by_repo = fetch_leaderboards(hub, base_infos)
-    with ThreadPoolExecutor(d.WORKERS) as pool:
-        base_figures = dict(zip(base_infos, pool.map(lambda info: info_figures(hub, info), base_infos.values())))
-    hub.figures_by_repo = {repo: base_figures[info.id] for _, repo, info in eligible}
-    # Figures-first: never read/hash large tokenizer files or GGUF headers for models without figures.
-    pinned = []
-    for model_format, repo, info in eligible:
-        if hub.figures_by_repo[repo]:
-            pinned.append((model_format, repo))
-        else:
-            exclusions.append({"repo": repo, "reason": "no_performance_figures"})
-    with ThreadPoolExecutor(d.WORKERS) as pool:
-        outcomes = list(pool.map(lambda task: d.evaluate(hub, policy, task[0], task[1], fetched_at), pinned))
-    for outcome in outcomes:
-        if "record" in outcome:
-            records.append(outcome["record"])
-        else:
-            exclusions.append({"repo": outcome["excluded"]["repo"], "reason": outcome["excluded"]["reason"]})
+        outcomes = list(pool.map(inspect, selected))
+    summary["inspected"] = len(selected)
+    for outcome, hit, error in outcomes:
+        summary["cached"] += int(hit)
+        if error:
+            errors.append(error)
+        errors.extend(outcome.get("errors", []))
+        records.extend(outcome["records"])
+        for excluded in outcome["excluded"]:
+            exclusions.append({"repo": excluded["repo"], "reason": excluded["reason"],
+                               "detail": excluded.get("file")})
+    summary["accepted"] = len(records)
+    summary["failed"] = len(errors)
+    hub.search_summary, hub.search_errors = summary, errors
     return records, exclusions
 
 
 def register_records(connection, records, metrics):
-    """Register only figures-backed records; keep curated identities for identical artifacts."""
+    """Register fully verified artifacts even without scores; keep curated identities for identical bytes."""
     result = {}
     for record in records:
         identifier = record["model_id"]
-        if not metrics.get(identifier):
-            continue
         existing = c.execute(connection, """SELECT model_id FROM model_revisions
             WHERE active AND checksum=:checksum ORDER BY model_id LIMIT 1""", checksum=record["checksum"]).scalar()
         if existing:
-            result.setdefault(existing, metrics[identifier])
+            result.setdefault(existing, metrics.get(identifier, []))
             continue
         same = c.execute(connection, """SELECT checksum,size_bytes,source FROM model_revisions
             WHERE model_id=:id AND revision=:rev""", id=identifier, rev=record["revision"]).first()
         if same is not None and tuple(same) != (record["checksum"], record["size_bytes"], record["source"]):
             raise ValueError("Immutable catalog metadata differs")
         if same is None:
-            c.register(connection, "models", record)
-        result[identifier] = metrics[identifier]
+            c.register(connection, "models", record, reuse_existing_artifact=True)
+        result[identifier] = metrics.get(identifier, [])
     return result
 
 
@@ -398,45 +493,86 @@ class Collection:
     state: dict
 
 
-def collect(records, runtimes, request):
-    """Collect remote data with no connection; the caller later revalidates and commits atomically."""
+def collect_figures(hub, policy, repos):
+    """Best-effort optional quality evidence; no score failure invalidates a verified model artifact."""
+    errors = []
+
+    def base_info(repo):
+        try:
+            info = hub.info(repo)
+            base = d.trusted_base_repo(info, policy)
+            info = hub.info(base) if base and base != repo else info
+            return repo, None if info.gated else info, None
+        except d.Excluded:
+            return repo, None, None
+        except d.HubUnavailable as error:
+            return repo, None, f"{repo}: {error or 'score_metadata'}"
+
+    with ThreadPoolExecutor(d.WORKERS) as pool:
+        infos = list(pool.map(base_info, repos))
+    errors.extend(error for _, _, error in infos if error)
+    bases = {info.id: info for _, info, _ in infos if info is not None}
+    try:
+        hub.leaderboard_by_repo = fetch_leaderboards(hub, bases)
+    except d.HubUnavailable as error:
+        errors.append(str(error) or "leaderboard")
+        hub.leaderboard_by_repo = {repo: [] for repo in bases}
+
+    def read_scores(info):
+        try:
+            items, _ = cached(_FIGURES_CACHE, (info.id, info.sha), lambda: info_figures(hub, info))
+            return info.id, items, None
+        except (d.HubUnavailable, d.Excluded) as error:
+            return info.id, [], f"{info.id}: {error or 'score_card'}"
+
+    with ThreadPoolExecutor(d.WORKERS) as pool:
+        result = list(pool.map(read_scores, bases.values()))
+    errors.extend(error for _, _, error in result if error)
+    by_base = {repo: items for repo, items, _ in result}
+    return {repo: by_base.get(info.id, []) if info is not None else [] for repo, info, _ in infos}, errors
+
+
+def collect(records, runtimes, request, *, report=None):
+    """Remote collection is read-only; artifact completeness, scoring and transport status are separate."""
     metrics = measured_metrics(records, os.environ.get("REC08_CPU_INPUTS"))
     formats = formats_for(runtimes)
     state = {"status": "disabled", "formats": formats, "fetched_at": None, "message": None}
-    exclusions = []
-    found = []
-    if request.get("live_search", True) and runtimes:
-        state.update(status="completed", fetched_at=d.utc_now(),
-                     message="인기·다운로드 전역 상위 표본에서 허용 게시자만 선택했습니다(정렬별 최대 80개, 형식당 최대 6개 저장소, 전체 탐색 아님).")
-        hub, policy = d.Hub(deadline_seconds=LIVE_SECONDS), d.load_policy()
-        try:
-            found, exclusions = search_live(hub, policy, formats, request.get("purpose", "chat_ko"), state["fetched_at"])
-            combined = {record["model_id"]: record for record in [*records, *found]}
-            pending = {identifier: record["hf"]["repo"] for identifier, record in combined.items()
-                       if identifier not in metrics and (record.get("hf") or {}).get("repo") is not None}
-            repos = list(dict.fromkeys(pending.values()))
-            with ThreadPoolExecutor(d.WORKERS) as pool:
-                cache = dict(zip(repos, pool.map(lambda repo: figures(hub, policy, repo), repos)))
-            remote_metrics = {identifier: cache[repo] for identifier, repo in pending.items()}
-            metrics.update(remote_metrics)
-        except d.HubUnavailable as error:
-            state.update(status="unavailable", message="HF_UNAVAILABLE: 실시간 검색 연결/시간 제한 오류"
-                         + (f" ({error})" if str(error) else "")
-                         + ". 실측 카탈로그만 사용합니다. HF_TOKEN(선택): https://huggingface.co/docs/hub/security-tokens")
-            # No remote partial figures, no catalog writes after a failed collection.
-            metrics = measured_metrics(records, os.environ.get("REC08_CPU_INPUTS"))
-            return Collection([], metrics, exclusions, state)
-        for record in found:
-            if not metrics.get(record["model_id"]):
-                exclusions.append({"model_id": record["model_id"], "repo": record["hf"]["repo"],
-                                   "reason": "no_performance_figures"})
+    if not request.get("live_search", True) or not runtimes:
+        return Collection([], metrics, [], state)
+    state["fetched_at"] = d.utc_now()
+    hub, policy = d.Hub(deadline_seconds=LIVE_SECONDS), d.load_policy()
+    try:
+        found, exclusions = search_live(hub, policy, formats, request.get("purpose", "chat"),
+                                        state["fetched_at"], report=report)
+    except d.HubUnavailable as error:
+        return Collection([], metrics, [], state | {
+            "status": "unavailable", "message": f"HF_UNAVAILABLE: {error}. 기존 카탈로그만 사용합니다."})
+    errors = list(getattr(hub, "search_errors", []))
+    combined = {record["model_id"]: record for record in [*records, *found]}
+    pending = {identifier: record["hf"]["repo"] for identifier, record in combined.items()
+               if identifier not in metrics and (record.get("hf") or {}).get("repo") is not None}
+    evidence, score_errors = collect_figures(hub, policy, list(dict.fromkeys(pending.values())))
+    errors.extend(score_errors)
+    metrics.update({identifier: evidence.get(repo, []) for identifier, repo in pending.items()})
+    summary = dict(getattr(hub, "search_summary", {}))
+    summary["failed"] = len(errors)
+    state.update(summary)
+    state["status"] = ("partial" if found or state.get("inspected") else "unavailable") if errors else "completed"
+    state["message"] = (
+        f"용도·인기·다운로드와 가용 메모리별 파라미터 구간을 검색했습니다. "
+        f"허용 게시자 저장소 {state.get('searched', 0)}개 중 {state.get('inspected', 0)}개 검사, "
+        f"완전한 모델·양자화 {len(found)}개, 캐시 {state.get('cached', 0)}건(최대 5분). "
+        f"형식당 최대 {REPOS_PER_FORMAT}개 저장소의 제한 표본이며 전체 HF 탐색은 아닙니다. "
+        "품질 수치가 없어도 실행·메모리 조건을 만족하면 후보로 유지합니다."
+        + (f" 일부 작업 {len(errors)}건 미완료: {'; '.join(dict.fromkeys(errors))[:400]}. "
+           "완전히 검증된 아티팩트만 유지하며 검색 결과가 완전하다는 뜻은 아닙니다." if errors else ""))
     return Collection(found, metrics, exclusions, state)
 
 
 def persist_collection(connection, collection):
     """Import a completed collection only inside the final revalidated recommendation transaction."""
     metrics = {identifier: list(items) for identifier, items in collection.metrics.items()}
-    if collection.state["status"] == "completed":
+    if collection.state["status"] in ("completed", "partial"):
         for identifier, items in register_records(connection, collection.found, metrics).items():
             metrics.setdefault(identifier, []).extend(item for item in items if item not in metrics[identifier])
     return metrics, list(collection.exclusions), dict(collection.state)

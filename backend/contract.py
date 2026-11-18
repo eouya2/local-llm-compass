@@ -27,6 +27,8 @@ OPERATIONS = [
     ("post", "/hosts/{host_id}/diagnostics/{diagnostic_id}/cancel", m.Empty, m.Diagnostic, 200, ["user"], "owner"),
     ("post", "/hosts/{host_id}/capabilities", m.ReportUpload, m.Report, 201, ["agent"], "host_scope"),
     ("get", "/hosts/{host_id}/capabilities/{report_id}", None, m.Report, 200, ["user"], "owner"),
+    ("get", "/hosts/{host_id}/workload-availability", None, m.WorkloadAvailability, 200, ["user"], "owner_references"),
+    ("get", "/guidebook", None, m.Guidebook, 200, ["user"], "self"),
     ("post", "/hardware-snapshots", m.SnapshotCreate, m.Snapshot, 201, ["user"], "server_owner"),
     ("get", "/hardware-snapshots/{snapshot_id}", None, m.Snapshot, 200, ["user"], "owner"),
     ("get", "/models", None, list[m.ModelRecord], 200, ["user"], "catalog"),
@@ -185,9 +187,8 @@ def openapi_contract():
     schemas["LeaseModel"]["allOf"] = [{
         "if": {"properties": {"format": {"enum": ["mlx", "safetensors-snapshot"]}}},
         "then": {"required": ["files"], "properties": {
-            "files": {"type": "array", "minItems": 1, "maxItems": 64,
+            "files": {"type": "array", "minItems": 1, "maxItems": m.MAX_MODEL_FILES,
                       "items": {"$ref": "#/components/schemas/LeaseModelFile"}}}},
-        "else": {"properties": {"files": {"type": "null"}}},
     }]
     schemas["LeaseRuntime"]["allOf"] = [{
         "if": {"properties": {"name": {"const": "pytorch"}}},
@@ -258,12 +259,15 @@ def openapi_contract():
                                   "/agent/install-exchange"}
         is_job_control = suffix.startswith("/jobs") or suffix == "/runners/{runner_id}/jobs/claim"
         is_discovery = suffix.startswith(DISCOVERY)
+        is_readonly_help = suffix == "/guidebook" or suffix.endswith("/workload-availability")
         implemented = (is_catalog or is_capability or is_lifecycle or is_job_control or is_discovery
-                       or suffix.startswith("/recommendations"))
+                       or is_readonly_help or suffix.startswith("/recommendations"))
         response_schema = ({"type": "string", "format": "binary"} if response is bytes else
                            {"type": "array", "items": {"$ref": "#/components/schemas/" + response.__args__[0].__name__}}
                            if getattr(response, "__origin__", None) is list else {"$ref": "#/components/schemas/" + response.__name__})
-        if is_lifecycle:
+        if is_readonly_help:
+            success_description = "Read-only response; no recommendation snapshot, job, consent or download is created"
+        elif is_lifecycle:
             success_description = "Runner lifecycle response; requires the configured lifecycle policy or a verified identity as applicable"
         elif implemented:
             success_description = "Persisted response after trusted identity verification"
@@ -291,6 +295,9 @@ def openapi_contract():
                      "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
                      "responses": responses, "parameters": []}
         operation["x-required-permissions"] = ["catalog:write"] if ownership == "catalog_write" else []
+        if suffix.endswith("/workload-availability"):
+            operation["parameters"].append({"name": "report_id", "in": "query", "required": True,
+                "schema": {"type": "string", "pattern": m.ID.__metadata__[0].pattern}})
         if method == "post" and suffix.endswith("/capabilities"):
             operation["parameters"].append({"name": "response", "in": "query",
                                             "schema": {"type": "string", "const": "receipt"}})

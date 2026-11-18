@@ -15,6 +15,8 @@ BE-05는 고정 M1 fixture/계약으로 병렬 개발할 수 있지만 HW-03 연
 | POST | `/hosts/{host_id}/diagnostics/{diagnostic_id}/cancel` | 소유 user |
 | POST | `/hosts/{host_id}/capabilities` | 해당 host agent |
 | GET | `/hosts/{host_id}/capabilities/{report_id}` | 소유 user |
+| GET | `/hosts/{host_id}/workload-availability?report_id=...` | 소유 user; 최신·신선 관측의 학습 가용성·연결·도구 지원 사실만 조회 |
+| GET | `/guidebook` | 인증 user; 모델·진단 없이 한국어 안내서 조회 |
 | POST | `/installation-plans` | 해당 host agent |
 | GET | `/installation-plans/{plan_id}` | 소유 user |
 | POST | `/installation-plans/{plan_id}/consents` | 소유 user |
@@ -58,6 +60,12 @@ Agent는 업로드에 `?response=receipt`를 붙여 보고서 본문 없이 ID�
 created_at 최대 age 600초/future skew 60초는 CONTRACT.md의 잠정값이다.
 정상 credential+HTTPS 경계가 전제이며 별도 메시지 서명의 필요 여부/서명 대상 bytes/nonce/키 수명은 미합의다.
 이 구현을 서명 검증 완료라고 표시하지 않는다. 인증·서명 정책 합의와 실제 HW 연결 전 제품 업로드를 활성화하지 않는다.
+
+### 작업 가용성과 로컬 도구 지원
+
+`workload_availability.py`의 조회는 추천과 같은 소유 host/report 결합·최신 보고서·600초 신선도/60초 미래 허용 검사를 재사용한다. 기본 예제 데이터의 활성·실제 제공 revision, 현재 활성 모델, 고정 런타임, 동일 measured-only 학습 선택기·출력 검증으로 LoRA/QLoRA를 각각 판단한다. 관측 부족·현재 런타임 미지원·미실측·실측 메모리 부족을 구별하며 하드웨어의 본질적 불가능으로 단정하지 않는다. 추천 snapshot, 실행 상태, 동의, live HF 요청은 만들지 않는다. 응답 필드와 제외 reason은 [RECOMMENDATIONS.md](RECOMMENDATIONS.md#실행-전-작업-가용성-읽기-전용)에 있다.
+
+`local_agent.connected`는 `/hosts`의 heartbeat 및 유효 access credential 판정과 동일하다. `model_chat`는 연결 상태와 적용 가능한 추론 런타임 유무이지 모델의 현재 로드 여부가 아니다. 현재 에이전트는 모델 실행·진단용이다. LLM이 로컬 파일을 읽거나 명령을 실행하는 도구 루프는 없으며 API의 `local_tools:false`는 이 한계를 명시한다. 안내서 조회는 진단·모델 실행 없이 가능하다.
 
 ## 계획·동의
 

@@ -1,4 +1,7 @@
 """Proposed wire models. No persistence or token issuer is implemented here."""
+import hashlib
+import json
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_serializer, model_validator
@@ -13,6 +16,8 @@ JOB_FAILURE_PATTERN = r"^[A-Z][A-Z0-9_]{0,63}$"
 Workload = Literal["inference", "lora", "qlora"]
 Role = Literal["user", "agent", "worker"]
 RuntimeBackend = Literal["cpu", "metal", "cuda", "vulkan", "mlx"]
+MAX_MODEL_BYTES = 256 * 1024 ** 3
+MAX_MODEL_FILES = 512
 
 
 class Contract(BaseModel):
@@ -245,6 +250,32 @@ class LeaseModelFile(Contract):
     size_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
 
 
+def validate_model_files(model):
+    """Bind a sorted complete file set to its pinned tree, aggregate size and manifest digest."""
+    files = [item.model_dump() for item in model.files]
+    match = re.fullmatch(r"https://huggingface\.co/([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)"
+                        r"/tree/([a-f0-9]{40}(?:[a-f0-9]{24})?)", model.source)
+    if (match is None or match[2] != model.revision
+            or [item["path"] for item in files] != sorted({item["path"] for item in files})
+            or len({item["path"].casefold() for item in files}) != len(files)
+            or sum(item["size_bytes"] for item in files) != model.size_bytes
+            or any(item["source"] != f"https://huggingface.co/{match[1]}/resolve/{model.revision}/{item['path']}"
+                   for item in files)):
+        raise ValueError("model files must bind their pinned tree, sorted paths and aggregate size")
+    entry = {"repo": match[1], "revision": model.revision,
+             "files": [{key: item[key] for key in ("path", "checksum", "size_bytes")} for item in files]}
+    checksum = "sha256:" + hashlib.sha256(
+        json.dumps(entry, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    if checksum != model.checksum:
+        raise ValueError("model manifest checksum mismatch")
+    if model.format == "gguf":
+        parts = [re.fullmatch(r"(.+)-([0-9]{5})-of-([0-9]{5})\.gguf", item["path"]) for item in files]
+        if (not all(parts) or len(files) < 2
+                or any(part[1] != parts[0][1] or int(part[3]) != len(files)
+                       or int(part[2]) != index for index, part in enumerate(parts, 1))):
+            raise ValueError("GGUF manifest must contain one complete consistent split set")
+
+
 class Architecture(Contract):
     """Read from the model's own files: GGUF header (general.architecture, <arch>.block_count,
     .attention.head_count_kv, .attention.key_length or embedding_length/head_count, .context_length) or
@@ -258,6 +289,25 @@ class Architecture(Contract):
     context_length: Annotated[int, Field(ge=1, le=2**31 - 1)] = Field(description="Native context of the file")
     bits_per_weight: Annotated[float, Field(gt=0, le=64, allow_inf_nan=False)] = Field(
         description="size_bytes * 8 / parameters, 4 decimals")
+    active_parameters: Annotated[int, Field(ge=1, le=2**53)] | None = Field(
+        default=None, description="MoE only: parameters one token runs through (non-expert tensors + routed "
+                                  "experts x experts_used / experts). Null for a dense model")
+    attention_layers: Annotated[int, Field(ge=0, le=100000)] | None = None
+    recurrent_state_bytes: Annotated[int, Field(ge=0)] | None = None
+    cache_type: Literal["attention", "hybrid", "unknown"] = "attention"
+    is_moe: bool = False
+    tensor_types: Annotated[list[Annotated[int, Field(ge=0, le=43)]], Field(max_length=44)] = Field(
+        default_factory=list, description="GGUF tensor types observed across all shards; empty for MLX")
+
+    @model_validator(mode="after")
+    def active_within_total(self):
+        if self.active_parameters is not None and self.active_parameters >= self.parameters:
+            raise ValueError("active_parameters must be below parameters")
+        if self.attention_layers is not None and self.attention_layers > self.layers:
+            raise ValueError("attention_layers must not exceed layers")
+        if self.tensor_types != sorted(set(self.tensor_types)):
+            raise ValueError("tensor_types must be sorted and unique")
+        return self
 
 
 class GenerationDefaults(Contract):
@@ -297,7 +347,7 @@ class Model(Contract):
     revision: Revision
     format: Text
     quantization: Text | None
-    size_bytes: Annotated[Bytes, Field(le=9223372036854775807)]
+    size_bytes: Annotated[Bytes, Field(le=MAX_MODEL_BYTES)]
     license: Text
     gated: bool
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
@@ -308,8 +358,8 @@ class Model(Contract):
         default="curated", description="discovered = imported from a Hugging Face model discovery")
     architecture: Architecture | None = None
     hf: HFSource | None = None
-    files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=64)] | None = Field(
-        default=None, description="Discovered MLX snapshots only; curated snapshots use pinned manifests")
+    files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=MAX_MODEL_FILES)] | None = Field(
+        default=None, description="Pinned discovered snapshot or complete split GGUF manifest")
     generation_defaults: GenerationDefaults | None = Field(
         default=None, description="The model's own sampling recommendation (chat sessions use it)")
 
@@ -317,11 +367,10 @@ class Model(Contract):
     def discovered_binding(self):
         if self.origin == "discovered" and (self.hf is None or self.architecture is None):
             raise ValueError("a discovered model records its Hugging Face source and architecture")
-        if self.files is not None and (
-                self.format != "mlx" or self.origin != "discovered"
-                or sum(item.size_bytes for item in self.files) != self.size_bytes
-                or [item.path for item in self.files] != sorted({item.path for item in self.files})):
-            raise ValueError("only a discovered MLX model carries its sorted file list")
+        if self.files is not None:
+            if self.format not in {"mlx", "gguf", "safetensors-snapshot"}:
+                raise ValueError("unsupported manifest model format")
+            validate_model_files(self)
         return self
 
 
@@ -367,6 +416,8 @@ class Discovery(Contract):
     publishers: list[Annotated[str, StringConstraints(min_length=1, max_length=96)]]
     found: list[DiscoveredModel]
     excluded: list[DiscoveryExclusion]
+    status: Literal["completed", "partial"]
+    errors: list[Annotated[str, StringConstraints(min_length=1, max_length=512)]] = Field(max_length=32)
     fetched_at: str = Field(json_schema_extra={"format": "date-time"})
 
 
@@ -390,7 +441,7 @@ class RecommendationCreate(Contract):
     snapshot_id: ID | None = None
     workload: Workload
     priority: Literal["quality", "speed", "memory"]
-    purpose: Literal["chat_ko", "chat", "coding", "reasoning", "docs"] = "chat_ko"
+    purpose: Literal["chat", "coding", "reasoning", "docs"] = "chat"
     live_search: bool = True
     dataset: Dataset | None = None
     min_context_tokens: Annotated[int, Field(gt=0, le=2**31 - 1)] | None = None
@@ -405,6 +456,56 @@ class RecommendationCreate(Contract):
         elif self.host_id is None or self.report_id is None:
             raise ValueError("host_id and report_id or snapshot_id required")
         return self
+
+
+class HistoricalRecommendationInput(RecommendationCreate):
+    """Read immutable snapshots without treating retired purposes as new creation inputs."""
+    purpose: Literal["chat_ko", "chat", "coding", "reasoning", "docs"] = "chat_ko"
+
+
+class WorkloadSupport(Contract):
+    available: bool
+    reason: Text | None
+    detail: Text
+    candidate_count: Annotated[int, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def availability_matches_candidates(self):
+        if self.available != (self.candidate_count > 0) or self.available != (self.reason is None):
+            raise ValueError("available workloads require selected candidates and no exclusion reason")
+        return self
+
+
+class TrainingAvailability(Contract):
+    lora: WorkloadSupport
+    qlora: WorkloadSupport
+
+
+class LocalAgentAvailability(Contract):
+    connected: bool
+    model_chat: bool
+    local_tools: Literal[False] = False
+    detail: Text
+
+
+class WorkloadAvailability(Contract):
+    host_id: ID
+    report_id: ID
+    dataset: Dataset | None
+    training: TrainingAvailability
+    local_agent: LocalAgentAvailability
+
+
+class GuideChapter(Contract):
+    chapter_id: ID
+    title: Text
+    markdown: str
+
+
+class Guidebook(Contract):
+    schema_version: Literal["guidebook-v1"]
+    title: Text
+    chapters: Annotated[list[GuideChapter], Field(min_length=1)]
 
 
 class Configuration(Contract):
@@ -493,6 +594,7 @@ class PurposeScore(Contract):
     source: Literal["measured", "leaderboard", "model_card"]
     comparison_group: Text
     benchmarks: list[Text]
+    coverage: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)] = 0.0
 
 
 class RecommendationExclusion(Contract):
@@ -504,10 +606,25 @@ class RecommendationExclusion(Contract):
 
 
 class LiveSearchStatus(Contract):
-    status: Literal["completed", "disabled", "unavailable"] = "disabled"
+    status: Literal["completed", "partial", "disabled", "unavailable"] = "disabled"
     formats: list[Literal["mlx", "gguf"]] = Field(default_factory=list)
     fetched_at: str | None = None
     message: str | None = None
+    searched: Annotated[int, Field(ge=0)] = 0
+    inspected: Annotated[int, Field(ge=0)] = 0
+    accepted: Annotated[int, Field(ge=0)] = 0
+    failed: Annotated[int, Field(ge=0)] = 0
+    cached: Annotated[int, Field(ge=0)] = 0
+    truncated: bool = False
+
+
+class CandidateModelInfo(Contract):
+    name: Text
+    repo: HFRepo | None = None
+    parameters: Annotated[int, Field(ge=1, le=2**53)] | None = None
+    active_parameters: Annotated[int, Field(ge=1, le=2**53)] | None = None
+    size_bytes: Annotated[Bytes, Field(le=MAX_MODEL_BYTES)]
+    quantization: Text | None = None
 
 
 class Candidate(Contract):
@@ -519,6 +636,7 @@ class Candidate(Contract):
     execution_validation: Literal["PASSED", "FAILED", "NOT_TESTED"]
     runtime: CandidateRuntime
     source: Literal["curated", "live"] = "curated"
+    model_info: CandidateModelInfo | None = None
     metrics: list[PerformanceMetric] = Field(default_factory=list)
     purpose_score: PurposeScore | None = None
     speculative: CandidateSpeculative | None = Field(
@@ -544,7 +662,7 @@ class Candidate(Contract):
 
 class Recommendation(Contract):
     recommendation_id: ID
-    input: RecommendationCreate
+    input: HistoricalRecommendationInput
     status: Literal["ready", "needs_information", "no_candidates"]
     missing_fields: list[Text]
     candidates: list[Candidate]
@@ -960,30 +1078,28 @@ class LeaseRuntime(Contract):
 class LeaseModel(Contract):
     """The immutable catalog revision referenced by the job configuration.
 
-    gguf: one file at `source`. mlx and safetensors-snapshot: `files` lists every snapshot file;
-    `checksum` is its canonical manifest digest. GGUF leases carry no `files` key.
+    Single GGUF: file source/checksum. Split GGUF and snapshots: a pinned tree source and
+    complete ``files`` bound to the canonical manifest digest.
     """
     model_id: ID
     revision: Revision
     source: Annotated[str, StringConstraints(pattern=r"^https://[^\s]+$")]
     checksum: Digest
-    size_bytes: Annotated[Bytes, Field(le=2**63 - 1)]
+    size_bytes: Annotated[Bytes, Field(le=MAX_MODEL_BYTES)]
     format: Literal["gguf", "mlx", "safetensors-snapshot"]
     license: Text
     gated: Literal[False]
-    files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=64)] | None = Field(
-        default=None, description="Required for snapshot formats; absent for gguf")
+    files: Annotated[list[LeaseModelFile], Field(min_length=1, max_length=MAX_MODEL_FILES)] | None = Field(
+        default=None, description="Required for snapshots and split GGUF; absent for single GGUF")
     generation_defaults: GenerationDefaults | None = Field(
         default=None, description="The model's own sampling recommendation; chat sessions use it when present")
 
     @model_validator(mode="after")
     def files_binding(self):
-        if (self.format != "gguf") != (self.files is not None):
-            raise ValueError("snapshot models and only snapshot models carry a file list")
-        if self.files is not None and (
-                sum(item.size_bytes for item in self.files) != self.size_bytes
-                or len({item.path for item in self.files}) != len(self.files)):
-            raise ValueError("snapshot file list does not add up to the model")
+        if self.format != "gguf" and self.files is None:
+            raise ValueError("snapshot models require a file list")
+        if self.files is not None:
+            validate_model_files(self)
         return self
 
     @model_serializer(mode="wrap")

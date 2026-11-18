@@ -193,18 +193,10 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
         except (OSError, ValueError):
             raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
         records = active_models(connection)
-        for record in records:
-            if not metrics.get(record["model_id"]):
-                exclusions.append({"model_id": record["model_id"], "repo": (record.get("hf") or {}).get("repo"),
-                                   "reason": "no_performance_figures"})
     effective = value | {"dataset_revision": (value.get("dataset") or {}).get("revision")}
     if preview:
         effective["report_id"] = report["report_id"]
-    if value["workload"] == "inference":
-        effective["performance_model_ids"] = list(metrics)
-    chat = value.get("purpose", "chat_ko") in {"chat", "chat_ko"} and value["workload"] == "inference"
-    if chat:
-        effective["min_context_tokens"] = max(value["min_context_tokens"] or 1, 16384)
+    chat = value.get("purpose", "chat") == "chat" and value["workload"] == "inference"
     catalog_revision = hashlib.sha256(c.canonical(records)).hexdigest()
     algorithm_revision = PRECHECK_REVISION
     # Runtimes were selected before live discovery to choose executable formats (Apple MLX first).
@@ -216,37 +208,68 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
     candidates = []
     if missing:
         status = "needs_information"
-    elif not runtimes or not records or (value["workload"] == "inference" and not metrics):
+    elif not runtimes or not records:
         status = "no_candidates"
     else:
         run, algorithm_revision = recommendation_engine()
         # The engine owns candidate construction, memory policy and ranking. Training requests
         # retain the dataset revision and are matched only against measured training options.
-        thresholds = [effective["min_context_tokens"]]
-        if chat and (value["min_context_tokens"] or 1) < 16384:
-            thresholds += [max(value["min_context_tokens"] or 1, 8192), value["min_context_tokens"] or 2048]
-        for threshold in dict.fromkeys(thresholds):
-            effective["min_context_tokens"] = threshold
-            decision = run(request=effective, report=hardware, models=records, runtimes=runtimes,
-                           catalog_revision=catalog_revision, algorithm_revision=algorithm_revision,
-                           evidence_as_of=datetime.now(timezone.utc).date())
-            status, missing, candidates = validate_decision(
-                decision, effective, hardware, records, runtimes, catalog_revision, algorithm_revision)
-            if status != "no_candidates":
-                break
+        decision = run(request=effective, report=hardware, models=records, runtimes=runtimes,
+                       catalog_revision=catalog_revision, algorithm_revision=algorithm_revision,
+                       evidence_as_of=datetime.now(timezone.utc).date())
+        status, missing, candidates = validate_decision(
+            decision, effective, hardware, records, runtimes, catalog_revision, algorithm_revision)
+        unknown_memory = {item["model_id"] for target in (decision.get("rec08") or {}).get("targets", [])
+                          for item in target.get("estimate_unknown", [])}
+        for record in records:
+            if record["model_id"] in unknown_memory:
+                exclusions.append({"model_id": record["model_id"], "repo": (record.get("hf") or {}).get("repo"),
+                                   "reason": "memory_estimate_unknown",
+                                   "detail": "캐시 구조·상태 크기 근거가 없어 메모리 적합성을 추정하지 않았습니다."})
+        by_model = {record["model_id"]: record for record in records}
+        memory_notes = 0
+        for target in (decision.get("rec08") or {}).get("targets", []):
+            exclusions.extend(target.get("runtime_exclusions", []))
+            if value["workload"] != "inference":
+                continue
+            grouped = {}
+            for row in (target.get("trace") or {}).get("candidates", []):
+                identifier = (row.get("configuration", {}).get("model") or {}).get("model_id")
+                if identifier and "context_below_minimum" not in row["rules"]:
+                    grouped.setdefault(identifier, []).append(row)
+            for identifier, rows in grouped.items():
+                if not all("memory_exceeds_budget" in row["rules"] for row in rows):
+                    continue
+                detail = "검사한 최소 문맥 충족 설정의 메모리 근거가 장치 예산을 초과합니다."
+                required = [(row.get("calculator") or {}).get("selection_memory_bytes") for row in rows]
+                required = [amount for amount in required if type(amount) is int and amount > 0]
+                request_info = target.get("request") or {}
+                if required and type(request_info.get("available_bytes")) is int:
+                    budget = max(0, request_info["available_bytes"] - request_info["reserved_bytes"])
+                    limit = request_info.get("addressable_memory_limit_bytes")
+                    if limit is not None:
+                        budget = min(budget, limit)
+                    detail += f" 최소 {min(required) / 2**30:.1f} GiB > 예산 {budget / 2**30:.1f} GiB."
+                detail += " 미실측 추정에 따른 제외는 실제 실행 불가를 확정하지 않습니다."
+                repo = (by_model.get(identifier, {}).get("hf") or {}).get("repo")
+                exclusions.append({"model_id": identifier, "repo": repo, "reason": "insufficient_resources",
+                                   "backend": target["backend"], "detail": detail})
+                if memory_notes < 5:
+                    notices.append(f"미선택: {repo or identifier} ({target['backend']}) · {detail}")
+                    memory_notes += 1
         if value["workload"] == "inference":
-            candidates = live.annotate(candidates, metrics, records, value.get("purpose", "chat_ko"), value["priority"])
+            candidates = live.annotate(candidates, metrics, records, value.get("purpose", "chat"), value["priority"])
             decision["purpose_ranking"] = {
-                "purpose": value.get("purpose", "chat_ko"),
+                "purpose": value.get("purpose", "chat"),
                 "candidate_ids": [candidate["candidate_id"] for candidate in candidates],
-                "comparison": "same_source_setup_and_benchmark_coverage_only",
+                "comparison": "matched_setup_partial_order_capacity_tiebreak",
             }
         if chat and candidates:
             context = min(candidate["configuration"]["context_length"] for candidate in candidates)
             if context < 8192:
-                notices.append("대화 권장 문맥 8,192 토큰도 확보하지 못했습니다. 짧은 대화만 가능하며 긴 대화는 지원하지 않습니다.")
+                notices.append("일부 대안은 권장 문맥 8,192보다 짧습니다. 해당 설정은 짧은 대화용이며 긴 대화에는 더 긴 문맥 후보를 선택하세요.")
             elif context < 16384:
-                notices.append("자원/모델 한계로 권장 문맥 16,384 대신 8,192 토큰 이상을 사용합니다.")
+                notices.append("일부 대안은 권장 문맥 16,384보다 짧은 8,192 토큰 이상입니다. 모델 크기와 문맥의 절충안입니다.")
     if value["workload"] != "inference" and not missing:
         for target in (decision or {}).get("rec08", {}).get("targets", []):
             reason = target.get("reason")
@@ -333,7 +356,8 @@ def create(request: Request, actor: c.Actor, value: Payload):
         report_snapshot, catalog_snapshot = c.canonical(report), c.canonical(records)
     try:
         hardware = None if snapshots.missing_fields(report) else snapshots.engine_view(report)
-        collection = live.collect(records, select_runtimes(hardware, value["workload"]), value) if hardware is not None else None
+        collection = live.collect(records, select_runtimes(hardware, value["workload"]), value,
+                                  report=hardware) if hardware is not None else None
     except (OSError, ValueError):
         raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
 

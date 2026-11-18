@@ -23,6 +23,7 @@ license는 non-empty 식별자와 출처를 보존하며 법적 적합성이나 
 
 동일 ID/revision의 동일 metadata 재등록은 현재 레코드를 반환하고 다른 metadata는 409다.
 기존 비활성 revision을 재활성화하지 않는다. 목록은 active만 반환하고 정확한 revision 조회와 과거 FK는 보존한다.
+HF 발견 가져오기와 자동 추천 등록이 경합하면 모델 잠금 획득 후 동일 ID·revision의 checksum·크기·고정 source가 일치하는 기존 레코드를 재사용한다. 먼저 저장된 metadata와 비활성 상태는 그대로 유지한다. 파일 식별값이 다른 경우와 직접 등록 API의 전체 metadata 불일치 정책은 완화하지 않는다.
 추천/새 작업에서 이 목록 또는 동일한 활성 검사를 사용해야 하며 실제 추천 API 연결은 REC-06/07/BE-04 후속 검증이다.
 licenses.source는 첫 등록 metadata의 출처를 보존한다. 별도의 license 원문 URL/검증 서명 필드는 현재 DTO에 없으며 임의로 만들지 않았다.
 

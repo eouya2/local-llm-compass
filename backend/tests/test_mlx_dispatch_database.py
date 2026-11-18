@@ -5,6 +5,7 @@ Hardware observations and evidence options are test inputs; the MLX catalog reco
 the pinned demo record and vendored mlx-model-manifests entry (the tokenizer-mismatch target is a synthetic
 record from synthetic_models). Nothing is installed or executed.
 """
+from copy import deepcopy
 import json
 
 import pytest
@@ -127,10 +128,11 @@ def test_mlx_candidate_leases_the_wheel_runtime_and_the_manifest_files(api):
     assert model_manifests.digest(manifest | {"files": lease["model"]["files"]}) == lease["model"]["checksum"]
     assert lease["job"]["configuration"]["backend"] == "mlx"
     # The plan digest covers the wheel closure and every model file.
-    digest_input = {key: value for key, value in plan.items() if key not in ("digest", "plan_id", "expires_at")}
+    digest_input = deepcopy({key: value for key, value in plan.items() if key not in ("digest", "plan_id", "expires_at")})
     digest_input["changes"][1]["model"]["files"][0]["checksum"] = "sha256:" + "0" * 64
-    assert plan_digest(digest_input) != plan["digest"]
-    digest_input = {key: value for key, value in plan.items() if key not in ("digest", "plan_id", "expires_at")}
+    with pytest.raises(ValueError):
+        plan_digest(digest_input)  # changing a file without its aggregate digest is invalid before consent
+    digest_input = deepcopy({key: value for key, value in plan.items() if key not in ("digest", "plan_id", "expires_at")})
     digest_input["changes"][0]["runtime"]["extra_artifacts"] = []
     assert plan_digest(digest_input) != plan["digest"]
 

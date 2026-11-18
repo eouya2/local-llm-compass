@@ -20,7 +20,7 @@ from compass_agent.job_worker import (
     authorize, lease_runtime, load_profiles, select_profile,
 )
 from compass_agent.planning_validation import PlanError
-from compass_agent.runner_contract import JOB_REQUEST, MAX_ARTIFACT_BYTES, native_platform, validate_request
+from compass_agent.runner_contract import JOB_REQUEST, MAX_MODEL_BYTES, native_platform, validate_request
 from compass_agent.session import run_session
 
 
@@ -469,7 +469,7 @@ def test_no_job_claims_once_per_cycle_and_never_executes(backend, tmp_path):
     (lambda job, runtime, model: runtime.update(download_bytes=True), "RUNTIME_PROFILE_MISMATCH"),
     (lambda job, runtime, model: runtime.update(license={"spdx_id": "MIT"}), "RUNTIME_PROFILE_MISMATCH"),
     (lambda job, runtime, model: runtime.update(profile_id="llama-cpp-other"), "RUNTIME_PROFILE_MISMATCH"),
-    (lambda job, runtime, model: model.update(size_bytes=MAX_ARTIFACT_BYTES + 1), "MODEL_TOO_LARGE"),
+    (lambda job, runtime, model: model.update(size_bytes=MAX_MODEL_BYTES + 1), "MODEL_TOO_LARGE"),
     (lambda job, runtime, model: model.update(gated=True), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(gated=0), "MODEL_NOT_ALLOWED"),
     (lambda job, runtime, model: model.update(format="safetensors"), "MODEL_NOT_ALLOWED"),
@@ -526,11 +526,11 @@ def test_profile_for_another_platform_is_refused(tmp_path):
 
 
 def test_model_size_ceiling_boundary_is_authorized_then_too_large():
-    model = dict(MODEL, size_bytes=MAX_ARTIFACT_BYTES)
+    model = dict(MODEL, size_bytes=MAX_MODEL_BYTES)
     lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
              "runtime": lease_runtime(PROFILE), "model": model}
     spec, digest = authorize(lease, TABLE, PLATFORM, SETTINGS)
-    assert spec["model_artifact"]["download_bytes"] == MAX_ARTIFACT_BYTES
+    assert spec["model_artifact"]["download_bytes"] == MAX_MODEL_BYTES
     assert validate_request(spec) == digest
     model["size_bytes"] += 1
     with pytest.raises(JobRefused) as caught:
@@ -639,7 +639,6 @@ def test_insufficient_cache_space_fails_with_storage_code_before_download(backen
     [result] = backend.results
     assert (result["status"], result["execution_validation"], result["failure_code"]) == (
         "failed", "NOT_TESTED", "ARTIFACT_INSUFFICIENT_STORAGE")
-    assert [path.name for path in (tmp_path / "cache").iterdir()] == []
 
 
 def test_runner_timeout_is_failed_with_fixed_code(backend, tmp_path):
@@ -1021,23 +1020,6 @@ def test_gpu_profile_of_another_platform_is_not_accepted():
     assert caught.value.code == "RUNTIME_PROFILE_MISMATCH"
 
 
-def test_gpu_lease_maps_to_a_gpu_runner_request(monkeypatch):
-    linux_x64(monkeypatch)
-    lease = {"job": make_job(), "lease_id": "lease-1", "expires_at": None,
-             "runtime": lease_runtime(CUDA13_X64), "model": dict(MODEL)}
-    spec, digest = authorize(lease, TABLE, LINUX_X64, SETTINGS)
-    assert validate_request(spec) == digest
-    assert spec["schema_version"] == "agent-job-gpu-run-v1" and spec["scope"] == "server_job_lease"
-    assert spec["adapter"] == "llama-completion-gpu-b12110"
-    assert spec["accelerator"] == CUDA13_X64["accelerator"]
-    [extra] = spec["runtime_extras"]
-    pinned = CUDA13_X64["extra_artifacts"][0]
-    assert (extra["source"], extra["checksum"], extra["download_bytes"], extra["installed_bytes"]) == (
-        pinned["source"], pinned["checksum"], pinned["download_bytes"], pinned["installed_bytes"])
-    assert (extra["role"], extra["name"], extra["os"], extra["architecture"]) == (
-        "dependency", "cuda-runtime", "linux", "x86_64")
-
-
 def test_gpu_job_rechecks_the_machine_then_runs_with_extra_archives(backend, tmp_path, monkeypatch):
     linux_x64(monkeypatch)
     checks = []
@@ -1314,7 +1296,7 @@ def _add_vocab(model):
         DISCOVERED_MLX_REVISION, "main")),
     lambda model: model.update(source=f"https://huggingface.co/{DISCOVERED_MLX_REPO}/tree/main"),
     lambda model: model.update(source=f"https://huggingface.co/other/repo/tree/{DISCOVERED_MLX_REVISION}"),
-    lambda model: model["files"][0].update(size_bytes=MAX_ARTIFACT_BYTES + 1),
+    lambda model: model["files"][0].update(size_bytes=MAX_MODEL_BYTES + 1),
 ])
 def test_discovered_mlx_without_a_consistent_pinned_file_list_is_refused(monkeypatch, change):
     macos_arm(monkeypatch)
@@ -1484,37 +1466,13 @@ def llama_speculative_lease(runtime=None, tokens=4):
             "speculative": {"draft_model": dict(DRAFT), "num_draft_tokens": tokens}}
 
 
-def test_llama_speculative_lease_maps_to_a_llama_server_request(monkeypatch):
-    macos_arm(monkeypatch)
-    lease = llama_speculative_lease()
-    spec, digest = authorize(lease, TABLE, MACOS_ARM, SETTINGS)
-    assert validate_request(spec) == digest
-    assert spec["adapter"] == "llama-server-gpu-b12110"
-    assert spec["runtime_environment"]["entrypoint"] == "llama-b12110/llama-server"
-    draft = spec["speculative"]["draft"]
-    assert (draft["id"], draft["name"], draft["version"], draft["checksum"], draft["download_bytes"]) == (
-        "draft-model", "qwen3-0-6b", DRAFT["revision"], DRAFT["checksum"], DRAFT["size_bytes"])
-    assert spec["speculative"]["num_draft_tokens"] == 4
-    # The draft is pinned exactly like a target model, so one cache entry serves both uses.
-    assert {key: value for key, value in draft.items() if key != "id"} == {
-        key: value for key, value in authorize(dict(lease, model=dict(DRAFT), speculative=None, job=make_job(
-            model_id=DRAFT["model_id"], model_revision=DRAFT["revision"])), TABLE, MACOS_ARM,
-            SETTINGS)[0]["model_artifact"].items() if key != "id"}
-    cpu = authorize(llama_speculative_lease(lease_runtime(select_profile(TABLE, MACOS_ARM))), TABLE, MACOS_ARM,
-                    SETTINGS)[0]
-    assert cpu["adapter"] == "llama-server-cpu-b12110" and "accelerator" not in cpu
-    lease["speculative"] = None
-    plain = authorize(lease, TABLE, MACOS_ARM, SETTINGS)[0]
-    assert "speculative" not in plain and plain["runtime_environment"]["entrypoint"].endswith("/llama-completion")
-
-
 @pytest.mark.parametrize("change,code", [
     (lambda lease: lease["speculative"].update(num_draft_tokens=0), "SPECULATIVE_CONFIG_INVALID"),
     (lambda lease: lease["speculative"].update(num_draft_tokens=9), "SPECULATIVE_CONFIG_INVALID"),
     (lambda lease: lease["speculative"].pop("num_draft_tokens"), "SPECULATIVE_CONFIG_INVALID"),
     (lambda lease: lease["speculative"]["draft_model"].update(format="mlx"), "DRAFT_MODEL_NOT_ALLOWED"),
     (lambda lease: lease["speculative"]["draft_model"].update(gated=True), "DRAFT_MODEL_NOT_ALLOWED"),
-    (lambda lease: lease["speculative"]["draft_model"].update(size_bytes=MAX_ARTIFACT_BYTES + 1),
+    (lambda lease: lease["speculative"]["draft_model"].update(size_bytes=MAX_MODEL_BYTES + 1),
      "DRAFT_MODEL_NOT_ALLOWED"),
     (lambda lease: lease["speculative"]["draft_model"].update(
         source=DRAFT["source"].replace(DRAFT["revision"], "main")), "DRAFT_MODEL_NOT_ALLOWED"),

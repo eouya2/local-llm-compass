@@ -31,9 +31,12 @@ from .artifact_files import (
 from .artifact_io import CHUNK_BYTES, ReadBudget, open_regular
 from .model_cache import required_free_bytes
 from .planning_validation import PlanError
-from .runner_contract import model_artifacts, runtime_archives
+from .runner_contract import (
+    MAX_ARTIFACT_BYTES, MAX_MODEL_BYTES, MAX_RUNTIME_EXTRAS, check_gguf_files,
+    model_artifacts, native_model_files, runtime_archives,
+)
 
-_MAX_READ_BYTES = 128 * 1024 ** 3
+_MAX_READ_BYTES = 4 * MAX_MODEL_BYTES + 10 * (1 + MAX_RUNTIME_EXTRAS) * MAX_ARTIFACT_BYTES + 1024 ** 3
 _DISK_FULL = frozenset({errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)})
 # os.link failures meaning "this placement cannot share an inode": copy instead.
 _LINK_UNAVAILABLE = frozenset({
@@ -271,6 +274,41 @@ def _single_file_layout(artifact, path):
                        "size_bytes": artifact["installed_bytes"]}]}
 
 
+def _stage_native_model(spec, artifact, sources, root, budget, *, draft=False):
+    """Stage and rehash every shard; expose only the first shard as runtime entrypoint."""
+    files = native_model_files(spec, draft=draft)
+    manifest = files is not None
+    if files is not None:
+        check_gguf_files(artifact, files)
+    if files is None:
+        files = [{"path": "draft.gguf" if draft else "model.gguf", "checksum": artifact["checksum"],
+                  "size_bytes": artifact["installed_bytes"], "source": artifact["source"]}]
+        sources = [sources]
+    elif not isinstance(sources, (list, tuple)) or len(sources) != len(files):
+        raise PlanError("model_file_paths_mismatch")
+    identities, methods, checks = [], [], set()
+    for source, item in zip(sources, files):
+        destination = root / item["path"]
+        if "/" in item["path"]:
+            _directories(root, item["path"].rpartition("/")[0])
+        pin = ({**artifact, "source": item["source"], "checksum": item["checksum"],
+                "download_bytes": item["size_bytes"], "installed_bytes": item["size_bytes"]}
+               if manifest else artifact)
+        methods.append(_stage_model(source, destination, pin, budget))
+        identity = model_identity(destination)
+        measured = inspect_file_artifact(
+            pin, destination, model_layout=_single_file_layout(pin, item["path"]),
+            runtime_environment=None, artifacts=[pin], budget=budget)
+        if model_identity(destination) != identity:
+            raise PlanError("artifact_changed")
+        identities.append((destination, identity))
+        checks.update(measured["checks"])
+    return (identities[0][0], identities,
+            {**(measured if len(files) == 1 else {}), "checksum": artifact["checksum"],
+             "file_count": len(files), "size_bytes": artifact["installed_bytes"], "checks": sorted(checks)},
+            methods[0] if len(set(methods)) == 1 else "mixed")
+
+
 def stage_artifacts(spec, runtime_path, model_path, job_dir, extra_paths=(), draft_path=None):
     """Stage checked snapshot bytes into a new caller-owned private directory.
 
@@ -315,34 +353,35 @@ def stage_artifacts(spec, runtime_path, model_path, job_dir, extra_paths=(), dra
             created.append(directory)
         runtime, model, staging = created
         artifacts = [spec["runtime_artifact"], spec["model_artifact"]]
-        runtime_snapshot, model_snapshot = staging / "runtime.archive", staging / "model.gguf"
+        runtime_snapshot = staging / "runtime.archive"
         _snapshot(runtime_path, runtime_snapshot, artifacts[0], budget)
         extra_snapshots = [staging / f"runtime-extra-{index}.archive" for index in range(len(extras))]
         for source, snapshot, artifact in zip(extra_paths, extra_snapshots, extras):
             _snapshot(source, snapshot, artifact, budget)
-        method = _stage_model(model_path, model_snapshot, artifacts[1], budget)
-        # Pinned before hashing: the hash below then covers exactly these bytes.
-        pinned = model_identity(model_snapshot)
+        staged_model, identities, model_measurement, method = _stage_native_model(
+            spec, artifacts[1], model_path, model, budget)
+        pinned = identities[0][1]
+        measurements = {"model": model_measurement, "runtime": inspect_file_artifact(
+            artifacts[0], runtime_snapshot, model_layout=spec["model_layout"],
+            runtime_environment=spec["runtime_environment"], artifacts=artifacts, budget=budget)}
+        staged = {"draft": None, "draft_identity": None}
         if draft is not None:
-            draft_snapshot = staging / "draft.gguf"
-            draft_method = _stage_model(draft_path, draft_snapshot, draft, budget)
-            draft_pinned = model_identity(draft_snapshot)
-        measurements = {}
-        for name, artifact, snapshot in zip(("runtime", "model"), artifacts,
-                                            (runtime_snapshot, model_snapshot)):
-            measurements[name] = inspect_file_artifact(
-                artifact, snapshot, model_layout=spec["model_layout"],
-                runtime_environment=spec["runtime_environment"], artifacts=artifacts, budget=budget,
-            )
+            draft_root = model
+            if native_model_files(spec, draft=True) is not None:
+                draft_root = job / "draft"
+                draft_root.mkdir(mode=0o700)
+                created.append(draft_root)
+            draft_model, draft_identities, draft_measurement, draft_method = _stage_native_model(
+                spec, draft, draft_path, draft_root, budget, draft=True)
+            staged.update(draft=draft_model, draft_identity=draft_identities[0][1])
+            identities.extend(draft_identities)
+            measurements["draft_model"] = draft_measurement
+            measurements["draft_model_staging"] = draft_method
         if extras:
             measurements["runtime_extras"] = [inspect_file_artifact(
                 artifact, snapshot, model_layout=None, runtime_environment=None,
                 artifacts=[*artifacts, *extras], budget=budget, shared_libraries=True,
             ) for artifact, snapshot in zip(extras, extra_snapshots)]
-        if draft is not None:
-            measurements["draft_model"] = inspect_file_artifact(
-                draft, draft_snapshot, model_layout=_single_file_layout(draft, "draft.gguf"),
-                runtime_environment=None, artifacts=[*artifacts, draft], budget=budget)
         _extract(runtime_snapshot, runtime, artifacts[0], budget)
         entrypoint = spec["runtime_environment"]["entrypoint"]
         library_dirs = [entrypoint.rpartition("/")[0]]
@@ -350,23 +389,13 @@ def stage_artifacts(spec, runtime_path, model_path, job_dir, extra_paths=(), dra
             library_dirs.extend(item for item in _extract(snapshot, runtime, artifact, budget)
                                 if item not in library_dirs)
         executable = runtime / entrypoint
-        staged_model = model / "model.gguf"
-        model_snapshot.rename(staged_model)
-        if model_identity(staged_model) != pinned:
+        if any(model_identity(path) != identity for path, identity in identities):
             raise PlanError("artifact_changed")
         measurements["model_staging"] = method
-        staged = {"draft": None, "draft_identity": None}
-        if draft is not None:
-            staged["draft"] = model / "draft.gguf"
-            draft_snapshot.rename(staged["draft"])
-            if model_identity(staged["draft"]) != draft_pinned:
-                raise PlanError("artifact_changed")
-            staged["draft_identity"] = draft_pinned
-            measurements["draft_model_staging"] = draft_method
         shutil.rmtree(staging)
         measurements.update(read_bytes=budget.consumed, read_limit_bytes=budget.limit)
         return {"executable": executable, "model": staged_model, "measurements": measurements,
-                "model_identity": pinned, **staged,
+                "model_identity": pinned, "model_identities": tuple(identities), **staged,
                 "library_dirs": [runtime / name if name else runtime for name in library_dirs]}
     except BaseException as error:
         cleanup_failed = False

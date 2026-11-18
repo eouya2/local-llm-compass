@@ -42,18 +42,19 @@ HF = "https://huggingface.co"
 POLICY_DEFAULT = ROOT.parent / "config/model-discovery.json"
 DISCOVERY_TTL = timedelta(hours=24)
 TIMEOUT_SECONDS = 20
+DISCOVERY_SECONDS = 90
 WORKERS = 8
 FIRST_CHUNK = 4 * 1024 * 1024  # most GGUF metadata (vocabulary included) fits in one or two reads
 HEADER_CAP = 16 * 1024 * 1024  # GGUF metadata + tensor infos / one safetensors header
 SAFETENSORS_FIRST = 256 * 1024
 SMALL_FILE_CAP = 16 * 1024 * 1024  # non-LFS files downloaded to hash (config, tokenizer, vocab)
-MAX_MLX_FILES = 64  # LeaseModel.files limit
+MAX_MODEL_FILES = 512
 PATH = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")
 REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
-SPLIT = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.IGNORECASE)
-MLX_QUANT = re.compile(r"-(4|8)bit$", re.IGNORECASE)
-# MLX snapshot files the runtime reads; README/LICENSE/images/custom code stay out of the lease.
-MLX_SUFFIXES = (".safetensors", ".json", ".jinja", ".txt", ".model", ".tiktoken")
+SPLIT = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$", re.IGNORECASE)
+# Match the pinned loader's root model*.safetensors glob; never load nested checkpoints or adapters.
+MLX_WEIGHTS = re.compile(r"^model[^/]*\.safetensors$")
+MLX_SUFFIXES = (".json", ".jinja", ".txt", ".model", ".tiktoken")
 MLX_SKIP = re.compile(r"(^|/)(README|LICENSE|NOTICE|USE_POLICY)[^/]*$", re.IGNORECASE)
 REASONS = ("license_not_allowed", "gated", "architecture_unsupported", "moe_not_estimated",
            "split_gguf_unsupported", "no_allowed_quant", "no_chat_template", "too_large", "metadata_unreadable")
@@ -70,7 +71,7 @@ set_client_factory(client_factory)
 
 
 class HubUnavailable(Exception):
-    """Network or Hugging Face API failure: the whole discovery fails (502 HF_UNAVAILABLE)."""
+    """Network or deadline failure; the caller decides whether verified partial results can survive."""
 
 
 class Excluded(Exception):
@@ -98,14 +99,11 @@ class Runtime(Strict):
     architectures: Annotated[list[Name], Field(min_length=1)]
     moe_architectures: list[Name]
     excluded_architectures: dict[str, list[Name]]
+    hybrid_architectures: list[Name] = Field(default_factory=list)
 
 
 class Quantizations(Strict):
     gguf_default: Annotated[list[Name], Field(min_length=1)]
-    gguf_small: Annotated[list[Name], Field(min_length=1)]
-    mlx_default: Literal["4bit", "8bit"]
-    mlx_small: Literal["4bit", "8bit"]
-    small_model_parameters: Annotated[int, Field(gt=0)]
 
 
 class Policy(Strict):
@@ -129,7 +127,8 @@ def load_policy(path=None):
         raise ValueError("Model discovery policy is unavailable")
     for runtime in policy.runtimes.values():
         excluded = {name for names in runtime.excluded_architectures.values() for name in names}
-        if set(runtime.architectures) & (set(runtime.moe_architectures) | excluded):
+        accepted = set(runtime.architectures) | set(runtime.moe_architectures) | set(runtime.hybrid_architectures)
+        if (set(runtime.architectures) & set(runtime.moe_architectures)) or accepted & excluded:
             raise ValueError("Model discovery policy is unavailable")
     return policy
 
@@ -161,14 +160,16 @@ class Hub:
         self.check_deadline()
         return TIMEOUT_SECONDS if self.deadline is None else min(5, max(0.1, self.deadline - time.monotonic()))
 
-    def search(self, author, model_format, query, limit, sort="downloads"):
+    def search(self, author, model_format, query, limit, sort="downloads", num_parameters=None):
         self.check_deadline()
         try:
             if self.deadline is not None:
                 # list_models uses retry/backoff pagination, which can exceed an interactive deadline.
                 # A single bounded public API page still uses HF's ModelInfo metadata representation.
                 params = {"search": query or "", "filter": model_format,
-                          "pipeline_tag": "text-generation", "sort": sort, "direction": -1, "limit": limit}
+                          "sort": sort, "direction": -1, "limit": limit}
+                if num_parameters is not None:
+                    params["num_parameters"] = num_parameters
                 if author is not None:
                     params["author"] = author
                 response = get_session().get(f"{HF}/api/models", params=params,
@@ -176,7 +177,7 @@ class Hub:
                 response.raise_for_status()
                 return [ModelInfo(**item) for item in response.json()]
             return list(self.api.list_models(author=author, search=query or None, filter=model_format,
-                                             pipeline_tag="text-generation", sort=sort, limit=limit,
+                                             sort=sort, limit=limit, num_parameters=num_parameters,
                                              token=self.token))
         except (httpx2.HTTPError, OSError, ValueError) as error:
             raise HubUnavailable("model_list:" + type(error).__name__) from None
@@ -301,9 +302,14 @@ def gguf_value(reader, kind):
     return struct.unpack(f"<{count}{GGUF_SCALARS[item]}", raw) if count <= SMALL_ARRAY else None
 
 
-def parse_gguf(reader):
-    """(metadata, parameters): GGUF v2/v3 key/values (vocabularies skipped) and the total element
-    count of all tensors described in the header."""
+# Routed-expert tensors: llama.cpp `blk.N.ffn_{gate,up,down,gate_up}_exps.*` (shared experts are `_shexp`);
+# mlx-lm SwitchGLU/SwitchMLP `….switch_mlp.*` or `….experts.*` (shared experts are `shared_expert(s)`).
+GGUF_EXPERT = re.compile(r"_exps(\.|$)")
+MLX_EXPERT = re.compile(r"\.(switch_mlp|experts)\.")
+
+
+def parse_gguf(reader, tensor_infos=None):
+    """Read GGUF metadata and parameter totals; optionally collect tensor names/types across shards."""
     if reader.take(4) != b"GGUF":
         raise Excluded("metadata_unreadable")
     (version,) = reader.unpack("I")
@@ -315,17 +321,29 @@ def parse_gguf(reader):
     metadata = {}
     for _ in range(entries):
         key = gguf_string(reader, 65536)
+        if key in metadata:
+            raise Excluded("metadata_unreadable")
         (kind,) = reader.unpack("I")
         metadata[key] = gguf_value(reader, kind)
-    parameters = 0
+    parameters = expert_parameters = 0
     for _ in range(tensors):
-        gguf_string(reader, 65536)
+        name = gguf_string(reader, 65536)
+        if tensor_infos is not None and name in tensor_infos:
+            raise Excluded("metadata_unreadable")
         (dimensions,) = reader.unpack("I")
         if not 1 <= dimensions <= 8:
             raise Excluded("metadata_unreadable")
-        parameters += math.prod(reader.unpack(f"{dimensions}Q"))
-        reader.unpack("IQ")  # tensor type, data offset
-    return metadata, parameters
+        dims = reader.unpack(f"{dimensions}Q")
+        if not all(dims):
+            raise Excluded("metadata_unreadable")
+        count = math.prod(dims)
+        parameters += count
+        if GGUF_EXPERT.search(name):
+            expert_parameters += count
+        kind, offset = reader.unpack("IQ")
+        if tensor_infos is not None:
+            tensor_infos[name] = (kind, dims, offset)
+    return metadata, parameters, expert_parameters
 
 
 def uniform(value):
@@ -336,7 +354,7 @@ def uniform(value):
 
 
 def gguf_shape(metadata):
-    """(family, shape dict, experts, recurrent, has_template) from GGUF metadata."""
+    """(family, shape dict, (experts, experts used per token), recurrent, has_template) from GGUF metadata."""
     family = metadata.get("general.architecture")
     if not isinstance(family, str) or not family:
         raise Excluded("metadata_unreadable")
@@ -348,18 +366,28 @@ def gguf_shape(metadata):
     if head_dim is None and isinstance(heads, int) and heads > 0:
         embedding = metadata.get(prefix + "embedding_length")
         head_dim = embedding // heads if isinstance(embedding, int) else None
-    experts = metadata.get(prefix + "expert_count") or 0
+    moe = (metadata.get(prefix + "expert_count") or 0, metadata.get(prefix + "expert_used_count"))
     recurrent = kv_heads is None or any(key.startswith(prefix + part) for key in metadata
                                         for part in ("ssm.", "wkv.", "shortconv.", "full_attention_interval"))
     shape = {"layers": metadata.get(prefix + "block_count"), "kv_heads": kv_heads, "head_dim": head_dim,
              "context_length": metadata.get(prefix + "context_length")}
-    return family, shape, experts, recurrent, bool(metadata.get("tokenizer.chat_template"))
+    if family in ("qwen3next", "qwen35", "qwen35moe"):
+        recurrent = True
+        nextn = metadata.get(prefix + "nextn_predict_layers", 0)
+        if type(nextn) is not int or nextn < 0 or type(shape["layers"]) is not int or nextn >= shape["layers"]:
+            raise Excluded("metadata_unreadable")
+        shape["layers"] -= nextn
+        shape.update(gguf_hybrid(metadata, family, shape["layers"]))
+        if isinstance(kv_raw, tuple):
+            shape["kv_heads"] = uniform(tuple(value for value in kv_raw if value))
+    return family, shape, moe, recurrent, bool(metadata.get("tokenizer.chat_template"))
 
 
 # ---------------------------------------------------------------- MLX
 
 def mlx_shape(config):
-    """(family, shape dict, experts, recurrent) from an MLX config.json (text_config merged in)."""
+    """(family, shape dict, (experts, experts used per token), recurrent) from an MLX config.json
+    (text_config merged in)."""
     family = config.get("model_type")
     if not isinstance(family, str) or not family:
         raise Excluded("metadata_unreadable")
@@ -375,6 +403,8 @@ def mlx_shape(config):
     experts = max((merged.get(key) or 0 for key in ("num_experts", "num_local_experts", "n_routed_experts",
                                                      "moe_num_experts") if isinstance(merged.get(key) or 0, int)),
                   default=0)
+    used = next((merged[key] for key in ("num_experts_per_tok", "experts_per_token", "moe_topk")
+                 if merged.get(key) is not None), None)
     layer_types = merged.get("layer_types")
     recurrent = (not isinstance(kv_heads, int)
                  or (isinstance(layer_types, list)
@@ -383,7 +413,61 @@ def mlx_shape(config):
                                                   "ssm_state_size", "mamba_d_state", "attn_layer_indices")))
     shape = {"layers": merged.get("num_hidden_layers"), "kv_heads": kv_heads, "head_dim": head_dim,
              "context_length": context}
-    return family, shape, experts, recurrent
+    if family in ("qwen3_next", "qwen3_5", "qwen3_5_moe"):
+        recurrent = True
+        shape.update(mlx_hybrid(merged))
+    return family, shape, (experts, used), recurrent
+
+
+def hybrid_cache(layers, attention_layers, conv_elements, state_elements, conv_bytes):
+    if (type(layers) is not int or type(attention_layers) is not int
+            or not 0 <= attention_layers <= layers):
+        raise Excluded("metadata_unreadable")
+    return {"cache_type": "hybrid", "attention_layers": attention_layers,
+            "recurrent_state_bytes": (layers - attention_layers) * (
+                conv_elements * conv_bytes + state_elements * 4)}
+
+
+def gguf_hybrid(metadata, family, layers):
+    """Pinned qwen35/qwen3next loaders + llama_hparams n_embd_r/n_embd_s (F32 R/S)."""
+    prefix = family + "."
+    interval = metadata.get(prefix + "full_attention_interval", 4)
+    flags = metadata.get(prefix + "attention.recurrent_layers")
+    values = [metadata.get(prefix + "ssm." + name)
+              for name in ("conv_kernel", "inner_size", "state_size", "group_count", "time_step_rank")]
+    if (type(layers) is not int or layers <= 0 or type(interval) is not int or interval <= 0
+            or any(type(value) is not int or value <= 0 for value in values)):
+        return {"cache_type": "unknown"}
+    conv, inner, state, groups, value_heads = values
+    if inner != state * value_heads or value_heads % groups:
+        raise Excluded("metadata_unreadable")
+    if flags is not None:
+        nextn = metadata.get(prefix + "nextn_predict_layers", 0)
+        if (not isinstance(flags, tuple) or len(flags) != layers + nextn
+                or any(value not in (0, 1) for value in flags) or any(flags[layers:])):
+            raise Excluded("metadata_unreadable")
+        attention = layers - sum(flags[:layers])
+    else:
+        attention = layers // interval
+    return hybrid_cache(layers, attention, (conv - 1) * (inner + 2 * groups * state), state * inner, 4)
+
+
+def mlx_hybrid(config):
+    """Pinned Qwen3Next/Qwen3.5: conv input dtype and F32 [Hv,Dv,Dk] delta state."""
+    keys = ("num_hidden_layers", "full_attention_interval", "linear_conv_kernel_dim",
+            "linear_num_key_heads", "linear_num_value_heads", "linear_key_head_dim", "linear_value_head_dim")
+    values = [config.get(key, 4 if key == "full_attention_interval" else None) for key in keys]
+    if any(type(value) is not int or value <= 0 for value in values):
+        return {"cache_type": "unknown"}
+    layers, interval, conv, keys, values, key_dim, value_dim = values
+    if values % keys:
+        raise Excluded("metadata_unreadable")
+    # Quantized models normally use BF16/F16; preserve F32 checkpoints' larger convolution history.
+    dtype = config.get("torch_dtype", config.get("dtype", "bfloat16"))
+    conv_bytes = 4 if dtype in ("float32", "fp32") else 2
+    return hybrid_cache(layers, layers // interval,
+                        (conv - 1) * (2 * keys * key_dim + values * value_dim),
+                        values * value_dim * key_dim, conv_bytes)
 
 
 def safetensors_header(reader):
@@ -399,28 +483,86 @@ def safetensors_header(reader):
     return header
 
 
-def mlx_parameters(headers, config):
-    """Unquantized element count: packed uint32 weights unpacked with their bits (per-layer override
-    first), quantization scales/biases excluded, every other tensor counted as stored."""
-    quantization = config.get("quantization") or config.get("quantization_config") or {}
-    tensors = {name: value for header in headers for name, value in header.items() if name != "__metadata__"}
-    total = 0
+def mlx_quantization(config):
+    quant = config.get("quantization")
+    if not isinstance(quant, dict):
+        text = config.get("text_config") if isinstance(config.get("text_config"), dict) else {}
+        external = config.get("quantization_config", text.get("quantization_config"))
+        if not isinstance(external, dict):
+            raise Excluded("no_allowed_quant")
+        method = external.get("quant_method")
+        if method in ("mxfp4", "mxfp8"):
+            quant = {"bits": 4 if method == "mxfp4" else 8, "group_size": 32, "mode": method}
+        elif method == "compressed-tensors" and external.get("format") in (
+                "nvfp4-pack-quantized", "mxfp4-pack-quantized", "pack-quantized"):
+            mode = {"nvfp4-pack-quantized": "nvfp4", "mxfp4-pack-quantized": "mxfp4",
+                    "pack-quantized": "affine"}[external["format"]]
+            quant = {"bits": 4, "group_size": 16 if mode == "nvfp4" else 32, "mode": mode}
+        elif method == "modelopt":
+            settings = external.get("quantization", external)
+            if not isinstance(settings, dict) or settings.get("quant_algo") != "NVFP4":
+                raise Excluded("no_allowed_quant")
+            quant = {"bits": 4, "group_size": settings.get("group_size", 16), "mode": "nvfp4"}
+        else:
+            raise Excluded("no_allowed_quant")
+    config["quantization"] = quant
+    return quant
+
+
+def mlx_parameters(headers, config, modes=None):
+    """Count the pinned loader's native packed tensors, validating every per-layer quant layout."""
+    quantization = mlx_quantization(config)
+    tensors = {}
+    for header in headers:
+        for name, value in header.items():
+            if name == "__metadata__":
+                continue
+            if name in tensors:
+                raise Excluded("metadata_unreadable")
+            if (not isinstance(value, dict) or not isinstance(value.get("shape"), list)
+                    or any(type(dim) is not int or dim <= 0 for dim in value["shape"])):
+                raise Excluded("metadata_unreadable")
+            tensors[name] = value
+    total = experts = 0
+    observed = set()
     for name, tensor in tensors.items():
-        if not isinstance(tensor, dict) or not isinstance(tensor.get("shape"), list):
-            raise Excluded("metadata_unreadable")
         base, _, leaf = name.rpartition(".")
         quantized = base + ".scales" in tensors
-        if quantized and leaf in ("scales", "biases"):
+        if quantized and leaf in ("scales", "biases", "global_scale"):
             continue
         count = math.prod(tensor["shape"])
-        if quantized and tensor.get("dtype") == "U32":
-            override = quantization.get(base) if isinstance(quantization.get(base), dict) else {}
-            bits = override.get("bits", quantization.get("bits"))
-            if not isinstance(bits, int) or not 1 <= bits <= 16:
+        if quantized and leaf == "weight":
+            override = quantization.get(base)
+            settings = override if isinstance(override, dict) else quantization
+            bits, group, mode = settings.get("bits"), settings.get("group_size"), settings.get("mode", "affine")
+            scale_dtype = tensors[base + ".scales"].get("dtype")
+            if mode == "affine":
+                supported = bits in (2, 3, 4, 5, 6, 8) and group in (32, 64, 128) and scale_dtype in ("F16", "BF16", "F32")
+            else:
+                supported = ((mode, bits, group) in (("mxfp4", 4, 32), ("nvfp4", 4, 16), ("mxfp8", 8, 32))
+                             and scale_dtype == "U8" and base + ".biases" not in tensors)
+            if not supported or tensor.get("dtype") != "U32":
+                raise Excluded("no_allowed_quant")
+            packed_shape = tensor["shape"]
+            scale_shape = tensors[base + ".scales"]["shape"]
+            if (not packed_shape or not scale_shape or packed_shape[:-1] != scale_shape[:-1]
+                    or packed_shape[-1] * 32 % bits
+                    or packed_shape[-1] * 32 // bits != scale_shape[-1] * group
+                    or (base + ".biases" in tensors and tensors[base + ".biases"]["shape"] != scale_shape)):
                 raise Excluded("metadata_unreadable")
+            observed.add(f"{bits}bit" if mode == "affine" else mode.upper())
             count = count * 32 // bits
+        elif tensor.get("dtype") in ("U32", "U8") or leaf in ("weight_packed", "qweight"):
+            # Raw TensorRT/ModelOpt/AWQ tensors are not MLX native packed weights.
+            raise Excluded("no_allowed_quant")
         total += count
-    return total
+        if MLX_EXPERT.search(name):
+            experts += count
+    if not observed:
+        raise Excluded("no_allowed_quant")
+    if modes is not None:
+        modes.update(observed)
+    return total, experts
 
 
 # ---------------------------------------------------------------- selection
@@ -449,39 +591,52 @@ def gguf_quant(path, names):
     return None
 
 
-def gguf_choice(siblings, order, known):
-    """The single-file GGUF of the first preferred quant present, else the exclusion reason."""
-    candidates = {}
+def gguf_artifacts(siblings, order):
+    """Every supported artifact, with split shards grouped by their original relative prefix."""
+    groups = {}
     for sibling in siblings:
         path = sibling.rfilename
         base = path.rsplit("/", 1)[-1].lower()
-        if not base.endswith(".gguf") or "mmproj" in base or "imatrix" in base:
+        if (not base.endswith(".gguf") or any(word in path.lower() for word in ("mmproj", "imatrix"))
+                or re.search(r"(^|[-_./])(draft|mtp|eagle\d*)([-_./]|$)", path.lower())):
             continue
-        quant = gguf_quant(path, known)
-        if quant is not None:
-            candidates.setdefault(quant, []).append(sibling)
-    for quant in order:
-        singles = sorted((s for s in candidates.get(quant, []) if not SPLIT.search(s.rfilename)),
-                         key=lambda s: (len(s.rfilename), s.rfilename))
-        if singles:
-            return quant, singles[0]
-    if any(candidates.get(quant) for quant in order):
-        raise Excluded("split_gguf_unsupported")
-    raise Excluded("no_allowed_quant")
+        quant = gguf_quant(path, order)
+        if quant is None:
+            continue
+        match = SPLIT.search(path)
+        key = path[:match.start()] if match else path
+        groups.setdefault((quant, key), []).append(sibling)
+    priority = {name: index for index, name in enumerate(order)}
+    return [(quant, sorted(files, key=lambda s: s.rfilename))
+            for (quant, _), files in sorted(groups.items(), key=lambda item: (
+                priority[item[0][0]], len(item[0][1]), item[0][1]))]
 
 
-def architecture(family, shape, parameters, size_bytes):
-    if not all(isinstance(shape[key], int) and shape[key] > 0 for key in shape) or parameters <= 0:
+def architecture(family, shape, parameters, size_bytes, active_parameters=None):
+    if not all(type(shape.get(key)) is int and shape[key] > 0
+               for key in ("layers", "kv_heads", "head_dim", "context_length")) or parameters <= 0:
         raise Excluded("metadata_unreadable")
     return {"family": family, "parameters": parameters, **shape,
-            "bits_per_weight": round(size_bytes * 8 / parameters, 4)}
+            "bits_per_weight": round(size_bytes * 8 / parameters, 4), "active_parameters": active_parameters}
 
 
-def classify(runtime, family, experts, recurrent):
-    if family in runtime.moe_architectures or experts > 0:
-        raise Excluded("moe_not_estimated")
-    if family not in runtime.architectures or recurrent:
+def classify(runtime, family, recurrent):
+    """Accept only pinned loader families; hybrid cache interpretation remains family-specific."""
+    if family not in runtime.architectures + runtime.moe_architectures + runtime.hybrid_architectures:
         raise Excluded("architecture_unsupported")
+    if recurrent and family not in runtime.hybrid_architectures:
+        raise Excluded("architecture_unsupported")
+
+
+def active_parameters(parameters, expert_parameters, moe, always_moe):
+    """Count active routed parameters when known; unknown MoE compute is not dense compute."""
+    experts, used = moe
+    if not (always_moe or experts or expert_parameters):
+        return None
+    if (type(experts) is not int or type(used) is not int or not 0 < used <= experts
+            or not 0 < expert_parameters < parameters):
+        return None
+    return parameters - expert_parameters + expert_parameters * used // experts
 
 
 def hf_block(info, fetched_at):
@@ -489,8 +644,8 @@ def hf_block(info, fetched_at):
             "likes": int(info.likes or 0), "fetched_at": fetched_at}
 
 
-def gguf_header(hub, url):
-    return parse_gguf(Ranged(lambda start, end: hub.read(url, start, end), FIRST_CHUNK, HEADER_CAP))
+def gguf_header(hub, url, tensor_infos=None):
+    return parse_gguf(Ranged(lambda start, end: hub.read(url, start, end), FIRST_CHUNK, HEADER_CAP), tensor_infos)
 
 def trusted_base_repo(info, policy=None):
     """Card metadata is untrusted data, never executable code or a URL to follow.
@@ -566,43 +721,79 @@ def sampling(hub, info, family):
         return None
 
 
-def gguf_record(hub, policy, info, fetched_at):
-    quantizations = policy.quantizations
-    known = set(quantizations.gguf_default) | set(quantizations.gguf_small)
-    quant, sibling = gguf_choice(info.siblings or [], quantizations.gguf_default, known)
-
-    def examine(sibling):
-        if sibling.lfs is None or not re.fullmatch(r"[a-f0-9]{64}", sibling.lfs.sha256 or ""):
-            raise Excluded("metadata_unreadable", sibling.rfilename)
-        if sibling.lfs.size > policy.max_artifact_bytes:
-            raise Excluded("too_large", sibling.rfilename)
-        if not PATH.fullmatch(sibling.rfilename):
-            raise Excluded("metadata_unreadable", sibling.rfilename)
+def gguf_record(hub, policy, info, fetched_at, quant, siblings):
+    first = siblings[0]
+    split = SPLIT.search(first.rfilename)
+    if len(siblings) > MAX_MODEL_FILES:
+        raise Excluded("metadata_unreadable", first.rfilename)
+    if split:
+        count = int(split.group(2))
+        if (count != len(siblings) or count < 2 or any(
+                (match := SPLIT.search(s.rfilename)) is None
+                or int(match.group(1)) != index or int(match.group(2)) != count
+                for index, s in enumerate(siblings, 1))):
+            raise Excluded("split_gguf_unsupported", first.rfilename)
+    elif len(siblings) != 1:
+        raise Excluded("metadata_unreadable", first.rfilename)
+    files, tensor_infos = [], {}
+    parameters = expert_parameters = 0
+    metadata = None
+    for index, sibling in enumerate(siblings):
+        path = sibling.rfilename
+        if (not PATH.fullmatch(path) or sibling.lfs is None
+                or not re.fullmatch(r"[a-f0-9]{64}", sibling.lfs.sha256 or "")
+                or type(sibling.size) is not int or sibling.size <= 0 or sibling.size != sibling.lfs.size):
+            raise Excluded("metadata_unreadable", path)
+        files.append({"path": path, "source": RESOLVE.format(repo=info.id, revision=info.sha, path=path),
+                      "checksum": "sha256:" + sibling.lfs.sha256, "size_bytes": sibling.size})
+    size_bytes = sum(file["size_bytes"] for file in files)
+    if size_bytes > policy.max_artifact_bytes:
+        raise Excluded("too_large", first.rfilename)
+    for index, file in enumerate(files):
         try:
-            return gguf_header(hub, RESOLVE.format(repo=info.id, revision=info.sha, path=sibling.rfilename))
+            shard, total, experts = gguf_header(hub, file["source"], tensor_infos)
+            if split and (shard.get("split.no") != index or shard.get("split.count") != len(files)
+                          or type(shard.get("split.tensors.count")) is not int):
+                raise Excluded("metadata_unreadable")
+            if not split and shard.get("split.count", 1) != 1:
+                raise Excluded("split_gguf_unsupported")
+            if metadata is None:
+                metadata = shard
+            elif any(key in metadata and metadata[key] != value for key, value in shard.items()
+                     if key != "split.no"):
+                raise Excluded("metadata_unreadable")
+            parameters += total
+            expert_parameters += experts
         except Excluded as error:
-            raise Excluded(error.reason, sibling.rfilename) from None
-
-    metadata, parameters = examine(sibling)
-    if parameters < quantizations.small_model_parameters:
-        small_quant, small = gguf_choice(info.siblings or [], quantizations.gguf_small, known)
-        if small.rfilename != sibling.rfilename:
-            quant, sibling = small_quant, small
-            metadata, parameters = examine(sibling)
-    try:
-        family, shape, experts, recurrent, template = gguf_shape(metadata)
-        classify(policy.runtimes["gguf"], family, experts, recurrent)
-        if not template:
-            raise Excluded("no_chat_template")
-        arch = architecture(family, shape, parameters, sibling.lfs.size)
-    except Excluded as error:
-        raise Excluded(error.reason, sibling.rfilename) from None
-    stem = sibling.rfilename.rsplit("/", 1)[-1][: -len(".gguf")]
+            raise Excluded(error.reason, file["path"]) from None
+    if split and metadata["split.tensors.count"] != len(tensor_infos):
+        raise Excluded("metadata_unreadable", first.rfilename)
+    # ggml.h at the pinned revision: reject removed/unknown tensor encodings, not just filename labels.
+    supported_types = set(range(44)) - {4, 5, 31, 32, 33, 36, 37, 38}
+    tensor_types = {value[0] for value in tensor_infos.values()}
+    if not tensor_types <= supported_types or (quant in ("MXFP4", "MXFP4_MOE", "NVFP4") and
+                                               (40 if quant == "NVFP4" else 39) not in tensor_types):
+        raise Excluded("no_allowed_quant", first.rfilename)
+    family, shape, moe, recurrent, template = gguf_shape(metadata)
+    runtime = policy.runtimes["gguf"]
+    classify(runtime, family, recurrent)
+    always_moe = family in runtime.moe_architectures or family in ("qwen3next", "qwen35moe")
+    active = active_parameters(parameters, expert_parameters, moe, always_moe)
+    if not template:
+        raise Excluded("no_chat_template", first.rfilename)
+    arch = architecture(family, shape, parameters, size_bytes, active)
+    arch["tensor_types"] = sorted(tensor_types)
+    if moe[0] or expert_parameters or always_moe:
+        arch["is_moe"] = True
+    stem = first.rfilename.rsplit("/", 1)[-1][:-len(".gguf")]
+    if split:
+        stem = SPLIT.sub("", first.rfilename.rsplit("/", 1)[-1])
     return {"model_id": model_id(info.id, stem), "revision": info.sha, "format": "gguf", "quantization": quant,
-            "size_bytes": sibling.lfs.size, "license": license_of(info), "gated": False,
-            "source": RESOLVE.format(repo=info.id, revision=info.sha, path=sibling.rfilename),
-            "checksum": "sha256:" + sibling.lfs.sha256, "access_conditions": None, "support_evidence": [],
-            "origin": "discovered", "architecture": arch, "hf": hf_block(info, fetched_at), "files": None,
+            "size_bytes": size_bytes, "license": license_of(info), "gated": False,
+            "source": TREE.format(repo=info.id, revision=info.sha) if split else files[0]["source"],
+            "checksum": digest({"repo": info.id, "revision": info.sha, "files": files}) if split else files[0]["checksum"],
+            "access_conditions": None, "support_evidence": [], "origin": "discovered", "architecture": arch,
+            "hf": hf_block(info, fetched_at), "files": files if split else None,
             "generation_defaults": sampling(hub, info, family)}
 
 
@@ -616,21 +807,20 @@ def download(hub, url, size):
 
 
 def mlx_files(siblings):
-    """The snapshot files an MLX lease carries (runtime files only), sorted by path."""
-    return sorted((s for s in siblings or []
-                   if s.rfilename.lower().endswith(MLX_SUFFIXES) and not MLX_SKIP.search(s.rfilename)),
-                  key=lambda s: s.rfilename)
+    """Only root loader weights and root config/tokenizer resources; no remote Python code."""
+    return sorted((s for s in siblings or [] if "/" not in s.rfilename
+                   and (MLX_WEIGHTS.fullmatch(s.rfilename) or s.rfilename.lower().endswith(MLX_SUFFIXES))
+                   and not MLX_SKIP.search(s.rfilename)), key=lambda s: s.rfilename)
 
 
 def mlx_record(hub, policy, info, fetched_at):
-    name_quant = MLX_QUANT.search(info.id.split("/", 1)[1])
-    if name_quant is None:
-        raise Excluded("no_allowed_quant")
+    # Repository suffixes are display names, not evidence of an executable quantization layout.
     siblings = mlx_files(info.siblings)
     paths = {s.rfilename for s in siblings}
-    if (not siblings or len(siblings) > MAX_MLX_FILES or "config.json" not in paths
+    if (not siblings or len(siblings) > MAX_MODEL_FILES or len(paths) != len(siblings) or "config.json" not in paths
             or not any(path.endswith(".safetensors") for path in paths)
-            or any(not PATH.fullmatch(s.rfilename) or not s.size for s in siblings)):
+            or any(not PATH.fullmatch(s.rfilename) or type(s.size) is not int or s.size <= 0
+                   or (s.lfs is not None and s.lfs.size != s.size) for s in siblings)):
         raise Excluded("metadata_unreadable")
     size_bytes = sum(s.size for s in siblings)
     if size_bytes > policy.max_artifact_bytes:
@@ -644,12 +834,21 @@ def mlx_record(hub, policy, info, fetched_at):
         raise Excluded("metadata_unreadable") from None
     if not isinstance(config, dict):
         raise Excluded("metadata_unreadable")
-    family, shape, experts, recurrent = mlx_shape(config)
-    classify(policy.runtimes["mlx"], family, experts, recurrent)
+    if config.get("model_file") is not None:
+        raise Excluded("architecture_unsupported")
+    family, shape, moe, recurrent = mlx_shape(config)
+    classify(policy.runtimes["mlx"], family, recurrent)
     # Reject unsupported architectures before fetching multi-megabyte tokenizer files to hash.
     small = {"config.json": config_bytes}
     small.update({s.rfilename: download(hub, url[s.rfilename], s.size)
-                  for s in siblings if s.lfs is None and s.rfilename != "config.json"})
+                  for s in siblings if s.rfilename != "config.json" and (
+                      s.lfs is None or s.rfilename in (
+                          "tokenizer_config.json", "model.safetensors.index.json", "hf_quant_config.json"))})
+    if not config.get("quantization") and not config.get("quantization_config") and "hf_quant_config.json" in small:
+        try:
+            config["quantization_config"] = json.loads(small["hf_quant_config.json"])
+        except ValueError:
+            raise Excluded("metadata_unreadable") from None
     try:
         tokenizer = json.loads(small["tokenizer_config.json"]) if "tokenizer_config.json" in small else {}
     except ValueError:
@@ -658,17 +857,36 @@ def mlx_record(hub, policy, info, fetched_at):
         raise Excluded("metadata_unreadable")
     if not ({"chat_template.jinja", "chat_template.json"} & paths or tokenizer.get("chat_template")):
         raise Excluded("no_chat_template")
-    headers = [safetensors_header(Ranged(lambda start, end, path=s.rfilename: hub.read(url[path], start, end),
-                                         SAFETENSORS_FIRST, HEADER_CAP))
-               for s in siblings if s.rfilename.endswith(".safetensors")]
-    parameters = mlx_parameters(headers, config)
-    quantizations = policy.quantizations
-    expected = quantizations.mlx_small if parameters < quantizations.small_model_parameters else quantizations.mlx_default
-    quant = name_quant.group(1) + "bit"
-    if quant != expected:
-        raise Excluded("no_allowed_quant")
-    if (config.get("quantization") or {}).get("bits") != int(name_quant.group(1)):
-        raise Excluded("metadata_unreadable")
+    weight_files = [s for s in siblings if s.rfilename.endswith(".safetensors")]
+    def read_header(sibling):
+        return safetensors_header(Ranged(
+            lambda start, end: hub.read(url[sibling.rfilename], start, end), SAFETENSORS_FIRST, HEADER_CAP))
+    with ThreadPoolExecutor(min(4, len(weight_files))) as pool:
+        headers = list(pool.map(read_header, weight_files))
+    if family in ("qwen3_next", "qwen3_5", "qwen3_5_moe"):
+        text = config.get("text_config") if isinstance(config.get("text_config"), dict) else {}
+        dtype = "float32" if any(tensor.get("dtype") == "F32" for header in headers
+                                for name, tensor in header.items() if name != "__metadata__") else "bfloat16"
+        shape.update(mlx_hybrid({**config, **text, "torch_dtype": dtype}))
+    modes = set()
+    parameters, expert_parameters = mlx_parameters(headers, config, modes)
+    active = active_parameters(parameters, expert_parameters, moe,
+                               family in policy.runtimes["mlx"].moe_architectures or family in ("qwen3_next", "qwen3_5_moe"))
+    quant = next(iter(modes)) if len(modes) == 1 else "mixed-" + "-".join(sorted(modes))
+    # An index is not used to fetch arbitrary paths; it must describe exactly the root tensors loaded.
+    if "model.safetensors.index.json" in small:
+        try:
+            index = json.loads(small["model.safetensors.index.json"])["weight_map"]
+        except (ValueError, KeyError, TypeError):
+            raise Excluded("metadata_unreadable") from None
+        weights = {s.rfilename for s in siblings if MLX_WEIGHTS.fullmatch(s.rfilename)}
+        if not isinstance(index, dict) or set(index.values()) != weights:
+            raise Excluded("metadata_unreadable")
+        actual = {name: s.rfilename for s, header in zip(
+            [s for s in siblings if MLX_WEIGHTS.fullmatch(s.rfilename)], headers)
+                  for name in header if name != "__metadata__"}
+        if index != actual:
+            raise Excluded("metadata_unreadable")
     files = []
     for sibling in siblings:
         checksum = (sibling.lfs.sha256 if sibling.lfs is not None
@@ -677,18 +895,26 @@ def mlx_record(hub, policy, info, fetched_at):
             raise Excluded("metadata_unreadable")
         files.append({"path": sibling.rfilename, "source": url[sibling.rfilename],
                       "checksum": "sha256:" + checksum, "size_bytes": sibling.size})
+    arch = architecture(family, shape, parameters, size_bytes, active)
+    if moe[0] or expert_parameters or family in policy.runtimes["mlx"].moe_architectures or family in ("qwen3_next", "qwen3_5_moe"):
+        arch["is_moe"] = True
     return {"model_id": model_id(info.id), "revision": info.sha, "format": "mlx", "quantization": quant,
             "size_bytes": size_bytes, "license": license_of(info), "gated": False,
             "source": TREE.format(repo=info.id, revision=info.sha),
             "checksum": digest({"repo": info.id, "revision": info.sha, "files": files}),
             "access_conditions": None, "support_evidence": [], "origin": "discovered",
-            "architecture": architecture(family, shape, parameters, size_bytes),
+            "architecture": arch,
             "hf": hf_block(info, fetched_at), "files": files,
             "generation_defaults": sampling(hub, info, family)}
 
 
 def evaluate(hub, policy, model_format, repo, fetched_at):
-    """{"record": Model} or {"excluded": {"repo", "file", "reason"}} for one repo."""
+    """Always return records/excluded lists; one malformed quant must not hide valid alternatives."""
+    records, excluded, errors = [], [], []
+
+    def reject(error, file=None):
+        excluded.append({"repo": repo, "file": error.file or file, "reason": error.reason})
+
     try:
         info = hub.info(repo)
         if info.gated:
@@ -697,41 +923,71 @@ def evaluate(hub, policy, model_format, repo, fetched_at):
             raise Excluded("license_not_allowed")
         if not REPO.fullmatch(info.id or "") or not re.fullmatch(r"[a-f0-9]{40}", info.sha or ""):
             raise Excluded("metadata_unreadable")
-        build = gguf_record if model_format == "gguf" else mlx_record
-        record = m.Model.model_validate(build(hub, policy, info, fetched_at)).model_dump()
-        return {"record": record}
+        artifacts = gguf_artifacts(info.siblings or [], policy.quantizations.gguf_default) if model_format == "gguf" else [(None, None)]
+        if not artifacts:
+            raise Excluded("no_allowed_quant")
+        for quant, files in artifacts:
+            file = files[0].rfilename if files else None
+            try:
+                raw = (gguf_record(hub, policy, info, fetched_at, quant, files) if files
+                       else mlx_record(hub, policy, info, fetched_at))
+                record = m.Model.model_validate(raw).model_dump()
+                if any(previous["model_id"] == record["model_id"] for previous in records):
+                    # Keep the original shortest-path artifact ID; disambiguate additional nested copies.
+                    suffix = hashlib.sha256(record["source"].encode()).hexdigest()[:10]
+                    record["model_id"] = record["model_id"][:117].rstrip("-") + "-" + suffix
+                records.append(record)
+            except Excluded as error:
+                reject(error, file)
+            except HubUnavailable as error:
+                errors.append(str(error) or "hub_unavailable")
+                if hub.deadline is not None and time.monotonic() >= hub.deadline:
+                    break
+            except (ValidationError, ValueError, TypeError, KeyError, OverflowError):
+                reject(Excluded("metadata_unreadable"), file)
     except Excluded as error:
-        return {"excluded": {"repo": repo, "file": error.file, "reason": error.reason}}
-    except ValidationError:
-        return {"excluded": {"repo": repo, "file": None, "reason": "metadata_unreadable"}}
+        reject(error)
+    except HubUnavailable as error:
+        errors.append(str(error) or "hub_unavailable")
+    return {"records": records, "excluded": excluded, **({"errors": errors} if errors else {})}
 
 
 def discover(hub, policy, model_format, query, limit, fetched_at):
-    """(found records, exclusions) over every allowed publisher's repos, most downloaded first,
-    until `limit` records are found. HubUnavailable aborts the whole search."""
+    """Verify a bounded publisher sample; keep complete artifacts when other work fails."""
     publishers = policy.publishers[model_format]
-    with ThreadPoolExecutor(min(WORKERS, len(publishers))) as pool:
-        listed = list(pool.map(lambda author: hub.search(author, model_format, query, limit), publishers))
+    allowed = {publisher.lower() for publisher in publishers}
+    listed, errors = [], []
+    publisher, separator, name = query.partition("/")
+    if separator and name and "/" not in name and publisher.lower() in allowed:
+        listed = [ModelInfo(id=query)]
+    else:
+        with ThreadPoolExecutor(min(WORKERS, len(publishers))) as pool:
+            futures = [(author, pool.submit(hub.search, author, model_format, query, limit))
+                       for author in publishers]
+            for author, future in futures:
+                try:
+                    listed.extend(future.result())
+                except HubUnavailable as error:
+                    errors.append(f"{author}: {str(error) or 'hub_unavailable'}")
     stubs = {}
-    for batch in listed:
-        for stub in batch:
-            if stub.id.split("/", 1)[0].lower() in {p.lower() for p in publishers}:
-                stubs.setdefault(stub.id, stub)
+    for stub in listed:
+        if stub.id.split("/", 1)[0].lower() in allowed:
+            stubs.setdefault(stub.id, stub)
     ordered = sorted(stubs.values(), key=lambda stub: (-(stub.downloads or 0), stub.id))
     found, excluded = [], []
     with ThreadPoolExecutor(WORKERS) as pool:
         for start in range(0, len(ordered), WORKERS):
             window = ordered[start:start + WORKERS]
-            for outcome in pool.map(lambda stub: evaluate(hub, policy, model_format, stub.id, fetched_at), window):
-                if len(found) >= limit:
-                    break
-                if "record" in outcome:
-                    found.append(outcome["record"])
-                else:
-                    excluded.append(outcome["excluded"])
-            if len(found) >= limit:
+            for stub, outcome in zip(window, pool.map(
+                    lambda stub: evaluate(hub, policy, model_format, stub.id, fetched_at), window)):
+                errors.extend(f"{stub.id}: {error}" for error in outcome.get("errors", []))
+                found.extend(outcome["records"][:max(0, limit - len(found))])
+                excluded.extend(outcome["excluded"])
+            if len(found) >= limit or (hub.deadline is not None and time.monotonic() >= hub.deadline):
                 break
-    return found, excluded
+    if errors and not found:
+        raise HubUnavailable(errors[0])
+    return {"records": found, "excluded": excluded, "errors": errors[:32]}
 
 
 # ---------------------------------------------------------------- API
@@ -774,13 +1030,16 @@ def search(actor: c.Actor, value: Search):
         raise HTTPException(503, "Model discovery policy is unavailable") from None
     fetched_at = utc_now()
     try:
-        found, excluded = discover(Hub(), policy, value["format"], value["query"], value["limit"], fetched_at)
+        outcome = discover(Hub(deadline_seconds=DISCOVERY_SECONDS), policy,
+                           value["format"], value["query"], value["limit"], fetched_at)
     except HubUnavailable:
         raise HTTPException(502, {"message": "Hugging Face is unavailable",
                                   "details": [{"field": "", "code": "HF_UNAVAILABLE"}]}) from None
     discovery_id = "disc_" + uuid4().hex
+    found = outcome["records"]
     stored = {"format": value["format"], "query": value["query"], "publishers": policy.publishers[value["format"]],
-              "found": found, "excluded": excluded, "fetched_at": fetched_at}
+              "found": found, "excluded": outcome["excluded"], "fetched_at": fetched_at,
+              "status": "partial" if outcome["errors"] else "completed", "errors": outcome["errors"]}
     with c.transaction(actor) as connection:
         c.execute(connection, "DELETE FROM model_discoveries WHERE expires_at<=clock_timestamp()")
         c.execute(connection, """INSERT INTO model_discoveries(id,owner_id,format,result,expires_at)
@@ -824,7 +1083,7 @@ def import_models(discovery_id: m.ID, request: Request, actor: c.Actor, value: S
                 if same is not None and tuple(same) != (record["checksum"], record["size_bytes"], record["source"]):
                     raise HTTPException(409, "Immutable catalog metadata differs")
                 if existing is None and same is None:
-                    c.register(connection, "models", record)
+                    c.register(connection, "models", record, reuse_existing_artifact=True)
                 imported.append(identifier if same is not None else existing or identifier)
             return {"imported": imported}
 
@@ -887,9 +1146,12 @@ def derive(policy_path, llama_arch, mlx_models, mlx_utils):
         unknown = (set(runtime["moe_architectures"]) | set(curated["non_generative"])) - set(names)
         if unknown:
             raise ValueError(f"{key}: listed names not in the pinned source: {sorted(unknown)}")
-        runtime["excluded_architectures"] = curated | kinds
-        held = set(runtime["moe_architectures"]) | {name for group in runtime["excluded_architectures"].values()
-                                                     for name in group}
+        hybrids = set(runtime.get("hybrid_architectures", [])) & set(names)
+        runtime["hybrid_architectures"] = sorted(hybrids)
+        runtime["excluded_architectures"] = curated | {
+            kind: [name for name in group if name not in hybrids] for kind, group in kinds.items()}
+        held = set(runtime["moe_architectures"]) | hybrids | {name for group in runtime["excluded_architectures"].values()
+                                                            for name in group}
         runtime["architectures"] = [name for name in names if name not in held]
     Path(policy_path).write_text(json.dumps(policy, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

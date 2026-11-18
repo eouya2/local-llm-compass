@@ -273,7 +273,8 @@ def test_live_collection_does_not_lock_runner_and_rechecks_before_atomic_write(b
                "downloads": 1, "likes": 0, "fetched_at": "2026-11-15T00:00:00Z"},
     }
 
-    def collect(records, runtimes, request):
+    def collect(records, runtimes, request, *, report=None):
+        assert report is not None
         metrics = api.live.measured_metrics([*records, discovered], None)
         entered.set()
         assert release.wait(10), "Fixture collection was never released"

@@ -557,6 +557,9 @@ class _ChatServer:
         """
         if self.port is None or self._process.finished():
             raise ChatServerFailed("chat_server_exited")
+        if not self._model_unchanged():
+            self._fail("staged_model_modified")
+            raise ChatServerFailed("staged_model_modified")
         deadline = time.monotonic() + self.spec["parameters"]["timeout_seconds"]
         context = self.spec["parameters"]["context_tokens"]
         system, extra = self._thinking()
@@ -574,6 +577,9 @@ class _ChatServer:
                 history.pop(0)
                 dropped += 1
         turn = self._guarded(lambda: self._generate(messages, max_tokens, extra, deadline), deadline)
+        if not self._model_unchanged():
+            self._fail("staged_model_modified")
+            raise ChatServerFailed("staged_model_modified")
         turn.dropped_history = dropped
         return turn
 
@@ -581,7 +587,7 @@ class _ChatServer:
 class LlamaChatServer(_ChatServer):
     """llama-server (llama.cpp b12110) for one chat session; CPU or one GPU, optional draft model."""
 
-    work_directories = ("runtime", "model", "staging", "home", "tmp")
+    work_directories = ("runtime", "model", "draft", "staging", "home", "tmp")
 
     def __init__(self, spec, runtime_path, model_path, workspace, *, approved_digest, extra_paths=(),
                  draft_path=None):
@@ -593,13 +599,16 @@ class LlamaChatServer(_ChatServer):
         self.adapter = self.spec["adapter"]
         self.backend = self.spec["accelerator"]["backend"] if self.gpu else "cpu"
         self.runtime_path = Path(runtime_path)
-        self.model_path = Path(model_path)
+        self.model_path = ([Path(path) for path in model_path] if self.spec.get("model_files")
+                           else Path(model_path))
         self.extra_paths = [Path(path) for path in extra_paths]
         if len(self.extra_paths) != len(self.spec.get("runtime_extras", ())):
             raise PlanError("runtime_extra_paths_mismatch")
         if ("speculative" in self.spec) != (draft_path is not None):
             raise PlanError("draft_model_path_mismatch")
-        self.draft_path = None if draft_path is None else Path(draft_path)
+        self.draft_path = (None if draft_path is None else
+                           [Path(path) for path in draft_path] if self.spec.get("speculative", {}).get("draft_files")
+                           else Path(draft_path))
         self._thinking_control = None
 
     def _kind(self):
@@ -614,8 +623,7 @@ class LlamaChatServer(_ChatServer):
                                  draft_path=self.draft_path)
         self._manifest["artifacts"] = staged["measurements"]
         draft = "speculative" in self.spec
-        self._identities = ((staged["model"], staged["model_identity"]),
-                            *(((staged["draft"], staged["draft_identity"]),) if draft else ()))
+        self._identities = staged["model_identities"]
         for name in ("home", "tmp"):
             (self.job_dir / name).mkdir(mode=0o700)
         try:
@@ -650,7 +658,7 @@ class LlamaChatServer(_ChatServer):
                  "--threads", str(p["threads"]), "--threads-batch", str(p["threads"]), "--seed", str(p["seed"]),
                  *device_arguments(self.spec), *(draft_device_arguments(self.spec) if draft else ()),
                  "--fit", "off", "--offline", "--host", "127.0.0.1", "--port", "0",
-                 "--api-key-file", str(key_file), "--no-webui", "--no-slots", "--jinja",
+                 "--api-key-file", str(key_file), "--no-webui", "--no-slots", "--jinja", "--skip-chat-parsing",
                  "--reasoning-format", "none", "--cache-ram", "0"]
         return argv, job_environment(self.job_dir, staged["library_dirs"] if self.gpu else ())
 

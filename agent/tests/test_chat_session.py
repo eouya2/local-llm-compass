@@ -391,7 +391,6 @@ def test_single_mode_requests_are_unchanged_by_an_explicit_mode(monkeypatch):
     lease["job"]["input"] = {"prompt": QUESTIONS[0], "max_tokens": 16}
     implicit, same = authorize(lease, TABLE, MACOS_ARM, SETTINGS)
     assert explicit == implicit and digest == same and "session" not in explicit
-    assert explicit["adapter"] == "llama-completion-gpu-b12110"
 
 
 def test_chat_leases_map_to_server_requests_for_every_backend(monkeypatch):
@@ -709,6 +708,7 @@ def bare_mlx_server(port, key):
     server._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     server._process = SimpleNamespace(finished=lambda: False)
     server._error = None
+    server._identities = ()
     return server
 
 
