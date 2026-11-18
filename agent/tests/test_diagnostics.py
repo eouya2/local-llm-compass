@@ -79,8 +79,9 @@ def server():
                 identifier = self.path.split("/")[-2]
                 kind, default = "event", (200, diagnostic(identifier, body["status"]))
             else:
-                kind, default = "upload", (201, dict(body, host_id="host-1",
-                                                     received_at="2026-11-13T00:00:01.5Z"))
+                kind, default = "upload", (201, {"diagnostic_id": body["diagnostic_id"],
+                                                 "report_id": body["report"]["report_id"], "host_id": "host-1",
+                                                 "received_at": "2026-11-13T00:00:01.5Z"})
             queued = state.replies[kind]
             reply = queued.popleft() if queued else {}
             self.reply(reply.get("status", default[0]), reply["payload"] if "payload" in reply else default[1],
@@ -129,6 +130,10 @@ def failed_events(server):
             and item.body["status"] == "failed"]
 
 
+def uploads(server):
+    return [item for item in server.requests if item.path.split("?")[0].endswith("/capabilities")]
+
+
 def test_queued_diagnostic_is_detected_uploaded_once(server):
     server.replies["list"].extend([
         {"payload": [diagnostic("diag-0", "succeeded", "old-report"), diagnostic("diag-1")]},
@@ -147,7 +152,8 @@ def test_queued_diagnostic_is_detected_uploaded_once(server):
         ("GET", DIAGNOSTICS), ("POST", DIAGNOSTICS + "/diag-1/events"), ("POST", "/api/v1/hosts/host-1/capabilities")]
     listing, running, upload = [item for item in server.requests
                                 if not item.path.endswith(("/enrollment", "/heartbeat"))][:3]
-    assert listing.path == DIAGNOSTICS + "?limit=100" and listing.body is None
+    assert listing.path == DIAGNOSTICS + "?status=queued&limit=100" and listing.body is None
+    assert upload.path == "/api/v1/hosts/host-1/capabilities?response=receipt"
     assert "Idempotency-Key" not in listing.headers
     assert running.body == {"status": "running", "error_code": None}
     assert upload.body == {"diagnostic_id": "diag-1", "report": report()}
@@ -175,7 +181,8 @@ def test_full_page_continues_after_last_identifier(server):
     code, _ = session(server, report, until=lambda event: event["state"] == "uploaded")
     assert code == 0
     paths = [item.path for item in server.requests if item.method == "GET"]
-    assert paths[:2] == [DIAGNOSTICS + "?limit=100", DIAGNOSTICS + "?limit=100&after_id=diag-099"]
+    assert paths[:2] == [DIAGNOSTICS + "?status=queued&limit=100",
+                         DIAGNOSTICS + "?status=queued&limit=100&after_id=diag-099"]
 
 
 @pytest.mark.parametrize("status,wire,error_code", [
@@ -204,7 +211,7 @@ def test_detector_exception_is_sanitized_failed_event(server):
     code, events = session(server, diagnose, until=lambda event: event["state"] == "failed")
     assert code == 0
     assert failed_events(server) == [{"status": "failed", "error_code": "DETECTOR_FAILED"}]
-    assert not [item for item in server.requests if item.path.endswith("/capabilities")]
+    assert not uploads(server)
     assert PRIVATE not in json.dumps([item.body for item in server.requests])
     assert events[-2]["reason"] == "detector_failed"
 
@@ -218,7 +225,7 @@ def test_unsendable_report_is_never_uploaded(server, value, code):
     server.replies["list"].append({"payload": [diagnostic()]})
     session(server, lambda: value, until=lambda event: event["state"] == "failed")
     assert failed_events(server) == [{"status": "failed", "error_code": code}]
-    assert not [item for item in server.requests if item.path.endswith("/capabilities")]
+    assert not uploads(server)
 
 
 @pytest.mark.parametrize("operation", ["list", "event", "upload"])
@@ -248,7 +255,7 @@ def test_credential_expiring_before_upload_ends_session_without_request(server, 
 
     code, events = session(server, diagnose)
     assert code == 2 and events[-1]["reason"] == "credential_expired"
-    assert not [item for item in server.requests if item.path.endswith("/capabilities")]
+    assert not uploads(server)
 
 
 @pytest.mark.parametrize("reply,reason", [
@@ -274,12 +281,14 @@ def test_malformed_or_oversized_listing_ends_session(server, reply, reason):
 
 @pytest.mark.parametrize("reply", [
     {"status": 200, "payload": {}},
-    {"status": 201, "payload": {"diagnostic_id": "diag-1", "report": report("other"), "host_id": "host-1",
+    {"status": 201, "payload": {"diagnostic_id": "diag-1", "report_id": "other", "host_id": "host-1",
                                 "received_at": "2026-11-13T00:00:01Z"}},
-    {"status": 201, "payload": {"diagnostic_id": "diag-1", "report": report(), "host_id": "host-1",
+    {"status": 201, "payload": {"diagnostic_id": "diag-1", "report_id": "report-1", "host_id": "host-1",
                                 "received_at": "yesterday"}},
+    {"status": 201, "payload": {"diagnostic_id": "diag-1", "report_id": "report-1", "report": report(),
+                                "host_id": "host-1", "received_at": "2026-11-13T00:00:01Z"}},
     {"status": 201, "body": b"{}", "headers": [("Content-Type", "application/json"),
-                                               ("Content-Length", str(3 * 1024 * 1024))]},
+                                               ("Content-Length", str(64 * 1024 + 1))]},
 ])
 def test_malformed_upload_response_is_failed_event(server, reply):
     server.replies["list"].append({"payload": [diagnostic()]})
@@ -324,7 +333,7 @@ def test_cli_connect_serves_diagnostic_with_real_detector(server, tmp_path):
     events = [json.loads(line) for line in result.stdout.splitlines()]
     assert [event["state"] for event in events] == [
         "connecting", "connected", "running", "uploaded", "connection_failed"]
-    upload = next(item for item in server.requests if item.path.endswith("/capabilities"))
+    upload = uploads(server)[0]
     uploaded = upload.body["report"]
     assert uploaded["schema_version"] == "0.1.0"
     assert any(item["code"] == "command_unavailable" for item in uploaded["errors"])

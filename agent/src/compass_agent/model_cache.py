@@ -15,6 +15,7 @@ import math
 import os
 from pathlib import Path, PurePosixPath
 import socket
+import shutil
 import ssl
 import stat
 import tempfile
@@ -27,6 +28,33 @@ from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Requ
 from .artifact_io import CHUNK_BYTES, ReadBudget, open_regular
 from .planning_validation import PlanError, canonical_digest
 from .runner_contract import validate_request
+
+# Free-space headroom kept beyond a download: other writers, filesystem metadata
+# and the OS keep working while a multi-GB artifact lands.
+STORAGE_MARGIN_MIN_BYTES = 1024 ** 3
+STORAGE_MARGIN_FRACTION = 10
+
+
+def required_free_bytes(size):
+    """Bytes that must be available before downloading a ``size``-byte artifact."""
+    return size + max(STORAGE_MARGIN_MIN_BYTES, size // STORAGE_MARGIN_FRACTION)
+
+
+def _check_free_space(root, size):
+    # Same measurement as the storage probe (space the current user can write),
+    # taken in-process on the cache volume; only the comparison leaves here.
+    try:
+        available = shutil.disk_usage(root).free
+    except OSError:
+        raise PlanError("model_cache_io_failed") from None
+    if available < required_free_bytes(size):
+        raise PlanError("artifact_insufficient_storage")
+
+
+def _write_failure(error):
+    if error.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
+        return PlanError("artifact_insufficient_storage")
+    return PlanError("model_cache_io_failed")
 
 
 def _remaining(deadline, cancel_event=None):
@@ -321,8 +349,8 @@ def _download(source, destination, expected_size, checksum, deadline, cancel_eve
                         raise PlanError("artifact_size_mismatch")
                     try:
                         output.write(chunk)
-                    except OSError:
-                        raise PlanError("model_cache_io_failed") from None
+                    except OSError as error:
+                        raise _write_failure(error) from None
                     digest.update(chunk)
         except (OSError, URLError, http.client.HTTPException, ValueError) as error:
             if isinstance(error, PlanError):
@@ -332,8 +360,11 @@ def _download(source, destination, expected_size, checksum, deadline, cancel_eve
             raise PlanError("artifact_size_mismatch")
         if "sha256:" + digest.hexdigest() != checksum:
             raise PlanError("artifact_checksum_mismatch")
-        output.flush()
-        os.fsync(output.fileno())
+        try:
+            output.flush()
+            os.fsync(output.fileno())
+        except OSError as error:
+            raise _write_failure(error) from None
     _remaining(deadline, cancel_event)
 
 
@@ -372,11 +403,13 @@ def _acquire(artifact, name, path_key, size, cache_root, deadline, cancel_event,
     result = {path_key: entry / name, "cache_key": key,
               "cache_hit": True, "attempts": 0, "checksum": checksum,
               "size_bytes": size, "server_consent_verified": False}
+    # A complete, verified cached artifact needs no new space.
     if _verify_entry(root, root_identity, entry, name, size, checksum, deadline, cancel_event):
         return result
     for attempt in range(1, max_attempts + 1):
         _remaining(deadline, cancel_event)
         _check_root(root, root_identity)
+        _check_free_space(root, size)
         staging = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
         staging_identity = _identity(_private_info(staging, directory=True))
         created_entry = None
@@ -457,6 +490,13 @@ def acquire_model(spec, cache_root, *, approved_digest, cancel_event=None,
     are never automatically adopted or scavenged. Corrupt/foreign entries are
     preserved and require deliberate operator remediation. Cleanup failures are
     errors, never successful results. No model parsing or execution occurs here.
+
+    Size is capped by the request contract (``MAX_ARTIFACT_BYTES``). Before each
+    download attempt the cache volume must have ``required_free_bytes(size)``
+    available (size plus max(1 GiB, 10%)), else ``artifact_insufficient_storage``
+    with nothing fetched; a verified cache hit needs no space. A full disk while
+    writing yields the same code and the partial file is removed. Bytes stream in
+    ``CHUNK_BYTES`` pieces and are hashed as they arrive; nothing is buffered whole.
     """
     snapshot, finite_timeout = _checked_request(spec, approved_digest, timeout_seconds, max_attempts)
     artifact = snapshot["model_artifact"]
@@ -483,8 +523,9 @@ def acquire_runtime(spec, cache_root, *, approved_digest, cancel_event=None,
     """Acquire the request's pinned runtime archive bytes under acquire_model's rules.
 
     The same approval, deadline, retry, cancellation, privacy, publication and
-    rehash-on-hit boundaries apply (including the shared ``model_download_*`` and
-    ``model_cache_io_failed`` error codes). The archive is cached unextracted as
+    rehash-on-hit boundaries apply (including the shared ``model_download_*``,
+    ``artifact_insufficient_storage`` and ``model_cache_io_failed`` error codes,
+    and the same free-space rule). The archive is cached unextracted as
     ``runtime.archive`` with exactly ``download_bytes`` bytes; the runner later
     snapshots, inspects and extracts it per job. Returns ``runtime_path`` instead
     of ``model_path``; nothing is extracted or executed here.
