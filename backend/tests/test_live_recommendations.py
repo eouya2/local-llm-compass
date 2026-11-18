@@ -233,7 +233,7 @@ def test_collection_persists_verified_models_even_without_quality_scores(monkeyp
     monkeypatch.setattr(live, "search_live", lambda *args, **kwargs: (found, []))
     monkeypatch.setattr(live, "collect_figures", lambda *args: ({"Qwen/Fixture": [metric()], "Qwen/Empty": []}, []))
     monkeypatch.setattr(live.c, "execute", lambda *args, **kwargs: SimpleNamespace(scalar=lambda: None, first=lambda: None))
-    monkeypatch.setattr(live.c, "register", lambda conn, kind, record: writes.append(record))
+    monkeypatch.setattr(live.c, "register", lambda conn, kind, record, **kwargs: writes.append(record))
     collection = live.collect([], select_runtimes(gpu_reports.apple()), {"purpose": "chat"})
     assert writes == []
     metrics, exclusions, state = live.persist_collection(object(), collection)
