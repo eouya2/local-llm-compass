@@ -329,7 +329,7 @@ def validate_condition_keys(inputs, platforms):
         allowed.setdefault((row.platform_id, row.workload, row.rec07_runner), set()).update(row.conditions)
     for option in inputs.options:
         workload = option.training.workload if option.training else "inference"
-        conditions = allowed.get((option.platform_id, workload, RUNNERS[option.backend]), set())
+        conditions = allowed.get((option.platform_id, workload, RUNNERS.get(option.backend)), set())
         if set(option.platform_conditions) - conditions:
             raise ValueError("Unknown platform condition key")
 

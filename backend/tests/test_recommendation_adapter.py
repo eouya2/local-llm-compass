@@ -95,6 +95,14 @@ def test_unknown_condition_key_is_a_configuration_error(selector, tmp_path):
     assert error.value.status_code == 503
 
 
+def test_unused_backend_option_does_not_break_the_supported_cpu_target(selector, tmp_path):
+    report = gpu_reports.apple()
+    value = option("small-model", "cpu-apple", report)
+    unused = value | {"backend": "vulkan", "platform_conditions": {}}
+    decision = run(selector, tmp_path, report, [value, unused])
+    assert ranked(decision) == [("small-model", "cpu-native")]
+
+
 def test_apple_metal_candidates_come_first(selector, tmp_path):
     report = gpu_reports.apple()
     decision = run(selector, tmp_path, report, [
