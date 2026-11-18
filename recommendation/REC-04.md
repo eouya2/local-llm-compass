@@ -98,3 +98,16 @@ BE-03/REC-06/HW-02 and REC-08 adapters remain unfinished; do not close #20 based
 These explain separate storage/compute dtypes, quantization constants and backend training
 configuration. They are not automatically treated as exact-version support grants. Freeze
 implementation references at the runtime revision used in actual calibration.
+
+## Allocation provenance and nested metadata
+
+A matching configuration checksum binds the allocation coefficients, policy revision,
+estimate reference and policy assumptions. A stale allocation appears only under
+`rejected_allocation`, with its revision, reference and rejection reason. An absent
+policy leaves that field null. Independently sourced model metadata keeps its reference.
+
+NF4/FP4 with double quantization requires positive nested metadata somewhere in the
+tensor inventory. Individual tensors may report zero. With the flag disabled, all known
+nested byte counts must be zero. Int8 and MLX affine also require the flag to be false.
+Explicit contradictions yield `invalid_request`. Unknown flags or byte counts yield
+`needs_information` when the remaining inputs are consistent.

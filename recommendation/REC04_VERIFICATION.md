@@ -28,3 +28,13 @@ are synthetic placeholder inputs. No real measurement is fabricated; execution s
 No REC-02/REC-03 unmerged code is included. No commit/push/PR has been performed by this work.
 
 Rollback is a revert PR; no database migration or system configuration change is included.
+
+## Backend review corrections (2026-11-18)
+
+Verified in a Windows working copy based on PR head `03a7088` using synthetic fixtures.
+From `recommendation/`, `python -m pytest tests -q` returned 169 passed,
+`python -m pytest tests/test_rec04_qlora_memory.py -q` returned 91 passed, and
+`python -m ruff check rec04_qlora_memory.py tests/test_rec04_qlora_memory.py` returned
+All checks passed. Coverage includes stale versus absent allocation, applied references
+and assumptions, NF4/FP4 nested byte counts, int8 and MLX contradictions, and unknown
+metadata. Hardware training and backend integration remain unverified by these tests.

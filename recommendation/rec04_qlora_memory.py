@@ -153,6 +153,12 @@ class PoolEstimate(Contract):
     headroom_bytes: int | None
 
 
+class RejectedAllocation(Contract):
+    policy_revision: Revision
+    reference: Text
+    reason: Literal["configuration_checksum_mismatch"]
+
+
 class Result(Contract):
     schema_version: Literal["rec04-result-v1-draft"] = "rec04-result-v1-draft"
     status: Literal["fits", "does_not_fit", "needs_information", "unsupported", "invalid_request"]
@@ -162,6 +168,7 @@ class Result(Contract):
     path: Literal["apple_quantized_lora", "nvidia_bitsandbytes_qlora", "unknown"]
     configuration_checksum: str
     policy_revision: str | None
+    rejected_allocation: RejectedAllocation | None = None
     support: Literal["supported", "unsupported", "conditional", "unknown"]
     support_references: list[str]
     estimate_references: list[str]
@@ -227,8 +234,9 @@ def estimate(request: Request) -> Result:
         unsupported.append("MLX affine과 bitsandbytes NF4/FP4는 서로 다른 형식입니다.")
     if cuda and m.quantization is not None and m.quantization not in ("nf4", "fp4", "int8"):
         unsupported.append("해당 양자화 형식은 bitsandbytes 계산 범위 밖입니다.")
-    if mlx and m.double_quantization:
-        unsupported.append("bitsandbytes nested quantization을 MLX에 적용하지 않습니다.")
+    nested_forbidden = m.quantization in ("int8", "mlx-affine")
+    if nested_forbidden and m.double_quantization:
+        invalid.append("이 양자화 scheme은 double quantization을 지원하지 않습니다.")
     if t.cpu_offload:
         unsupported.append("CPU offload 배치는 아직 별도 allocation 계약이 없습니다.")
     if t.bias != "none" or t.modules_to_save:
@@ -246,6 +254,13 @@ def estimate(request: Request) -> Result:
         if m.total_parameters is not None and m.unquantized_parameters is not None:
             if sum(x.parameters for x in m.tensors) + m.unquantized_parameters != m.total_parameters:
                 invalid.append("양자화·비양자화 parameter 합계가 모델 metadata와 다릅니다.")
+        nested_sizes = [tensor.nested_metadata_bytes for tensor in m.tensors]
+        if nested_forbidden or m.double_quantization is False:
+            if any(size is not None and size > 0 for size in nested_sizes):
+                invalid.append("양자화 설정과 양수 nested metadata 크기가 모순됩니다.")
+        elif m.quantization in ("nf4", "fp4") and m.double_quantization:
+            if nested_sizes and all(size == 0 for size in nested_sizes):
+                invalid.append("double quantization을 사용하지만 모든 tensor의 nested metadata가 0입니다.")
         for tensor in m.tensors:
             for field in ("scale_bytes", "zero_bytes", "codebook_bytes", "nested_metadata_bytes"):
                 if getattr(tensor, field) is None:
@@ -343,12 +358,17 @@ def estimate(request: Request) -> Result:
         "gradient accumulation을 메모리에 곱하지 않으며 checkpointing 효과를 임의 할인하지 않습니다.",
         "paged optimizer는 target state 전체를 계상하고 host residency를 별도로 입력합니다.",
         "예약량과 안전 여유분은 정책이며 관측값 또는 실제 OOM 보장이 아닙니다."]
-    if a:
+    rejected = None
+    if a is not None and not matches:
+        rejected = RejectedAllocation(policy_revision=a.policy_revision, reference=a.reference,
+                                      reason="configuration_checksum_mismatch")
+    if matches:
         assumptions += a.assumptions + [f"안전 여유: {a.safety_margin_ppm} ppm; policy {a.policy_revision}."]
     return Result(status=status, model_id=m.model_id, model_revision=m.revision, license=m.license,
-                  path=path, configuration_checksum=fingerprint, policy_revision=a.policy_revision if a else None,
+                  path=path, configuration_checksum=fingerprint, policy_revision=a.policy_revision if matches else None,
+                  rejected_allocation=rejected,
                   support=decision.support.value, support_references=support_refs,
-                  estimate_references=([a.reference] if a else []) + ([m.metadata_reference] if m.metadata_reference else []),
+                  estimate_references=([a.reference] if matches else []) + ([m.metadata_reference] if m.metadata_reference else []),
                   recommendable=status == "fits" and not request.placeholder,
                   adapter_parameters=count, components_bytes=components, pools=pools,
                   assumptions=assumptions, missing=sorted(set(missing)), reasons=reasons)

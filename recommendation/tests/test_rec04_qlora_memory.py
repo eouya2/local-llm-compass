@@ -66,16 +66,54 @@ def test_unknown_quant_metadata_is_not_free(field):
     assert got.pools[0].required_bytes is None
 
 
-def test_nested_quantization_changes_actual_metadata_not_a_magic_discount():
-    data = payload()
-    old = estimate(parse(data))
-    data["model"]["double_quantization"] = False
-    assert estimate(parse(data)).status == "needs_information"
+@pytest.mark.parametrize("fixture,scheme,flag,sizes,status", [
+    ("cuda-4bit", "nf4", False, [0, 4], "invalid_request"),
+    ("cuda-4bit", "fp4", False, [0, 0], "fits"),
+    ("cuda-4bit", "nf4", True, [0, 4], "fits"),
+    ("cuda-4bit", "fp4", True, [0, 0], "invalid_request"),
+    ("cuda-4bit", "nf4", True, [0, None], "needs_information"),
+    ("cuda-4bit", "nf4", None, [0, 4], "needs_information"),
+    ("cuda-8bit", "int8", True, [0, 0], "invalid_request"),
+    ("cuda-8bit", "int8", False, [4, None], "invalid_request"),
+    ("mlx-4bit", "mlx-affine", False, [0, 4], "invalid_request"),
+    ("mlx-8bit", "mlx-affine", True, [0, 0], "invalid_request"),
+    ("mlx-4bit", "mlx-affine", False, [0, None], "needs_information"),
+])
+def test_nested_metadata_consistency(fixture, scheme, flag, sizes, status):
+    data = payload(fixture)
+    data["placeholder"] = False
+    data["model"].update(quantization=scheme, double_quantization=flag)
+    for tensor, size in zip(data["model"]["tensors"], sizes, strict=True):
+        tensor["nested_metadata_bytes"] = size
     got = estimate(bind(data))
-    assert got.components_bytes == old.components_bytes
-    for tensor in data["model"]["tensors"]:
-        tensor["nested_metadata_bytes"] = 0
-    assert estimate(bind(data)).components_bytes["quant_metadata"] == 160
+    assert got.status == status
+    assert got.recommendable == (status == "fits")
+    if status == "fits":
+        assert got.components_bytes["quant_metadata"] == 160 + sum(sizes)
+
+
+def test_allocation_provenance_follows_configuration_binding():
+    data = payload()
+    policy = data["allocation"]
+    applied = estimate(parse(data))
+    assert applied.rejected_allocation is None
+    assert applied.policy_revision == policy["policy_revision"]
+    assert policy["reference"] in applied.estimate_references
+    assert set(policy["assumptions"]) <= set(applied.assumptions)
+    data["training"]["sequence_length"] += 1
+    stale = estimate(parse(data))
+    assert stale.status == "needs_information"
+    assert stale.rejected_allocation.model_dump() == {
+        "policy_revision": policy["policy_revision"], "reference": policy["reference"],
+        "reason": "configuration_checksum_mismatch"}
+    data["allocation"] = None
+    absent = estimate(parse(data))
+    assert absent.rejected_allocation is None
+    assert stale.policy_revision is absent.policy_revision is None
+    assert stale.estimate_references == absent.estimate_references == [data["model"]["metadata_reference"]]
+    assert stale.assumptions == absent.assumptions
+    assert stale.components_bytes == absent.components_bytes
+    assert stale.components_bytes["dequant_buffer"] is None
 
 
 @pytest.mark.parametrize("field", ["dequant_buffer_bytes","extra_weight_bytes","host_bytes",

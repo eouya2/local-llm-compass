@@ -52,6 +52,34 @@
       ],
       "title": "PoolEstimate",
       "type": "object"
+    },
+    "RejectedAllocation": {
+      "additionalProperties": false,
+      "properties": {
+        "policy_revision": {
+          "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+          "title": "Policy Revision",
+          "type": "string"
+        },
+        "reference": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reference",
+          "type": "string"
+        },
+        "reason": {
+          "const": "configuration_checksum_mismatch",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "policy_revision",
+        "reference",
+        "reason"
+      ],
+      "title": "RejectedAllocation",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -122,6 +150,17 @@
         }
       ],
       "title": "Policy Revision"
+    },
+    "rejected_allocation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RejectedAllocation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "support": {
       "enum": [
