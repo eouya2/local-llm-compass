@@ -76,7 +76,10 @@ class Backend:
         self.lease = None
         self.last_sequence = 0
         self.events, self.logs, self.results, self.replays, self.stops = [], [], [], {}, []
-        self.overrides = {key: deque() for key in ("claim", "renew", "event", "logs", "result", "stop", "upload")}
+        # Advisory `Progress:` lines are kept apart: the protocol assertions below are about everything else.
+        self.progress = []
+        self.overrides = {key: deque() for key in ("claim", "renew", "event", "logs", "progress", "result", "stop",
+                                                   "upload")}
         self.uploads = {}
         self.revoked = False
         self.lease_conflict = False
@@ -133,8 +136,8 @@ class Backend:
         if kind == "renew":
             self.lease.update(deadline=time.monotonic() + self.ttl, expires_at=stamp(self.ttl))
             return 200, self.view()
-        if kind == "logs":
-            self.logs.extend(body["entries"])
+        if kind in ("logs", "progress"):
+            (self.progress if kind == "progress" else self.logs).extend(body["entries"])
             return 202, {"accepted": True}
         if body["sequence"] <= self.last_sequence:
             return 409, error("CONFLICT")
@@ -239,6 +242,8 @@ def backend():
                                  r"(lease|events|logs|result|stop-confirmation))", self.path)
             kind = "claim" if match[1] else {"lease": "renew", "events": "event",
                                              "stop-confirmation": "stop"}.get(match[3], match[3])
+            if kind == "logs" and advisory(body):
+                kind = "progress"
             job_id = match[2]
             key = (self.path, self.headers["Idempotency-Key"])
             with state.lock:
@@ -406,9 +411,15 @@ def job_events(events):
             and event["state"] != "running"]
 
 
+def advisory(body):
+    return bool(body) and "entries" in body and all(entry["message"].startswith("Progress: ")
+                                                    for entry in body["entries"])
+
+
 def operations(backend):
     return [re.sub(r"^/api/v1/(runners/runner-1/)?", "", item.path) for item in backend.requests
-            if item.method == "POST" and not item.path.endswith(("/enrollment", "/heartbeat", "/lease"))]
+            if item.method == "POST" and not item.path.endswith(("/enrollment", "/heartbeat", "/lease"))
+            and not advisory(item.body)]
 
 
 def test_packaged_runtime_profiles_are_byte_identical_to_contract():
@@ -436,7 +447,9 @@ def test_leased_job_runs_and_reports_success_with_bounded_logs(backend, tmp_path
             "artifact_id": result["artifacts"][0]["artifact_id"], "kind": "output",
             "checksum": "sha256:" + hashlib.sha256(output).hexdigest(), "size_bytes": len(output),
             "media_type": "text/plain"}]}
-    assert [entry["sequence"] for entry in backend.logs] == [1, 2]
+    # One job-wide log sequence: the advisory line sent before the runner started took the first number.
+    assert [entry["message"] for entry in backend.progress] == ["Progress: phase=load"]
+    assert [entry["sequence"] for entry in backend.progress + backend.logs] == [1, 2, 3]
     summary, preview = (entry["message"] for entry in backend.logs)
     assert summary.startswith("CPU inference succeeded: runtime " + PROFILE["id"])
     assert "context 256 tokens, max_tokens 16, threads 2, exit code 0" in summary
@@ -854,7 +867,7 @@ def test_lost_responses_are_retried_with_the_same_key_and_applied_once(backend, 
     assert job_events(events)[-1] == ("succeeded", None)
     assert len(backend.results) == 1 and len(backend.events) == 4 and len(backend.logs) == 2
     for suffix, count, unique in (("/claim", 2, 1), ("/events", 5, 4), ("/logs", 2, 1), ("/result", 3, 1)):
-        posts = [item for item in backend.requests if item.path.endswith(suffix)]
+        posts = [item for item in backend.requests if item.path.endswith(suffix) and not advisory(item.body)]
         assert len(posts) == count
         assert len({item.headers["Idempotency-Key"] for item in posts}) == unique
         for item in posts:
@@ -1647,9 +1660,10 @@ def test_training_success_uploads_each_adapter_before_the_result(backend, tmp_pa
     assert result["artifacts"] == artifacts and result["training_metrics"]["adapter_bytes"] == 10
     assert {name: raw for _, name, raw in backend.uploads.values()} == files
     steps = [item.path.split("?")[0].split("/")[5] for item in backend.requests
-             if item.method in ("PUT", "POST") and item.path.startswith("/api/v1/jobs/")]
+             if item.method in ("PUT", "POST") and item.path.startswith("/api/v1/jobs/") and not advisory(item.body)]
     # Progress, both uploads under the live lease, then the result that releases it.
     assert steps == ["events", "artifacts", "artifacts", "result"]
+    assert [entry["message"] for entry in backend.progress] == ["Progress: phase=upload stage=adapter"]
     put = [item for item in backend.requests if item.method == "PUT"]
     assert all("Idempotency-Key" not in item.headers and item.headers["Content-Type"] == "application/octet-stream"
                for item in put)
@@ -1695,3 +1709,44 @@ def test_revoked_credential_during_upload_ends_session_without_result(backend, t
     run, events, _, _ = _training_finish(backend, tmp_path, {"status": 401})
     assert backend.results == [] and "session" in run.reasons
     assert job_events(events)[-1] == ("session_lost", "auth_required")
+
+
+def test_transfer_progress_sums_a_stage_and_uploads_at_most_one_line_per_interval(monkeypatch):
+    from compass_agent import job_worker
+
+    sent, clock = [], [100.0]
+
+    class Client:
+        def upload_logs(self, job_id, lease_id, entries, attempts):
+            assert attempts == 1  # advisory: never retried while bytes are waiting
+            sent.extend(entry["message"] for entry in entries)
+
+    lease = {"job": {"job_id": "job-1"}, "lease_id": "lease-1", "expires_at": stamp(60), "runtime": {}, "model": {}}
+    run = job_worker._Run(lease)
+    worker = JobWorker.__new__(JobWorker)
+    worker._client = Client()
+    monkeypatch.setattr(job_worker.time, "monotonic", lambda: clock[0])
+    observe = worker._transfers(run, "model", 300)
+    observe("verify", 50, 100)       # first report of the stage
+    observe("verify", 100, 100)      # same interval: not sent, but the finished file still counts
+    clock[0] += job_worker.PROGRESS_SECONDS
+    observe("download", 120, 200)    # second file of the stage
+    clock[0] += job_worker.PROGRESS_SECONDS / 2
+    observe("download", 200, 200)
+    assert sent == ["Progress: phase=verify stage=model done_bytes=50 total_bytes=300",
+                    "Progress: phase=download stage=model done_bytes=220 total_bytes=300"]
+    assert job_worker._stage_bytes({"runtime_artifact": {"download_bytes": 7}, "runtime_extras": [{"download_bytes": 3}],
+                                    "model_artifact": {"download_bytes": 40},
+                                    "speculative": {"draft": {"download_bytes": 5}}}, False) == {
+        "runtime": 10, "model": 40, "draft": 5}
+
+    class Unreachable:
+        def upload_logs(self, *args, **kwargs):
+            sent.append("attempt")
+            raise job_worker.ConnectionFailure("unavailable")
+
+    # A line that cannot be delivered only stops further lines; nothing is raised into the download.
+    worker._client = Unreachable()
+    worker._note(run, phase="load")
+    worker._note(run, phase="ready")
+    assert sent[2:] == ["attempt"] and run.quiet

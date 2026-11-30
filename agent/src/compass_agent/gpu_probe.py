@@ -40,6 +40,7 @@ NVIDIA_SMI_MEMORY = ["--query-gpu=index,name,driver_version,memory.total,memory.
                      "--format=csv,noheader,nounits"]
 # Separate query: drivers predating the field reject the whole command.
 NVIDIA_SMI_ADDRESSING = ["--query-gpu=index,addressing_mode", "--format=csv,noheader"]
+NVIDIA_SMI_CAPABILITY = ["--query-gpu=index,name,compute_cap", "--format=csv,noheader,nounits"]
 _SMI_UNSUPPORTED = frozenset({"[N/A]", "[Not Supported]", "N/A", "Not Supported"})
 _MIB = 1024 ** 2
 
@@ -117,6 +118,20 @@ def query_nvidia_smi(run, timeout):
             return parse_nvidia_smi(text), None
     except (ValueError, csv.Error):
         return None, "parse_error"
+
+
+def _nvidia_capabilities(run, timeout):
+    """Match a nonidentifying SM observation only to a unique inventory model, never by ordinal."""
+    executable = WSL_NVIDIA_SMI if Path(WSL_NVIDIA_SMI).is_file() else NVIDIA_SMI
+    text, reason = run_probe(run, executable, NVIDIA_SMI_CAPABILITY, timeout)
+    if reason:
+        return {}
+    try:
+        rows = _smi_rows(text, 3)
+    except (ValueError, csv.Error):
+        return {}
+    counts = Counter(name for _, name, _ in rows)
+    return {name: cap for _, name, cap in rows if counts[name] == 1 and re.fullmatch(r"[1-9]\d?\.\d", cap)}
 
 
 # Native calls and optional imports run only in a timeout/output-bounded child.
@@ -360,6 +375,7 @@ def enrich_gpu(report, *, run, timeout):
                                   or r.get("vendor") not in ("apple", "amd", "nvidia", "other") for r in rows):
             reason = "not_collected"
         counts = Counter(d["model"]["value"] for _, d in relevant)
+        capabilities = None
         for index, device in relevant:
             name = device["model"]["value"]
             matches = [r for r in rows if isinstance(r, dict) and r.get("vendor") == vendor
@@ -404,6 +420,13 @@ def enrich_gpu(report, *, run, timeout):
                 total_bytes=total, available_bytes=available, evidence_ids=[evidence],
             ))
             device["memory_pool_ids"].append(pool_id)
+            if dedicated and os_name == "linux" and total["value"] and available["value"] is not None:
+                if capabilities is None:
+                    capabilities = _nvidia_capabilities(run, timeout)
+                if name in capabilities:
+                    detail = add_evidence(report, "gpu-probe-nvidia-sm-" + device["id"],
+                                          "nvidia-smi compute_cap; matched unique GPU model", "device")
+                    device["architecture"] = observed("sm_" + capabilities[name].replace(".", ""), detail)
             technology = row.get("vram_type")
             technology = _VRAM_TYPES.get(technology) if type(technology) is int else None
             if vendor == "amd" and technology:

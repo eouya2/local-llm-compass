@@ -57,7 +57,7 @@ def download_dataset(fetch, dataset, directory):
             raise ValueError
         for item in items:
             if (not isinstance(item["prompt"], str) or not 1 <= len(item["prompt"]) <= 4096
-                    or not isinstance(item["expect"], list) or not 1 <= len(item["expect"]) <= 16
+                    or not isinstance(item["expect"], list) or len(item["expect"]) > 16
                     or any(not isinstance(word, str) or not 1 <= len(word) <= 128 for word in item["expect"])):
                 raise ValueError
     except (KeyError, TypeError, ValueError):

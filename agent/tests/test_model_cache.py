@@ -762,3 +762,27 @@ def test_draft_model_shares_the_cache_entry_of_the_same_pinned_target(tmp_path, 
     plain, _, _ = request(tmp_path / "plain")  # a llama-completion request has no draft to acquire
     with pytest.raises(PlanError, match="^invalid_runner_request$"):
         model_cache.acquire_model(plain, root, approved_digest=validate_request(plain), draft=True)
+
+
+def test_transfers_are_reported_to_this_threads_observer_and_never_depend_on_it(acquisition, monkeypatch):
+    _, data, _, _ = acquisition
+    seen = []
+    transport(monkeypatch, acquisition, Response(data))
+    with model_cache.observe_transfers(lambda phase, done, total: seen.append((phase, done, total))):
+        acquire(acquisition)
+        downloaded, seen[:] = list(seen), []
+        acquire(acquisition)  # the cache hit is re-hashed, not fetched
+    assert [phase for phase, _, _ in downloaded] == ["download"] * len(downloaded)
+    assert [done for _, done, _ in downloaded] == sorted({done for _, done, _ in downloaded})
+    assert downloaded[-1] == ("download", len(data), len(data))
+    assert seen[-1] == ("verify", len(data), len(data)) and {phase for phase, _, _ in seen} == {"verify"}
+    # Outside the block nothing is observed, and an observer that fails changes nothing.
+    seen.clear()
+    acquire(acquisition)
+    assert not seen
+
+    def broken(phase, done, total):
+        raise OSError("observer bug")
+
+    with model_cache.observe_transfers(broken):
+        assert acquire(acquisition)["cache_hit"] is True

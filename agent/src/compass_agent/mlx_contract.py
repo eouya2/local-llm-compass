@@ -17,6 +17,7 @@ from urllib.parse import unquote, urlsplit
 
 from jsonschema import FormatChecker
 
+from .connection import ADAPTER_FILES, MAX_ARTIFACT_BYTES as MAX_ADAPTER_FILE_BYTES
 from .planning_validation import CONTRACTS, PlanError, StrictValidator, canonical_digest, load_json
 from .runner_contract import (
     MAX_ARTIFACT_BYTES, MAX_MODEL_BYTES, MAX_MODEL_FILES, MAX_DRAFT_TOKENS, MIN_DRAFT_TOKENS, session_schema,
@@ -50,9 +51,27 @@ _HF_TREE = re.compile(r"https://huggingface\.co/(" + _HF_REPO + r")/tree/([a-f0-
 _HF_GGUF = re.compile(r"https://huggingface\.co/(" + _HF_REPO + r")/resolve/([a-f0-9]{40})/(.{1,256}\.gguf)\Z")
 _MODEL_PATH = re.compile(r"(?!.*(^|/)\.{1,2}(/|$))[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\Z")
 _CHECKSUM = re.compile(r"sha256:[a-f0-9]{64}\Z")
+_JOB_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\Z")
 _FILE_KEYS = frozenset({"path", "source", "checksum", "size_bytes"})
 # Files that define the token vocabulary: a draft model must share them byte for byte.
 TOKENIZER_FILES = frozenset({"tokenizer.json", "vocab.json", "merges.txt", "tokenizer.model"})
+
+
+def check_adapter(adapter):
+    """Raise ``invalid_adapter_grant`` unless ``adapter`` is exactly a lease's adapter grant.
+
+    ``{"job_id": <training job>, "files": [{name, checksum, size_bytes}, ...]}`` with the two
+    ADAPTER_FILES in that order, each within the server's per-file store limit.
+    """
+    if (not isinstance(adapter, dict) or adapter.keys() != {"job_id", "files"}
+            or not isinstance(adapter["job_id"], str) or not _JOB_ID.fullmatch(adapter["job_id"])
+            or not isinstance(adapter["files"], list) or len(adapter["files"]) != len(ADAPTER_FILES)):
+        raise PlanError("invalid_adapter_grant")
+    for name, item in zip(ADAPTER_FILES, adapter["files"]):
+        if (not isinstance(item, dict) or item.keys() != {"name", "checksum", "size_bytes"} or item["name"] != name
+                or not isinstance(item["checksum"], str) or not _CHECKSUM.fullmatch(item["checksum"])
+                or type(item["size_bytes"]) is not int or not 0 < item["size_bytes"] <= MAX_ADAPTER_FILE_BYTES):
+            raise PlanError("invalid_adapter_grant")
 
 
 def check_draft_tokenizer(model_files, draft_files):
@@ -262,6 +281,16 @@ def request_schema():
     from .runner_contract import generation_defaults_schema
 
     schema["properties"]["generation_defaults"] = generation_defaults_schema()
+    # Optional, chat only: the leased adapter of a finished training job, loaded with --adapter-path.
+    # (Top-level ``adapter`` already names the runner adapter, so the lease's ``adapter`` object lives here.)
+    schema["properties"]["lora_adapter"] = _object({
+        "job_id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"},
+        "files": {"type": "array", "minItems": 2, "maxItems": 2, "items": _object({
+            "name": {"enum": list(ADAPTER_FILES)},
+            "checksum": checksum,
+            "size_bytes": {"type": "integer", "minimum": 1, "maximum": MAX_ADAPTER_FILE_BYTES},
+        })},
+    })
     # Optional: training (lora/qlora) with a pinned dataset fetched over the runner channel.
     schema["properties"]["training"] = _object({
         "workload": {"enum": ["lora", "qlora"]},
@@ -319,6 +348,10 @@ def validate_mlx_request(spec):
             raise PlanError("invalid_runner_request")
     elif spec["parameters"]["prompt"] is None or spec["parameters"]["max_tokens"] is None:
         raise PlanError("invalid_runner_request")
+    if "lora_adapter" in spec:
+        if training or "session" not in spec:
+            raise PlanError("invalid_runner_request")
+        check_adapter(spec["lora_adapter"])
     runtime, wheels, model = spec["runtime_artifact"], spec["runtime_extras"], spec["model"]
     version = python_version(runtime["source"])
     if version is None or runtime["version"] != version:
@@ -389,13 +422,14 @@ def _request_model(model):
 
 
 def build_mlx_request(runtime, model, supplied, context, platform, settings, speculative=None, session=None,
-                      training=None):
+                      training=None, adapter=None):
     """Map a checked MLX lease (runtime copied from the profile, model with ``files``) onto a request.
 
     ``speculative`` is the lease's ``{draft_model, num_draft_tokens}`` (None = no draft model);
     ``session`` (None = one generation) makes it a chat request served by mlx-lm's server;
     ``training`` (the lease's measured plan + dataset identity) makes it a LoRA/QLoRA request
-    whose parameters carry no prompt (``None``) and no max_tokens.
+    whose parameters carry no prompt (``None``) and no max_tokens; ``adapter`` (chat only) is the
+    lease's adapter grant, copied to ``lora_adapter``.
     """
     version = python_version(runtime["source"])
     if version is None:
@@ -441,6 +475,8 @@ def build_mlx_request(runtime, model, supplied, context, platform, settings, spe
     if speculative is not None:
         request["speculative"] = {"draft": _request_model(speculative["draft_model"]),
                                   "num_draft_tokens": speculative["num_draft_tokens"]}
+    if adapter is not None:
+        request["lora_adapter"] = json.loads(json.dumps(adapter))
     if session is not None:
         request["session"] = dict(session)
         if model.get("generation_defaults") is not None:

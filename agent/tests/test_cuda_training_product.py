@@ -254,6 +254,7 @@ def test_worker_dispatches_cuda_training_and_dataset_grant_without_mlx(monkeypat
     worker._executor = SimpleNamespace(jobs=tmp_path)
     worker._acquire = lambda run, request, digest: ("python", ["wheel"], ["model"], None)
     worker._progress = lambda *args: None
+    worker._note = lambda run, **fields: None
     worker._attach = lambda run, runner: calls.append("attach")
     worker._client = SimpleNamespace(fetch_dataset_file=lambda *args: (
         calls.append(args) or (200, {}, b"synthetic")))

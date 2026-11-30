@@ -1,5 +1,6 @@
 """Real private cache files, cross-process activity and explicit deletion boundaries."""
 
+from copy import deepcopy
 import errno
 import multiprocessing
 import os
@@ -9,6 +10,10 @@ import pytest
 
 from compass_agent import cache_manager, model_cache, runner_contract
 from compass_agent.cache_manager import cache_in_use, delete_cache, inspect_cache
+from compass_agent.cache_manager import (
+    cache_job_origin, comparison_download_bytes, delete_comparison_cleanup,
+    preview_comparison_cleanup, snapshot_comparison_cache,
+)
 from compass_agent.planning_validation import PlanError, canonical_digest
 from compass_agent.runner_contract import validate_request
 from test_model_cache import Response, symlink_or_skip
@@ -403,3 +408,276 @@ def test_concurrent_metadata_refresh_never_invalidates_a_verified_cache_hit(tmp_
     monkeypatch.setattr(model_cache, "_open_url", lambda *a, **kw: pytest.fail("unexpected network"))
     hit = model_cache.acquire_model(spec, root, approved_digest=approval)
     assert replaced and hit["cache_hit"] is True and hit["model_path"] == first["model_path"]
+
+
+def model_plan(spec):
+    """Generated-plan wire shapes for our real, small validated acquisition requests."""
+    runtime = dict(spec["runtime_artifact"], extra_artifacts=spec.get("runtime_extras", []))
+    if "model_files" in spec or "model_artifact" in spec:
+        model = dict(spec["model_artifact"], format="gguf", size_bytes=spec["model_artifact"]["download_bytes"])
+        if "model_files" in spec:
+            model["files"] = spec["model_files"]
+    else:
+        model = dict(spec["model"], format="mlx")
+    return {"changes": [{"kind": "package", "privilege": "user", "runtime": runtime,
+                         "download_bytes": sum(item["download_bytes"] for item in
+                                               [runtime, *runtime["extra_artifacts"]])},
+                        {"kind": "model", "privilege": "user", "model": model, "download_bytes": model["size_bytes"]}]}
+
+
+def separate_plan(loser):
+    winner = deepcopy(loser)
+    runtime, model = winner["changes"][0]["runtime"], winner["changes"][1]["model"]
+    for index, item in enumerate([runtime, *runtime["extra_artifacts"], *model.get("files", [model])]):
+        item["source"] += "-other"
+        item["checksum"] = f"sha256:{index + 1:064x}"
+    return winner
+
+
+def comparison_request(tmp_path, monkeypatch):
+    spec, runtime, model = request(tmp_path)
+    data = {spec["runtime_artifact"]["source"]: runtime.read_bytes(),
+            spec["model_artifact"]["source"]: model.read_bytes()}
+    monkeypatch.setattr(model_cache, "_open_url", lambda url, *a, **kw: Response(data[url]))
+    return spec, model_plan(spec), tmp_path / "cache"
+
+
+def preview(root, before, loser, winner=None):
+    return preview_comparison_cleanup(root, before, winner or separate_plan(loser), loser, losing_job_id="loser")
+
+
+def test_comparison_cache_removes_only_confirmed_new_losing_pins(tmp_path, monkeypatch):
+    spec, loser, root = comparison_request(tmp_path, monkeypatch)
+    winner = separate_plan(loser)
+    approval = validate_request(spec)
+    before = snapshot_comparison_cache(root)
+    # Identical display names are not identity. A third job, normal cache files and
+    # a 'system' archive outside the dedicated cache are not in the offered list.
+    outside = private_file(tmp_path / "installed" / "runtime.archive", b"not managed")
+    other = legacy_entry(root, "b" * 64)
+    with cache_job_origin("loser"):
+        runtime = model_cache.acquire_runtime(spec, root, approved_digest=approval)["runtime_path"]
+        model = model_cache.acquire_model(spec, root, approved_digest=approval)["model_path"]
+    view = preview(root, before, loser, winner)
+    assert {(r.kind, r.name, r.size_bytes) for r in view.entries} == {
+        ("runtime", spec["runtime_artifact"]["name"], runtime.stat().st_size),
+        ("model", spec["model_artifact"]["name"], model.stat().st_size)}
+    for selection in (["*"], [], [other.parent.name], [view.entries[0].entry_id, "../installed"]):
+        with pytest.raises(PlanError, match="cache_invalid_selection"):
+            delete_comparison_cleanup(root, view, selection)
+    assert model.exists() and runtime.exists()
+    chosen = next(r for r in view.entries if r.kind == "runtime")
+    assert delete_comparison_cleanup(root, view, [chosen.entry_id]) == {
+        "deleted": [chosen.entry_id], "removed_bytes": chosen.size_bytes}
+    assert not runtime.exists() and model.exists() and outside.exists() and other.exists()
+    with pytest.raises(PlanError, match="cache_comparison_changed"):
+        delete_comparison_cleanup(root, view, [chosen.entry_id])
+
+
+def test_comparison_winner_preexisting_and_other_job_claim_all_protected(tmp_path, monkeypatch):
+    spec, loser, root = comparison_request(tmp_path, monkeypatch)
+    approval = validate_request(spec)
+    with cache_job_origin("earlier"):
+        runtime = model_cache.acquire_runtime(spec, root, approved_digest=approval)["runtime_path"]
+    before = snapshot_comparison_cache(root)
+    with cache_job_origin("loser"):
+        model_cache.acquire_runtime(spec, root, approved_digest=approval)
+        model = model_cache.acquire_model(spec, root, approved_digest=approval)["model_path"]
+    winner = separate_plan(loser)
+    assert [r.entry_id for r in preview(root, before, loser, winner).entries] == [model.parent.name]
+    # Same pinned content, even under a different URL, is retained for the winner.
+    winner["changes"][1]["model"]["checksum"] = spec["model_artifact"]["checksum"]
+    assert preview(root, before, loser, winner).entries == ()
+    assert preview_comparison_cleanup(root, before, separate_plan(loser), loser, losing_job_id="unrelated").entries == ()
+    assert runtime.exists() and model.exists()
+
+
+def test_local_winner_pin_protects_a_leased_loser_file(tmp_path, monkeypatch):
+    spec, losing_plan, root = comparison_request(tmp_path, monkeypatch)
+    before = snapshot_comparison_cache(root)
+    approval = validate_request(spec)
+    with cache_job_origin("loser"):
+        model_cache.acquire_runtime(spec, root, approved_digest=approval)
+        model_cache.acquire_model(spec, root, approved_digest=approval)
+    for invalid in (None, set(), {"no digest"}):
+        with pytest.raises(PlanError, match="cache_unpinned_plan"):
+            cache_manager.preview_lease_loser_cleanup(root, before, losing_plan, losing_job_id="loser",
+                                                       protected_checksums=invalid)
+    view = cache_manager.preview_lease_loser_cleanup(root, before, losing_plan, losing_job_id="loser",
+                                                      protected_checksums={spec["model_artifact"]["checksum"]})
+    assert [entry.kind for entry in view.entries] == ["runtime"]
+
+
+@pytest.mark.parametrize("change", ["used", "anonymous", "replaced", "hardlink", "foreign", "symlink"])
+def test_comparison_confirmation_revalidates_all_members_before_removal(tmp_path, monkeypatch, change):
+    spec, loser, root = comparison_request(tmp_path, monkeypatch)
+    approval = validate_request(spec)
+    before = snapshot_comparison_cache(root)
+    with cache_job_origin("loser"):
+        runtime = model_cache.acquire_runtime(spec, root, approved_digest=approval)["runtime_path"]
+        model = model_cache.acquire_model(spec, root, approved_digest=approval)["model_path"]
+    view = preview(root, before, loser)
+    assert len(view.entries) == 2
+    outside = private_file(tmp_path / "unmanaged" / "original", model.read_bytes())
+    if change == "used":
+        with cache_job_origin("some-other-job"):
+            model_cache.acquire_model(spec, root, approved_digest=approval)
+        # Reacquisition by the loser cannot restore sole ownership.
+        with cache_job_origin("loser"):
+            model_cache.acquire_model(spec, root, approved_digest=approval)
+    elif change == "anonymous":
+        model_cache.acquire_model(spec, root, approved_digest=approval)
+    elif change == "replaced":
+        replacement = private_file(tmp_path / "replacement", model.read_bytes())
+        os.replace(replacement, model)
+    elif change == "hardlink":
+        os.link(model, tmp_path / "retained-job-link")
+    elif change == "foreign":
+        private_file(model.parent / "not-a-cache-payload")
+    else:
+        model.unlink()
+        symlink_or_skip(model, outside)
+    with pytest.raises(PlanError):
+        delete_comparison_cleanup(root, view, [runtime.parent.name, model.parent.name])
+    assert model.exists() and runtime.exists() and outside.exists()
+
+
+def test_comparison_busy_unknown_plan_and_different_cache_fail_closed(tmp_path, monkeypatch):
+    spec, loser, root = comparison_request(tmp_path, monkeypatch)
+    before = snapshot_comparison_cache(root)
+    with cache_job_origin("loser"):
+        model = model_cache.acquire_model(spec, root, approved_digest=validate_request(spec))["model_path"]
+    view = preview(root, before, loser)
+    with cache_in_use(root):
+        for action in (lambda: snapshot_comparison_cache(root), lambda: preview(root, before, loser),
+                       lambda: delete_comparison_cleanup(root, view, [model.parent.name])):
+            with pytest.raises(PlanError, match="cache_busy"):
+                action()
+    with pytest.raises(PlanError, match="cache_comparison_changed"):
+        delete_comparison_cleanup(tmp_path / "wrong", view, [model.parent.name])
+    bad = deepcopy(loser)
+    del bad["changes"][0]["runtime"]["extra_artifacts"]
+    assert comparison_download_bytes(before, loser, bad) is None
+    with pytest.raises(PlanError, match="cache_unpinned_plan"):
+        preview(root, before, loser, bad)
+    assert model.exists()
+
+
+@pytest.mark.parametrize("protection", ["none", "prefix", "incomplete-manifest", "winner-file", "used-wheel"])
+def test_comparison_mlx_snapshot_and_wheels_with_real_acquisition(tmp_path, monkeypatch, protection):
+    from test_mlx_runner import inputs
+    from urllib.parse import urlsplit, unquote
+
+    monkeypatch.setattr(runner_contract.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(runner_contract.platform, "machine", lambda: "arm64")
+    spec, runtime, wheels, sources, job = inputs(tmp_path)
+    data = {spec["runtime_artifact"]["source"]: runtime.read_bytes()}
+    for group in (spec["runtime_extras"], spec["model"]["files"]):
+        for item in group:
+            data[item["source"]] = (runtime.parent / Path(unquote(urlsplit(item["source"]).path)).name).read_bytes()
+    monkeypatch.setattr(model_cache, "_open_url", lambda url, *a, **kw: Response(data[url]))
+    loser = model_plan(spec)
+    winner = separate_plan(loser)
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    approval = validate_request(spec)
+    if protection == "prefix":
+        first_key = canonical_digest(spec["model"]["files"][0]).removeprefix("sha256:")
+        private_file(root / f".{first_key}.partial", sources[0].read_bytes()[:1])
+    if protection == "incomplete-manifest":
+        # Leave one complete shard and provenance for the missing siblings. The
+        # eventual whole-group ID changes and cannot grant ownership of the group.
+        first = model_cache.acquire_model_files(spec, root, approved_digest=approval)["model_paths"]
+        for path in first[1:]:
+            path.unlink()
+            path.parent.rmdir()
+    before = snapshot_comparison_cache(root)
+    expected = sum(len(body) for body in data.values())
+    if protection == "incomplete-manifest":
+        expected -= sources[0].stat().st_size
+    assert comparison_download_bytes(before, loser, loser) == expected
+    with cache_job_origin("loser"):
+        retained = model_cache.acquire_runtime(spec, root, approved_digest=approval)["runtime_path"]
+        extras = [model_cache.acquire_runtime(spec, root, approved_digest=approval, extra_index=index)["runtime_path"]
+                  for index in range(len(wheels))]
+        result = model_cache.acquire_model_files(spec, root, approved_digest=approval)
+    if protection == "winner-file":
+        winner["changes"][1]["model"]["files"][1] = loser["changes"][1]["model"]["files"][1]
+    if protection == "used-wheel":
+        with cache_job_origin("third-job"):
+            model_cache.acquire_runtime(spec, root, approved_digest=approval, extra_index=0)
+    view = preview(root, before, loser, winner)
+    runtime_ids = {r.entry_id for r in view.entries if r.kind == "runtime"}
+    assert runtime_ids == {retained.parent.name, *(p.parent.name for p in
+                                                   (extras[1:] if protection == "used-wheel" else extras))}
+    models = [r for r in view.entries if r.kind == "model"]
+    if protection in {"none", "used-wheel"}:
+        assert len(models) == 1 and models[0].size_bytes == sum(p.stat().st_size for p in sources)
+    else:
+        assert models == []
+    delete_comparison_cleanup(root, view, [r.entry_id for r in view.entries])
+    assert all(p.exists() == (not models) for p in result["model_paths"])
+    assert extras[0].exists() == (protection == "used-wheel")
+    assert job.exists() and runtime.exists() and all(p.exists() for p in wheels + sources)
+
+
+def test_comparison_winners_speculative_draft_is_never_a_losing_model(tmp_path, monkeypatch):
+    spec, loser, root = comparison_request(tmp_path, monkeypatch)
+    before = snapshot_comparison_cache(root)
+    with cache_job_origin("loser"):
+        model_cache.acquire_model(spec, root, approved_digest=validate_request(spec))
+    winner = separate_plan(loser)
+    draft = loser["changes"][1]["model"]
+    winner["changes"].append({"kind": "model", "privilege": "user", "download_bytes": draft["size_bytes"],
+                              "speculative": {"draft_model": draft, "num_draft_tokens": 3}})
+    assert preview(root, before, loser, winner).entries == ()
+
+
+def test_comparison_racing_initial_claim_never_yields_an_exclusive_owner(tmp_path, monkeypatch):
+    spec, loser, root = comparison_request(tmp_path, monkeypatch)
+    before = snapshot_comparison_cache(root)
+    artifact = spec["model_artifact"]
+    group = canonical_digest(artifact).removeprefix("sha256:")
+
+    def shared_use():
+        cache_manager.record_provenance(root, [artifact], kind="model", name=artifact["name"],
+                                        version=artifact["version"], group_id=group)
+
+    real_write = cache_manager._write_metadata
+    interrupted = []
+
+    def interleave(directory, destination, record, *, replace):
+        if not interrupted:
+            interrupted.append(True)
+            with cache_job_origin("another-job"):
+                shared_use()
+        return real_write(directory, destination, record, replace=replace)
+
+    monkeypatch.setattr(cache_manager, "_write_metadata", interleave)
+    with cache_job_origin("loser"):
+        path = model_cache.acquire_model(spec, root, approved_digest=validate_request(spec))["model_path"]
+    assert interrupted and path.exists() and preview(root, before, loser).entries == ()
+    assert preview_comparison_cleanup(root, before, separate_plan(loser), loser,
+                                      losing_job_id="another-job").entries == ()
+
+
+def test_comparison_full_volume_hit_revokes_owner_even_if_metadata_cannot_be_rewritten(tmp_path, monkeypatch):
+    spec, loser, root = comparison_request(tmp_path, monkeypatch)
+    before = snapshot_comparison_cache(root)
+    approval = validate_request(spec)
+    with cache_job_origin("loser"):
+        model = model_cache.acquire_model(spec, root, approved_digest=approval)["model_path"]
+    view = preview(root, before, loser)
+    assert len(view.entries) == 1
+
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "full")
+
+    monkeypatch.setattr(cache_manager, "_write_metadata", full)
+    monkeypatch.setattr(cache_manager.tempfile, "mkstemp", full)
+    with cache_job_origin("third-job"):
+        assert model_cache.acquire_model(spec, root, approved_digest=approval)["cache_hit"]
+    assert preview(root, before, loser).entries == ()
+    with pytest.raises(PlanError, match="cache_comparison_changed"):
+        delete_comparison_cleanup(root, view, [model.parent.name])
+    assert model.exists()
