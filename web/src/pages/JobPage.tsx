@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, fetchLogsAfter, poll, prepareJobCreation, timing } from '../api/client'
 import type { JobCreationRequest } from '../api/client'
 import { needsFreshReport } from '../api/errors'
-import { backendLabels, deviceLabel, formatBytes, formatTime, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance } from '../api/format'
+import { backendLabels, deviceLabel, formatBytes, formatProgress, formatTime, isProgressLine, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parseProgress, parsePerformance } from '../api/format'
 import type { Candidate, Consent, Host, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
 import ChatPanel from '../components/ChatPanel'
 import ErrorNotice from '../components/ErrorNotice'
@@ -208,6 +208,9 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   }
 
   const performance = parsePerformance(logs)
+  // The agent's latest "Progress:" line while the job runs; agents that predate it send none.
+  const progress = job?.status === 'running' ? parseProgress(logs) : null
+  const visibleLogs = logs.filter(entry => !isProgressLine(entry))
   const offload = parseOffload(logs)
   const preview = parseOutputPreview(logs)
   const peakMemory = parsePeakMemory(logs)
@@ -268,15 +271,15 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       </div>}
       {connectionError !== null && <ErrorNotice error={connectionError} title="에이전트 연결 상태를 확인하지 못했습니다. 응답 오류만으로 오프라인이라고 판단하지 않습니다." onRetry={() => void checkConnection()} />}
     </>}
-    {job && chat && <ChatPanel key={job.job_id} job={job} finished={TERMINAL.includes(job.status)} agentOffline={agentOffline} />}
+    {job && chat && <ChatPanel key={job.job_id} job={job} finished={TERMINAL.includes(job.status)} agentOffline={agentOffline} progress={progress} />}
 
     {job && <section className="card" aria-label="진행 상황">
       <h3>{chat ? 3 : 2}. 진행 상황</h3>
-      <div className="notice" role="status"><strong>{chat && job.status === 'running' ? chatRunning : statusLabels[job.status]}</strong>{job.cancel_requested && !TERMINAL.includes(job.status) && <p>{chat ? '대화 종료를 요청했습니다. 에이전트가 모델을 내리면 끝납니다.' : '취소를 요청했습니다. 에이전트가 중지를 확인하면 종료됩니다.'}</p>}</div>
+      <div className="notice" role="status"><strong>{chat && job.status === 'running' ? chatRunning : statusLabels[job.status]}</strong>{progress && <p className="job-progress">{formatProgress(progress)}</p>}{job.cancel_requested && !TERMINAL.includes(job.status) && <p>{chat ? '대화 종료를 요청했습니다. 에이전트가 모델을 내리면 끝납니다.' : '취소를 요청했습니다. 에이전트가 중지를 확인하면 종료됩니다.'}</p>}</div>
       <div className="info-row"><span>작업 식별값</span><strong>{job.job_id}</strong></div>
       <h4 className="section-heading">작업 로그</h4>
       {logError !== null && <ErrorNotice error={logError} title="작업 로그를 가져오지 못했습니다. 작업 상태 확인은 계속합니다."><button type="button" onClick={() => void monitor(job)}>상태 다시 확인</button></ErrorNotice>}
-      {logs.length === 0 ? <p className="field-help">아직 로그가 없습니다.</p> : <ol className="job-logs" aria-label="작업 로그">{logs.map(entry => <li key={entry.log_id} className={`log-${entry.level}`}>
+      {visibleLogs.length === 0 ? <p className="field-help">아직 로그가 없습니다.</p> : <ol className="job-logs" aria-label="작업 로그">{visibleLogs.map(entry => <li key={entry.log_id} className={`log-${entry.level}`}>
         <span className="log-meta">{levels[entry.level]} · {formatTime(entry.recorded_at)}</span>
         <span className="log-message">{entry.message.startsWith('Output preview') ? entry.message.split('\n')[0] : entry.message}</span>
       </li>)}</ol>}

@@ -3,7 +3,7 @@
 // container's nginx adds the local owner credential to header-less requests).
 import type {
   CapabilityReport, ChatMessage, ChatMessageCreate, ChatMessages, Consent, Diagnostic, Discovery, DiscoveryCreate, DiscoveryImport, ErrorBody,
-  DatasetRecord, ErrorDetail, EvidenceBundle, Host, InstallCommand, Job, JobCreate, JobResult, LogEntry, ManualHardware, Plan, Recommendation, RecommendationCreate,
+  DatasetRecord, ErrorDetail, EvidenceBundle, Host, InstallCommand, Job, JobCreate, JobResult, LogEntry, ManualHardware, Plan, PlanSpeculative, Recommendation, RecommendationCreate,
   Guidebook, Snapshot, SnapshotRecommendationCreate, WorkloadAvailability,
 } from './types'
 
@@ -102,11 +102,14 @@ export const api = {
   createSnapshot: (manual: ManualHardware) => call<Snapshot>('POST', '/hardware-snapshots', { manual }),
   createRecommendation: (value: RecommendationCreate | SnapshotRecommendationCreate, signal?: AbortSignal) =>
     call<Recommendation>('POST', '/recommendations', value, signal),
-  generatePlan: (hostId: string, recommendationId: string, candidateId: string, signal?: AbortSignal) =>
+  /** `speculative`: plan with the recommendation's draft grant (default), without a draft (off) or with a measurement draft (probe);
+   * `draftTokens` leases the draft with that many draft tokens (409 when the plan has no draft). */
+  generatePlan: (hostId: string, recommendationId: string, candidateId: string, signal?: AbortSignal, speculative: PlanSpeculative = 'default', draftTokens: number | null = null) =>
     call<Plan>('POST', '/installation-plans/generate',
-      { host_id: hostId, recommendation_id: recommendationId, candidate_id: candidateId }, signal),
-  createConsent: (plan: Plan) =>
-    call<Consent>('POST', `/installation-plans/${id(plan.plan_id)}/consents`, { plan_version: plan.version, plan_digest: plan.digest }),
+      { host_id: hostId, recommendation_id: recommendationId, candidate_id: candidateId, ...(speculative === 'default' ? {} : { speculative }),
+        ...(draftTokens === null ? {} : { draft_tokens: draftTokens }) }, signal),
+  createConsent: (plan: Plan, signal?: AbortSignal) =>
+    call<Consent>('POST', `/installation-plans/${id(plan.plan_id)}/consents`, { plan_version: plan.version, plan_digest: plan.digest }, signal),
   createJob: (request: JobCreationRequest, signal?: AbortSignal) => call<Job>('POST', '/jobs', undefined, signal, request),
   getJob: (jobId: string, signal?: AbortSignal) => call<Job>('GET', `/jobs/${id(jobId)}`, undefined, signal),
   cancelJob: (jobId: string, signal?: AbortSignal) => call<Job | JobResult>('POST', `/jobs/${id(jobId)}/cancel`, undefined, signal),
@@ -123,7 +126,7 @@ export const api = {
   /** Owner download of a server-stored adapter file (plain navigation: nginx adds the owner credential). */
   artifactDownloadUrl: (jobId: string, artifactId: string) => `${API_BASE}/jobs/${id(jobId)}/artifacts/${id(artifactId)}`,
   getJobResult: (jobId: string, signal?: AbortSignal) => call<JobResult>('GET', `/jobs/${id(jobId)}/result`, undefined, signal),
-  sendChatMessage: (jobId: string, value: ChatMessageCreate) => call<ChatMessage>('POST', `/jobs/${id(jobId)}/chat/messages`, value),
+  sendChatMessage: (jobId: string, value: ChatMessageCreate, signal?: AbortSignal) => call<ChatMessage>('POST', `/jobs/${id(jobId)}/chat/messages`, value, signal),
   /** Chat messages oldest first; only those after `afterMessageId` when given. */
   getChatMessages: (jobId: string, afterMessageId: string | null, signal?: AbortSignal) =>
     call<ChatMessages>('GET', `/jobs/${id(jobId)}/chat/messages${afterMessageId ? `?after=${id(afterMessageId)}` : ''}`, undefined, signal),

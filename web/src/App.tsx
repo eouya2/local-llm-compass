@@ -3,6 +3,7 @@ import ConnectPage from './pages/ConnectPage'
 import HardwarePage from './pages/HardwarePage'
 import type { Diagnosis } from './pages/HardwarePage'
 import RecommendationPage from './pages/RecommendationPage'
+import TuningPage from './pages/TuningPage'
 import type { StoredRecommendation } from './pages/RecommendationPage'
 import ReviewPage from './pages/ReviewPage'
 import PlanPage from './pages/PlanPage'
@@ -14,6 +15,7 @@ import type { Rerun } from './pages/HistoryPage'
 import ChoiceStep from './components/ChoiceStep'
 import WorkloadStep from './components/WorkloadStep'
 import type { Candidate, Consent, Host, Plan } from './api/types'
+import type { ChatSetting } from './api/tuning'
 import { isJobId } from './api/client'
 import type { Preferences } from './types/preferences'
 import { recommendationRequestKey } from './types/preferences'
@@ -35,6 +37,9 @@ function App() {
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null)
   const [recommendation, setRecommendation] = useState<StoredRecommendation | null>(null)
   const [candidate, setCandidate] = useState<Candidate | null>(null)
+  // Auto-tuning: the candidate being measured, and the setting it found fastest for the chat it starts.
+  const [tuning, setTuning] = useState<Candidate | null>(null)
+  const [setting, setSetting] = useState<ChatSetting | null>(null)
   const [approval, setApproval] = useState<{ plan: Plan; consent: Consent } | null>(null)
   useEffect(() => { title.current?.focus() }, [page, view])
   useEffect(() => {
@@ -50,6 +55,7 @@ function App() {
     if (diagnosisToo) setDiagnosis(null)
     setRecommendation(null)
     setCandidate(null)
+    setTuning(null)
     setApproval(null)
   }
   function connected(value: Host) {
@@ -60,8 +66,10 @@ function App() {
     resetFrom(false)
     setDiagnosis(value)
   }
-  function choose(value: Candidate) {
+  function choose(value: Candidate, tuned: ChatSetting | null = null) {
     setCandidate(value)
+    setSetting(tuned)
+    setTuning(null)
     setApproval(null)
     setPage(STEP.plan)
   }
@@ -72,6 +80,8 @@ function App() {
     setPreferences(current => ({ ...current, workload: value.recommendation.input.workload, priority: value.recommendation.input.priority, purpose: value.recommendation.input.purpose === 'chat_ko' ? 'chat' : value.recommendation.input.purpose, live_search: value.recommendation.input.live_search }))
     setRecommendation({ request: recommendationRequestKey(value.recommendation.input), value: value.recommendation })
     setCandidate(value.candidate)
+    setSetting(null)
+    setTuning(null)
     setApproval(null)
     setPage(value.candidate ? STEP.plan : STEP.recommendation)
     setSelectedJob(null)
@@ -82,7 +92,7 @@ function App() {
     <a className="skip-link" href="#flow-title">본문으로 건너뛰기</a>
     <header className="topbar"><a className="brand" href="#flow-title" onClick={() => setView('flow')}>Local LLM Compass</a><nav className="app-nav" aria-label="주 메뉴"><button type="button" aria-current={view === 'flow' ? 'page' : undefined} onClick={() => setView('flow')}>기본 여정</button><button type="button" aria-current={view === 'guide' ? 'page' : undefined} onClick={() => setView('guide')}>가이드</button><button type="button" aria-current={view === 'history' ? 'page' : undefined} onClick={() => setView('history')}>작업 이력</button></nav>{host && <span className="topbar-host">{host.name} · {host.connection === 'online' ? '연결됨' : '연결 확인 필요'}</span>}</header>
     <div className="workspace-layout"><aside className="sidebar"><p className="sidebar-label">나의 실행 환경</p><nav aria-label="진행 단계"><ol className="step-list">{steps.map((step, index) => <li key={step} aria-current={index === page ? 'step' : undefined}><span className="step-number" aria-hidden="true">{index < page ? '✓' : String(index + 1).padStart(2, '0')}</span><span>{step}</span><span className="sr-only">{index === page ? '현재 단계' : index < page ? '이전 단계' : '이후 단계'}</span></li>)}</ol></nav></aside>
-      <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>{view === 'guide' ? '가이드' : view === 'history' ? '작업 이력' : view === 'preview' ? '사양 입력 미리보기' : pageTitles[page]}</h1>{view === 'flow' && <span className="step-count">{page + 1} / {steps.length}</span>}</div></header>
+      <div className="workspace-content"><header className="flow-header"><div className="section-title"><h1 id="flow-title" tabIndex={-1} ref={title}>{view === 'guide' ? '가이드' : view === 'history' ? '작업 이력' : view === 'preview' ? '사양 입력 미리보기' : page === STEP.recommendation && tuning ? '자동 튜닝' : pageTitles[page]}</h1>{view === 'flow' && <span className="step-count">{page + 1} / {steps.length}</span>}</div></header>
         <div className={`flow-body flow-step-${page}`} role={view === 'flow' ? 'main' : undefined} hidden={view !== 'flow'}>
           {page === STEP.connect && <ConnectPage host={host} onConnected={connected} onNext={next} onPreview={() => setView('preview')} />}
           {page === STEP.hardware && host && <HardwarePage hostId={host.host_id} diagnosis={diagnosis} onDiagnosed={diagnosed} onBack={back} onNext={next} />}
@@ -98,10 +108,12 @@ function App() {
             { value: 'memory', title: '메모리 절약', description: '내 PC의 메모리 부담을 줄이고 싶어요.' },
           ]} />}
           {page === STEP.review && host && diagnosis && <ReviewPage hostName={host.name} report={diagnosis.report} preferences={preferences} onEdit={setPage} onNext={next} />}
-          {page === STEP.recommendation && host && diagnosis && <RecommendationPage hostId={host.host_id} reportId={diagnosis.reportId} report={diagnosis.report} preferences={preferences} recommendation={recommendation}
-            onRecommendation={setRecommendation} onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={choose} onCatalogChanged={() => resetFrom(false)}
+          {page === STEP.recommendation && host && diagnosis && !tuning && <RecommendationPage hostId={host.host_id} reportId={diagnosis.reportId} report={diagnosis.report} preferences={preferences} recommendation={recommendation}
+            onRecommendation={setRecommendation} onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={choose} onTune={setTuning} onCatalogChanged={() => resetFrom(false)}
             onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}
-          {page === STEP.plan && host && recommendation && candidate && <PlanPage key={candidate.candidate_id} hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
+          {page === STEP.recommendation && host && recommendation && tuning && <TuningPage key={tuning.candidate_id} hostId={host.host_id} recommendation={recommendation.value} candidate={tuning}
+            onChat={choose} onRediagnose={() => { setTuning(null); setPage(STEP.hardware) }} onBack={() => setTuning(null)} />}
+          {page === STEP.plan && host && recommendation && candidate && <PlanPage key={`${candidate.candidate_id}|${setting ? `${setting.speculative}|${setting.draftTokens}|${setting.purpose}` : ''}`} hostId={host.host_id} recommendation={recommendation.value} candidate={candidate} setting={setting}
             onConsented={(plan, consent) => { setApproval({ plan, consent }); setPage(STEP.job) }} onRediagnose={() => setPage(STEP.hardware)} onBack={back} />}
           {page === STEP.job && host && recommendation && candidate && approval && <JobPage hostId={host.host_id} recommendation={recommendation.value} candidate={candidate}
             plan={approval.plan} consent={approval.consent} onCreated={setSelectedJob} onChangeCandidate={() => setPage(STEP.recommendation)} onRediagnose={() => setPage(STEP.hardware)} />}

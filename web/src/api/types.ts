@@ -127,6 +127,7 @@ export type RecommendationCreate = {
   priority: Priority
   purpose?: Purpose
   live_search?: boolean
+  card_repo?: string | null
   dataset?: Dataset | null
   min_context_tokens?: number | null
 }
@@ -190,7 +191,7 @@ export type Candidate = {
   observed_performance?: ObservedPerformance | null
   evidence?: CandidateEvidence | null
   source?: 'curated' | 'live'
-  model_info?: { name: string; repo: string | null; parameters: number | null; active_parameters: number | null; size_bytes: number; quantization: string | null } | null
+  model_info?: { name: string; repo: string | null; artifact_source?: string | null; parameters: number | null; active_parameters: number | null; size_bytes: number; quantization: string | null } | null
   metrics?: PerformanceMetric[]
   purpose_score?: { value: number; source: MetricSource; comparison_group: string; benchmarks: string[]; coverage?: number } | null
   generation_defaults?: GenerationDefaults | null
@@ -389,8 +390,9 @@ export type TrainingMetrics = {
   seconds: number; seconds_per_iter: number; peak_memory_bytes: number; peak_rss_bytes: number
   validation_loss_before: number; validation_loss_after: number
   keyword_hits_before: number; keyword_hits_after: number; eval_items: number; adapter_bytes: number
+  // validation_prompt_responses: no prompt has expected keywords (every `expected_keywords` is []), nothing is scored.
   eval_results: { prompt: string; expected_keywords: string[]; before: string; after: string }[]
-  evaluation_scope: 'training_facts_memorization'
+  evaluation_scope: 'training_facts_memorization' | 'validation_prompt_responses'
 }
 export type JobResult = {
   job_id: string
@@ -402,7 +404,7 @@ export type JobResult = {
 }
 
 // ChatMessage (chat-mode jobs; message #1 is the job's first prompt)
-export type ChatPerformance = { generation_tokens_per_second: number; prompt_tokens_per_second: number | null; generated_tokens: number }
+export type ChatPerformance = { generation_tokens_per_second: number; prompt_tokens_per_second: number | null; generated_tokens: number; first_content_ms?: number | null }
 export type ChatMessage = {
   message_id: string
   job_id: string
@@ -420,6 +422,9 @@ export type ChatMessages = { messages: ChatMessage[] }
 // Speculative decoding (llama.cpp --draft / mlx-lm draft model): the draft is a pinned model of the target's format.
 export type CandidateSpeculative = { draft_model_id: string; num_draft_tokens: number }
 export type LeaseSpeculative = { draft_model: LeaseModel; num_draft_tokens: number }
+// POST /installation-plans/generate `speculative`: `default` keeps the recommendation's draft grant, `off` plans
+// without a draft, `probe` pairs a measurement draft with a candidate that has none (409 when none fits).
+export type PlanSpeculative = 'default' | 'off' | 'probe'
 
 // POST /jobs/{job_id}/evidence-bundle (BE-06): an allowlisted manifest whose checksum
 // `python -m evidence_bundle bundle.json` (backend) verifies. v2 adds the reproduction pins.

@@ -240,6 +240,9 @@ const A39C739: Origin = { at: '2026-11-15', commit: 'a39c739' }
 const R4D3FF87: Origin = { at: '2026-11-16', commit: '4d3ff87' }
 const ARTIFACT_UPLOAD: Origin = { at: '2026-11-16', commit: '12c0efa' }
 const ADDED_IN_4D3FF87: readonly string[] = ['TRAINING_NOT_MEASURED', 'TRAINING_NON_FINITE', 'ADAPTER_RELOAD_FAILED']
+// Codes of an MLX chat that loads a trained adapter, first explained with that feature.
+const ADAPTER_CHAT: Origin = { at: '2026-11-23', commit: null }
+const ADDED_WITH_ADAPTER_CHAT: readonly string[] = ['ADAPTER_DOWNLOAD_FAILED', 'ADAPTER_VERIFICATION_FAILED', 'ADAPTER_NOT_ALLOWED', 'ADAPTER_GRANT_INVALID']
 // Codes the agent emits that the guide first explained in FE06 (37fbcd1).
 const ADDED_IN_FE06: readonly string[] = [
   'DATASET_DOWNLOAD_FAILED', 'DATASET_VERIFICATION_FAILED', 'MODEL_PRECISION_UNSUPPORTED', 'CUDA_DRIVER_UNAVAILABLE', 'CUDA_DRIVER_TOO_OLD',
@@ -299,6 +302,9 @@ function failureApplicability(code: string, beforeGb10 = false): Applicability {
     return { os: beforeGb10 ? 'macOS Apple Silicon · Linux x86_64 · WSL2' : 'macOS Apple Silicon · Linux aarch64 (NVIDIA GB10) · Linux x86_64 · WSL2',
       runner: 'mlx-native · cuda-worker 학습', modelRevision: ANY_REVISION, configVersion: CONFIG_VERSION }
   }
+  if (ADDED_WITH_ADAPTER_CHAT.includes(code)) {
+    return { os: 'macOS Apple Silicon', runner: 'mlx-native · 학습 어댑터 대화', modelRevision: ANY_REVISION, configVersion: CONFIG_VERSION }
+  }
   return ALL_HOSTS
 }
 
@@ -311,7 +317,8 @@ function failureHistory(entry: typeof FAILURES[number]): Revision[] {
   const replaced = WITHDRAWN_FAILURE_TEXT[code]
   const gb10Text = GB10_FAILURE_TEXT[code]
   const gb10Changed = gb10Text !== undefined || isCudaTrainingCode(code) || isTrainingCode(code)
-  const first = ADDED_IN_FE06.includes(code) ? FE06 : ADDED_IN_4D3FF87.includes(code) ? R4D3FF87 : code === 'ARTIFACT_UPLOAD_FAILED' ? ARTIFACT_UPLOAD : A39C739
+  const first = ADDED_IN_FE06.includes(code) ? FE06 : ADDED_IN_4D3FF87.includes(code) ? R4D3FF87 : code === 'ARTIFACT_UPLOAD_FAILED' ? ARTIFACT_UPLOAD
+    : ADDED_WITH_ADAPTER_CHAT.includes(code) ? ADAPTER_CHAT : A39C739
   if (OLD_MODEL_LIMIT_TEXT[code]) return history(failureKey(code), [
     withdraw(draft(first, OLD_MODEL_LIMIT_TEXT[code], failureApplicability(code)), MODEL_LIMIT_REASON, MODEL_LIMIT_UPDATE.at),
     draft(MODEL_LIMIT_UPDATE, current, failureApplicability(code)),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, sleep, timing } from '../api/client'
-import { formatTokensPerSecond } from '../api/format'
+import { formatProgress, formatTokensPerSecond } from '../api/format'
+import type { Progress } from '../api/format'
 import type { ChatMessage, Job } from '../api/types'
 import ErrorNotice from './ErrorNotice'
 
@@ -26,11 +27,12 @@ function Reply({ message }: { message: ChatMessage }) {
   </li>
 }
 
-type Props = { job: Job; finished: boolean; agentOffline?: boolean }
+/** `progress`: the agent's latest step while the job runs (download, verify, load), when it reports one. */
+type Props = { job: Job; finished: boolean; agentOffline?: boolean; progress?: Progress | null }
 
 /** Poll new messages by cursor, draining every saved page even after a job has ended.
  * Sends one message at a time; 대화 종료 cancels the job. */
-export default function ChatPanel({ job, finished, agentOffline = false }: Props) {
+export default function ChatPanel({ job, finished, agentOffline = false, progress = null }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [pollError, setPollError] = useState<unknown>(null)
   const [draft, setDraft] = useState('')
@@ -119,6 +121,7 @@ export default function ChatPanel({ job, finished, agentOffline = false }: Props
         : '대화가 끝나 답변을 받지 못했습니다.'
       : agentOffline ? '에이전트 연결 복구를 기다립니다. 서버에 대기 중인 메시지는 그대로 유지됩니다.'
         : job.status === 'queued' ? '서버 작업이 대기 중입니다. 에이전트가 작업을 가져오면 모델 준비와 답변을 시작합니다.'
+        : progress && progress.phase !== 'ready' ? `${formatProgress(progress)}…`
         : answered.length === 0 ? '런타임과 모델을 준비하고 첫 답변을 만들고 있습니다. 처음 실행할 때는 내려받기 때문에 오래 걸립니다.' : '답변을 만들고 있습니다…'}</p>}
     {pollError !== null && <ErrorNotice error={pollError} title={finished ? '대화 내용을 가져오지 못했습니다.' : '대화 내용을 가져오지 못했습니다. 계속 다시 시도합니다.'} onRetry={() => setAttempt(value => value + 1)} />}
     {open ? <>

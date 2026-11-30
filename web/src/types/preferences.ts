@@ -8,5 +8,5 @@ export const priorityLabels = { quality: '품질', speed: '속도', memory: '메
 export const MIN_CONTEXT_TOKENS = 2048
 
 export function recommendationRequestKey(input: HistoricalRecommendationInput) {
-  return `${input.host_id}|${input.report_id}|${input.workload}|${input.priority}|${input.purpose ?? 'chat'}|${input.live_search ?? true}|${input.workload !== 'inference' ? JSON.stringify(input.dataset ?? null) : ''}`
+  return `${input.host_id}|${input.report_id}|${input.workload}|${input.priority}|${input.purpose ?? 'chat'}|${input.live_search ?? true}|${input.workload !== 'inference' ? JSON.stringify(input.dataset ?? null) : input.card_repo ?? ''}`
 }

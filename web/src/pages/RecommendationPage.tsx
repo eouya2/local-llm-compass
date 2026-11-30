@@ -51,22 +51,25 @@ function ObservedSpeed({ candidate }: { candidate: Candidate }) {
   return <p className="observed-speed">이 PC 실측 {formatTokensPerSecond(observed.generation_tokens_per_second)} tok/s <small>({formatTime(observed.measured_at)} 작업 기준)</small></p>
 }
 // Without onChoose the result is a non-executable preview (manual snapshot): no plan, consent or job path.
-function Best({ candidate, onChoose }: { candidate: Candidate; onChoose?: (candidate: Candidate) => void }) {
+type Choices = { onChoose?: (candidate: Candidate) => void; onTune?: (candidate: Candidate) => void }
+function Best({ candidate, onChoose, onTune }: { candidate: Candidate } & Choices) {
+  const tunable = onTune && candidate.configuration.workload === 'inference'
   return <section className="recommended-model" aria-label="가장 적합한 모델">
-    <div className="model-overview"><div><p className="model-label">가장 적합한 모델</p><h3>{candidate.configuration.model_id}</h3><p className="model-license"><RuntimeBadge runtime={candidate.runtime} /> {deviceLabel(candidate.runtime)}</p><div className="model-status"><span>지원 조건 충족</span><span>{validation[candidate.execution_validation]}</span></div><EvidenceBadges evidence={candidate.evidence} /><ObservedSpeed candidate={candidate} /></div>
+    <div className="model-overview"><div><p className="model-label">가장 적합한 모델</p><h3>{candidate.configuration.model_id}</h3><p className="model-license"><RuntimeBadge runtime={candidate.runtime} /> {deviceLabel(candidate.runtime)}</p><div className="model-status"><span>지원 조건 충족</span><span>{validation[candidate.execution_validation]}</span></div><EvidenceBadges evidence={candidate.evidence} training={!!candidate.configuration.training} /><ObservedSpeed candidate={candidate} /></div>
       <div className="memory-estimate"><span>예상 메모리</span><strong>{formatBytes(candidate.estimated_memory_bytes)}</strong><small>{candidate.evidence?.memory ? memoryNotes[candidate.evidence.memory] : '추정치 · 실측값 아님'}</small></div>
     </div>
     <div className="recommendation-columns"><section><h4>추천 근거</h4>{candidate.reasons.length ? <ul className="rec-reasons">{candidate.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul> : <p className="field-help">서버가 제공한 추천 근거가 없습니다.</p>}<p className="field-help">추정 신뢰도: {confidence[candidate.confidence]}</p></section><section><h4>실행 설정</h4><Settings candidate={candidate} /></section></div>
     <ModelDetails candidate={candidate} />
-    {onChoose ? <div className="rec-execute"><p>설치 계획을 확인한 뒤 동의해야 실행됩니다.</p><button type="button" className="confirm-button" onClick={() => onChoose(candidate)}>설치 계획 보기</button></div>
+    {onChoose ? <><div className="rec-execute"><p>설치 계획을 확인한 뒤 동의해야 실행됩니다.</p><div className="button-group">{tunable && <button type="button" onClick={() => onTune(candidate)}>자동 튜닝</button>}<button type="button" className="confirm-button" onClick={() => onChoose(candidate)}>설치 계획 보기</button></div></div>
+      {tunable && <p className="field-help">자동 튜닝은 이 모델을 실행 엔진별로, 초안 모델을 붙였을 때와 뗐을 때의 생성 속도를 이 PC에서 직접 재서 가장 빠른 설정을 찾습니다. 파일 목록을 확인하고 동의한 뒤에만 내려받아 실행합니다.</p>}</>
       : <p className="notice">미리보기 후보는 설치·실행할 수 없습니다. 에이전트를 연결하고 하드웨어 진단을 마친 뒤 다시 추천을 받으세요.</p>}
   </section>
 }
-function Alternatives({ candidates, onChoose }: { candidates: Candidate[]; onChoose?: (candidate: Candidate) => void }) {
-  return <section className="rec-alternatives"><h3>대안 모델</h3>{candidates.length ? <div className="comparison-scroll"><table><caption className="sr-only">추천 순서에 따른 대안 모델 비교</caption><thead><tr><th scope="col">모델</th><th scope="col">실행 장치</th><th scope="col">예상 메모리</th><th scope="col">실행 검증</th><th scope="col"><span className="sr-only">선택</span></th></tr></thead><tbody>{candidates.map((candidate, i) => <Fragment key={candidate.candidate_id}><tr><th scope="row"><h4>대안 {i + 1} · {candidate.configuration.model_id}</h4><EvidenceBadges evidence={candidate.evidence} /><ObservedSpeed candidate={candidate} /></th><td><RuntimeBadge runtime={candidate.runtime} /></td><td>{formatBytes(candidate.estimated_memory_bytes)}</td><td>{validation[candidate.execution_validation]}</td><td>{onChoose ? <button type="button" aria-label={`대안 ${i + 1} 설치 계획 보기`} onClick={() => onChoose(candidate)}>선택</button> : '미리보기'}</td></tr><tr><td colSpan={5}><details className="alternative-details"><summary>설정과 추천 근거</summary><Settings candidate={candidate} /><ul>{candidate.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul></details></td></tr></Fragment>)}</tbody></table></div> : <p className="field-help">다른 후보가 없습니다.</p>}</section>
+function Alternatives({ candidates, onChoose, onTune }: { candidates: Candidate[] } & Choices) {
+  return <section className="rec-alternatives"><h3>대안 모델</h3>{candidates.length ? <div className="comparison-scroll"><table><caption className="sr-only">추천 순서에 따른 대안 모델 비교</caption><thead><tr><th scope="col">모델</th><th scope="col">실행 장치</th><th scope="col">예상 메모리</th><th scope="col">실행 검증</th><th scope="col"><span className="sr-only">선택</span></th></tr></thead><tbody>{candidates.map((candidate, i) => <Fragment key={candidate.candidate_id}><tr><th scope="row"><h4>대안 {i + 1} · {candidate.configuration.model_id}</h4><EvidenceBadges evidence={candidate.evidence} training={!!candidate.configuration.training} /><ObservedSpeed candidate={candidate} /></th><td><RuntimeBadge runtime={candidate.runtime} /></td><td>{formatBytes(candidate.estimated_memory_bytes)}</td><td>{validation[candidate.execution_validation]}</td><td>{onChoose ? <><button type="button" aria-label={`대안 ${i + 1} 설치 계획 보기`} onClick={() => onChoose(candidate)}>선택</button>{onTune && candidate.configuration.workload === 'inference' && <button type="button" aria-label={`대안 ${i + 1} 자동 튜닝`} onClick={() => onTune(candidate)}>튜닝</button>}</> : '미리보기'}</td></tr><tr><td colSpan={5}><details className="alternative-details"><summary>설정과 추천 근거</summary><Settings candidate={candidate} /><ul>{candidate.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul></details></td></tr></Fragment>)}</tbody></table></div> : <p className="field-help">다른 후보가 없습니다.</p>}</section>
 }
 
-export function RecommendationResult({ recommendation, onChoose, onRediagnose }: { recommendation: Recommendation; onChoose?: (candidate: Candidate) => void; onRediagnose?: () => void }) {
+export function RecommendationResult({ recommendation, onChoose, onTune, onRediagnose }: { recommendation: Recommendation; onRediagnose?: () => void } & Choices) {
   const [best, ...rest] = recommendation.candidates
   // Per-candidate paths (candidates.<id>.quality_rank) collapse to the field they name.
   const missing = [...new Set(recommendation.missing_fields.map(field => field.split('.').at(-1) ?? field))]
@@ -75,7 +78,7 @@ export function RecommendationResult({ recommendation, onChoose, onRediagnose }:
     {recommendation.notices?.map((notice, i) => <p className="notice" key={i}>{notice}</p>)}
     {!!recommendation.exclusions?.length && <details className="rec-notes"><summary>제외된 모델과 사유 ({recommendation.exclusions.length})</summary><ul>{recommendation.exclusions.map((item, i) => <li key={i}>{item.model_id ?? item.repo ?? item.backend ?? '후보'}: {({ no_performance_figures: '비교 가능한 성능 수치 없음', training_not_measured: '이 플랫폼·런타임에서 학습 실측 지원 미확인', training_runtime_unavailable: '학습 실행기·고정 런타임 미연결', insufficient_resources: '학습 자원 부족으로 실행 불가 예상' } as Record<string, string>)[item.reason] ?? item.reason} <code>{item.reason}</code>{item.detail && ` · ${item.detail}`}</li>)}</ul></details>}
     <h2 className={recommendation.status === 'ready' ? 'result-status' : 'result-title'}>{labels[recommendation.status]}</h2>
-    {recommendation.status === 'ready' && best && <><Best candidate={best} onChoose={onChoose} /><Alternatives candidates={rest} onChoose={onChoose} /></>}
+    {recommendation.status === 'ready' && best && <><Best candidate={best} onChoose={onChoose} onTune={onTune} /><Alternatives candidates={rest} onChoose={onChoose} onTune={onTune} /></>}
     {recommendation.status === 'needs_information' && <section className="result-message"><h3>확인할 정보</h3><p>추천에 필요한 정보가 부족합니다. 아래 항목을 확인할 수 없었습니다.</p><ul>{missing.map(field => <li key={field}>{fieldLabels[field] ?? '추가 입력 항목'} <code>{field}</code></li>)}</ul><p className="field-help">미확인은 미지원 판정이 아닙니다. {onRediagnose ? '하드웨어를 다시 진단하거나 작업 유형을 바꿔 보세요.' : '위 항목을 입력하거나 에이전트를 연결해 진단해 보세요.'}</p>{onRediagnose && <button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button>}</section>}
     {recommendation.status === 'no_candidates' && <section className="result-message"><h3>조건에 맞는 후보가 없습니다</h3><p>이 PC의 자원·실측 지원과 선택한 조건(최소 문맥 {(recommendation.input.min_context_tokens ?? MIN_CONTEXT_TOKENS).toLocaleString('ko-KR')} 토큰)을 모두 만족하는 모델이 없습니다.</p><p className="field-help">모든 하드웨어가 미지원이라는 뜻은 아닙니다. 우선순위나 작업 유형을 바꾸거나, 메모리를 확보한 뒤 다시 진단해 보세요.</p>{onRediagnose && <button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button>}</section>}
     <details className="rec-notes"><summary>결과를 해석할 때 알아둘 점</summary><p>GPU 후보가 먼저, CPU 후보가 그다음입니다. 실시간 검색은 가용 메모리별 모델 규모 구간과 용도·인기·다운로드를 함께 살피며 양자화별 대안을 보존합니다. 제한 표본이며 인기 자체를 품질 점수로 쓰지 않습니다.</p><p>한국어·일반 대화: IFEval·MMLU-PRO·BBH(한국어는 한국어 실측·KMMLU 포함), 코딩: HumanEval·MBPP·LiveCodeBench·BBH, 추론: MATH·GPQA·GSM8K, 문서: IFEval·MUSR·MMLU-PRO를 사용합니다. 자체 실측·리더보드·모델 카드 수치를 표시하되 같은 출처·평가 조건·벤치마크 집합 안에서만 점수를 비교합니다. 비교 불가·미평가 후보는 모델 규모와 양자화를 참고해 배치하며 전역 품질 우열을 보장하지 않습니다. 원본 모델 평가는 해당 양자화 파일의 실측 성능이 아닙니다.</p><p>예상 메모리는 전체 가중치와 캐시를 포함한 추정치이고 실행 검증과 다릅니다. 작은 문맥의 큰 모델도 절충안으로 유지합니다. “실측”은 우리 장비에서 측정한 해당 수치의 근거입니다. “이 PC 실측”은 이 PC의 최근 성공 작업 속도이며 추천 순위에는 영향을 주지 않습니다.</p></details>
@@ -98,13 +101,15 @@ type Props = {
   onRecommendation: (recommendation: StoredRecommendation) => void
   onTaskChange: (task: Workload) => void
   onChoose: (candidate: Candidate) => void
+  /** Measure the candidate's engine and draft settings on this PC (inference only). */
+  onTune?: (candidate: Candidate) => void
   /** Models were added to the catalog: the stored recommendation is stale. */
   onCatalogChanged: () => void
   onRediagnose: () => void
   onBack: () => void
 }
 
-export default function RecommendationPage({ hostId, reportId, report, preferences, recommendation, onRecommendation, onTaskChange, onChoose, onCatalogChanged, onRediagnose, onBack }: Props) {
+export default function RecommendationPage({ hostId, reportId, report, preferences, recommendation, onRecommendation, onTaskChange, onChoose, onTune, onCatalogChanged, onRediagnose, onBack }: Props) {
   const task: Workload = preferences.workload || 'inference'
   const priority: Priority = preferences.priority || 'quality'
   const [attempt, setAttempt] = useState(0)
@@ -157,7 +162,7 @@ export default function RecommendationPage({ hostId, reportId, report, preferenc
     {error !== null && <ErrorNotice error={error} title="추천을 받지 못했습니다." onRetry={() => setAttempt(value => value + 1)}>
       {needsFreshReport(error) && <button type="button" className="confirm-button" onClick={onRediagnose}>하드웨어 다시 진단</button>}
     </ErrorNotice>}
-    {current && trainingAllowed && <RecommendationResult recommendation={current} onChoose={onChoose} onRediagnose={onRediagnose} />}
+    {current && trainingAllowed && <RecommendationResult recommendation={current} onChoose={onChoose} onTune={onTune} onRediagnose={onRediagnose} />}
     <ModelDiscovery report={report} reportId={reportId} onImported={onCatalogChanged} />
     <details className="rec-notes"><summary>Hugging Face 토큰 안내</summary><p>토큰은 선택 사항입니다. <a href="https://huggingface.co/join" target="_blank" rel="noreferrer">회원 가입</a> → Settings → Access Tokens → New token에서 Read 권한 토큰을 만드세요. 서버 .env의 HF_TOKEN에 넣고 서버를 재시작합니다. 이 화면에 토큰을 붙여 넣지 마세요. 접근 제한 모델은 토큰이 있어도 제외합니다. <a href="https://huggingface.co/docs/hub/security-tokens" target="_blank" rel="noreferrer">공식 토큰 안내</a></p></details>
     <div className="wizard-actions"><button type="button" onClick={onBack}>← 입력 정보 확인</button><span className="field-help">후보를 고르면 설치 계획을 확인합니다.</span></div>

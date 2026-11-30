@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, api, fetchAllJobs, fetchLogsAfter, isJobId, sleep, timing } from '../api/client'
-import { backendLabels, deviceLabel, formatBytes, formatTime, formatTokensPerSecond, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance, summarizeReport } from '../api/format'
+import { backendLabels, deviceLabel, formatBytes, formatProgress, formatTime, formatTokensPerSecond, isProgressLine, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance, parseProgress, summarizeReport } from '../api/format'
 import { rerunSameChoice } from '../api/rerun'
 import type { RerunOutcome, RerunStage } from '../api/rerun'
 import type { Candidate, HardwareReport, Host, Job, JobResult, JobStatus, LogEntry, Plan, Priority, Recommendation, Workload } from '../api/types'
@@ -251,6 +251,8 @@ function JobDetail({ jobId, hostName, onRerun }: { jobId: string; hostName: stri
     : <p role="status">기존 작업을 불러오고 있습니다…</p>}</section>
   const { configuration } = job
   const performance = parsePerformance(logs)
+  const progress = job.status === 'running' ? parseProgress(logs) : null
+  const visibleLogs = logs.filter(entry => !isProgressLine(entry))
   const performanceLine = logs.map(entry => /^Performance: .+$/m.exec(entry.message)?.[0]).find(Boolean) ?? null
   const offload = parseOffload(logs)
   const peakMemory = parsePeakMemory(logs)
@@ -287,6 +289,7 @@ function JobDetail({ jobId, hostName, onRerun }: { jobId: string; hostName: stri
       <h3>상태와 결과</h3>
       {error !== null && <ErrorNotice error={error} title="작업 상태를 확인하지 못했습니다. 기존 작업을 다시 만들지 않습니다." onRetry={() => setAttempt(value => value + 1)} />}
       <Row label="상태">{statusLabels[job.status]}{job.cancel_requested ? ' · 취소 요청됨' : ''}</Row>
+      {progress && <Row label="진행">{formatProgress(progress)}</Row>}
       {result ? <Row label="결과">{statusLabels[result.status]} · {validation[result.execution_validation]}{failureCode ? <> · <a href={`#guide-error-${failureCode}`}>{failureCode}</a></> : null}</Row> : <Row label="결과">{finished ? '결과 확인 중 또는 조회 실패' : '아직 결과가 없습니다'}</Row>}
       {resultError !== null && <ErrorNotice error={resultError} title="작업 결과를 불러오지 못했습니다." onRetry={() => setAttempt(value => value + 1)} />}
       {failureCode && <FailureHelp code={failureCode} />}
@@ -309,7 +312,7 @@ function JobDetail({ jobId, hostName, onRerun }: { jobId: string; hostName: stri
           <pre className="command-block">{performanceLine}</pre>
         </> : <p className="field-help">이 작업의 로그에 Performance 줄이 없습니다{job.input?.mode === 'chat' ? ' (대화 모드는 답변별 속도를 대화 기록에 남깁니다)' : ''}.</p>}
         {logError !== null && <ErrorNotice error={logError} title="작업 로그 조회에 실패했습니다. 상태 확인은 계속합니다." onRetry={() => setAttempt(value => value + 1)} />}
-        {logs.length > 0 && <details><summary>작업 로그 {logs.length}줄</summary><ol className="job-logs" aria-label="작업 로그">{logs.map(entry => <li key={entry.log_id} className={`log-${entry.level}`}>
+        {visibleLogs.length > 0 && <details><summary>작업 로그 {visibleLogs.length}줄</summary><ol className="job-logs" aria-label="작업 로그">{visibleLogs.map(entry => <li key={entry.log_id} className={`log-${entry.level}`}>
           <span className="log-meta">{levels[entry.level]} · {formatTime(entry.recorded_at)}</span>
           <span className="log-message">{entry.message.startsWith('Output preview') ? entry.message.split('\n')[0] : entry.message}</span>
         </li>)}</ol></details>}
@@ -318,7 +321,7 @@ function JobDetail({ jobId, hostName, onRerun }: { jobId: string; hostName: stri
     {job.input?.mode === 'chat' && <>
       {agentOffline && !finished && <p className="notice" role="alert">에이전트 연결이 끊겼습니다. 기존 작업과 대기 메시지는 유지하며 연결 복구를 기다립니다.</p>}
       {connectionError !== null && <ErrorNotice error={connectionError} title="에이전트 연결 상태를 확인하지 못했습니다. 조회 오류만으로 오프라인으로 판단하지 않습니다." />}
-      <ChatPanel key={job.job_id} job={job} finished={finished} agentOffline={agentOffline} />
+      <ChatPanel key={job.job_id} job={job} finished={finished} agentOffline={agentOffline} progress={progress} />
     </>}
     {metadataError !== null && <ErrorNotice error={metadataError} title="추천·설치 계획 기록을 불러오지 못했습니다. 상태·로그·대화는 별도로 복원합니다." onRetry={() => setMetadataAttempt(value => value + 1)} />}
 

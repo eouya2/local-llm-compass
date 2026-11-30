@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { api } from '../api/client'
 import { needsFreshReport } from '../api/errors'
 import { backendLabels, deviceLabel, formatBytes, formatTime, modelFiles, pythonWheels } from '../api/format'
+import { flowPurpose, formatSpeed, isDraftRefusal, readTuning, rememberedSetting, tuneLabel, tunePurposeLabels } from '../api/tuning'
+import type { ChatSetting } from '../api/tuning'
 import type { Candidate, Consent, Plan, PlanChange, Recommendation } from '../api/types'
 import ErrorNotice from '../components/ErrorNotice'
 import RuntimeBadge from '../components/RuntimeBadge'
@@ -13,8 +15,12 @@ type Props = {
   candidate: Candidate
   onConsented: (plan: Plan, consent: Consent) => void
   onRediagnose: () => void
+  /** The setting auto-tuning just measured as fastest; without it a remembered result for the flow's purpose applies. */
+  setting?: ChatSetting | null
   onBack: () => void
 }
+
+const REMEMBERED_REFUSED = '기억한 초안 설정을 지금은 쓸 수 없어 추천 기본 설정으로 진행합니다'
 
 const kinds: Record<PlanChange['kind'], string> = { package: '런타임 패키지', image: '컨테이너 이미지', model: '모델 파일', configuration: '실행 설정' }
 const privileges: Record<PlanChange['privilege'], string> = { user: '사용자 권한', administrator: '관리자 권한 필요' }
@@ -25,7 +31,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 // Sizes are the plan's own: a package change's download_bytes/installed_bytes already include the
 // runtime's extra artifacts (Python wheels, CUDA runtime); the wheel row is only a breakdown.
-function Change({ change }: { change: PlanChange }) {
+export function Change({ change }: { change: PlanChange }) {
   const runtime = change.runtime
   const model = change.model
   const wheels = runtime ? pythonWheels(runtime) : null
@@ -50,20 +56,30 @@ function Change({ change }: { change: PlanChange }) {
   </div>
 }
 
-export default function PlanPage({ hostId, recommendation, candidate, onConsented, onRediagnose, onBack }: Props) {
+export default function PlanPage({ hostId, recommendation, candidate, setting = null, onConsented, onRediagnose, onBack }: Props) {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [planError, setPlanError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
   const [agreed, setAgreed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [consentError, setConsentError] = useState<unknown>(null)
+  const [remembered] = useState(() => setting ? null : readTuning(hostId, candidate, flowPurpose(recommendation)))
+  const [refused, setRefused] = useState(false)
+  const applied = setting ?? (remembered && !refused ? rememberedSetting(candidate, remembered) : null)
+  const speculative = applied?.speculative ?? 'default'
+  const draftTokens = applied?.draftTokens ?? null
 
   useEffect(() => {
     const controller = new AbortController()
-    api.generatePlan(hostId, recommendation.recommendation_id, candidate.candidate_id, controller.signal)
-      .then(setPlan, error => { if (!controller.signal.aborted) setPlanError(error) })
+    api.generatePlan(hostId, recommendation.recommendation_id, candidate.candidate_id, controller.signal, speculative, draftTokens)
+      .then(setPlan, error => {
+        if (controller.signal.aborted) return
+        // A remembered draft the server no longer leases: plan the recommendation's own setting instead.
+        if (!setting && remembered && !refused && isDraftRefusal(error)) setRefused(true)
+        else setPlanError(error)
+      })
     return () => controller.abort()
-  }, [hostId, recommendation.recommendation_id, candidate.candidate_id, attempt])
+  }, [hostId, recommendation.recommendation_id, candidate.candidate_id, speculative, draftTokens, setting, remembered, refused, attempt])
 
   async function consent() {
     if (!plan || !agreed) return
@@ -92,6 +108,10 @@ export default function PlanPage({ hostId, recommendation, candidate, onConsente
       <Row label="양자화">{configuration.quantization ?? '적용 안 함'}</Row>
       <Row label="문맥 길이">{configuration.context_length.toLocaleString('ko-KR')} 토큰</Row>
       <Row label="예상 메모리">{formatBytes(candidate.estimated_memory_bytes)}</Row>
+      {setting && <Row label={`자동 튜닝에서 고른 설정(${tunePurposeLabels[setting.purpose]})`}>{tuneLabel({ engine: candidate.runtime.backend, candidate, draftTokens: setting.draftTokens,
+        draft: setting.speculative === 'probe' || (setting.speculative === 'default' && candidate.speculative != null) }, plan)}</Row>}
+      {remembered && !refused && <p className="notice" role="status">자동 튜닝 기록 적용({tunePurposeLabels[remembered.purpose]}) · {remembered.label} · {formatSpeed(remembered.speed)} tok/s · 문맥 {remembered.context.toLocaleString('ko-KR')}에서 측정</p>}
+      {refused && <p className="notice" role="status">{REMEMBERED_REFUSED}</p>}
     </section>
 
     <section className="card" aria-label="설치 계획">

@@ -175,3 +175,57 @@ export function parseDraftAcceptance(logs: LogEntry[]) {
   }
   return null
 }
+
+// "Progress: phase=download stage=model done_bytes=… total_bytes=…": the agent's current step while a job
+// runs; the latest line is the current state. Bytes are summed over the whole stage. Agents that predate
+// the line send none, and phases or keys this client does not know are ignored.
+const PROGRESS = 'Progress: '
+const PHASES = ['download', 'verify', 'load', 'ready', 'generate', 'train', 'upload'] as const
+const stageLabels = { runtime: '런타임', model: '모델', draft: '초안 모델', dataset: '학습 데이터', adapter: '어댑터' }
+export type Progress = {
+  phase: typeof PHASES[number]
+  stage?: keyof typeof stageLabels
+  doneBytes?: number
+  totalBytes?: number
+  iteration?: number
+  iterations?: number
+}
+
+export function isProgressLine(entry: LogEntry) {
+  return entry.message.startsWith(PROGRESS)
+}
+
+export function parseProgress(logs: LogEntry[]): Progress | null {
+  const latest = logs.findLast(isProgressLine)
+  if (!latest) return null
+  const values = new Map(latest.message.slice(PROGRESS.length).split(/\s+/).filter(item => item.includes('='))
+    .map((item): [string, string] => [item.slice(0, item.indexOf('=')), item.slice(item.indexOf('=') + 1)]))
+  const phase = PHASES.find(item => item === values.get('phase'))
+  if (!phase) return null
+  const integer = (key: string) => /^\d+$/.test(values.get(key) ?? '') ? Number(values.get(key)) : undefined
+  const stage = values.get('stage') ?? ''
+  return {
+    phase, stage: stage in stageLabels ? stage as Progress['stage'] : undefined,
+    doneBytes: integer('done_bytes'), totalBytes: integer('total_bytes'), iteration: integer('iteration'), iterations: integer('iterations'),
+  }
+}
+
+/** A Korean status line, e.g. "모델 받는 중 2,113 / 4,410 MiB (48%)". */
+export function formatProgress(progress: Progress) {
+  const { phase, doneBytes, totalBytes, iteration, iterations } = progress
+  const stage = progress.stage ? stageLabels[progress.stage] : null
+  const mib = (value: number) => Math.round(value / MIB).toLocaleString('ko-KR')
+  const bytes = doneBytes === undefined ? ''
+    : totalBytes ? ` ${mib(doneBytes)} / ${mib(totalBytes)} MiB (${Math.min(100, Math.round(doneBytes / totalBytes * 100))}%)` : ` ${mib(doneBytes)} MiB`
+  switch (phase) {
+    case 'download': return `${stage ?? '파일'} 받는 중${bytes}`
+    case 'verify': return `받아 둔 ${stage ? `${stage} ` : ''}파일 확인 중${bytes}`
+    // A single answer stays in this phase until the job ends.
+    case 'load': return progress.stage === 'dataset' ? '학습 런타임과 데이터를 준비하는 중' : '모델을 메모리에 올려 실행하는 중'
+    case 'ready': return '모델 준비 완료 · 메시지를 기다리는 중'
+    case 'generate': return '답변 생성 중'
+    case 'train': return iteration !== undefined && iterations ? `학습 ${iteration.toLocaleString('ko-KR')} / ${iterations.toLocaleString('ko-KR')} 스텝`
+      : iterations ? `학습 중 · ${iterations.toLocaleString('ko-KR')} 스텝 (학습 전후 평가 포함)` : '학습 중'
+    case 'upload': return `${stage ?? '결과'} 올리는 중${bytes}`
+  }
+}
