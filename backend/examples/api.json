@@ -1,4 +1,63 @@
 {
+  "VllmCardRequest": {
+    "report_id": "example_report",
+    "repo": "Qwen/Qwen3-0.6B",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "context_length": 2048
+  },
+  "VllmCardPlan": {
+    "report_id": "example_report",
+    "host_id": "example_host",
+    "repo": "Qwen/Qwen3-0.6B",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "context_length": 2048,
+    "device_id": "gpu-1",
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "driver_version": "570.124.06",
+    "compute_capability": "8.9",
+    "vram_total_bytes": 25769803776,
+    "available_vram_bytes": 23622320128,
+    "vram_budget_bytes": 20615843020,
+    "gpu_memory_utilization_percent": 80,
+    "estimated_vram_bytes": 3885665000,
+    "precision": "bfloat16",
+    "image": "vllm/vllm-openai@sha256:df2607b26bdda2875de4832f4d08da0055b4b6e3570347f3a849bcc652771dd6",
+    "image_bytes": 11465533671,
+    "engine_version": "0.10.2",
+    "model_bytes": 1514733679,
+    "files": [
+      {
+        "path": "config.json",
+        "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/config.json",
+        "checksum": "sha256:660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+        "size_bytes": 726
+      },
+      {
+        "path": "generation_config.json",
+        "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/generation_config.json",
+        "checksum": "sha256:2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+        "size_bytes": 239
+      },
+      {
+        "path": "model.safetensors",
+        "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/model.safetensors",
+        "checksum": "sha256:f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+        "size_bytes": 1503300328
+      },
+      {
+        "path": "tokenizer.json",
+        "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer.json",
+        "checksum": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "size_bytes": 11422654
+      },
+      {
+        "path": "tokenizer_config.json",
+        "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer_config.json",
+        "checksum": "sha256:d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+        "size_bytes": 9732
+      }
+    ]
+  },
   "WorkloadSupport": {
     "available": false,
     "reason": "training_not_measured",
@@ -1404,6 +1463,24 @@
     "source": "https://example.com/synthetic-contract-fixture",
     "split": "train",
     "active": true
+  },
+  "DatasetUpload": {
+    "name": "Example support answers",
+    "content": "{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 1\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 1\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 2\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 2\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 3\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 3\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 4\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 4\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 5\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 5\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 6\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 6\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 7\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 7\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 8\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 8\"}]}\n"
+  },
+  "DatasetUploaded": {
+    "dataset": {
+      "dataset_id": "own-example-support-answers-0f1e2d3c",
+      "revision": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+      "format": "jsonl-chat-v1",
+      "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+      "license": "LicenseRef-owner-upload",
+      "source": "https://compass.invalid/owner-upload/own-example-support-answers-0f1e2d3c",
+      "split": "train",
+      "active": true
+    },
+    "rows": {"train": 6, "valid": 2, "test": 2},
+    "eval_items": 2
   },
   "RetryCreate": {
     "consent_id": "consent-1"

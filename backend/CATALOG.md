@@ -85,7 +85,7 @@ OpenAPI 공통 오류에 UNAVAILABLE/503을 추가했다. X-Request-ID/no-store 
 
 `examples/catalog-manifest.json`은 기존 `train.jsonl` 1행의 bytes checksum, 고정 Git revision/source,
 CC0-1.0 metadata와 split/format을 묶는다. 프로젝트 내부 합성 예제이며 외부 학습 corpus·실제 학습 실행·법률 검토 증거가 아니다.
-원문 JSONL을 API/DB에 업로드하지 않고 metadata만 저장한다.
+이 등록 경로(`POST /datasets`)는 원문 JSONL을 API/DB에 올리지 않고 metadata만 저장한다. 소유자가 원문을 올리는 경로는 `POST /datasets/upload` 하나이며, 파일은 DB가 아니라 비공개 볼륨에 저장한다(TRAINING.ko.md).
 source는 고정 repository blob URL이며 GitHub 원본 접근 권한을 제공하는 API는 아니다.
 
 DB 관리자가 해당 검토용 DB와 migration 상태를 확인한 뒤 backend에서 명시적으로 실행한다.

@@ -354,6 +354,7 @@ def annotate(candidates, metrics, records, purpose, priority):
         candidate["source"] = "live" if record.get("origin") == "discovered" else "curated"
         candidate["model_info"] = {
             "name": repo.split("/", 1)[-1] if repo else identifier, "repo": repo,
+            "artifact_source": record.get("source"),
             "parameters": architecture.get("parameters"), "active_parameters": architecture.get("active_parameters"),
             "size_bytes": record.get("size_bytes", 0), "quantization": candidate["configuration"].get("quantization")}
         candidate["metrics"] = metrics.get(identifier, [])
@@ -393,12 +394,16 @@ def formats_for(runtimes):
     return [value for value in ("mlx", "gguf") if value in formats]
 
 
-def search_live(hub, policy, formats, purpose, fetched_at, *, report=None):
+def search_live(hub, policy, formats, purpose, fetched_at, *, report=None, card_repo=None):
     """Stratified public metadata search. Each complete artifact is useful independently of its scores."""
     policy_key = hashlib.sha256(policy.model_dump_json().encode()).hexdigest()
     records, exclusions = [], []
     tasks = []
     for model_format in formats:
+        if card_repo:
+            # A name finds likely archives; it does not establish that they are the same model.
+            tasks.append((model_format, "downloads", card_repo.split("/", 1)[1], None))
+            continue
         for parameter_range in reversed(search_ranges(report)):
             tasks.extend((model_format, sort, "", parameter_range) for sort in ("downloads", "trendingScore"))
         tasks.extend((model_format, sort, query, None) for sort, query in
@@ -542,8 +547,8 @@ def collect(records, runtimes, request, *, report=None):
     state["fetched_at"] = d.utc_now()
     hub, policy = d.Hub(deadline_seconds=LIVE_SECONDS), d.load_policy()
     try:
-        found, exclusions = search_live(hub, policy, formats, request.get("purpose", "chat"),
-                                        state["fetched_at"], report=report)
+        found, exclusions = search_live(hub, policy, formats, request.get("purpose", "chat"), state["fetched_at"],
+                                        report=report, **({"card_repo": request["card_repo"]} if request.get("card_repo") else {}))
     except d.HubUnavailable as error:
         return Collection([], metrics, [], state | {
             "status": "unavailable", "message": f"HF_UNAVAILABLE: {error}. 기존 카탈로그만 사용합니다."})
@@ -559,7 +564,8 @@ def collect(records, runtimes, request, *, report=None):
     state.update(summary)
     state["status"] = ("partial" if found or state.get("inspected") else "unavailable") if errors else "completed"
     state["message"] = (
-        f"용도·인기·다운로드와 가용 메모리별 파라미터 구간을 검색했습니다. "
+        (f"모델 카드 {request['card_repo']}의 실행 후보를 검색했습니다. " if request.get("card_repo") else
+         "용도·인기·다운로드와 가용 메모리별 파라미터 구간을 검색했습니다. ") +
         f"허용 게시자 저장소 {state.get('searched', 0)}개 중 {state.get('inspected', 0)}개 검사, "
         f"완전한 모델·양자화 {len(found)}개, 캐시 {state.get('cached', 0)}건(최대 5분). "
         f"형식당 최대 {REPOS_PER_FORMAT}개 저장소의 제한 표본이며 전체 HF 탐색은 아닙니다. "

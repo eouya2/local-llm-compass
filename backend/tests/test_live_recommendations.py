@@ -153,6 +153,17 @@ def test_stratified_search_keeps_large_and_quantized_alternatives_without_scores
     assert hub.search_summary["accepted"] == 4
 
 
+def test_card_search_only_requests_the_pasted_model_and_still_rejects_other_publishers(monkeypatch):
+    policy = d.load_policy().model_copy(update={"publishers": {"gguf": ["Approved"]}})
+    class Hub:
+        def search(self, author, model_format, query, limit, sort, *, num_parameters=None):
+            assert (model_format, query, num_parameters) == ("gguf", "Test-3B", None)
+            return [SimpleNamespace(id="Approved/Test-3B-GGUF"), SimpleNamespace(id="Intruder/Test-3B")]
+    monkeypatch.setattr(d, "evaluate", lambda hub, pol, fmt, repo, now: {"records": [{"repo": repo}], "excluded": []})
+    found, _ = live.search_live(Hub(), policy, ["gguf"], "chat", "time", card_repo="Author/Test-3B")
+    assert found == [{"repo": "Approved/Test-3B-GGUF"}]
+
+
 def test_search_outage_preserves_other_complete_artifacts(monkeypatch):
     attempts = {}
     class Hub:

@@ -52,11 +52,14 @@ services:
       # 1 = register the six pinned demo GGUF models at start (idempotent).
       SEED_DEMO_MODELS: ${SEED_DEMO_MODELS:-1}
       DATASET_DIR: /app/datasets
+      # Owner-uploaded training data (private named volume; see datasets/README.ko.md).
+      DATASET_UPLOAD_DIR: /app/dataset-uploads
       # Uploaded LoRA adapter files (private named volume; see backend/ARTIFACTS.md).
       ARTIFACT_DIR: /var/lib/compass/artifacts
     volumes:
       - ${REC08_CPU_INPUTS_FILE:-./config/rec08-cpu-inputs.demo.json}:/etc/compass/rec08-cpu-inputs.json:ro
       - ${DATASET_DIR:-./datasets}:/app/datasets:ro
+      - dataset_uploads:/app/dataset-uploads
       - run_artifacts:/var/lib/compass/artifacts
       - ${MODEL_DISCOVERY_POLICY_FILE:-./config/model-discovery.json}:/etc/compass/model-discovery.json:ro
     depends_on:
@@ -97,6 +100,7 @@ services:
 volumes:
   postgres_data:
   run_artifacts:
+  dataset_uploads:
 
 networks:
   frontend:

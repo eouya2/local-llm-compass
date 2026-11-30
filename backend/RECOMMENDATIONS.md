@@ -4,6 +4,9 @@ Refs #9, #52. 웹의 API 기준은 상대 경로 `/api/v1`이다. POST는 `Idemp
 
 1. `POST /api/v1/recommendations`에 소유한 `host_id`와 최신 `report_id`, `workload`, `priority`, 사용자가 확인한 `min_context_tokens`를 보낸다. 입력이 부족하면 `needs_information`, 조건을 만족하는 후보가 없으면 `no_candidates`가 반환된다. `GET /api/v1/recommendations/{recommendation_id}`로 소유자의 저장된 결과를 읽는다.
 2. `ready` 결과에서 후보를 골라 `POST /api/v1/installation-plans/generate`에 `host_id`·`recommendation_id`·`candidate_id`를 보낸다. 서버는 저장된 전체 `Lease.runtime`이 같은 workload로 최신 보고서에서 여전히 선택되는지 확인한다. llama.cpp는 GGUF, MLX는 MLX snapshot, PyTorch CUDA 학습은 별도로 고정한 원본 `safetensors-snapshot`을 사용한다. 계획 digest는 주 runtime archive·모든 `extra_artifacts`·accelerator 정책·모델 파일 목록·정확한 Configuration 전체를 포함한다.
+   - 추론 계획은 선택적으로 `speculative`를 받는다(기본 `default`: 추천이 부여한 초안 그대로). `off`는 초안 없이 계획한다. `probe`는 초안이 없는 후보에 측정용 초안을 붙인다. 초안은 같은 추천·같은 런타임 프로필·같은 문맥의 더 작은 후보 중 짝 규칙(`model_manifests.draft_problem`)을 통과한 것으로, curated 후보를 먼저, 그다음 예상 메모리가 작은 순서로 고른다. 대상과 초안의 예상 메모리 합이 추천의 메모리 예산(`available_bytes - reserved_bytes`, 장치 한도 적용)을 넘거나 짝이 없으면 409다. 초안 길이는 HW-05가 실측한 값(MLX 3, llama.cpp 4토큰)이다.
+   - 선택적 `draft_tokens`(1~8)는 계획에 실릴 초안의 초안 토큰 수를 부여된 값이나 `probe` 기본값 대신 정한다. 초안 변경의 `speculative.num_draft_tokens`와 설명에 그 값이 실리고 작업 생성·배정 lease도 같은 값을 쓴다. 결과 계획에 초안이 없으면(`off`, 부여된 초안이 없는 `default`, 학습 계획) 409 `Draft token count needs a draft model`이다.
+   - 계획의 초안이 후보의 초안과 다르면 그 실행은 후보의 `observed_performance`로 집계하지 않는다. 설정별 속도는 각 작업의 `Performance:` 로그에서 읽는다.
 3. `POST /api/v1/installation-plans/{plan_id}/consents`에 확인한 `plan_version`과 `plan_digest`를 보낸다. 새 계획 version은 이전 동의를 superseded로 바꾼다. 작업 생성·배정에서 같은 런타임과 모델이 사용되는지 확인한다. MLX 후보를 고르면 lease에 MLX 프로필과 파일 목록이 있는 MLX 모델이, GPU 후보를 고르면 GPU 프로필이, CPU 후보를 고르면 CPU 프로필이 실린다.
 
 llama.cpp 추론을 CPU와 GPU(Apple Metal, NVIDIA CUDA)에서, Apple Silicon에서는 MLX(mlx-lm) 추론도 추천한다. 각 후보의 `runtime`(`profile_id`, `backend`=cpu|metal|cuda|vulkan|mlx, `device_id`="cpu" 또는 보고서 장치 id)으로 GPU와 CPU를 구별한다. 순서는 MLX, llama.cpp GPU, CPU다. MLX는 `backend`="mlx", `backend_version`=mlx-lm 버전, 모델 `format`="mlx"이며 llama.cpp는 GGUF다. Vulkan에는 REC-07 runner가 없다. 학습은 config-v1의 `training`과 배치 크기를 손실 없이 보존한다. 실측이 없는 플랫폼/런타임은 `training_not_measured`로 제외한다. 호스트 보고서는 관측 출처와 범위를 그대로 저장한다.
@@ -75,6 +78,16 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 **계산기 정책.** 후보마다 REC-02/03/04 계산 결과(`trace.calculators`)를 선택기 `Option.calculator`(`status`, 계산기가 fits/does_not_fit로 평가했을 때만 대상 pool의 `required_bytes`)로 넘긴다. `rec08_selector.calculator_policy`: (1) `measured` 예산은 계산기 값으로 바꾸거나 제외하지 않는다. (2) 비실측 예산은 평가된 필요량이 선택 예산(가용량−예약량, GPU는 주소 가능 한도와의 최솟값)을 넘으면 `calculator_exceeds_budget`으로 제외한다(경계 포함: 같으면 통과). (3) 평가된 값이 option 예산과 ±25%(`CALCULATOR_TOLERANCE`)를 넘게 다르면 어느 출처든 reasons에 밝힌다. (4) needs_information·unsupported·invalid_request·not_applicable은 숫자를 만들지 않으며, 비실측 후보에는 교차검증하지 못했다는 사유만 붙인다. 후보 ID는 계산 결과에 의존하지 않고, 같은 입력은 같은 결과다. 현재 카탈로그 레코드에는 tensor layout·allocation profile이 없어 실제 계산기는 needs_information이므로 이 규칙은 아직 선택을 바꾸지 않는다(정책은 테스트에서 평가된 결과로 검증). 정확도 재현은 [`recommendation/README.md`](../recommendation/README.md#추천-정확도-평가-rec-05)를 참고한다.
 
 `recommendation_adapter.estimate_record(record, report, context_length)`는 가져오기 전 미리보기(C7·C10)용 순수 함수다. 보고서의 런타임 중 레코드 형식을 실행하고 추정식·실측 option이 있는 첫 런타임(GPU 먼저)에서 `{context_length, memory_bytes, generation_tokens_per_second|null, quality_score|null, platform_id, backend}`를 돌려주고, 적용할 수 없으면 None이다. 같은 입력이면 추천이 만드는 추정 option과 같은 값이다.
+
+## 내 데이터 학습 추천 (업로드 데이터셋)
+
+`POST /api/v1/datasets/upload`로 올린 소유자 데이터([`datasets/README.ko.md`](../datasets/README.ko.md))는 실측한 적이 없다. 추천은 "설정을 어디서 실측했는가"와 "어떤 데이터로 실행하는가"를 분리한다.
+
+- 대상: 요청 `dataset`이 요청자 소유의 private `jsonl-chat-v1` 업로드이고 저장된 파일이 manifest와 일치할 때만(`datasets.is_owner_upload`). 서버가 기본 예제(`compass-ko-sample-v1`)의 단일 활성 revision을 찾아 엔진 요청에 `recipe_dataset_revision`으로 넘긴다(`recommendations_api.recipe_dataset_revision`). 클라이언트 입력이 아니다.
+- 후보: 백엔드 `mlx`에서만, inputs의 학습 option 중 `training.dataset_revision`이 그 예제 revision인 것(`recommendation_adapter.training_dataset_basis` = `"borrowed"`). workload·모델·런타임·플랫폼·batch 2·rank 8·layers 8·iters·max_seq_length는 실측 설정 그대로이며, 후보의 `configuration.training.dataset_revision`만 업로드 revision이다. 예제 데이터셋 요청은 전과 같이 `"measured"`다.
+- 표시: 클라이언트는 `candidates[].evidence.memory_basis == "borrowed"`(`evidence.memory == "estimated"`)를 읽는다. 메모리·시간 근거가 예제 데이터셋 실측이고 올린 파일로 잰 값이 아니라는 뜻이다. 같은 내용이 후보 `reasons`와 응답 `notices`에 한국어로 붙고, snapshot의 `engine_decision.rec08.targets[].training_dataset_evidence = {basis, measured_dataset_revision, executed_dataset_revision}`에 실측 데이터셋 identity를 보존한다. 비실측 예산이므로 위 계산기 정책 (2)·(4)가 적용된다.
+- CUDA: `cuda_measurement_matches`가 실측 데이터셋의 id·revision·checksum을 요구하므로 업로드에는 후보가 없다(`training_not_measured`).
+- 계획·동의·작업·lease의 dataset revision 일치 검사는 그대로이며 업로드 revision으로 검사한다. 검사: `backend/tests/test_dataset_upload.py`.
 
 ## 이 PC 실측 속도 (`observed_performance`)
 

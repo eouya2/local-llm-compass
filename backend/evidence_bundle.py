@@ -153,7 +153,8 @@ def manifest_for(connection, job, service_version):
         "runtime": runtime,
         "training": configuration.get("training"),
         "dataset": dataset,
-        # Before/after outputs answer the public sample's eval prompts; no training rows are stored.
+        # Before/after outputs answer the dataset's eval prompts (an owner upload: up to 8 of its own
+        # validation questions); no training rows are stored.
         "training_metrics": refs["training_metrics"],
         "performance": performance_view(performance),
         "consent": {"status": refs["consent_status"], "expires_at": utc(refs["expires_at"]),

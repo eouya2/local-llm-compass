@@ -22,6 +22,7 @@
 | POST | /api/v1/hosts/{host_id}/capabilities | agent | host_scope | - |
 | GET | /api/v1/hosts/{host_id}/capabilities/{report_id} | user | owner | - |
 | GET | /api/v1/hosts/{host_id}/workload-availability | user | owner_references | - |
+| POST | /api/v1/hosts/{host_id}/card-routes/vllm | user | owner_references | - |
 | GET | /api/v1/guidebook | user | self | - |
 | POST | /api/v1/hardware-snapshots | user | server_owner | - |
 | GET | /api/v1/hardware-snapshots/{snapshot_id} | user | owner | - |
@@ -31,6 +32,7 @@
 | POST | /api/v1/models/{model_id}/revisions/{revision}/deactivate | user | catalog_write | catalog:write |
 | GET | /api/v1/datasets | user | catalog | - |
 | POST | /api/v1/datasets | user | server_owner | - |
+| POST | /api/v1/datasets/upload | user | server_owner | - |
 | GET | /api/v1/datasets/{dataset_id}/revisions/{revision} | user | owner_or_public | - |
 | POST | /api/v1/datasets/{dataset_id}/revisions/{revision}/deactivate | user | owner | - |
 | POST | /api/v1/recommendations | user | owner_references | - |
@@ -58,6 +60,7 @@
 | GET | /api/v1/jobs/{job_id}/dataset/files/{name} | agent, worker | assigned_runner | - |
 | PUT | /api/v1/jobs/{job_id}/artifacts/{artifact_id} | agent, worker | assigned_runner | - |
 | GET | /api/v1/jobs/{job_id}/artifacts/{artifact_id} | user | owner | - |
+| GET | /api/v1/jobs/{job_id}/adapter/files/{name} | agent, worker | assigned_runner | - |
 | POST | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
 | GET | /api/v1/jobs/{job_id}/chat/messages | user | owner | - |
 | POST | /api/v1/jobs/{job_id}/chat/next | agent, worker | assigned_runner | - |

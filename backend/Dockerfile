@@ -39,8 +39,9 @@ WORKDIR /app
 # Source stays root-owned so the service user cannot modify it.
 COPY . /app
 
-# Private adapter store; a fresh named volume copies this owner and mode (compose.yml run_artifacts).
-RUN install -d -o compass -g compass -m 0700 /var/lib/compass/artifacts
+# Private adapter and uploaded-dataset stores; a fresh named volume copies this owner and mode
+# (compose.yml run_artifacts, dataset_uploads).
+RUN install -d -o compass -g compass -m 0700 /var/lib/compass/artifacts /app/dataset-uploads
 USER compass:compass
 EXPOSE 8000
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

@@ -99,7 +99,7 @@ COMPASS_LAUNCHER
   trap - EXIT HUP INT TERM
   cleanup
   if ( : < /dev/tty ) 2>/dev/null; then
-    exec "$launcher" < /dev/tty
+    exec "$launcher" "$@" < /dev/tty
   fi
   echo "Open a terminal and run: $launcher"
 fi

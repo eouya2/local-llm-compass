@@ -192,6 +192,26 @@ def cuda_measurement_matches(option, runtime, request, record, report, selection
             and matches_host(measurement.platform, report, selection))
 
 
+BORROWED_TRAINING_REASON = ("이 메모리·시간 근거는 같은 학습 설정을 기본 예제 데이터셋으로 실측한 값이며, "
+                            "올린 데이터 파일로 측정한 값이 아닙니다. 실제 사용량은 데이터 길이에 따라 다를 수 있습니다.")
+
+
+def training_dataset_basis(option, backend, request):
+    """How a measured training option applies to the requested dataset, or None when it does not.
+
+    "measured": the option ran on exactly the requested dataset revision. "borrowed": MLX only; the
+    request is the owner's uploaded chat JSONL and the option ran on the bundled sample revision the
+    server names in request["recipe_dataset_revision"]. Its recipe then runs on the upload while its
+    memory and time remain the sample's. CUDA evidence binds its dataset bytes and is never borrowed.
+    """
+    measured_on = option.training.dataset_revision
+    if measured_on == request.get("dataset_revision"):
+        return "measured"
+    if backend == "mlx" and measured_on == request.get("recipe_dataset_revision"):
+        return "borrowed"
+    return None
+
+
 class MemoryEstimator(m.Contract):
     """need = weights_factor x file bytes + overhead_bytes + kv_factor x KV bytes/token x context;
     memory_bytes = need x margin rounded up to round_bytes (as the generator sizes measured options)."""
@@ -399,6 +419,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     configuration_backend, model_format = engine(runtime)
     # A runtime only runs its own model format: MLX snapshots on MLX, GGUF files on llama.cpp.
     unsupported = [{"model_id": record["model_id"], "reason": reason, "backend": backend,
+                    "repo": (record.get("hf") or {}).get("repo"),
                     "detail": "고정 llama.cpp Metal 런타임은 NVFP4를 지원하지 않습니다. CPU/CUDA 대안을 확인하세요."}
                    for record in models if record["format"] == model_format
                    and (reason := quantization_backend_problem(record, backend)) is not None]
@@ -423,7 +444,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                              or matches_host(option.cuda_inference_device, report, selection))
                         and option.collected <= evidence_as_of <= option.expires
                         and (option.training.workload if option.training else "inference") == workload
-                        and (option.training is None or option.training.dataset_revision == request.get("dataset_revision"))
+                        and (option.training is None or training_dataset_basis(option, backend, request) is not None)
                         and (not training_request
                              or (option.model_id, option.model_revision, option.model_checksum) in records)
                         and (not training_request or (
@@ -445,6 +466,11 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                         and option.context_tokens <= (
                             (records[(option.model_id, option.model_revision, option.model_checksum)].get("architecture")
                              or {}).get("context_length", option.max_context_tokens))]
+    if any(option.training is not None and training_dataset_basis(option, backend, request) == "borrowed"
+           for option in measured_options):
+        entry["training_dataset_evidence"] = {
+            "basis": "borrowed", "measured_dataset_revision": request["recipe_dataset_revision"],
+            "executed_dataset_revision": request["dataset_revision"]}
     measured_ids = {option.model_id for option in measured_options}
     measured_refs = {id(option) for option in measured_options}
     calibration_refs = {id(option) for option in calibration_options}
@@ -461,7 +487,7 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             ("current_support_evidence", not option.collected <= evidence_as_of <= option.expires),
             ("workload_evidence", (option.training.workload if option.training else "inference") != workload),
             ("dataset_revision_evidence", option.training is not None
-             and option.training.dataset_revision != request.get("dataset_revision")),
+             and training_dataset_basis(option, backend, request) is None),
             ("model_context_evidence", option.context_tokens > min(option.max_context_tokens,
              ((record or {}).get("architecture") or {}).get("context_length", option.max_context_tokens))),
             ("inference_batch_policy", not training_request and option.batch_size != min(option.context_tokens, 512)),
@@ -494,6 +520,8 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         grant, reason = speculation(option, record, models, backend)
         # The retained memory figure is a conservative borrowed bound for a different run plan.
         memory_basis = option.memory_basis if reason is None else "borrowed"
+        if option.training is not None:
+            memory_basis = training_dataset_basis(option, backend, request)
         quantization = (option.cuda_training_measurement.configuration.quantization
                         if runtime["name"] == "pytorch" else record["quantization"])
         settings = selector.Option.model_validate_json(json.dumps({
@@ -575,6 +603,12 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                 choice["reasons"].append("이 모델·양자화의 생성 속도는 검증된 추정 범위 밖이거나 실측 근거가 없어 알 수 없습니다.")
             if provenance["quality"] is None:
                 choice["reasons"].append("이 모델·양자화의 품질은 검증된 추정 범위 밖이거나 평가 근거가 없어 알 수 없습니다.")
+    if training_request and response["status"] == "ready":
+        for choice in (response["selected"], *response["alternatives"]):
+            if sources[choice["candidate_id"]]["memory_basis"] == "borrowed":
+                # The selector's wording for a borrowed budget names another machine class.
+                choice["reasons"] = [BORROWED_TRAINING_REASON if reason == selector.BASIS_REASONS["borrowed"]
+                                     else reason for reason in choice["reasons"]]
     if training_request and response["status"] == "no_candidates" and any(
             "memory_exceeds_budget" in item["rules"] for item in result.trace["candidates"]):
         response["reasons"].insert(0, "insufficient_resources: 실측 학습 메모리가 이 장치의 가용 예산을 초과합니다.")

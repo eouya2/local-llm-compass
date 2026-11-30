@@ -48,8 +48,15 @@ def check_existing_service(root):
     if platform.system() == "Darwin":
         domain = f"gui/{os.getuid()}"
         state = subprocess.run(["launchctl", "print", domain + "/" + label],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                               capture_output=True, text=True, timeout=10)
         if state.returncode == 0:
+            # KeepAlive is off, so a LaunchAgent whose agent exited (expired credential, server away) stays
+            # loaded. Like an inactive systemd unit without a PID it is stopped: install() boots it out.
+            lines = [line.strip() for line in (getattr(state, "stdout", None) or "").splitlines()]
+            plist = Path.home() / "Library/LaunchAgents" / (label + ".plist")
+            if ("state = not running" in lines and not any(line.startswith("pid = ") for line in lines)
+                    and plist.is_file() and not plist.is_symlink()):
+                return
             raise ValueError("Existing LaunchAgent preserved; boot it out before updating or reconnecting.")
         available = subprocess.run(["launchctl", "print", domain],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)

@@ -54,16 +54,24 @@ def measurement_key(configuration, runtime, speculative, target=None):
             runtime["profile_id"], runtime["backend"], c.canonical(speculative), target)
 
 
-def observations(connection, owner_id, host_id, model_ids):
+def observations(connection, owner_id, host_id, model_ids, report_id):
     """Latest measurement per full configuration, pinned runtime and draft grant on this host.
 
     Eligible: succeeded jobs, and chat sessions the owner ended (cancelled) that still logged a
-    measurement. Single-mode cancelled/failed/timed-out jobs never count.
+    measurement. Single-mode cancelled/failed/timed-out jobs never count. A GPU measurement is keyed
+    by its own report's device id (gpu_scope), so only runs recommended from ``report_id`` can match
+    a GPU candidate: the others are not read. A stored recommendation holds every candidate (megabytes);
+    only the run's own candidate runtime is taken from it, in the database.
     """
     from job_control import plan_speculative
 
     rows = c.execute(connection, """SELECT j.id AS job_id,j.configuration,r.created_at,l.redacted_message,
-        pinned.runtime,p.changes,j.candidate_id,rec.report_id,rec.decision_snapshot,cr.report
+        pinned.runtime,p.changes,rec.report_id,cr.report,
+        CASE WHEN pinned.runtime->>'backend'<>'cpu' THEN (
+            SELECT jsonb_agg(item->'runtime') FROM jsonb_array_elements(
+                CASE WHEN jsonb_typeof(rec.decision_snapshot#>'{response,candidates}')='array'
+                     THEN rec.decision_snapshot#>'{response,candidates}' END) item
+            WHERE item->>'candidate_id'=j.candidate_id) END AS selected
         FROM jobs j JOIN job_results r ON r.job_id=j.id
         JOIN recommendations rec ON rec.id=j.recommendation_id
         LEFT JOIN capability_reports cr ON cr.id=rec.report_id AND cr.host_id=j.host_id AND cr.owner_id=j.owner_id
@@ -72,8 +80,9 @@ def observations(connection, owner_id, host_id, model_ids):
         JOIN leases pinned ON pinned.id=l.lease_id AND pinned.job_id=j.id
         WHERE j.host_id=:host AND j.owner_id=:owner AND j.configuration->>'model_id' = ANY(:models)
           AND (r.status='succeeded' OR (r.status='cancelled' AND j.input->>'mode'='chat'))
+          AND (pinned.runtime->>'backend'='cpu' OR rec.report_id=:report)
         ORDER BY r.created_at DESC,j.id DESC,l.sequence DESC""",
-        host=host_id, owner=owner_id, models=list(model_ids)).mappings()
+        host=host_id, owner=owner_id, models=list(model_ids), report=report_id).mappings()
     found = {}
     for row in rows:
         parsed = parse_performance(row["redacted_message"])
@@ -94,9 +103,8 @@ def observations(connection, owner_id, host_id, model_ids):
             continue
         target = None
         if backend != "cpu":
-            candidates = [item for item in row["decision_snapshot"].get("response", {}).get("candidates", [])
-                          if item.get("candidate_id") == row["candidate_id"]]
-            selected = candidates[0].get("runtime", {}) if len(candidates) == 1 else {}
+            candidates = row["selected"] or []
+            selected = candidates[0] if len(candidates) == 1 and isinstance(candidates[0], dict) else {}
             if (selected.get("profile_id"), selected.get("backend")) != (runtime["profile_id"], backend):
                 continue
             target = gpu_scope(row["report_id"], selected.get("device_id"), row["report"])
@@ -111,14 +119,15 @@ def observations(connection, owner_id, host_id, model_ids):
 def annotate(connection, owner_id, host_id, response):
     """Set every candidate's `observed_performance` (null without a host or a matching run)."""
     candidates = response["candidates"]
-    found = {}
-    if host_id is not None and candidates:
-        found = observations(connection, owner_id, host_id,
-                             {candidate["configuration"]["model_id"] for candidate in candidates})
     saved = c.execute(connection, """SELECT r.decision_snapshot,r.report_id,h.report FROM recommendations r
         LEFT JOIN capability_reports h ON h.id=r.report_id AND h.owner_id=r.owner_id
         WHERE r.id=:id AND r.owner_id=:owner""",
         id=response["recommendation_id"], owner=owner_id).mappings().first()
+    found = {}
+    if host_id is not None and candidates:
+        found = observations(connection, owner_id, host_id,
+                             {candidate["configuration"]["model_id"] for candidate in candidates},
+                             saved["report_id"] if saved is not None else None)
     snapshot = saved["decision_snapshot"] if saved is not None else {}
     for candidate in candidates:
         try:
