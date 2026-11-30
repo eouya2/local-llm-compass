@@ -1,0 +1,75 @@
+{
+  "schema_version": "mac-feature-runs-v1",
+  "captured_at": "2026-11-23",
+  "source": "uncommitted worktree on branch feature/auto-tune (base develop dd6c36b); local Compose stack and the installed launchd agent on this Mac",
+  "hardware": {"cpu_model": "Apple M5 Max", "os": "macos", "os_version": "27.2", "architecture": "aarch64", "logical_cores": 18, "system_ram_gib": 128},
+  "method": "Every run went through the product path (diagnosis -> recommendation -> plan -> recorded consent -> leased job) driven by the terminal app's own code with a scripted keyboard (Textual pilot), or for the web row by Chromium in a Linux container. No browser was opened on the Mac. Each figure is one run; nothing was repeated or averaged.",
+  "auto_tuning": {
+    "prompt": "로컬에서 언어 모델을 실행할 때의 장점과 주의할 점을 각각 세 가지씩 자세히 설명해 줘.",
+    "max_tokens": 128,
+    "unit": "generation tokens per second",
+    "runs": [
+      {"surface": "tui", "model": "qwen3-1-7b-mlx", "context": 4096,
+       "settings": {"mlx_no_draft": 370.4, "metal_no_draft": 271.5, "mlx_draft_0_6b": 218.1, "metal_draft_0_6b": 138.8},
+       "fastest": "mlx_no_draft", "recommended_default": "mlx_no_draft"},
+      {"surface": "tui", "model": "qwen3-8b-mlx", "context": 4096,
+       "settings": {"mlx_draft_0_6b": 142.7, "mlx_no_draft": 99.2, "metal_draft_0_6b": 90.9, "metal_no_draft": 86.1},
+       "fastest": "mlx_draft_0_6b", "recommended_default": "mlx_no_draft", "gain_over_default_percent": 44},
+      {"surface": "tui", "model": "qwen3-8b-mlx", "context": 4096, "engines": "mlx only",
+       "settings": {"mlx_draft_0_6b": 143.6, "mlx_no_draft": 94.7}, "note": "the run whose result was remembered"},
+      {"surface": "web (container Chromium)", "model": "qwen3-1-7b-mlx", "context": 2048,
+       "settings": {"mlx_no_draft": 359.8, "metal_no_draft": 256.7, "mlx_draft_0_6b": 238.8, "metal_draft_0_6b": 140.3},
+       "fastest": "mlx_no_draft"}
+    ],
+    "remembered": {
+      "file": "<agent root>/tuning.json (0600)",
+      "applied_to": "a later chat with qwen3-8b-mlx at context 16384",
+      "plan_summary": "자동 튜닝 기록 적용 · MLX · 초안 qwen3-0-6b-mlx · 143.6 tok/s · 문맥 4,096에서 측정",
+      "chat_job_id": "job_f86bb4c5424c4e68b461cd256b110ebd",
+      "logged": "speculative=draft:qwen3-0-6b-mlx/3"
+    }
+  },
+  "file_attachment_long_context": {
+    "chat_job_id": "job_f86bb4c5424c4e68b461cd256b110ebd",
+    "model": "qwen3-8b-mlx", "context": 16384,
+    "attached_characters": 6960, "session_prompt_tokens": 4894,
+    "question": "attached memo's last line holds a code; answer with the code only",
+    "answer": "7391-나루", "correct": true,
+    "second_turn": {"prompt_tokens_per_second": 2661.19, "generation_tokens_per_second": 114.68}
+  },
+  "training_on_uploaded_file": {
+    "file": "24 chat rows (8 invented facts, 3 phrasings each)", "split": {"train": 22, "valid": 2}, "eval_prompts": 2,
+    "dataset_id": "own-hanbit-library-9c119a10", "recipe": "LoRA, qwen3-0-6b-mlx 8bit, 240 iters, batch 2, rank 8, 8 layers (measured on the bundled sample; borrowed for this file)",
+    "job_id": "job_b0e4ed2d334e4e89af5e09256f8f7559",
+    "validation_loss": {"before": 4.785, "after": 0.736}, "train_loop_seconds": 9.5,
+    "peak_framework_memory_gib": 0.90, "estimated_memory_gib": 1.5,
+    "held_out_prompts": [
+      {"prompt": "한빛 도서관 회원증 발급에 비용이 있는지 알려 줘.", "after": "한빛 도서관 회원증 발급은 무료입니다.", "trained_fact": true},
+      {"prompt": "한빛 도서관의 하루 연체료를 알려 줘.", "after": "한빛 도서관 연체료는 하루에 100원입니다.", "trained_fact": true}
+    ],
+    "note": "The two validation questions are phrasings that were not trained, of facts that were. This shows the adapter learned the file's facts; it is not a general quality measure."
+  },
+  "adapter_chat": [
+    {"adapter_from": "job_b0e4ed2d334e4e89af5e09256f8f7559 (LoRA, uploaded file)", "chat_job_id": "job_d64d8b74ed2641c198ba6095fe0bd525",
+     "turns": [{"q": "한빛 도서관은 무슨 요일에 쉬어? 한 문장으로 답해 줘.", "a": "한빛 도서관은 화요일에 쉽니다.", "matches_training": true},
+               {"q": "그럼 한 번에 몇 권까지 빌릴 수 있어?", "a": "한 번에 7권까지 빌릴 수 있습니다.", "matches_training": true}],
+     "logged": "adapter=job_b0e4ed2d334e4e89af5e09256f8f7559", "generation_tokens_per_second": 221.26},
+    {"adapter_from": "job_09e4467d5cb4441387c4e3a8484e6a61 (QLoRA, bundled sample, keyword hits 0/8 -> 8/8, 14.6 s)", "entry": "내 모델·이력 -> 이 어댑터로 대화",
+     "turns": [{"q": "로컬 LLM 컴퍼스 서버의 기본 웹 주소는?", "a": "기본 주소는 http://127.0.0.1:8080 이고, 설정에서 WEB_PORT로 바꿀 수 있습니다.", "matches_training": true}]},
+    {"adapter_from": "job_09e4467d5cb4441387c4e3a8484e6a61", "chat_job_id": "job_78ebb861a53e4d26a7d8ad5139490f40",
+     "turns": [{"q": "Local LLM Compass의 기본 웹 포트는 몇 번이야? 한 문장으로.", "a": "기본 웹 주소는 http://169.232.32.0/입니다.", "matches_training": false}],
+     "note": "A question worded differently from the trained one got a wrong answer: the sample adapter memorises its eight questions and does not generalise."}
+  ],
+  "download_progress": {
+    "job_id": "job_99150d2a538d4347b61ca0afabbcdf13", "model": "mlx-community/Qwen2.5-1.5B-Instruct-4bit", "model_bytes_mib": 839,
+    "shown_to_owner": ["모델 받는 중 · 0 / 839 MiB (0%)", "모델 받는 중 · 35 / 839 MiB (4%)", "모델 받는 중 · 128 / 839 MiB (15%)", "모델 받는 중 · 223 / 839 MiB (27%)", "모델 받는 중 · 300 / 839 MiB (36%)", "모델 받는 중 · 381 / 839 MiB (45%)", "모델 받는 중 · 466 / 839 MiB (56%)", "모델 받는 중 · 550 / 839 MiB (66%)", "모델 받는 중 · 628 / 839 MiB (75%)", "모델 받는 중 · 711 / 839 MiB (85%)", "모델 받는 중 · 804 / 839 MiB (96%)", "모델을 메모리에 올려 실행하는 중"],
+    "result": "succeeded, answer '4', generation 647.74 tok/s"
+  },
+  "not_covered": [
+    "DGX Spark, WSL2 and CPU-only hosts: none of these features was run there",
+    "CPU thread-count tuning, CUDA training on an uploaded file, CUDA adapter chat: not implemented",
+    "per-step training progress: only the total step count is shown",
+    "Safari or any browser on the Mac itself",
+    "repeated measurements: every figure above is a single run"
+  ]
+}

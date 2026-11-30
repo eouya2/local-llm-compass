@@ -44,6 +44,8 @@ python3 scripts/release.py build --version 1.0.0 --output-dir releases \
 | nvidia-cuda-training | 조건부: bf16 NVIDIA | MEASURED | DGX Spark GB10(LoRA, QLoRA) | 외장 x86_64 NVIDIA GPU LoRA/QLoRA **NOT_TESTED** |
 | amd-intel-gpu | 미지원(CPU로 대체) | UNSUPPORTED | - | - |
 
+이후 소스의 `nvidia-card-vllm`은 위 RC와 별도인 **NOT_TESTED** 경로입니다. WSL2의 llama.cpp 측정이나 Mac 자동 테스트를 vLLM GPU 증적으로 쓰지 않습니다. 검증자는 NVIDIA PC의 로컬 터미널에서 `Qwen/Qwen3-0.6B` 카드로 두 구성을 선택하고, 고정 revision·엔진 버전·양자화·문맥·드라이버·질문별 생성 속도와 중지 후 GPU 반환 여부를 함께 기록하세요. 실패하면 단계와 오류를 남기고 성공 수치에는 포함하지 않습니다. GPU의 UUID, 설치 코드, API 키, 사용자 대화는 공개하지 마세요.
+
 ## 3. 설치·업데이트·롤백
 
 모든 명령은 먼저 번들 전체 checksum(`files`, `SHA256SUMS`, agent manifest)을 확인하고, 하나라도 다르거나 목록에 없는 파일이 있으면 아무것도 바꾸지 않고 거부합니다. 이미지를 불러온 뒤에는 image id가 manifest와 같은지도 확인합니다. `.env`는 번들 밖에 두고 `--env-file`로 넘깁니다(`.env.example` 참고).

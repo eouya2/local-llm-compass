@@ -65,6 +65,9 @@ PLATFORMS = (
                   "NVIDIA RTX 4080 SUPER, WSL2 x86_64 (contributor-submitted, llama.cpp only)":
                       "docs/evidence/hw05/rtx-cuda-retry.json"},
      "not_tested": ["other NVIDIA devices", "product plan/consent/job E2E on a discrete x86_64 NVIDIA GPU"]},
+    {"id": "nvidia-card-vllm", "support": "conditional: local Linux x86_64 or WSL2, dedicated NVIDIA GPU and GPU-enabled Docker",
+     "runtime": "vLLM (digest-pinned local image)", "evidence": {},
+     "not_tested": ["physical GPU model loading and generation", "llama.cpp CUDA versus vLLM comparison on RTX"]},
     {"id": "nvidia-cuda-training", "support": "conditional: NVIDIA GPU with bf16", "runtime": "PyTorch/PEFT LoRA/QLoRA",
      "evidence": {"NVIDIA DGX Spark GB10 (LoRA)": "docs/evidence/hw04/CUDA_TRAINING_SPARK_LORA.json",
                   "NVIDIA DGX Spark GB10 (QLoRA)": "docs/evidence/hw04/CUDA_TRAINING_SPARK_QLORA.json"},
