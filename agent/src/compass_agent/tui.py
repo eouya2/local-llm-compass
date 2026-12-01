@@ -14,6 +14,7 @@ import shlex
 import statistics
 import sys
 import time
+from unicodedata import normalize
 
 from rich.cells import cell_len
 from rich.console import Group
@@ -537,41 +538,88 @@ class GuidebookScreen(ModalScreen):
 
     CSS = """
     GuidebookScreen { align: center middle; }
-    #book { width: 95%; height: 90%; border: round $accent; background: $surface; padding: 1 2; }
-    #book-title { height: 2; text-style: bold; color: $accent; }
+    #book { width: 98%; max-width: 120; height: 96%; border: round $accent; background: $surface; padding: 0 1; }
+    #book-title, #book-chapter-title { height: auto; text-style: bold; color: $accent; }
+    #book-search { height: 3; }
     #book-columns { height: 1fr; }
-    #book-chapters { width: 30; height: 1fr; max-height: 100%; }
-    #book-body { width: 1fr; padding: 0 2; }
-    #book-hints { height: 2; color: $text-muted; }
+    #book-chapters { width: 32%; min-width: 24; height: 1fr; text-wrap: wrap; }
+    #book-body { width: 1fr; padding: 0 1; scrollbar-size-vertical: 1; }
+    #book-body:focus { border-left: tall $accent; }
+    #book-hints { height: auto; color: $text-muted; }
     """
-    BINDINGS = [Binding("escape", "dismiss", "닫기")]
+    BINDINGS = [Binding("slash", "search", "검색"), Binding("ctrl+u", "clear_search", "검색 지우기", priority=True),
+                Binding("escape", "dismiss", "닫기")]
 
-    def __init__(self, book):
+    def __init__(self, book, initial_chapter="start"):
         super().__init__()
-        self.book = book
+        self.book_title = book["title"]
+        self.initial_chapter = initial_chapter
+        self.chapters = {item["chapter_id"]: item for item in book["chapters"]}
+        self.search_text = {key: normalize("NFC", f"{item['title']}\n{item['markdown']}").casefold()
+                            for key, item in self.chapters.items()}
 
     def compose(self):
-        chapters = self.book["chapters"]
         with Vertical(id="book"):
-            yield Static(self.book["title"], id="book-title")
+            yield Static(self.book_title, markup=False, id="book-title")
+            yield Input(placeholder="예: 메모리", id="book-search")
             with Horizontal(id="book-columns"):
-                yield OptionList(*(Option(item["title"], id=item["chapter_id"]) for item in chapters), id="book-chapters")
+                yield OptionList(id="book-chapters")
                 with VerticalScroll(id="book-body"):
-                    yield Markdown(chapters[0]["markdown"], id="book-content", open_links=False)
-            yield Static("↑↓ 장 선택 · Tab 본문으로 · PgUp/PgDn 스크롤 · Esc 닫기\n대화·입력은 그대로 유지됩니다. 가이드를 읽어도 설치나 작업은 시작하지 않습니다.", id="book-hints")
+                    yield Static(markup=False, id="book-chapter-title")
+                    yield Markdown(id="book-content", open_links=False)
+            yield Static("/ 검색 · Ctrl+U 검색 지우기 · Esc 닫기\n"
+                         "Enter 검색→목차→본문 · Tab 영역 이동 · ↑↓ 또는 PgUp/PgDn 이동", id="book-hints")
 
-    def on_mount(self):
-        self.query_one("#book-chapters", OptionList).highlighted = 0
-        self.query_one("#book-chapters", OptionList).focus()
+    async def on_mount(self):
+        self.query_one("#book-search").border_title = "제목·본문 검색"
+        await self._filter("", self.initial_chapter)
+        self.query_one("#book-chapters").focus()
+
+    async def _filter(self, query, preferred=None):
+        terms = normalize("NFC", query).casefold().split()
+        matches = [key for key, text in self.search_text.items() if all(term in text for term in terms)]
+        listing = self.query_one("#book-chapters", OptionList)
+        if preferred is None and listing.highlighted_option:
+            preferred = listing.highlighted_option.id
+        listing.clear_options().add_options(Option(Text(self.chapters[key]["title"]), id=key) for key in matches)
+        listing.border_title = f"목차 · {len(matches)}개 장"
+        if matches:
+            listing.highlighted = matches.index(preferred) if preferred in matches else 0
+        else:
+            await self._show_chapter("검색 결과가 없습니다.", "다른 검색어를 입력하거나 Ctrl+U로 전체 목차를 보세요.")
+
+    async def _show_chapter(self, title, markdown):
+        self.query_one("#book-chapter-title", Static).update(title)
+        await self.query_one("#book-content", Markdown).update(markdown)
+        self.query_one("#book-body", VerticalScroll).scroll_home(animate=False)
+
+    def action_search(self):
+        self.query_one("#book-search", Input).focus()
+
+    def action_clear_search(self):
+        field = self.query_one("#book-search", Input)
+        field.value = ""
+        field.focus()
+
+    async def on_input_changed(self, event):
+        event.stop()
+        await self._filter(event.value)
+
+    def on_input_submitted(self, event):
+        event.stop()
+        listing = self.query_one("#book-chapters", OptionList)
+        if listing.option_count:
+            listing.focus()
 
     async def on_option_list_option_highlighted(self, event):
         event.stop()
-        chapter = next(item for item in self.book["chapters"] if item["chapter_id"] == event.option.id)
-        await self.query_one("#book-content", Markdown).update(chapter["markdown"])
-        self.query_one("#book-body", VerticalScroll).scroll_home(animate=False)
+        if event.option is event.option_list.highlighted_option:
+            chapter = self.chapters[event.option.id]
+            await self._show_chapter(chapter["title"], chapter["markdown"])
 
     def on_option_list_option_selected(self, event):
         event.stop()
+        self.query_one("#book-body").focus()
 
     def action_dismiss(self):
         self.dismiss()
@@ -993,7 +1041,14 @@ class CompassApp(App):
         except (OSError, ValueError) as error:
             self.add(line("✗", RED, "가이드북", str(error)))
             return
-        self.push_screen(GuidebookScreen(book), self._guide_closed)
+        prompts = self.screen.query("#choices, #answer")
+        widget = prompts.first() if prompts else None
+        chapter = "start"
+        if isinstance(widget, CandidateList):
+            chapter = "recommendation"
+        elif isinstance(widget, MessageEditor):
+            chapter = "chat"
+        self.push_screen(GuidebookScreen(book, chapter), self._guide_closed)
 
     def _guide_closed(self, _result=None):
         prompt = self.query("#choices, #answer")

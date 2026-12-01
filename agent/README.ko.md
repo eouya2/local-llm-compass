@@ -136,7 +136,7 @@ agent/.venv/bin/llm-compass-agent connect \
 
 **학습·도구 상태.** 화면 상단의 LoRA·QLoRA는 각각 `GET /hosts/{host_id}/workload-availability?report_id=...`의 읽기 전용 판정을 표시합니다. 현재 고정 데이터셋·장비·런타임·메모리에서 실측 지원 후보가 있는 학습만 선택할 수 있습니다. 진단 결과에서 미실측·관측 부족·메모리 부족을 구분합니다. 구동 관리 에이전트의 연결과 로컬 모델 응답은 파일/명령 도구 에이전트의 연결이 아닙니다. 현재 채팅은 로컬 파일 읽기·수정·셸 명령을 수행하지 않으며 이 범위를 대화 화면에도 표시합니다.
 
-**오프라인 가이드북.** 메뉴 또는 F1로 별도 독서 화면을 열고 Esc로 닫습니다. 모델이나 입력 중 메시지를 끝내지 않습니다. `compass_agent.guidebook.load_guidebook()`은 wheel에 포함된 한국어 장을 읽습니다. 편집 원본은 `backend/guidebook.ko.json`이고 `scripts/sync-guidebook.py`가 backend·agent 패키지 리소스를 동기화합니다. 웹의 독립 가이드북 API도 같은 내용을 제공하며 모델·작업·동의를 생성하지 않습니다.
+**오프라인 가이드북.** 메뉴의 `한국어 가이드북`이나 F1로 열고 제목·본문에서 궁금한 말을 검색합니다. 모델을 받지 않고도 첫 대화, 캐시와 실측의 차이, 엔진 비교, 오류별 다음 행동을 찾아볼 수 있습니다. Esc로 닫아도 입력 중인 메시지와 대화는 유지됩니다. 편집 원본 `backend/guidebook.ko.json`을 수정한 뒤 `python3 scripts/sync-guidebook.py`를 실행하면 웹 API와 에이전트 패키지에 같은 본문이 들어갑니다.
 
 **캐시 관리.** 설치 앱은 `<agent-root>/jobs/cache`만, 직접 `connect --job-workspace`를 쓴 경우에는 그 workspace의 `cache`만 다운로드 캐시입니다. 설정·독립 Python/에이전트 venv·사용 이력·학습 어댑터는 삭제 대상이 아닙니다. `cache_manager.inspect_cache(root)`는 이름·버전·모델/런타임 종류·논리 바이트·부분 다운로드와 `busy`를 반환하고, `delete_cache(root, entry_ids)`는 사용자 확인 뒤 명시적으로 선택한 항목만 삭제합니다(`['*']`는 현재 전체 항목). 화면은 실제 제거 파일의 논리 크기를 표시하며 hard link나 열린 파일이 있으면 그만큼 디스크가 즉시 반환된다고 보장하지 않습니다.
 

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import GuidePage from './GuidePage'
 import { FailureHelp } from '../components/Guide'
-import { GUIDE_KEYS } from '../guide/publishing'
 import { metalCandidate, mlxCandidate, mlxPlan, plan, report } from '../test/fixtures'
 import { mockApi } from '../test/mockApi'
 
@@ -32,6 +31,7 @@ describe.each(Object.entries(pages))('guide page %s', (_, renderPage) => {
 
   it('keeps links, buttons and pickers focusable with a name, and element ids unique', () => {
     renderPage()
+    for (const summary of document.querySelectorAll('summary')) fireEvent.click(summary)
     for (const element of document.querySelectorAll<HTMLElement>('a, button, select')) {
       expect(element.getAttribute('tabindex'), element.outerHTML.slice(0, 80)).not.toBe('-1')
       expect(element.hasAttribute('disabled')).toBe(false)
@@ -55,21 +55,17 @@ describe.each(Object.entries(pages))('guide page %s', (_, renderPage) => {
 
 it('reads the table of contents in the same order as the sections', () => {
   render(<GuidePage candidate={metalCandidate} report={report} plan={plan} onBack={noop} />)
+  fireEvent.click(screen.getByText('선택한 후보의 맞춤 가이드'))
   const toc = screen.getByRole('navigation', { name: '가이드 목차' })
   const targets = within(toc).getAllByRole('link').map(link => document.getElementById(link.getAttribute('href')!.slice(1))!)
   const order = [...document.querySelectorAll('[id]')]
   expect(targets.map(target => order.indexOf(target))).toEqual(targets.map(target => order.indexOf(target)).sort((a, b) => a - b))
 })
 
-it('lists every content key with its current revision and pending reviews, and no approvals', () => {
+it('keeps failure remedies available without a candidate or an editorial dashboard', () => {
   render(<GuidePage candidate={null} report={null} plan={null} onBack={noop} />)
-  const status = screen.getByRole('region', { name: '가이드 발행 정보' })
-  const summary = status.querySelector('summary')!.textContent
-  expect(summary).toBe(`가이드 발행·검수 현황 · 콘텐츠 키 ${GUIDE_KEYS.length}개 · 검수 승인 0건 · 검수 대기 ${GUIDE_KEYS.length * 2}건`)
-  const rows = within(within(status).getByRole('table')).getAllByRole('row')
-  expect(rows).toHaveLength(GUIDE_KEYS.length + 1)
-  const lease = rows.find(row => row.textContent?.startsWith('failure.LEASE_EXPIRED'))!
-  expect(lease.textContent).toContain('failure.LEASE_EXPIRED@r2 · 발행됨 · 2026-11-16')
-  expect(lease.textContent).toContain('하드웨어 재현 검수 대기 · 추천 용어·설정 검수 대기')
-  expect(lease.textContent).toContain('revision 2개 · 철회 1개')
+  fireEvent.click(screen.getByText('실패 코드별 해결 방법'))
+  expect(document.getElementById('guide-error-LEASE_EXPIRED')?.textContent).toContain('조치:')
+  expect(screen.queryByText(/가이드 발행·검수 현황/)).toBeNull()
+  expect(screen.queryByRole('heading', { name: '처음 사용하는 순서' })).toBeNull()
 })

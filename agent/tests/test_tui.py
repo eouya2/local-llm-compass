@@ -948,7 +948,89 @@ def test_escape_cancels_only_the_current_queued_diagnostic():
     run(api, scenario, demo=True)
 
 
-def test_guidebook_during_chat_preserves_input_and_does_not_end_the_model():
+@pytest.fixture
+def guidebook(monkeypatch):
+    chapters = [
+        {"chapter_id": "intro", "title": "머리말", "markdown": "이 책을 소개합니다."},
+        {"chapter_id": "start", "title": "시작하기", "markdown": "첫 번째 장입니다."},
+        {"chapter_id": "recommendation", "title": "학습 준비", "markdown": "데이터를 고릅니다."},
+        {"chapter_id": "chat", "title": "메모리 확인", "markdown":
+            "학습 전에 메모리를 확인합니다.\n\n### 확인 순서\n\n" + "\n\n".join(f"{i}번째 설명" for i in range(40))},
+    ]
+    book = {"title": "한국어 가이드북", "chapters": chapters}
+    monkeypatch.setattr(tui, "load_guidebook", lambda: book)
+    return book
+
+
+def test_guidebook_searches_titles_and_bodies_locally_and_clears_the_filter(guidebook):
+    api = FakeApi()
+    chapters = guidebook["chapters"]
+
+    async def scenario(app, pilot):
+        await until(pilot, lambda: prompt(app) == "메뉴")
+        calls = list(api.calls)
+        await pilot.press("f1")
+        await until(pilot, lambda: isinstance(app.screen, tui.GuidebookScreen))
+        screen = app.screen
+        listing = screen.query_one("#book-chapters", tui.OptionList)
+        field = screen.query_one("#book-search", Input)
+        content = screen.query_one("#book-content", tui.Markdown)
+        body = screen.query_one("#book-body")
+        await until(pilot, lambda: listing.has_focus and content.source == chapters[1]["markdown"])
+        assert body.region.width > listing.region.width and body.region.height >= 10
+        assert screen.query_one("#book-hints").region.bottom <= 24
+
+        await pilot.press("slash")
+        assert field.has_focus
+        app.post_message(Paste("학습"))
+        await until(pilot, lambda: [option.id for option in listing.options] == ["recommendation", "chat"])
+        await pilot.press("enter", "down", "enter")
+        await until(pilot, lambda: body.has_focus and content.source == chapters[3]["markdown"])
+        assert content.query("MarkdownH3")
+        await pilot.press("pagedown")
+        await until(pilot, lambda: body.scroll_y > 0)
+
+        await pilot.press("ctrl+u")
+        await until(pilot, lambda: field.has_focus and not field.value and listing.option_count == len(chapters))
+        app.post_message(Paste("존재하지 않는 검색어"))
+        await until(pilot, lambda: not listing.option_count and "검색 결과가 없습니다" in str(
+            screen.query_one("#book-chapter-title").content))
+        assert chapters[3]["markdown"] != content.source
+        await pilot.press("enter")
+        assert field.has_focus
+        await pilot.press("ctrl+u")
+        await until(pilot, lambda: listing.option_count == len(chapters) and content.source == chapters[0]["markdown"])
+        await pilot.press("escape")
+        await until(pilot, lambda: not isinstance(app.screen, tui.GuidebookScreen))
+        assert prompt(app) == "메뉴" and api.calls == calls
+
+    run(api, scenario, size=(80, 24))
+
+
+def test_guidebook_from_model_picker_opens_recommendation_or_first_available_chapter(guidebook):
+    api = FakeApi("inference")
+
+    async def scenario(app, pilot):
+        await pick(app, pilot, "메뉴", key="new")
+        await pick(app, pilot, "무엇을 할까요?", key="inference")
+        await until(pilot, lambda: isinstance(app.focused, tui.CandidateList))
+        picker = app.focused
+        await pilot.press("down")
+        selection = picker.highlighted_option
+        for chapter_id in ("recommendation", "intro"):
+            await pilot.press("f1")
+            await until(pilot, lambda: isinstance(app.screen, tui.GuidebookScreen))
+            listing = app.screen.query_one("#book-chapters", tui.OptionList)
+            await until(pilot, lambda: listing.highlighted_option and listing.highlighted_option.id == chapter_id)
+            await pilot.press("f1")
+            await until(pilot, lambda: picker.has_focus)
+            assert picker.highlighted_option is selection
+            guidebook["chapters"] = guidebook["chapters"][:1]
+
+    run(api, scenario, size=(80, 24))
+
+
+def test_guidebook_during_chat_preserves_input_and_does_not_end_the_model(guidebook):
     api = FakeApi("chat")
 
     async def scenario(app, pilot):
@@ -959,16 +1041,22 @@ def test_guidebook_during_chat_preserves_input_and_does_not_end_the_model():
         app.query_one("#answer", tui.MessageEditor).load_text("입력 중인 질문")
         await pilot.press("f1")
         await until(pilot, lambda: isinstance(app.screen, tui.GuidebookScreen))
-        await pilot.press("down", "enter", "tab", "pagedown", "escape")
+        listing = app.screen.query_one("#book-chapters", tui.OptionList)
+        await until(pilot, lambda: listing.highlighted_option and listing.highlighted_option.id == "chat")
+        await pilot.press("enter", "pagedown", "slash")
+        app.post_message(Paste("검색 중인 단어"))
+        await pilot.pause()
+        await pilot.press("escape")
         await until(pilot, lambda: not isinstance(app.screen, tui.GuidebookScreen))
         assert app.query_one("#answer", tui.MessageEditor).text == "입력 중인 질문"
         assert not api.posted("/jobs/job_1/cancel")
         await pilot.press("enter")
         await until(pilot, lambda: len(api.posted("/jobs/job_1/chat/messages")) == 1 and prompt(app) == "메시지")
+        assert api.posted("/jobs/job_1/chat/messages") == [{"content": "입력 중인 질문"}]
         await pilot.press("escape")
         await until(pilot, lambda: prompt(app) == "메뉴")
 
-    run(api, scenario)
+    run(api, scenario, size=(80, 24))
 
 
 @pytest.mark.parametrize("symlinked_install", [False, True])

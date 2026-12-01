@@ -21,12 +21,17 @@ function training(workload: 'lora' | 'qlora', backend: 'cpu' | 'mlx' | 'cuda'): 
     runtime: { profile_id: `test-${backend}`, backend, device_id: backend === 'cpu' ? 'cpu' : 'gpu-0' } }
 }
 
-it('shows revision, publish date, status, applicability and still-pending role reviews on every section', () => {
+it('shows verification labels and keeps revision, dates, reviews and source files in closed records', () => {
   render(<Guide configuration={mlxCandidate.configuration} candidate={mlxCandidate} plan={mlxPlan} report={report} failureCode={null} />)
   for (const [name, id] of [['이 설정 한눈에 보기', 'summary'], ['이 설정이 무엇인지', 'terms'], ['설치되는 것', 'install'], ['실행 방법', 'run'],
     ['결과 보는 법', 'results'], ['오류 해결', 'errors'], ['검증 여부', 'verification']]) {
     const summary = id === 'summary'
     const meta = within(section(name)).getByRole('group', { name: `section.${id}@r${summary ? 2 : 1} 발행 정보` })
+    const details = meta.querySelector('details')!
+    expect(details.open).toBe(false)
+    expect(meta.querySelector('.revision-label')!.closest('details')).toBeNull()
+    fireEvent.click(within(meta).getByText('적용 조건·발행 기록'))
+    expect(details.open).toBe(true)
     expect(meta.textContent).toContain(summary ? '발행됨 · 발행 2026-11-16 · 커밋 db246a6' : '발행됨 · 발행 2026-11-16 · 커밋 4d3ff87')
     expect(meta.textContent).toContain('적용: macOS aarch64 · Linux aarch64 · Linux x86_64(WSL2 포함) · 모든 runner · 설정 config-v1')
     expect(meta.textContent).toContain('검수 대기(pending): 하드웨어 재현 검수 · 추천 용어·설정 검수')
@@ -58,19 +63,20 @@ it('maps each candidate to its configuration key and keeps verified, NOT_TESTED 
   const lines = () => [...section('이 조합 안내').querySelectorAll('.revision-label')].map(node => node.textContent)
   rerender(<Guide configuration={training('lora', 'mlx').configuration} candidate={training('lora', 'mlx')} plan={null} report={report} failureCode={null} />)
   expect(section('이 조합 안내').textContent).toContain('config.lora.mlx')
-  expect(lines()).toEqual(['verified', 'NOT_TESTED'])
+  expect(lines()).toEqual(['실측 검증 (verified)', '미검증 (NOT_TESTED)'])
   rerender(<Guide configuration={training('qlora', 'cuda').configuration} candidate={training('qlora', 'cuda')} plan={null} report={report} failureCode={null} />)
   combination = section('이 조합 안내')
   expect(combination.textContent).toContain('NVIDIA CUDA QLoRA 학습')
   expect(combination.textContent).toContain('DGX Spark GB10에서 서버가 임대한 제품 작업으로 실행해 실행 검증 PASSED를 받았습니다')
-  expect(lines()).toEqual(['verified', 'verified', 'NOT_TESTED'])
+  expect(lines()).toEqual(['실측 검증 (verified)', '실측 검증 (verified)', '미검증 (NOT_TESTED)'])
+  fireEvent.click(within(combination).getByText('적용 조건·발행 기록'))
   expect(within(combination).getByRole('combobox', { name: 'revision 기록' })).toHaveProperty('value', 'config.qlora.cuda@r3')
   expect(combination.textContent).toContain('Linux x86_64 · WSL2 외장 NVIDIA GPU — 측정 장비 없음')
   expect(section('이 설정 한눈에 보기').textContent).toContain('NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)뿐이며 Linux x86_64·WSL2 외장 GPU는 미검증입니다')
   expect(document.body.textContent).not.toContain('아직 0건')
   rerender(<Guide configuration={training('lora', 'cpu').configuration} candidate={training('lora', 'cpu')} plan={null} report={report} failureCode={null} />)
   expect(section('이 조합 안내').textContent).toContain('llama.cpp CPU LoRA 학습은 지원하지 않음')
-  expect(lines()).toEqual(['unsupported'])
+  expect(lines()).toEqual(['지원하지 않음 (unsupported)'])
 })
 
 it('says there is no reviewed content when the runner is unknown, and shows the selected config version next to the applicability', () => {
@@ -92,6 +98,7 @@ it('lists one row per failure code and marks only the job\'s code as current', (
 it('restores a withdrawn earlier revision on screen with its reason, links back to the replacement and returns to the current one', () => {
   render(<Guide configuration={metalCandidate.configuration} candidate={metalCandidate} plan={plan} report={report} failureCode="LEASE_EXPIRED" />)
   const row = document.getElementById('guide-error-LEASE_EXPIRED')!
+  fireEvent.click(within(row).getByText('적용 조건·발행 기록'))
   const picker = within(row).getByRole('combobox', { name: 'revision 기록' }) as HTMLSelectElement
   expect(picker.value).toBe('failure.LEASE_EXPIRED@r2')
   expect(row.textContent).toContain('중지·정리 확인 전에는 새 작업이나 같은 설정으로 재실행하지 마세요')
@@ -136,6 +143,7 @@ it('when the newest revision is withdrawn without replacement, shows it with its
   render(<RevisionedContent itemKey="test.key" revisions={revisions}>{shown => <p>{shown.body?.text}</p>}</RevisionedContent>)
   // r1 is the newest published revision, so it is the default.
   expect(screen.getByText('올바른 r1')).toBeTruthy()
+  fireEvent.click(screen.getByText('적용 조건·발행 기록'))
   fireEvent.change(screen.getByRole('combobox', { name: 'revision 기록' }), { target: { value: 'test.key@r3' } })
   const note = screen.getByRole('note', { name: 'test.key@r3 철회' })
   expect(note.textContent).toContain('사유: 명령이 틀림')

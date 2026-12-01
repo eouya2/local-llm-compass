@@ -1,6 +1,6 @@
 # 가이드 콘텐츠 발행 절차 (FE-06)
 
-웹 가이드(`web/src/components/Guide.tsx`, `web/src/pages/GuidePage.tsx`)의 모든 안내는 **콘텐츠 키**별 revision 기록을 가진다. 기록은 `web/src/guide/publishing.ts`에 있고, 실패 코드 본문은 `web/src/guide/content.ts`의 `FAILURES`가 현재 revision이다.
+공통 **한국어 가이드북**은 웹과 터미널에서 같은 `backend/guidebook.ko.json`을 읽는다. 독자용 본문에는 개발 파일 경로·검수 기록을 적지 않는다. 아래 발행 규칙은 별도의 **후보별 맞춤 안내와 실패 코드**에 적용한다. 콘텐츠 키별 기록은 `web/src/guide/publishing.ts`, 실패 코드의 현재 본문은 `web/src/guide/content.ts`의 `FAILURES`에서 관리한다.
 
 ## 콘텐츠 키
 
@@ -25,10 +25,10 @@ REC-07 runner와 키의 backend는 `cpu-native`=cpu, `metal-native`=metal, `mlx-
 
 1. **revision 작성** — 본문을 고치면 같은 키에 새 revision을 추가한다(번호 +1). 기존 revision은 지우지 않는다. 검증 표기는 `docs/evidence`의 파일과 날짜로만 `verified`를 쓰고, 근거가 없으면 `NOT_TESTED`로 둔다. 검수 두 건은 `pending`으로 시작한다.
 2. **자동 재현 확인** — 작성자는 시스템을 바꾸지 않는 명령(예: `python3 tools/demo_flow.py run --help`, `PYTHONPATH=agent/src python3 -m compass_agent connect --help`, 일회용 Compose 스택에서 `register`)을 실행해 `docs/evidence/fe06/GUIDE_REPRODUCTION.json`에 명령·날짜·종료 코드·관측값을 남기고 revision의 `reproduction`에 연결한다. vitest가 명시한 플래그가 실제 도구에 있는지 대조한다.
-3. **검수** — 하드웨어 역할과 추천 역할의 검수자가 각자 검토한 뒤 **자기 역할의 기록만** `approved`로 바꾸고 `reviewer`, `reviewedAt`, `record`(PR 리뷰·이슈 댓글 링크)를 함께 적는다. 작성자나 다른 역할이 대신 승인하지 않는다. 승인이 없는 항목은 화면에 "검수 대기(pending)"로 보인다.
-4. **발행** — 병합된 revision이 `published`다. 화면은 키마다 가장 최근 `published` revision을 보여 준다. 가이드 페이지의 "가이드 발행·검수 현황"에서 모든 키의 현재 revision과 대기 중인 검수를 확인한다.
+3. **검수** — 하드웨어 역할과 추천 역할의 검수자가 각자 검토한 뒤 **자기 역할의 기록만** `approved`로 바꾸고 `reviewer`, `reviewedAt`, `record`(PR 리뷰·이슈 댓글 링크)를 함께 적는다. 승인 전에는 `pending`을 유지한다.
+4. **발행** — 병합된 revision이 `published`다. 전체 키와 대기 중인 검수는 `web/src/guide/publishing.ts`에서 확인한다. 독자는 가이드북에서 전체 현황표를 거칠 필요 없이, 후보별 맞춤 안내의 ‘적용 조건·발행 기록’에서 해당 항목만 확인할 수 있다.
 5. **철회** — 안내가 틀리거나 안전하지 않으면 그 revision의 `status`를 `withdrawn`으로 바꾸고 날짜·사유를 적는다. 대체 revision을 함께 발행하면 `replacedBy`에 그 id를 적는다. 대체가 없으면 화면은 철회 사유와 함께 직전 발행 revision으로 가는 링크를 보여 주고, 그것도 없으면 "이 안내를 따르지 마세요"라고 표시한다.
-6. **복구** — 독자는 각 항목의 "revision 기록"에서 이전 revision을 골라 그 화면에서만 복구해 볼 수 있다(서버·다른 화면은 바뀌지 않음). 철회된 revision을 다시 발행하려면 새 revision으로 같은 본문을 추가해 1–4단계를 다시 거친다.
+6. **복구** — 후보별 맞춤 안내에서 해당 항목의 발행 기록을 펼쳐 이전 revision을 선택할 수 있다. 변경은 보고 있는 화면에만 적용된다. 철회된 revision을 다시 발행하려면 새 revision으로 같은 본문을 추가해 1–4단계를 다시 거친다.
 
 ## 현재 기록 (2026-11-16)
 
@@ -47,4 +47,4 @@ REC-07 runner와 키의 backend는 `cpu-native`=cpu, `metal-native`=metal, `mlx-
 
 - `web/src/guide/publishing.test.ts`: 에이전트(`job_worker.py`)와 서버(`job_control.py`)가 낼 수 있는 모든 실패 코드에 발행 revision이 있고 반대로 쓰이지 않는 코드가 없음, REC-07 runner 열거형과 `recommendation/fixtures/rec07·rec08` 출력이 모두 키에 대응, 학습 조합의 표기 구분, revision 번호·철회 사유·대체 연결, 대리 승인 없음, 재현 확인 플래그 실존, 출처·증적 파일 실존.
 - `web/src/components/Guide.test.tsx`: 절마다 revision·발행일·상태·적용 조건·검수 대기 표시, 후보별 콘텐츠 키, 철회 revision 복구와 대체 revision 링크·현재 revision 복귀.
-- `web/src/pages/GuidePage.test.tsx`: 모든 링크가 `https://` 또는 페이지 안의 실제 요소, 링크·버튼·선택 상자의 포커스와 이름, id 중복 없음, 제목 수준을 건너뛰지 않음, 목차와 절의 읽기 순서 일치, 발행·검수 현황 표.
+- `web/src/pages/GuidePage.test.tsx`와 `web/src/components/Guidebook.test.tsx`: 독립 가이드북 탐색, 실패 코드·후보별 맞춤 안내 연결, 링크·포커스·제목 등 독자 화면의 접근성.

@@ -7,7 +7,7 @@ candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → 
 package change's own totals, which already include extra artifacts) → consent → continuous model chat
 (계속 대화, the default), or an explicit one-response runtime check (구동 확인) with logs and performance.
 
-The main menu also opens the contextual Korean guide and owner-scoped job history. History follows
+The main menu also opens the independent Korean guidebook and owner-scoped job history. History follows
 all job-list pages and can reopen an existing job directly, even if the list request is unavailable.
 Only the selected job ID and view are kept in the URL (`?job=...&view=history`); prompts, credentials
 and local paths are not persisted there. Refreshing a job URL restores status, logs, training results
@@ -127,11 +127,12 @@ Run the full stack with Compose from the repository root and open `http://127.0.
 `npm run dev` serves the UI alone; it has no API behind it.
 
 ## Guide (FE-06)
-The independent guidebook calls authenticated `GET /api/v1/guidebook` without needing a selected model,
-host or diagnosis. Its canonical source is `backend/guidebook.ko.json`:
+Open **한국어 가이드북** in the main menu or visit `/?view=guide`. Search chapter titles and text, then
+expand a question to read the answer and steps. The reader only calls authenticated `GET /api/v1/guidebook`;
+it needs no selected model, host or diagnosis. Its canonical source is `backend/guidebook.ko.json`:
 `{schema_version:"guidebook-v1", title, chapters:[{chapter_id,title,markdown}]}`.
-It covers the product workflow, chat/runtime-tool boundaries, terms, measured support, history,
-cache scope and troubleshooting by reusing existing guide material. After editing that JSON, run
+The first paragraph answers the chapter's question. Blank-line-separated blocks support plain paragraphs,
+`### ` subheadings, `1. ` steps and `- ` bullets (no inline Markdown or HTML). After editing that JSON, run
 `python3 scripts/sync-guidebook.py` to update byte-identical agent and backend package resources
 (`agent/src/compass_agent/guidebook.ko.json` and `backend/compass_guidebook/guidebook.ko.json`).
 `compass_agent.guidebook.load_guidebook()` reads packaged chapters without networking; the owner API
@@ -147,11 +148,11 @@ revisions: id, `published`/`withdrawn`, publish date, source commit, withdrawal 
 applicability (OS · runner/backend · model revision · `config-v1`), verification claims
 (`verified` | `estimated` | `NOT_TESTED` | `unsupported`, each with scope, source file and evidence
 date), per-role reviews (`hardware`, `recommendation`: `pending` until that role's reviewer records an
-approval) and automated reproduction checks (commands the author ran, never a review). Every revisioned
-item shows a revision line with pending reviews; items with history get a **revision 기록** picker that
-restores an earlier revision on this screen only, a withdrawn revision shows its reason and links to its
-replacement (or the previous published revision), and **현재 revision으로 돌아가기** returns.
-The guide page lists every key in **가이드 발행·검수 현황**. Process: `docs/GUIDE_PUBLISHING.ko.md`.
+approval) and automated reproduction checks (commands the author ran, never a review). Verification
+labels stay visible. Open **적용 조건·발행 기록** on a candidate or failure entry for applicability,
+review records and the **revision 기록** picker. Earlier revisions are restored on this screen only;
+withdrawn revisions show a warning and a link to their replacement (or the previous published revision).
+All keys are indexed in `src/guide/publishing.ts`, not on the reader page. Process: `docs/GUIDE_PUBLISHING.ko.md`.
 
 Guide tests read repository sources (`?raw`/`import.meta.glob`; `vite.config.ts` widens `server.fs.allow`
 to the repository root only under vitest) so drift fails the suite: every failure code in
