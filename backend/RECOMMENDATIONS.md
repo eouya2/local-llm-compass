@@ -93,8 +93,8 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 
 추천 응답(`POST /api/v1/recommendations`, `GET /api/v1/recommendations/{id}`)의 모든 후보에는 `observed_performance`가 있다. 값은 null 또는 `{generation_tokens_per_second, prompt_tokens_per_second|null, job_id, measured_at}`이며, 응답할 때 저장된 작업 로그에서 계산한다(`host_performance.py`). 추천 snapshot·plan digest·순위에는 들어가지 않는다(snapshot에 저장하는 응답에서는 제거한다). 같은 키의 POST 재전송은 처음 응답을 그대로 재생한다.
 
-- 대상: 추천의 호스트에서 같은 소유자의 작업 중 결과가 `succeeded`이거나, 대화 모드 작업이 `cancelled`(소유자의 대화 종료)로 끝났고 `Performance:` 로그가 있는 것. 단일 실행의 cancelled·failed·timed_out은 제외한다. 수동 입력(snapshot) 추천은 호스트가 없어 항상 null이다.
-- 일치 조건: 작업 설정의 `model_id`·`model_revision`·`context_length`가 후보 설정과 같고, agent가 올린 `Performance: backend=<cpu|metal|cuda|vulkan|mlx> … prompt_tokens_per_second=<float|unknown> … generation_tokens_per_second=<float|unknown> …` 줄의 `backend`가 후보 `runtime.backend`와 같아야 한다. 생성 속도가 양의 유한 숫자가 아니면 그 줄은 쓰지 않고, 입력 처리 속도가 `unknown`이면 null이다. speculative 사용 여부는 일치 조건에 없다.
+- 대상: 같은 소유자·호스트에서 성공했거나 소유자가 종료한 대화 중 `Performance:` 로그가 있는 실행. 기본 후보에는 어댑터를 붙인 대화(`input.adapter_job_id`)를 합산하지 않는다. 어댑터 실행만 있으면 null이며 그 작업 자체의 로그와 결과는 유지한다. 단일 실행의 cancelled·failed·timed_out과 호스트 없는 수동 입력은 제외한다.
+- 일치 조건: 전체 작업 설정, 실행 엔진 프로필과 백엔드, 초안 모델 설정이 같아야 한다. GPU는 같은 진단 보고서·장치여야 한다. 로그의 생성 속도가 양의 유한 숫자가 아니면 그 줄은 쓰지 않고, 입력 처리 속도가 `unknown`이면 null이다.
 - 가장 최근 결과(`job_results.created_at`, 같은 작업은 마지막 `Performance:` 줄)를 쓰며, `measured_at`은 그 결과의 서버 저장 시각(UTC)이다.
 
 ## 목적별 실시간 추천 (C11)

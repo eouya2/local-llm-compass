@@ -110,7 +110,7 @@ it('uses a confirmed terminal cancel response rather than leaving the job runnin
 })
 
 it('downloads exactly the server evidence manifest as JSON', async () => {
-  const bundle = { schema_version: 'evidence-bundle-v2', checksum: 'sha256:abc', manifest: { job_id: 'job_1', events: [], result: succeededResult } }
+  const bundle = { schema_version: 'evidence-bundle-v3', checksum: 'sha256:abc', manifest: { job_id: 'job_1', events: [], result: succeededResult } }
   mockApi([...completed, { method: 'POST', path: '/api/v1/jobs/job_1/evidence-bundle', reply: { body: bundle } }])
   const create = vi.fn((_value: Blob) => 'blob:evidence')
   const revoke = vi.fn()

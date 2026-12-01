@@ -332,7 +332,11 @@ def test_upload_runs_the_sample_measured_mlx_recipe_and_reports_keywordless_resu
         "id": dataset["dataset_id"], "revision": dataset["revision"], "format": "jsonl-chat-v1",
         "checksum": dataset["checksum"], "license": None,
         "manifest_checksum": lease["dataset_manifest"]["manifest_checksum"]}
-    assert exported["training_metrics"] == metrics
+    assert exported["training_metrics"] == {k: v for k, v in metrics.items() if k != "eval_results"}
+    serialized = json.dumps(bundle.json(), ensure_ascii=False)
+    for row in metrics["eval_results"]:
+        for field in ("prompt", "before", "after"):
+            assert row[field] not in serialized
     (folder / "valid.jsonl").write_bytes(b"changed\n")
     assert recommend(api, item, dataset, workload)["status"] == "no_candidates"
 

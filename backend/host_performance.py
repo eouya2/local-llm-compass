@@ -57,8 +57,8 @@ def measurement_key(configuration, runtime, speculative, target=None):
 def observations(connection, owner_id, host_id, model_ids, report_id):
     """Latest measurement per full configuration, pinned runtime and draft grant on this host.
 
-    Eligible: succeeded jobs, and chat sessions the owner ended (cancelled) that still logged a
-    measurement. Single-mode cancelled/failed/timed-out jobs never count. A GPU measurement is keyed
+    Eligible: base-model succeeded jobs, and base-model chats the owner ended (cancelled) that logged a
+    measurement. Adapter runs and single-mode cancelled/failed/timed-out jobs never count. A GPU measurement is keyed
     by its own report's device id (gpu_scope), so only runs recommended from ``report_id`` can match
     a GPU candidate: the others are not read. A stored recommendation holds every candidate (megabytes);
     only the run's own candidate runtime is taken from it, in the database.
@@ -79,6 +79,7 @@ def observations(connection, owner_id, host_id, model_ids, report_id):
         JOIN job_logs l ON l.job_id=j.id AND l.redacted_message LIKE 'Performance: %'
         JOIN leases pinned ON pinned.id=l.lease_id AND pinned.job_id=j.id
         WHERE j.host_id=:host AND j.owner_id=:owner AND j.configuration->>'model_id' = ANY(:models)
+          AND (j.input->>'adapter_job_id') IS NULL
           AND (r.status='succeeded' OR (r.status='cancelled' AND j.input->>'mode'='chat'))
           AND (pinned.runtime->>'backend'='cpu' OR rec.report_id=:report)
         ORDER BY r.created_at DESC,j.id DESC,l.sequence DESC""",

@@ -385,14 +385,16 @@ export type Artifact = { artifact_id: string; kind: 'adapter' | 'output' | 'metr
 // Result artifacts: adapters are uploaded by the agent and served by GET /jobs/{job_id}/artifacts/{artifact_id}
 // (`stored`); output/metrics stay metadata-only (`file_name` null, `stored` false).
 export type ResultArtifact = Artifact & { file_name: string | null; stored: boolean }
-export type TrainingMetrics = {
+type TrainingMetricsSummary = {
   workload: 'lora' | 'qlora'; iters: number; lora_rank: number; num_layers: number; batch_size: number; max_seq_length: number
   seconds: number; seconds_per_iter: number; peak_memory_bytes: number; peak_rss_bytes: number
   validation_loss_before: number; validation_loss_after: number
   keyword_hits_before: number; keyword_hits_after: number; eval_items: number; adapter_bytes: number
-  // validation_prompt_responses: no prompt has expected keywords (every `expected_keywords` is []), nothing is scored.
-  eval_results: { prompt: string; expected_keywords: string[]; before: string; after: string }[]
+  // validation_prompt_responses: no prompt has expected keywords, so nothing is scored.
   evaluation_scope: 'training_facts_memorization' | 'validation_prompt_responses'
+}
+export type TrainingMetrics = TrainingMetricsSummary & {
+  eval_results: { prompt: string; expected_keywords: string[]; before: string; after: string }[]
 }
 export type JobResult = {
   job_id: string
@@ -427,14 +429,14 @@ export type LeaseSpeculative = { draft_model: LeaseModel; num_draft_tokens: numb
 export type PlanSpeculative = 'default' | 'off' | 'probe'
 
 // POST /jobs/{job_id}/evidence-bundle (BE-06): an allowlisted manifest whose checksum
-// `python -m evidence_bundle bundle.json` (backend) verifies. v2 adds the reproduction pins.
+// `python -m evidence_bundle bundle.json` (backend) verifies. No per-example evaluation content.
 export type EvidenceManifest = {
   job: { id: string; status: JobStatus; workload: Workload; backend: string; backend_version: string; quantization: string | null; context_length: number; batch_size: number }
   model: { id: string; revision: string; checksum: string; format: string; license: string | null }
   runtime: { profile_id: string; name: string; version: string; backend: string; checksum: string; source_revision: string; license: string | null } | null
   training: { dataset_revision: string; lora_rank: number; iters: number; max_seq_length: number; num_layers: number } | null
   dataset: { id: string; revision: string; format: string; checksum: string; license: string | null; manifest_checksum: string | null } | null
-  training_metrics: TrainingMetrics | null
+  training_metrics: TrainingMetricsSummary | null
   performance: { backend: string; generation_tokens_per_second: number; prompt_tokens_per_second: number | null } | null
   artifacts: { kind: Artifact['kind']; file_name: string | null; checksum: string; size_bytes: number; stored: boolean }[]
   artifacts_absent_reason: 'none_recorded' | 'result_pending' | null
@@ -446,4 +448,4 @@ export type EvidenceManifest = {
   }
   [key: string]: unknown
 }
-export type EvidenceBundle = { schema_version: 'evidence-bundle-v2'; checksum: string; manifest: EvidenceManifest }
+export type EvidenceBundle = { schema_version: 'evidence-bundle-v3'; checksum: string; manifest: EvidenceManifest }

@@ -78,6 +78,6 @@ CUDA 프로필 v1의 불변 recipe는 마지막 8개 layer의 `q_proj`/`v_proj`,
 
 `DATASET_DIR`은 서버 운영자가 관리하는 로컬 데이터 디렉터리다. compose는 읽기 전용으로 마운트하며 서버 시작 시 manifest를 검증해 카탈로그에 등록한다. `POST /api/v1/datasets`는 메타데이터 등록만 하므로 실제 파일이 없는 임의 데이터셋으로 학습을 시작할 수 없다. 데이터 내용 변경은 새 revision으로 등록해야 하며, 진행 중인 작업의 파일을 교체하지 않는다.
 
-소유자 자신의 대화 JSONL은 `POST /api/v1/datasets/upload`로 올린다. 서버가 행을 검증해 학습·검증용으로 나누고, 별도 쓰기 볼륨(`DATASET_UPLOAD_DIR`)에 그 소유자만 쓸 수 있는 비공개 revision으로 저장한다([datasets/README.ko.md](../datasets/README.ko.md)). 이 데이터에는 예제 데이터로 잰 MLX 학습 설정을 그대로 빌려 추천하며(`evidence.memory_basis = borrowed`), 메모리·시간은 이 파일로 잰 값이 아니다. 평가는 키워드 채점 없이 검증 질문의 전후 응답을 저장한다(`evaluation_scope = validation_prompt_responses`). 따라서 업로드 데이터로 학습한 작업의 결과와 증적 묶음에는 소유자의 검증 질문과 모델 답변이 최대 8개 들어간다.
+소유자 자신의 대화 JSONL은 `POST /api/v1/datasets/upload`로 올린다. 서버가 행을 검증해 학습·검증용으로 나누고, 별도 쓰기 볼륨(`DATASET_UPLOAD_DIR`)에 그 소유자만 쓸 수 있는 비공개 revision으로 저장한다([datasets/README.ko.md](../datasets/README.ko.md)). 이 데이터에는 예제 데이터로 잰 MLX 학습 설정을 그대로 빌려 추천하며(`evidence.memory_basis = borrowed`), 메모리·시간은 이 파일로 잰 값이 아니다. 평가는 키워드 채점 없이 검증 질문의 전후 응답을 저장한다(`evaluation_scope = validation_prompt_responses`). 소유자는 작업 상세 결과에서 최대 8개 검증 질문과 전후 답변을 볼 수 있다. 공유용 증적 번들에는 평가 원문 없이 손실·건수 등 집계만 남는다.
 
 운영자 데이터 디렉터리는 dataset ID마다 한 manifest revision을 제공합니다. 새 revision을 provision하면 같은 ID의 이전 revision은 비활성화하되 메타데이터·작업 이력은 삭제하지 않습니다. 다른 dataset ID와 명시적으로 비활성화한 현재 revision은 건드리지 않습니다. 이전 snapshot을 새 파일로 바꿔치기하지 않으며, 파일이 없는 이전 revision의 재실행은 새 데이터셋 선택이 필요합니다.

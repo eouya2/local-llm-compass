@@ -40,9 +40,10 @@ def test_parse_performance(message, expected):
     assert host_performance.parse_performance(message) == expected
 
 
-def run(api, item, *, status="succeeded", message=None, value=None):
+def run(api, item, *, status="succeeded", message=None, value=None, request=None):
     """Create, claim and finish one job on the fixture host with an optional log line."""
-    job = call(api, "POST", "/jobs", job_create(item, input=value or test_database.INPUT)).json()["job_id"]
+    body = request if request is not None else job_create(item, input=value or test_database.INPUT)
+    job = call(api, "POST", "/jobs", body).json()["job_id"]
     lease = claim(api, item.runner).json()
     assert lease["job"]["job_id"] == job
     lease = lease["lease_id"]

@@ -14,7 +14,7 @@ import datasets
 import catalog as c
 from capabilities import (active_record, cancel_unclaimed, candidate_runtime, host, latest_observation,
                           report_is_fresh, runtime_applies, speculative_lease, utc)
-from evidence_bundle import manifest_for
+from evidence_bundle import SCHEMA_VERSION as EVIDENCE_VERSION, manifest_for
 from contract import transition_allowed
 import model_manifests
 import models as m
@@ -130,7 +130,11 @@ def export_evidence(job_id: m.ID, request: Request, actor: c.Actor, value: Paylo
             audit(connection, actor.user_id, "job.evidence_exported", job_id, request.state.request_id)
             return manifest
 
-        return c.replayable(connection, request, actor, value, 200, export)
+        def require_current_export(saved):
+            if saved.get("schema_version") != EVIDENCE_VERSION:
+                raise HTTPException(409, "Previous evidence format; export again with a new Idempotency-Key")
+
+        return c.replayable(connection, request, actor, value, 200, export, replay_guard=require_current_export)
 
 
 @router.post("/jobs/{job_id}/cancel")

@@ -914,7 +914,8 @@ class TrainingEvalResult(Contract):
     after: Annotated[str, StringConstraints(max_length=32000)]
 
 
-class TrainingMetrics(Contract):
+class TrainingMetricsSummary(Contract):
+    """Shareable training measurements; per-example content belongs only in the job result."""
     workload: Literal["lora", "qlora"]
     iters: Annotated[int, Field(gt=0, le=10000)]
     lora_rank: Annotated[int, Field(gt=0, le=256)]
@@ -932,10 +933,13 @@ class TrainingMetrics(Contract):
     keyword_hits_after: Annotated[int, Field(ge=0, description="Counted over prompts that have expected keywords")]
     eval_items: Annotated[int, Field(gt=0, le=1000)]
     adapter_bytes: Annotated[int, Field(gt=0, le=2**63 - 1)]
-    eval_results: Annotated[list[TrainingEvalResult], Field(min_length=1, max_length=1000)]
     evaluation_scope: Literal["training_facts_memorization", "validation_prompt_responses"] = Field(description=(
         "validation_prompt_responses: no prompt has expected keywords, so only the before/after answers and "
         "validation loss compare (owner-uploaded dataset)"))
+
+
+class TrainingMetrics(TrainingMetricsSummary):
+    eval_results: Annotated[list[TrainingEvalResult], Field(min_length=1, max_length=1000)]
 
     @model_validator(mode="after")
     def evaluation_counts(self):
@@ -1033,7 +1037,7 @@ class EvidenceManifest(Contract):
     runtime: EvidenceRuntime | None = Field(description="null until a runner claimed the job")
     training: TrainingSettings | None
     dataset: EvidenceDataset | None
-    training_metrics: TrainingMetrics | None
+    training_metrics: TrainingMetricsSummary | None
     performance: EvidencePerformance | None
     consent: dict
     events: list[dict]
@@ -1044,7 +1048,7 @@ class EvidenceManifest(Contract):
 
 
 class EvidenceBundle(Contract):
-    schema_version: Literal["evidence-bundle-v2"]
+    schema_version: Literal["evidence-bundle-v3"]
     checksum: Digest
     manifest: EvidenceManifest
 

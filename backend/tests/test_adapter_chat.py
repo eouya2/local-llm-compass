@@ -18,6 +18,7 @@ from test_artifact_store_database import upload_adapters
 from test_database import sql
 from test_datasets import create_training, metrics, pinned  # noqa: F401
 from test_gpu_dispatch_database import api as dispatch_api, recommend, store_report
+from test_host_performance_database import line, observed, run
 from test_job_control_database import backend, db, fixture  # noqa: F401
 from test_job_dispatch_database import call, claim, detail, job_create
 from test_mlx_dispatch_database import write_options
@@ -129,6 +130,22 @@ def test_adapter_chat_is_admitted_leased_and_retried_with_the_same_pins(api, tra
     assert retry.json()["input"] == job["input"] and retry.json()["retry_of_job_id"] == job["job_id"]
     again = claim(api, item.runner).json()
     assert again["job"]["job_id"] == retry.json()["job_id"] and again["adapter"] == lease["adapter"]
+
+
+def test_base_candidate_does_not_report_adapter_chat_speed(api, training, tmp_path, monkeypatch):
+    item, trained, training_lease = training
+    finish(api, tmp_path, monkeypatch, item, trained, training_lease)
+    base = chat_request(api, item)
+    adapted = base | {"input": base["input"] | {"adapter_job_id": trained}}
+    recommendation = base["recommendation_id"]
+    adapter_speed = line("mlx", generation="55.25")
+
+    run(api, item, request=adapted, message=adapter_speed)
+    assert observed(api, recommendation) is None
+    base_job = run(api, item, request=base, message=line("mlx", generation="31.50"))
+    run(api, item, request=adapted, message=adapter_speed, status="cancelled")
+    measurement = observed(api, recommendation)
+    assert (measurement["job_id"], measurement["generation_tokens_per_second"]) == (base_job, 31.5)
 
 
 def test_jobs_without_an_adapter_keep_their_wire_shape(api, training, tmp_path, monkeypatch):
