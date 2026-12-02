@@ -4,8 +4,9 @@ type Field = 'memory' | 'speed' | 'quality'
 const fields: [Field, string][] = [['memory', '메모리'], ['speed', '속도'], ['quality', '품질']]
 const kinds: Record<EvidenceKind, string> = { measured: '실측', estimated: '추정' }
 // An estimated memory figure says how it was estimated; a measured one stays plain 실측.
-const memoryBases: Partial<Record<MemoryBasis, string>> = { extrapolated: '외삽 추정', borrowed: '타 장비 실측 차용 추정' }
+const memoryBases: Partial<Record<MemoryBasis, string>> = { fitted: '모델 기반 추정', extrapolated: '외삽 추정', borrowed: '타 장비 실측 차용 추정' }
 const memoryTitles: Partial<Record<MemoryBasis, string>> = {
+  fitted: '모델과 설정으로 계산한 메모리이며 실행 실측값이 아닙니다.',
   extrapolated: '이 문맥 길이는 실측하지 않아 같은 장비의 더 짧은 문맥 실측에 KV 캐시 증가분을 더했습니다.',
   borrowed: '이 장비 계열에서 실측하지 않아 다른 장비 계열의 실측값을 사용했습니다.',
 }

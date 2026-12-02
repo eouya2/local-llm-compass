@@ -1242,15 +1242,16 @@ class Lease(Contract):
         if training and (self.runtime.name not in {"mlx-lm", "pytorch"} or self.speculative is not None):
             raise ValueError("training requires a fixed Python training runtime without speculative decoding")
         if self.job is not None and self.runtime.name == "pytorch":
+            from cuda_training import recipe_matches
+            from model_manifests import TORCH_MANIFESTS
+
             config = self.job.configuration
-            if (not training or config.backend != "pytorch" or config.backend_version != self.runtime.version
-                    or self.model.format != "safetensors-snapshot"
+            pinned = TORCH_MANIFESTS.get((self.model.model_id, self.model.revision))
+            if (not training or self.model.format != "safetensors-snapshot" or pinned is None
+                    or self.model.license != "Apache-2.0"
                     or (config.model_id, config.model_revision) != (self.model.model_id, self.model.revision)
-                    or config.quantization != ("bf16" if config.workload == "lora" else "nf4")
-                    or config.model_id != "qwen3-0-6b-cuda-training" or config.batch_size != 2
-                    or config.context_length != 512 or config.training.max_seq_length != 512
-                    or config.training.lora_rank != 8 or config.training.num_layers != 8
-                    or config.training.iters != 120):
+                    or not recipe_matches(config.model_dump(), self.runtime.model_dump())
+                    or [item.model_dump() for item in self.model.files or []] != pinned["files"]):
                 raise ValueError("CUDA training lease must use the immutable profile v1 recipe and native snapshot")
         if training:
             train = next(item for item in self.dataset_manifest.files if item.path == "train.jsonl")

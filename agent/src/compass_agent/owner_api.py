@@ -28,7 +28,7 @@ STATUS_KO = {"queued": "대기", "running": "실행 중", "succeeded": "완료",
              "cancelled": "취소됨", "timed_out": "시간 초과"}
 EVIDENCE_KO = {"measured": "실측", "extrapolated": "외삽", "borrowed": "차용", "fitted": "추정식",
                "estimated": "추정"}
-REASON_KO = {"training_not_measured": "이 PC 종류에서 학습을 실측한 적이 없어 후보로 내지 않음",
+REASON_KO = {"training_not_measured": "이 장치·런타임에 맞는 학습 설정을 확인하지 못함",
              "insufficient_resources": "메모리가 부족함", "calculator_exceeds_budget": "계산기 추정이 메모리 예산을 넘음",
              "license_not_allowed": "허용하지 않는 라이선스",
              "quantization_backend_unsupported": "이 런타임이 지원하지 않는 양자화"}

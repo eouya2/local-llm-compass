@@ -27,6 +27,7 @@ import models as m
 from cuda_training import (
     DevicePlatform, Measurement, matches_host, memory_budget, memory_need, platform_id as training_platform_id, runtime_bundle_checksum,
 )
+import training_estimates
 from runtime_profiles import engine, select_runtimes
 
 Reference = Annotated[str, Field(pattern=r"^https://[^\s]+$")]
@@ -76,19 +77,22 @@ class InputQuality(m.Contract):
     estimated: bool = False
 
 
-class InputTraining(m.Contract):
-    """One measured training configuration: workload, run plan and cost."""
+class _TrainingRecipe(m.Contract):
     workload: Literal["lora", "qlora"]
     dataset_revision: m.Revision
     lora_rank: int = Field(gt=0, le=256)
     iters: int = Field(gt=0, le=10000)
     max_seq_length: int = Field(gt=0, le=32768)
     num_layers: int = Field(gt=0, le=256)
+
+
+class InputTraining(_TrainingRecipe):
+    """A measured recipe additionally records its observed cost."""
     seconds_per_iter: float = Field(gt=0, allow_inf_nan=False)
     reference: Reference
 
 
-class InputOption(m.Contract):
+class _OptionFields(m.Contract):
     model_id: m.ID
     model_revision: m.Revision
     model_checksum: m.Digest
@@ -129,6 +133,9 @@ class InputOption(m.Contract):
     speed: InputSpeed | None = None
     # Measured eval-set accuracy of model_checksum's file; absent = quality_rank policy order.
     quality: InputQuality | None = None
+
+
+class InputOption(_OptionFields):
     # Measured training option (REC-03/04): workload lora|qlora with these settings; the
     # dataset comes from the request. Absent on inference options.
     training: "InputTraining | None" = None
@@ -178,8 +185,17 @@ class InputOption(m.Contract):
         return self
 
 
-def cuda_measurement_matches(option, runtime, request, record, report, selection):
-    """Exact evidence scope; changing any wheel, dataset bytes or GPU/driver invalidates reuse."""
+class _FittedTrainingOption(_OptionFields):
+    """Only created locally, never accepted as measurement input; has no seconds/iteration."""
+    training: _TrainingRecipe
+    memory_basis: Literal["fitted"] = "fitted"
+    memory_confidence: Literal["low"] = "low"
+    anchor_model_id: m.ID
+    anchor_snapshot_bytes: int
+
+
+def cuda_measurement_matches(option, runtime, request, record, report, selection, *, exact_host=True):
+    """Exact bundle and dataset; only an exact host match can be called measured."""
     measurement = option.cuda_training_measurement
     dataset = request.get("dataset") or {}
     return (measurement is not None and record["quantization"] == "bf16"
@@ -189,7 +205,7 @@ def cuda_measurement_matches(option, runtime, request, record, report, selection
                 "dataset_id": dataset.get("dataset_id"), "revision": dataset.get("revision"),
                 "checksum": dataset.get("checksum")}
             and measurement.configuration.workload == request["workload"]
-            and matches_host(measurement.platform, report, selection))
+            and (not exact_host or matches_host(measurement.platform, report, selection)))
 
 
 BORROWED_TRAINING_REASON = ("이 메모리·시간 근거는 같은 학습 설정을 기본 예제 데이터셋으로 실측한 값이며, "
@@ -397,6 +413,39 @@ def calculator_check(calculation, pool_id):
     return {"calculator": calculation["calculator"], "status": status, "required_bytes": required}
 
 
+def _fitted_training_options(templates, records, covered, runtime, request):
+    workload = request["workload"]
+    eligible = {key: record for key, record in records.items()
+                if training_estimates.compatible(record, runtime, workload)}
+    anchors = [(opt, eligible[key]["size_bytes"]) for opt in templates
+               if opt.context_tokens == 512 and opt.training is not None
+               and (key := (opt.model_id, opt.model_revision, opt.model_checksum)) in eligible]
+    if not anchors or request["min_context_tokens"] > 512:
+        return []
+    result = []
+    for key, record in eligible.items():
+        if key in covered:
+            continue
+        size = record["size_bytes"]
+        anchor, anchor_size = min(anchors, key=lambda pair: (abs(size - pair[1]), pair[0].model_id))
+        budget = training_estimates.budget(anchor, anchor_size, size)
+        if budget is None:
+            continue
+        source = record["source"]
+        guidance = training_estimates.REFERENCES[runtime["profile_id"]]
+        result.append(_FittedTrainingOption(
+            model_id=key[0], model_revision=key[1], model_checksum=key[2],
+            platform_id=anchor.platform_id, backend=anchor.backend, runtime_checksum=runtime["checksum"],
+            context_tokens=512, max_context_tokens=record["architecture"]["context_length"], batch_size=2,
+            training=_TrainingRecipe(workload=workload, dataset_revision=request["dataset_revision"],
+                                     max_seq_length=512, iters=120, num_layers=8, lora_rank=8),
+            memory_bytes=budget, memory_reference=anchor.memory_reference, support_reference=source,
+            anchor_model_id=anchor.model_id, anchor_snapshot_bytes=anchor_size,
+            platform_conditions={k: [*refs, guidance, source] for k, refs in anchor.platform_conditions.items()},
+            collected=anchor.collected, expires=anchor.expires))
+    return result
+
+
 def evaluate(selector, *, request, selection, target_info, inputs, platforms, models, cpu_model, identity,
              evidence_as_of, report):
     """Run REC-08 for one target; returns (entry, response) with response=None when skipped."""
@@ -429,17 +478,21 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                if record["format"] == model_format and quantization_backend_problem(record, backend) is None}
     workload = request["workload"]
     training_request = workload in ("lora", "qlora")
+    fit_platform = (training_request and runtime["profile_id"] in training_estimates.REFERENCES
+                    and target.memory_pool_id == cpu_pool(report)[0] and cpu_model is not None
+                    and ((backend == "mlx" and target.device_kind in {"soc", "integrated"} and "apple-metal" in platform_ids)
+                         or (backend == "cuda" and target.verified_platform == "dgx-spark"
+                             and target.device_kind != "discrete" and "nvidia-spark" in platform_ids)))
     if training_request:
         entry["calculator_boundary"] = {
-            "mode": "diagnostic_only", "candidate_generation": "measured_training_options_only",
-            "execution_authorized": False,
-            "unmeasured_configuration": "not_evaluated_without_an_exact_measured_run_plan",
+            "mode": "diagnostic_only", "execution_authorized": False,
+            "candidate_generation": "measured_or_pinned_training_estimates" if fit_platform else "measured_training_options_only",
         }
     calculations = {}
-    calibration_options = [option for option in inputs.options
+    templates = [option for option in inputs.options
                         if option.backend == backend and option.runtime_checksum == runtime["checksum"]
                         and option.platform_id in platform_ids
-                        and same_cpu(option.cpu_model, cpu_model)
+                        and (fit_platform or same_cpu(option.cpu_model, cpu_model))
                         and (option.cuda_inference_device is None
                              or matches_host(option.cuda_inference_device, report, selection))
                         and option.collected <= evidence_as_of <= option.expires
@@ -457,9 +510,13 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                                  or (runtime["name"] == "pytorch"
                                      and cuda_measurement_matches(option, runtime, request,
                                          records[(option.model_id, option.model_revision, option.model_checksum)],
-                                         report, selection)))))
+                                         report, selection, exact_host=not fit_platform)))))
                         and option.context_tokens <= option.max_context_tokens
                         and (training_request or option.batch_size == min(option.context_tokens, 512))]
+    calibration_options = ([option for option in templates if same_cpu(option.cpu_model, cpu_model)
+                            and (option.cuda_training_measurement is None
+                                 or matches_host(option.cuda_training_measurement.platform, report, selection))]
+                           if fit_platform else templates)
     measured_options = [option for option in calibration_options
                         if (option.model_id, option.model_revision, option.model_checksum) in records
                         and (not training_request or option.training is not None)
@@ -505,13 +562,17 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                ] if not training_request else []
     if unknown:
         entry["estimate_unknown"] = unknown
-    estimated_options = [] if training_request else synthesize(
-        inputs, records.values(), backend, calibration_options, request["min_context_tokens"], measured_options)
+    if training_request:
+        covered = {(o.model_id, o.model_revision, o.model_checksum) for o in measured_options}
+        estimated_options = _fitted_training_options(templates, records, covered, runtime, request) if fit_platform else []
+    else:
+        estimated_options = synthesize(inputs, records.values(), backend, calibration_options,
+                                       request["min_context_tokens"], measured_options)
     options = [(option, False) for option in measured_options] + [(option, True) for option in estimated_options]
     if estimated_options:
         options = with_policy_ranks(options, records)
     training_speed = {seconds: index for index, seconds in enumerate(sorted({
-        option.training.seconds_per_iter for option, _ in options if option.training is not None}), 1)}
+        option.training.seconds_per_iter for option in measured_options if option.training is not None}), 1)}
     for option, estimated in options:
         record = records[(option.model_id, option.model_revision, option.model_checksum)]
         model = selector.ModelIdentity(model_id=option.model_id, revision=option.model_revision,
@@ -520,9 +581,9 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
         grant, reason = speculation(option, record, models, backend)
         # The retained memory figure is a conservative borrowed bound for a different run plan.
         memory_basis = option.memory_basis if reason is None else "borrowed"
-        if option.training is not None:
+        if option.training is not None and not estimated:
             memory_basis = training_dataset_basis(option, backend, request)
-        quantization = (option.cuda_training_measurement.configuration.quantization
+        quantization = (("bf16" if workload == "lora" else "nf4")
                         if runtime["name"] == "pytorch" else record["quantization"])
         settings = selector.Option.model_validate_json(json.dumps({
             "workload": option.training.workload if option.training else "inference",
@@ -540,7 +601,8 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                        "reference": option.memory_reference, "estimated": memory_basis != "measured",
                        "basis": memory_basis},
             "quality_rank": option.quality_rank,
-            "speed_rank": training_speed[option.training.seconds_per_iter] if training_request else option.speed_rank,
+            "speed_rank": (len(training_speed) + 1 if estimated else training_speed[option.training.seconds_per_iter])
+                          if training_request else option.speed_rank,
             "speed": None if training_request or option.speed is None or reason is not None else option.speed.model_dump(),
             "quality": None if training_request or option.quality is None else option.quality.model_dump(),
             "install_items": 2 + len(runtime["extra_artifacts"]) + (grant is not None),
@@ -551,6 +613,10 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
             host_pool_id=cpu_pool(report)[0], addressable_limit=target_info.get("limit"),
             limit_source=target_info.get("limit_source"), reserved_bytes=inputs.reserved_bytes,
             evidence_as_of=evidence_as_of, dataset=request.get("dataset"), memory_basis=memory_basis)
+        if training_request and estimated:
+            calculation["training_memory_fit"] = {"method": "training-snapshot-v1",
+                "anchor_model_id": option.anchor_model_id, "anchor_snapshot_bytes": option.anchor_snapshot_bytes,
+                "target_snapshot_bytes": record["size_bytes"], "runtime_guidance": training_estimates.REFERENCES[runtime["profile_id"]]}
         settings = selector.Option.model_validate_json(json.dumps(
             settings.model_dump(mode="json") | {"calculator": calculator_check(calculation, target.memory_pool_id)}))
         candidate, = selector.expand_candidates(model, [settings])
@@ -572,8 +638,8 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
     if not candidates:
         if training_request:
             response = identity | {"status": "no_candidates", "reasons": [
-                f"training_not_measured: {backend} 플랫폼·런타임의 {workload} 실측 설정이 없습니다. "
-                "학습 불가능 판정이 아니라 실측 근거 부족입니다."]}
+                f"training_not_measured: {backend} 플랫폼·런타임에 적용 가능한 {workload} 실측 또는 추정 학습 설정이 없습니다. "
+                "학습 불가능 판정은 아닙니다."]}
             return entry | {"status": "excluded", "reason": "training_not_measured", "response": response}, response
         if gpu:
             return entry | {"status": "skipped", "reason": "no_option_evidence"}, None
@@ -609,9 +675,11 @@ def evaluate(selector, *, request, selection, target_info, inputs, platforms, mo
                 # The selector's wording for a borrowed budget names another machine class.
                 choice["reasons"] = [BORROWED_TRAINING_REASON if reason == selector.BASIS_REASONS["borrowed"]
                                      else reason for reason in choice["reasons"]]
+            elif sources[choice["candidate_id"]]["memory_basis"] == "fitted":
+                choice["reasons"].append(training_estimates.REASON)
     if training_request and response["status"] == "no_candidates" and any(
             "memory_exceeds_budget" in item["rules"] for item in result.trace["candidates"]):
-        response["reasons"].insert(0, "insufficient_resources: 실측 학습 메모리가 이 장치의 가용 예산을 초과합니다.")
+        response["reasons"].insert(0, "insufficient_resources: 학습 메모리 요구량이 이 장치의 가용 예산을 초과합니다.")
     return entry | {"status": "selected", "request": engine_request.model_dump(mode="json"),
                     "catalog": snapshot.model_dump(mode="json"), "trace": result.trace | {"calculators": calculations},
                     "speculative": grants, "speculative_dropped": dropped, "evidence": sources,

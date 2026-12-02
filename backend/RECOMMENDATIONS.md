@@ -9,15 +9,15 @@ Refs #9, #52. 웹의 API 기준은 상대 경로 `/api/v1`이다. POST는 `Idemp
    - 계획의 초안이 후보의 초안과 다르면 그 실행은 후보의 `observed_performance`로 집계하지 않는다. 설정별 속도는 각 작업의 `Performance:` 로그에서 읽는다.
 3. `POST /api/v1/installation-plans/{plan_id}/consents`에 확인한 `plan_version`과 `plan_digest`를 보낸다. 새 계획 version은 이전 동의를 superseded로 바꾼다. 작업 생성·배정에서 같은 런타임과 모델이 사용되는지 확인한다. MLX 후보를 고르면 lease에 MLX 프로필과 파일 목록이 있는 MLX 모델이, GPU 후보를 고르면 GPU 프로필이, CPU 후보를 고르면 CPU 프로필이 실린다.
 
-llama.cpp 추론을 CPU와 GPU(Apple Metal, NVIDIA CUDA)에서, Apple Silicon에서는 MLX(mlx-lm) 추론도 추천한다. 각 후보의 `runtime`(`profile_id`, `backend`=cpu|metal|cuda|vulkan|mlx, `device_id`="cpu" 또는 보고서 장치 id)으로 GPU와 CPU를 구별한다. 순서는 MLX, llama.cpp GPU, CPU다. MLX는 `backend`="mlx", `backend_version`=mlx-lm 버전, 모델 `format`="mlx"이며 llama.cpp는 GGUF다. Vulkan에는 REC-07 runner가 없다. 학습은 config-v1의 `training`과 배치 크기를 손실 없이 보존한다. 실측이 없는 플랫폼/런타임은 `training_not_measured`로 제외한다. 호스트 보고서는 관측 출처와 범위를 그대로 저장한다.
+llama.cpp 추론을 CPU와 GPU(Apple Metal, NVIDIA CUDA)에서, Apple Silicon에서는 MLX 추론도 추천한다. 각 후보의 `runtime`으로 GPU와 CPU를 구별한다. MLX는 고정 MLX 파일, llama.cpp는 GGUF를 쓴다. 학습은 `configuration.training`과 배치 크기를 보존한다. Mac·Spark에는 실측 외에 고정 모델의 **추정 학습 후보**도 있다([정책과 범위](TRAINING.ko.md)). 외장 CUDA 학습은 실측 전용이다.
 
 ## 실행 전 작업 가용성 (읽기 전용)
 
 `GET /api/v1/hosts/{host_id}/workload-availability?report_id=...`는 소유 사용자만 조회하며 추천과 같은 최신·신선 보고서 검사를 적용한다(타인/다른 host의 보고서는 404, 이전·만료 보고서는 409). 추천 snapshot·멱등 기록·작업·계획·동의를 만들거나 모델 검색·다운로드를 하지 않는다.
 
-응답은 `host_id`, `report_id`, `dataset`, `training.{lora,qlora}`, `local_agent`다. 학습 항목은 `{available,reason,detail,candidate_count}`이며, `available:true`는 기본 `compass-ko-sample-v1`의 단일 활성 revision과 실제 제공 파일을 확인하고 현재 활성·무게이트 카탈로그/고정 런타임으로 **기존 measured-only 선택기와 출력 검증에서 선택된 후보가 있을 때만** 반환한다. 기본 최소 문맥은 터미널 학습 진입과 같은 256 토큰이며 모델·배치·rank·학습 설정·데이터 checksum·runtime bundle·장치 일치 및 메모리 예산 검사는 원래 admission 정책을 그대로 따른다. 설치 완료나 학습 성공 보증이 아니며 실행 직전에 추천·계획·동의가 다시 필요하다.
+`training.{lora,qlora}`의 `{available,reason,detail,candidate_count}`는 기본 예제 데이터셋의 활성 revision·제공 파일과 현재 진단을 확인하고 실제 추천과 같은 선택기·검증을 거친 값이다. 후보 수는 예산에 들어오는 실측·추정 설정을 모두 포함한다. `available:true`는 설치 완료나 학습 성공 보증이 아니며 실행 전 계획과 동의가 필요하다.
 
-`reason`은 관측 부족(`training_information_missing`), 적용 런타임 없음(`training_runtime_unavailable`), 기본 데이터/모델 카탈로그 없음(`dataset_unavailable`/`training_catalog_unavailable`), 근거·엔진 설정 이용 불가(`training_evidence_unavailable`), 실측 후보 없음(`training_not_measured`), 실측 메모리 예산 초과(`insufficient_resources`)를 구별한다. 미실측·현재 미지원은 장비가 본질적으로 학습할 수 없다는 뜻이 아니다. 학습 적합성과 에이전트 연결 여부는 별개다.
+`reason`은 관측 부족(`training_information_missing`), 런타임 없음(`training_runtime_unavailable`), 기본 데이터/모델 없음(`dataset_unavailable`/`training_catalog_unavailable`), 근거·엔진 설정 이용 불가(`training_evidence_unavailable`), 적용 가능한 학습 근거 없음(`training_not_measured`), 메모리 예산 초과(`insufficient_resources`)를 구별한다. 학습 적합성과 에이전트 연결 여부는 별개다.
 
 `local_agent.connected`는 기존 호스트 API와 같은 heartbeat·활성 agent·유효하고 철회되지 않은 access credential 조건이다. `model_chat`는 연결된 agent와 적용 가능한 추론 런타임이 있다는 뜻이지 모델이 이미 올라와 있다는 뜻이 아니다. `local_tools`는 항상 false다. 현재 제품은 실행·진단 에이전트이며 모델에 로컬 파일 읽기·명령 실행 도구를 제공하는 LLM 도구 루프는 구현되어 있지 않다.
 
@@ -31,9 +31,9 @@ llama.cpp 추론을 CPU와 GPU(Apple Metal, NVIDIA CUDA)에서, Apple Silicon에
 
 MLX option은 `backend`="mlx", `platform_id`="apple-metal"(REC-06 행 `apple-metal-inference`, runner `mlx-native`)이고 `runtime_checksum`은 MLX 프로필 artifact(standalone CPython) checksum, `memory_bytes`는 통합 메모리 요구량이다. 모델 checksum은 고정 MLX manifest의 canonical digest다.
 
-학습 option의 `training`은 `{dataset_revision,workload,lora_rank,num_layers,iters,max_seq_length,seconds_per_iter,reference}`이며 실제 측정한 데이터 revision·플랫폼·CPU 모델·모델 checksum·런타임 checksum과 일치할 때만 사용한다. `context_tokens`는 `max_seq_length`와 같고 batch는 학습 배치다(추론용 512 규칙과 구별). 요청의 dataset revision이 다르면 실측을 전용하지 않는다. 학습에는 inference estimator나 speculative 옵션을 쓰지 않으며 생성 tok/s를 학습 처리량으로 표시하지 않는다. speed 우선순위는 측정한 seconds_per_iter가 작은 순서의 학습 정책 순위를 사용하고, quality는 학습 품질을 측정했다고 주장하지 않는 기존 정책 순위다. 공개 응답 `exclusions:[{reason,backend,detail}]`는 미측정과 실측 메모리 예산 초과(`insufficient_resources`)를 구분한다. 자세한 실행·평가 한계는 [TRAINING.ko.md](TRAINING.ko.md)를 참고한다.
+실측 학습 입력은 모델 checksum·플랫폼·데이터 revision·런타임·학습 설정 및 측정 시간을 고정한다. Mac·Spark에서는 그와 별도로 `evidence.memory_basis="fitted"`·`confidence="low"`인 설정을 합성한다. 해당 작업의 실측이 있으면 원래 값을 보존한다. 추정에서는 속도·품질·성공 여부를 만들지 않는다. 속도 정렬 시 미측정 후보는 측정 시간 순위 뒤에 둔다. `trace.calculators`에는 기준 모델 ID·기준 및 대상 파일 바이트·공식 런타임 자료를 보존한다.
 
-CUDA 학습은 고정 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64`(외장 GPU, `nvidia-linux`/`nvidia-wsl`) 또는 `pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64`(GB10 통합 메모리, `nvidia-spark`, 예약 peak+프로세스 RSS 합으로 admission) 프로필이며, `runtime_checksum`(기존 주 archive SHA256)의 의미를 바꾸지 않고 **추가로** `runtime_bundle_checksum`과 실제 `cuda_training_measurement`를 요구한다. 공통 bundle digest는 CPython·58개 wheel·설치 크기·entrypoint·accelerator 정책·불변 recipe/profile_id를 묶는다. 모델 ID/revision/manifest digest, 데이터셋 ID/revision/checksum, workload·전체 학습 설정과 CPU·GPU·driver·WSL/native context·실제 전용 VRAM 총량이 모두 같아야 한다. 추론 성공이나 Spark RSS/공유 메모리로 후보를 만들지 않는다. BF16 base를 다운로드하되 실행 정밀도는 LoRA `bf16`, QLoRA `nf4`로 분리한다. VRAM 요구량은 실제 CUDA peak에 최소 20% 또는 512 MiB 여유를 더해 512 MiB 단위로 정수 올림한다. 장비 측정이 없으면 `training_not_measured`, 일치하는 측정이 예산을 넘으면 `insufficient_resources`이며 실장비 검증 완료를 뜻하지 않는다.
+CUDA **실측**은 `runtime_bundle_checksum`·제품 측정(`cuda_training_measurement`)·정확한 모델/데이터와 관측 장치를 확인한다. 외장 GPU(`nvidia-linux`/`nvidia-wsl`)는 전용 VRAM, Spark(`nvidia-spark`)는 공유 메모리다. Spark에서만 같은 제품 bundle·데이터셋·학습 방식의 기준 측정을 사용해 다른 고정 모델에 추정 예산을 낼 수 있다. 외장 GPU에는 적용하지 않는다.
 
 RTX4080SUPER WSL2 제출 자료는 **추론** 원본 12/12 성공이다. 퇴역 SmolLM3를 제외하면 제품에는 5모델×2문맥 10개 실측 문맥이 남는다. `cuda_inference_device`로 정확한 CPU·GPU·driver·context·전용 VRAM 총량을 고정한다. 수치는 CUDA0 model/KV/compute buffer+정책 여유이지 full-device peak가 아니며 CPU_Mapped·host RSS를 VRAM으로 합치지 않는다. Spark의 draft 개선을 이 plain llama-completion 측정에 자동 부착하지 않고, 미측정 문맥 외삽은 추정으로 표시한다.
 
@@ -84,7 +84,7 @@ speculative decoding은 근거가 있을 때만 붙는다. option의 선택 `spe
 `POST /api/v1/datasets/upload`로 올린 소유자 데이터([`datasets/README.ko.md`](../datasets/README.ko.md))는 실측한 적이 없다. 추천은 "설정을 어디서 실측했는가"와 "어떤 데이터로 실행하는가"를 분리한다.
 
 - 대상: 요청 `dataset`이 요청자 소유의 private `jsonl-chat-v1` 업로드이고 저장된 파일이 manifest와 일치할 때만(`datasets.is_owner_upload`). 서버가 기본 예제(`compass-ko-sample-v1`)의 단일 활성 revision을 찾아 엔진 요청에 `recipe_dataset_revision`으로 넘긴다(`recommendations_api.recipe_dataset_revision`). 클라이언트 입력이 아니다.
-- 후보: 백엔드 `mlx`에서만, inputs의 학습 option 중 `training.dataset_revision`이 그 예제 revision인 것(`recommendation_adapter.training_dataset_basis` = `"borrowed"`). workload·모델·런타임·플랫폼·batch 2·rank 8·layers 8·iters·max_seq_length는 실측 설정 그대로이며, 후보의 `configuration.training.dataset_revision`만 업로드 revision이다. 예제 데이터셋 요청은 전과 같이 `"measured"`다.
+- 후보: MLX의 같은 예제 revision을 사용한 기존 학습 설정은 `borrowed`다. 예제에서 측정하지 않은 다른 고정 MLX 모델은 기준 설정으로부터 별도로 계산한 `fitted` 추정을 쓴다. 두 경우 모두 실행 설정은 업로드한 revision에 고정한다.
 - 표시: 클라이언트는 `candidates[].evidence.memory_basis == "borrowed"`(`evidence.memory == "estimated"`)를 읽는다. 메모리·시간 근거가 예제 데이터셋 실측이고 올린 파일로 잰 값이 아니라는 뜻이다. 같은 내용이 후보 `reasons`와 응답 `notices`에 한국어로 붙고, snapshot의 `engine_decision.rec08.targets[].training_dataset_evidence = {basis, measured_dataset_revision, executed_dataset_revision}`에 실측 데이터셋 identity를 보존한다. 비실측 예산이므로 위 계산기 정책 (2)·(4)가 적용된다.
 - CUDA: `cuda_measurement_matches`가 실측 데이터셋의 id·revision·checksum을 요구하므로 업로드에는 후보가 없다(`training_not_measured`).
 - 계획·동의·작업·lease의 dataset revision 일치 검사는 그대로이며 업로드 revision으로 검사한다. 검사: `backend/tests/test_dataset_upload.py`.

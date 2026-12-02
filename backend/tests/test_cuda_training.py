@@ -55,6 +55,21 @@ def test_native_snapshot_is_not_an_mlx_conversion_and_is_checksum_bound():
         model_manifests.lease_model(record | {"checksum": "sha256:" + "0" * 64})
 
 
+def test_spark_sharded_manifests_bind_both_deployed_copies_and_catalog():
+    source = (ROOT.parent / "contracts/torch-model-manifests.json").read_bytes()
+    assert (ROOT / "vendor/torch-model-manifests/torch-model-manifests.json").read_bytes() == source
+    assert (ROOT.parent / "agent/src/compass_agent/plan_contracts/torch-model-manifests.json").read_bytes() == source
+    records = {row["model_id"]: row for row in json.loads((ROOT / "examples/demo-models.json").read_text())}
+    for size, shard_count in (("1-7b", 2), ("4b", 3), ("8b", 5)):
+        record = records[f"qwen3-{size}-cuda-training"]
+        lease = model_manifests.lease_model(record)
+        assert record["quantization"] == "bf16" and lease["format"] == "safetensors-snapshot"
+        paths = {item["path"] for item in lease["files"]}
+        assert paths == {"config.json", "tokenizer.json", "tokenizer_config.json", "generation_config.json",
+                         "model.safetensors.index.json"} | {
+            f"model-{i:05d}-of-{shard_count:05d}.safetensors" for i in range(1, shard_count + 1)}
+
+
 @pytest.mark.parametrize("peak", [0, -1, True, None, 2**63 - 1, 2**63])
 def test_cuda_vram_unknown_zero_and_overflow_fail_closed(peak):
     with pytest.raises(ValueError):

@@ -29,7 +29,7 @@ report_id에서 runtime_id를 찾고 해당 runtime.device_ids에 device_id가 �
 
 placeholder의 selected와 모든 alternatives는 NOT_TESTED여야 한다. 실제 PASSED는 같은 보고서·runtime·device에서 작업별 execution의 model_revision, configuration_id와 증거 참조·관측 시각이 해당 설정에 대응할 때만 전달한다. device_access 성공은 모델 실행 성공의 근거로 사용할 수 없다.
 
-학습 설정은 `Configuration.training={dataset_revision,lora_rank,num_layers,iters,max_seq_length}`로 손실 없이 전달하고 배치 크기는 `Configuration.batch_size`로 보존한다. 모두 동의 plan digest에 포함된다. Apple MLX 학습은 해당 플랫폼·런타임·정밀도의 학습 실측 옵션만 사용하며, LoRA는 양자화 8bit base, QLoRA는 4bit base이다. 추론 tok/s·추정 메모리·추측 디코딩을 학습 근거로 전용하지 않는다. CUDA/CPU 학습은 실측이 없으면 `training_not_measured`로 제외하며 불가능하다고 단정하지 않는다. context priority는 기존 REC 계약에만 있고 BE에는 매핑하지 않는다.
+학습 설정은 `Configuration.training={dataset_revision,lora_rank,num_layers,iters,max_seq_length}`와 `Configuration.batch_size`로 보존하고 동의 plan digest에 포함한다. Apple MLX는 8bit base(LoRA)·4bit base(QLoRA), Spark는 BF16 base로 LoRA/NF4 QLoRA를 지원한다. 두 환경은 고정 모델에 한해 [학습 전용 메모리 추정](../backend/TRAINING.ko.md)을 허용한다. 외장 GPU 학습에는 실측을 요구한다. 추론 tok/s·메모리·추측 디코딩은 학습 근거가 아니다.
 
 ## Python 모듈 연결
 

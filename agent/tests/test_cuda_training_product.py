@@ -24,19 +24,17 @@ from test_training import dataset_bytes
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def lease(profile_id=PROFILE_X86_64):
+def lease(profile_id=PROFILE_X86_64, model_id="qwen3-0-6b-cuda-training"):
     profile = next(item for item in load_profiles() if item["id"] == profile_id)
-    repo, revision = "Qwen/Qwen3-0.6B", "c1899de289a04d12100db370d81485cdf75e47ca"
-    # Deliberately synthetic bytes: no framework or GPU execution is asserted here.
-    files = [{"path": name, "source": f"https://huggingface.co/{repo}/resolve/{revision}/{name}",
-              "checksum": "sha256:" + "a" * 64, "size_bytes": 1}
-             for name in ("config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json")]
+    manifests = json.loads((ROOT / "contracts/torch-model-manifests.json").read_text())["manifests"]
+    pinned = next(entry for entry in manifests if entry["model_id"] == model_id)
+    repo, revision, files = pinned["repo"], pinned["revision"], pinned["files"]
     _, metadata = dataset_bytes()
     metadata["revision"] = "8b8c774e0110466b88b4af04fe79f179c06ca612"
     dataset = {key: metadata[key] for key in ("dataset_id", "revision", "license", "checksum")}
-    model = {"model_id": "qwen3-0-6b-cuda-training", "revision": revision,
+    model = {"model_id": model_id, "revision": revision,
         "source": f"https://huggingface.co/{repo}/tree/{revision}", "files": files,
-        "checksum": model_checksum(repo, revision, files), "size_bytes": 4,
+        "checksum": model_checksum(repo, revision, files), "size_bytes": sum(f["size_bytes"] for f in files),
         "license": "Apache-2.0", "gated": False, "format": "safetensors-snapshot"}
     configuration = {"schema_version": "config-v1", "backend": "pytorch", "backend_version": "2.9.1+cu130",
         "model_id": model["model_id"], "model_revision": revision, "workload": "lora", "context_length": 512,
@@ -51,6 +49,25 @@ def request(monkeypatch, profile_id=PROFILE_X86_64):
     platform = ("linux", PROFILES[profile_id]["architecture"])
     monkeypatch.setattr(runner_contract, "native_platform", lambda: platform)
     return authorize(lease(profile_id), load_profiles(), platform, JobSettings())
+
+
+@pytest.mark.parametrize("size", ["1-7b", "4b", "8b"])
+@pytest.mark.parametrize("workload,quantization", [("lora", "bf16"), ("qlora", "nf4")])
+def test_spark_models_only_allow_the_pinned_shards_on_arm(monkeypatch, size, workload, quantization):
+    value = lease(PROFILE_AARCH64, f"qwen3-{size}-cuda-training")
+    value["job"]["configuration"].update(workload=workload, quantization=quantization)
+    platform = ("linux", "aarch64")
+    monkeypatch.setattr(runner_contract, "native_platform", lambda: platform)
+    spec, digest = authorize(value, load_profiles(), platform, JobSettings())
+    assert validate_request(spec) == digest
+    altered = copy.deepcopy(spec)
+    altered["model"]["files"][0]["checksum"] = "sha256:" + "0" * 64
+    with pytest.raises(PlanError, match="invalid_model_source"):
+        validate_request(altered)
+    cross = build_cuda_training_request(lease()["runtime"], value["model"], spec["training"], 512,
+                                        ("linux", "x86_64"), JobSettings(), quantization)
+    with pytest.raises(PlanError, match="invalid_model_source"):
+        validate_request(cross)
 
 
 @pytest.mark.parametrize("profile_id", [PROFILE_X86_64, PROFILE_AARCH64])

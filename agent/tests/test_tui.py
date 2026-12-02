@@ -1842,6 +1842,31 @@ class UploadApi(FakeApi):
         return {"dataset": record, "rows": {"train": 18, "valid": 2, "test": 2}, "eval_items": 2}
 
 
+@pytest.mark.parametrize(("basis", "label"), [("fitted", "추정 학습 설정"), ("measured", "실측 학습 설정")])
+def test_training_picker_and_plan_distinguish_estimated_from_measured(basis, label):
+    api = FakeApi("lora")
+    item = candidate("lora")
+    if basis == "fitted":
+        item.update(confidence="low", evidence={"memory": "estimated", "memory_basis": basis, "speed": None, "quality": None})
+    api.recommendation = {"recommendation_id": "rec_1", "status": "ready", "candidates": [item]}
+
+    async def scenario(app, pilot):
+        await pick(app, pilot, "메뉴", key="new")
+        await pick(app, pilot, "무엇을 할까요?", key="lora")
+        await pick(app, pilot, "학습 데이터셋 선택", 0)
+        await until(pilot, lambda: prompt(app).startswith("LoRA 학습 설정 · 1개"))
+        await pilot.press("down")
+        await until(pilot, lambda: label in str(app.query_one("#candidate-detail").content))
+        assert label in str(app.query_one("#choices", tui.OptionList).get_option_at_index(0).prompt)
+        await pilot.press("enter")
+        await until(pilot, lambda: prompt(app).startswith("이 계획대로 진행할까요?"))
+        header = str(app.query_one("#header").content)
+        assert (tui.FITTED_NOTE in header) == (basis == "fitted")
+        assert not api.posted("/jobs")
+
+    run(api, scenario)
+
+
 def test_training_on_an_uploaded_file_registers_it_and_says_the_recipe_was_measured_elsewhere(tmp_path):
     api = UploadApi("lora")
     good, bad = tmp_path / "my notes.jsonl", tmp_path / "plain.txt"

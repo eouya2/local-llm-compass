@@ -33,3 +33,11 @@ it('추론 후보의 차용 메모리는 다른 장비 실측 차용으로 남�
   expect(memory.getAttribute('title')).toBe('이 장비 계열에서 실측하지 않아 다른 장비 계열의 실측값을 사용했습니다.')
   expect(badges(screen.getByRole('table')).map(item => item.textContent)).toEqual(['메모리 외삽 추정', '속도 실측'])
 })
+
+it('같은 추천에서 모델 기반 학습 추정치와 실측값을 구별하고 미측정 속도를 표시하지 않는다', () => {
+  const fitted = { ...training(metalCandidate), evidence: { ...borrowed, memory_basis: 'fitted' as const } }
+  const measured = { ...training(cpuCandidate), evidence: { ...borrowed, memory: 'measured' as const, memory_basis: 'measured' as const } }
+  render(<RecommendationResult recommendation={{ ...readyRecommendation, candidates: [fitted, measured] }} />)
+  expect(badges(screen.getByRole('region', { name: '가장 적합한 모델' })).map(item => item.textContent)).toEqual(['메모리 모델 기반 추정'])
+  expect(badges(screen.getByRole('table')).map(item => item.textContent)).toEqual(['메모리 실측'])
+})

@@ -17,7 +17,7 @@ const tasks: [Workload, string][] = [['inference', '모델 대화'], ['lora', 'L
 const labels = { ready: '추천 준비됨', needs_information: '추가 정보 필요', no_candidates: '조건에 맞는 후보 없음' }
 const confidence = { low: '낮음', medium: '보통', high: '높음', unknown: '미확인' }
 const validation = { PASSED: '실행 검증 통과', FAILED: '실행 검증 실패', NOT_TESTED: '실행 미검증' }
-const memoryNotes = { measured: '실측 근거 기반 예상치', estimated: '추정치 · 파라미터·양자화로 계산' }
+const memoryNotes = { measured: '실측 근거 기반 예상치', estimated: '추정치 · 이 설정의 실측값 아님' }
 const fieldLabels: Record<string, string> = {
   available_bytes: '실행 환경의 가용 메모리', reserved_bytes: '시스템 예약 메모리', memory_reservation_policy: '메모리 예약 정책',
   dataset: '학습 데이터셋', dataset_revision: '학습 데이터 버전', model_revision: '모델 고정 버전', license: '라이선스',
@@ -47,7 +47,7 @@ function ModelDetails({ candidate }: { candidate: Candidate }) {
 // Measured on this host by its latest succeeded job with the same model, backend and context.
 function ObservedSpeed({ candidate }: { candidate: Candidate }) {
   const observed = candidate.observed_performance
-  if (!observed) return null
+  if (!observed || candidate.configuration.workload !== 'inference') return null
   return <p className="observed-speed">이 PC 실측 {formatTokensPerSecond(observed.generation_tokens_per_second)} tok/s <small>({formatTime(observed.measured_at)} 작업 기준)</small></p>
 }
 // Without onChoose the result is a non-executable preview (manual snapshot): no plan, consent or job path.
@@ -80,7 +80,7 @@ export function RecommendationResult({ recommendation, onChoose, onTune, onRedia
     <h2 className={recommendation.status === 'ready' ? 'result-status' : 'result-title'}>{labels[recommendation.status]}</h2>
     {recommendation.status === 'ready' && best && <><Best candidate={best} onChoose={onChoose} onTune={onTune} /><Alternatives candidates={rest} onChoose={onChoose} onTune={onTune} /></>}
     {recommendation.status === 'needs_information' && <section className="result-message"><h3>확인할 정보</h3><p>추천에 필요한 정보가 부족합니다. 아래 항목을 확인할 수 없었습니다.</p><ul>{missing.map(field => <li key={field}>{fieldLabels[field] ?? '추가 입력 항목'} <code>{field}</code></li>)}</ul><p className="field-help">미확인은 미지원 판정이 아닙니다. {onRediagnose ? '하드웨어를 다시 진단하거나 작업 유형을 바꿔 보세요.' : '위 항목을 입력하거나 에이전트를 연결해 진단해 보세요.'}</p>{onRediagnose && <button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button>}</section>}
-    {recommendation.status === 'no_candidates' && <section className="result-message"><h3>조건에 맞는 후보가 없습니다</h3><p>이 PC의 자원·실측 지원과 선택한 조건(최소 문맥 {(recommendation.input.min_context_tokens ?? MIN_CONTEXT_TOKENS).toLocaleString('ko-KR')} 토큰)을 모두 만족하는 모델이 없습니다.</p><p className="field-help">모든 하드웨어가 미지원이라는 뜻은 아닙니다. 우선순위나 작업 유형을 바꾸거나, 메모리를 확보한 뒤 다시 진단해 보세요.</p>{onRediagnose && <button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button>}</section>}
+    {recommendation.status === 'no_candidates' && <section className="result-message"><h3>조건에 맞는 후보가 없습니다</h3><p>이 PC의 자원·런타임 지원과 선택한 조건(최소 문맥 {(recommendation.input.min_context_tokens ?? MIN_CONTEXT_TOKENS).toLocaleString('ko-KR')} 토큰)을 모두 만족하는 모델이 없습니다.</p><p className="field-help">모든 하드웨어가 미지원이라는 뜻은 아닙니다. 우선순위나 작업 유형을 바꾸거나, 메모리를 확보한 뒤 다시 진단해 보세요.</p>{onRediagnose && <button type="button" onClick={onRediagnose}>하드웨어 다시 진단</button>}</section>}
     <details className="rec-notes"><summary>결과를 해석할 때 알아둘 점</summary><p>GPU 후보가 먼저, CPU 후보가 그다음입니다. 실시간 검색은 가용 메모리별 모델 규모 구간과 용도·인기·다운로드를 함께 살피며 양자화별 대안을 보존합니다. 제한 표본이며 인기 자체를 품질 점수로 쓰지 않습니다.</p><p>한국어·일반 대화: IFEval·MMLU-PRO·BBH(한국어는 한국어 실측·KMMLU 포함), 코딩: HumanEval·MBPP·LiveCodeBench·BBH, 추론: MATH·GPQA·GSM8K, 문서: IFEval·MUSR·MMLU-PRO를 사용합니다. 자체 실측·리더보드·모델 카드 수치를 표시하되 같은 출처·평가 조건·벤치마크 집합 안에서만 점수를 비교합니다. 비교 불가·미평가 후보는 모델 규모와 양자화를 참고해 배치하며 전역 품질 우열을 보장하지 않습니다. 원본 모델 평가는 해당 양자화 파일의 실측 성능이 아닙니다.</p><p>예상 메모리는 전체 가중치와 캐시를 포함한 추정치이고 실행 검증과 다릅니다. 작은 문맥의 큰 모델도 절충안으로 유지합니다. “실측”은 우리 장비에서 측정한 해당 수치의 근거입니다. “이 PC 실측”은 이 PC의 최근 성공 작업 속도이며 추천 순위에는 영향을 주지 않습니다.</p></details>
     {import.meta.env.DEV && <details className="developer-tools"><summary>개발 정보 · 추천 재현 정보</summary><Values rows={[
       ['추천 식별값', recommendation.recommendation_id], ['진단 결과 식별값', recommendation.input.report_id ?? '-'],
@@ -150,10 +150,10 @@ export default function RecommendationPage({ hostId, reportId, report, preferenc
     <p className="preference-summary"><span>{preferences.experience ? experienceLabels[preferences.experience] : '경험 미선택'}</span><span>요청 우선순위: {priorityLabels[priority]}</span></p>
     <p className="preference-summary">사용 목적: {purposeLabels[purpose]}</p>
     {training
-      ? <p className="field-help">학습은 이 장치 유형에서 실측된 학습 설정만 추천하므로 Hugging Face 실시간 검색을 사용하지 않습니다.</p>
+      ? <p className="field-help">학습은 이 장치 유형에서 고정된 모델·런타임 목록에서 실측 또는 메모리 추정 기반 설정을 추천하며 Hugging Face 실시간 검색을 사용하지 않습니다.</p>
       : <><label><input type="checkbox" checked={liveSearch} onChange={event => setLiveSearch(event.target.checked)} /> 신뢰 게시자 안에서 Hugging Face 실시간 검색 (트렌딩·다운로드순)</label>
         <p className="field-help">검색에는 수 분이 걸릴 수 있습니다. Apple Silicon은 MLX를 먼저 검색합니다. 실시간 인기와 성능은 다른 지표이며, 성능 수치 없는 모델은 제외합니다.</p></>}
-    {training && <section className="card"><h3>학습 데이터셋 선택</h3>{datasets === null && !datasetError && <p role="status">데이터셋을 불러오는 중…</p>}{datasetError !== null && <ErrorNotice error={datasetError} title="학습 데이터셋을 불러오지 못했습니다." />}<label htmlFor="training-dataset">데이터셋</label><select id="training-dataset" value={datasetId} onChange={event => setDatasetId(event.target.value)}><option value="">선택해 주세요</option>{datasets?.map(item => <option value={item.dataset_id} key={item.dataset_id}>{item.dataset_id} · {item.license}</option>)}</select>{selected && <><p>버전 <code>{selected.revision}</code> · {selected.license}</p><p className="field-help">샘플은 제품 사실과 응답 형식 학습용입니다. 전후 키워드 적중률은 학습 사실 암기 확인이며 일반 지능 향상을 뜻하지 않습니다. 학습 반복 수·rank·레이어는 실측 지원 설정으로 고정됩니다.</p></>}{datasets?.length === 0 && <p>등록된 학습 데이터셋이 없습니다.</p>}</section>}
+    {training && <section className="card"><h3>학습 데이터셋 선택</h3>{datasets === null && !datasetError && <p role="status">데이터셋을 불러오는 중…</p>}{datasetError !== null && <ErrorNotice error={datasetError} title="학습 데이터셋을 불러오지 못했습니다." />}<label htmlFor="training-dataset">데이터셋</label><select id="training-dataset" value={datasetId} onChange={event => setDatasetId(event.target.value)}><option value="">선택해 주세요</option>{datasets?.map(item => <option value={item.dataset_id} key={item.dataset_id}>{item.dataset_id} · {item.license}</option>)}</select>{selected && <><p>버전 <code>{selected.revision}</code> · {selected.license}</p><p className="field-help">샘플은 제품 사실과 응답 형식 학습용입니다. 전후 키워드 적중률은 학습 사실 암기 확인이며 일반 지능 향상을 뜻하지 않습니다. 학습 반복 수·rank·레이어는 선택한 후보의 설정으로 고정됩니다.</p></>}{datasets?.length === 0 && <p>등록된 학습 데이터셋이 없습니다.</p>}</section>}
     <div className="rec-tabs" role="group" aria-label="작업 유형">{tasks.filter(([value]) => value === 'inference' || availability.value?.training[value].available).map(([value, label]) => <button type="button" key={value} aria-pressed={task === value} onClick={() => onTaskChange(value)}>{label}</button>)}</div>
     {availability.error !== null && <ErrorNotice error={availability.error} title="학습 가능 여부를 확인하지 못했습니다. 확인 전에는 학습을 시작할 수 없습니다." onRetry={availability.retry} />}
     {availability.value && <details className="rec-notes"><summary>이 PC의 학습 가능 여부</summary>{(['lora', 'qlora'] as const).map(value => <p key={value}>{value === 'lora' ? 'LoRA' : 'QLoRA'}: {availability.value!.training[value].detail}</p>)}</details>}

@@ -290,6 +290,93 @@
     }
   },
   {
+    "model_id": "qwen3-1-7b-mlx-8bit",
+    "revision": "8c24f6782a91421513803ce527a27dcc560ab904",
+    "format": "mlx",
+    "quantization": "8bit",
+    "size_bytes": 1844239576,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/tree/8c24f6782a91421513803ce527a27dcc560ab904",
+    "checksum": "sha256:9324b451da83eff3ee70b934ba8d673b713ba7b0d1c54c4f86b201091a1ec431",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 1720574976,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 8.575
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-1.7B#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-4b-mlx-8bit",
+    "revision": "0348ad770d2ae658ca47b0579b2d2c37b20bbcac",
+    "format": "mlx",
+    "quantization": "8bit",
+    "size_bytes": 4290106214,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/tree/0348ad770d2ae658ca47b0579b2d2c37b20bbcac",
+    "checksum": "sha256:9959346dccb9669a20e2ce04ad5c3b384b53dfee5e5843de4939bbee602fbf70",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 4022468096,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 8.5323
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-4B#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-8b-mlx-8bit",
+    "revision": "48a0b75b1ae72503e21e1558d040bc227510ff06",
+    "format": "mlx",
+    "quantization": "8bit",
+    "size_bytes": 8719009971,
+    "license": "apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/tree/48a0b75b1ae72503e21e1558d040bc227510ff06",
+    "checksum": "sha256:bd6afedbb9b3fcea088ae14e533a83105299bc2030375b4abed8662bc47b86b1",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 8190735360,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 8.516
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B#best-practices"
+    }
+  },
+  {
     "model_id": "qwen3-0-6b-cuda-training",
     "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
     "format": "safetensors-snapshot",
@@ -316,6 +403,93 @@
       "top_k": 20,
       "min_p": 0.0,
       "source": "https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-1-7b-cuda-training",
+    "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "format": "safetensors-snapshot",
+    "quantization": "bf16",
+    "size_bytes": 4074974548,
+    "license": "Apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/Qwen/Qwen3-1.7B/tree/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "checksum": "sha256:0488a906ac78bdb8d9da1737526cf914a677d55850d8f14f0f40c49b7453a2b7",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 2031739904,
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 16.0453
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-1.7B/blob/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/README.md#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-4b-cuda-training",
+    "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+    "format": "safetensors-snapshot",
+    "quantization": "bf16",
+    "size_bytes": 8056448170,
+    "license": "Apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/Qwen/Qwen3-4B/tree/1cfa9a7208912126459214e8b04321603b3df60c",
+    "checksum": "sha256:939dea053a4613a08e78066bbc9888969a95145d5b7827cd564aaff6a1f3c745",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 4022468096,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 16.0229
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-4B/blob/1cfa9a7208912126459214e8b04321603b3df60c/README.md#best-practices"
+    }
+  },
+  {
+    "model_id": "qwen3-8b-cuda-training",
+    "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+    "format": "safetensors-snapshot",
+    "quantization": "bf16",
+    "size_bytes": 16392983007,
+    "license": "Apache-2.0",
+    "gated": false,
+    "source": "https://huggingface.co/Qwen/Qwen3-8B/tree/b968826d9c46dd6066d109eabc6255188de91218",
+    "checksum": "sha256:9483dda45812a694b3bd3d2d830ce173f3e30e8eefa129b206d7deff1685b3da",
+    "access_conditions": null,
+    "support_evidence": [],
+    "architecture": {
+      "family": "qwen3",
+      "parameters": 8190735360,
+      "layers": 36,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "context_length": 40960,
+      "bits_per_weight": 16.0112
+    },
+    "generation_defaults": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "source": "https://huggingface.co/Qwen/Qwen3-8B/blob/b968826d9c46dd6066d109eabc6255188de91218/README.md#best-practices"
     }
   }
 ]

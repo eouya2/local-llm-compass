@@ -138,6 +138,7 @@ ATTACH_MAX_BYTES = 1024 * 1024
 DATASET_HELP = ('한 줄에 대화 하나 · {"messages":[{"role":"user","content":"질문"},{"role":"assistant","content":"답"}]}'
                 " · 8줄 이상 · 최대 900 KiB")
 BORROWED_NOTE = "메모리·시간은 같은 모델·설정을 예제 데이터로 잰 값 · 이 파일로는 아직 잰 적 없음"
+FITTED_NOTE = "모델과 학습 설정으로 메모리를 추정했습니다(신뢰도 낮음). 이 조합의 속도·품질·학습 성공 여부는 확인되지 않았습니다."
 KIND_KO = {"package": "런타임", "runtime": "런타임", "model": "모델", "unknown": "기존 항목"}
 
 
@@ -230,6 +231,15 @@ def training_summary(configuration):
 def borrowed_recipe(candidate):
     """True when a training candidate reuses the recipe measured on the bundled sample for another dataset."""
     return (candidate.get("evidence") or {}).get("memory_basis") == "borrowed"
+
+
+def training_recipe_label(candidate):
+    evidence = candidate.get("evidence") or {}
+    if evidence.get("memory") == "estimated" and evidence.get("memory_basis") == "fitted":
+        return "추정 학습 설정"
+    if borrowed_recipe(candidate):
+        return "예제 실측 차용 설정"
+    return "실측 학습 설정" if evidence.get("memory") == "measured" else "학습 설정"
 
 
 def draft_tokens_of(plan):
@@ -328,6 +338,8 @@ def candidate_option(candidate, kind, *, cached=False, tuned=False):
     elif kind == "chat":
         row.append(f"{configuration['context_length']:>7,}  ", DIM)
     row.append(rpad(gib(candidate["estimated_memory_bytes"]), 11), YELLOW)
+    if kind == "training":
+        row.append("  " + training_recipe_label(candidate), DIM)
     if cached:
         row.append("  캐시", GREEN)
     if kind == "chat":
@@ -907,11 +919,13 @@ class CompassApp(App):
         rows = [
             ("모델", model_name(candidate)),
             ("학습 방식", f"{configuration['workload'].upper()} · {candidate['runtime']['backend']} · {configuration['quantization']}"),
-            ("실측 학습 설정", training_summary(configuration)),
+            (training_recipe_label(candidate), training_summary(configuration)),
             ("예상 메모리", gib(candidate["estimated_memory_bytes"])),
         ] if configuration.get("training") else candidate_details(candidate)
         if configuration.get("training") and borrowed_recipe(candidate):
             rows.append(("근거 범위", BORROWED_NOTE))
+        elif configuration.get("training") and (candidate.get("evidence") or {}).get("memory_basis") == "fitted":
+            rows.append(("근거 범위", FITTED_NOTE))
         if cached:
             rows.insert(1, ("캐시", "이 PC에 모델 파일 있음 · 런타임·초안 파일은 별도"))
         if tuned:
@@ -1259,7 +1273,7 @@ class CompassApp(App):
     def show_candidate(self, candidate):
         configuration = candidate["configuration"]
         draft = (candidate.get("speculative") or {}).get("draft_model_id")
-        length = (f"학습 시퀀스 {configuration['training']['max_seq_length']:,}" if configuration.get("training")
+        length = (f"{training_recipe_label(candidate)} · 시퀀스 {configuration['training']['max_seq_length']:,}" if configuration.get("training")
                   else f"문맥 {configuration['context_length']:,}")
         self.add(line("✓", GREEN, "모델", f"{model_name(candidate)} · {candidate['runtime']['backend']} · "
                       f"{configuration['quantization']} · {length} · 예상 "
@@ -1909,7 +1923,7 @@ class CompassApp(App):
                 elif workload == "tune":
                     detail = "자동 튜닝 · 고른 모델의 엔진·초안 설정을 이 PC에서 측정"
                 else:
-                    detail = f"{names[workload]} · {dataset['dataset_id']}에 맞는 실측 설정 확인"
+                    detail = f"{names[workload]} · {dataset['dataset_id']}에 맞는 학습 설정 확인"
                 self.add(line("✓", GREEN, "목적", detail))
                 recommendation = await self.recommend(workload, priority, purpose, live_search=False,
                                                       allow_empty=workload == "chat", dataset=dataset)
@@ -2086,6 +2100,8 @@ class CompassApp(App):
             summary += f"\n학습 데이터 {dataset['dataset_id']} · {dataset['license']} · {dataset['revision'][:12]}"
             if borrowed_recipe(candidate):
                 summary += (f"\n{BORROWED_NOTE}\n검증용 질문과 모델의 전후 답변(최대 8개)은 결과로 이 서버에 저장됩니다")
+            elif (candidate.get("evidence") or {}).get("memory_basis") == "fitted":
+                summary += f"\n추정 학습 설정 · {FITTED_NOTE}"
         else:
             context = candidate["configuration"]["context_length"]
             max_tokens = min(CHAT_MAX_TOKENS, context // 4)

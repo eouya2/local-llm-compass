@@ -219,6 +219,7 @@ export const qualityEvidenceNotes: Record<EvidenceKind, string> = {
   measured: '실측 · 우리 장비에서 이 모델 파일로 푼 Global-MMLU 정답률', estimated: '추정 · 파라미터·양자화로 계산' }
 
 export function memoryEvidenceNote(evidence: CandidateEvidence | null | undefined) {
+  if (evidence?.memory === 'estimated' && evidence.memory_basis === 'fitted') return '모델과 설정으로 계산한 메모리 추정치 · 실행 실측값 아님'
   return evidence?.memory ? memoryEvidenceNotes[evidence.memory] : UNSTATED_MEMORY_NOTE
 }
 

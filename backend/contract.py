@@ -210,6 +210,8 @@ def openapi_contract():
                                    {"properties": {"role": {"const": "python_wheel"}, "format": {"const": "wheel"}}}]}}
         }},
     }]
+    from cuda_training import PROFILE_AARCH64, PROFILE_X86_64, allowed_model_ids
+
     schemas["Lease"]["allOf"].append({
         "if": {"properties": {"runtime": {"type": "object", "properties": {"name": {"const": "pytorch"}}}}},
         "then": {"properties": {
@@ -219,13 +221,19 @@ def openapi_contract():
             "job": {"allOf": [{"$ref": "#/components/schemas/Job"}, {"properties": {
                 "configuration": {"properties": {
                     "backend": {"const": "pytorch"}, "backend_version": {"const": "2.9.1+cu130"},
-                    "model_id": {"const": "qwen3-0-6b-cuda-training"},
+                    "model_id": {"enum": sorted(allowed_model_ids(PROFILE_AARCH64))},
                     "workload": {"enum": ["lora", "qlora"]}, "batch_size": {"const": 2},
                     "context_length": {"const": 512},
                     "training": {"properties": {"lora_rank": {"const": 8}, "num_layers": {"const": 8},
                                                 "iters": {"const": 120}, "max_seq_length": {"const": 512}}},
                     "quantization": {"enum": ["bf16", "nf4"]}}}}}]},
         }},
+    })
+    schemas["Lease"]["allOf"].append({
+        "if": {"properties": {"runtime": {"type": "object", "properties": {
+            "profile_id": {"const": PROFILE_X86_64}}}}},
+        "then": {"properties": {"job": {"properties": {"configuration": {"properties": {
+            "model_id": {"enum": sorted(allowed_model_ids(PROFILE_X86_64))}}}}}}},
     })
     lease_fields = {"job": "Job", "lease_id": None, "expires_at": None, "runtime": "LeaseRuntime", "model": "LeaseModel"}
     schemas["Lease"]["oneOf"] = [

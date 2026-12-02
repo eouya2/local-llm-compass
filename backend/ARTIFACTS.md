@@ -33,7 +33,7 @@
 
 `AgentClient.upload_artifact`는 전역 1 MiB 업로드 한도를 늘리지 않는 별도 스트리밍 경로다. 파일을 `O_NOFOLLOW`로 열고 일반 파일·크기·SHA-256을 다시 확인한다. 64 KiB 블록으로 보내며 보낸 바이트를 다시 해시한다. 시간 제한은 요청 timeout과 512 KiB/s 최저 속도를 기준으로 한다. 재시도는 timeout·연결 끊김·503에서만 하며 같은 id·같은 바이트로 최대 3회다. 409·400·404는 재시도하지 않는다. 업로드가 실패하면 작업을 `failed`/`NOT_TESTED`/`ARTIFACT_UPLOAD_FAILED`로 보고하고 어댑터 메타데이터와 metrics를 제외한다. 401이면 세션을 끝내고 결과를 보내지 않는다.
 
-올리기 전에 학습 child가 어댑터 메타데이터에서 이 PC의 경로를 지운다(checksum은 그 뒤에 계산). PEFT(CUDA)는 `adapter_config.json`의 `base_model_name_or_path`를 고정 base repo(`Qwen/Qwen3-0.6B`)로 바꾸고, 경로만 담긴 자동 생성 `README.md`는 올리지 않는다. MLX는 `adapter_config.json`의 `model`·`data`·`adapter_path`를 base repo·dataset id·`.`로 바꾼다(어댑터를 불러올 때는 LoRA 설정만 읽는다). 다른 절대 경로가 남아 있으면 업로드하지 않고 `adapter_metadata_not_portable`로 실패한다. 이 변경 전 작업의 어댑터에는 학습 PC의 작업 폴더 경로(사용자 이름 포함)가 들어 있다.
+올리기 전에 학습 child가 어댑터 메타데이터에서 이 PC의 경로를 지운다(checksum은 그 뒤에 계산). PEFT(CUDA)는 `adapter_config.json`의 `base_model_name_or_path`와 `revision`에 **학습에 사용한 Qwen 저장소와 커밋**을 기록하고, 경로만 담긴 자동 생성 `README.md`는 올리지 않는다. MLX는 `adapter_config.json`의 `model`·`data`·`adapter_path`를 base repo·dataset id·`.`로 바꾼다(어댑터를 불러올 때는 LoRA 설정만 읽는다). 다른 절대 경로가 남아 있으면 업로드하지 않고 `adapter_metadata_not_portable`로 실패한다. 경로 제거 기능을 도입하기 전 작업의 어댑터에는 학습 PC의 작업 폴더 경로(사용자 이름 포함)가 들어 있다.
 
 ## 배포
 

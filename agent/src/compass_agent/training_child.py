@@ -46,6 +46,13 @@ def evaluation(evals, before, after):
                                  else "validation_prompt_responses")}
 
 
+def validate_base_precision(workload, config):
+    expected = {"lora": 8, "qlora": 4}.get(workload)
+    quantization = config.get("quantization")
+    if expected is None or not isinstance(quantization, dict) or quantization.get("bits") != expected:
+        raise ValueError("Training workload does not match base precision")
+
+
 def run(request):
     import mlx.core as mx
     import numpy as np
@@ -60,13 +67,9 @@ def run(request):
     mx.random.seed(request["seed"])
     if not mx.metal.is_available() or mx.default_device() != mx.gpu:
         raise RuntimeError("MLX GPU unavailable")
+    validate_base_precision(plan["workload"], json.loads((Path(request["model"]) / "config.json").read_text()))
     model, tokenizer = load(request["model"], tokenizer_config={"trust_remote_code": False},
                             trust_remote_code=False)
-    config = json.loads((Path(request["model"]) / "config.json").read_text())
-    bits = (config.get("quantization") or {}).get("bits")
-    if (plan["workload"] == "qlora" and bits != 4
-            or plan["workload"] == "lora" and bits not in (None, 8, 16)):
-        raise ValueError("Training workload does not match base precision")
     args = copy.deepcopy(CONFIG_DEFAULTS)
     args.update(model=request["model"], data=request["data"], train=True,
                 adapter_path=request["adapters"], seed=request["seed"],

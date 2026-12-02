@@ -197,9 +197,11 @@ def validate_cuda_training_request(spec):
     if spec["bundle_checksum"] != runtime_bundle_checksum(runtime):
         raise PlanError("runtime_bundle_mismatch")
     model, training = spec["model"], spec["training"]
-    if (model["name"] != "qwen3-0-6b-cuda-training"
-            or model["revision"] != "c1899de289a04d12100db370d81485cdf75e47ca"
-            or model["repo"] != "Qwen/Qwen3-0.6B"
+    table = load_json(CONTRACTS / "torch-model-manifests.json")
+    pinned = next((entry for entry in table["manifests"] if entry["model_id"] == model["name"]
+                   and entry["revision"] == model["revision"] and entry["repo"] == model["repo"]), None)
+    if (pinned is None or pinned["files"] != model["files"] or model["license"] != "Apache-2.0"
+            or architecture == "x86_64" and model["name"] != "qwen3-0-6b-cuda-training"
             or model_repo(model["source"], model["revision"]) != model["repo"]):
         raise PlanError("invalid_model_source")
     check_model_files(model["repo"], model["revision"], model["files"], model["size_bytes"], model["checksum"])

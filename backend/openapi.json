@@ -22604,7 +22604,12 @@
                               "const": "2.9.1+cu130"
                             },
                             "model_id": {
-                              "const": "qwen3-0-6b-cuda-training"
+                              "enum": [
+                                "qwen3-0-6b-cuda-training",
+                                "qwen3-1-7b-cuda-training",
+                                "qwen3-4b-cuda-training",
+                                "qwen3-8b-cuda-training"
+                              ]
                             },
                             "workload": {
                               "enum": [
@@ -22645,6 +22650,37 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runtime": {
+                  "type": "object",
+                  "properties": {
+                    "profile_id": {
+                      "const": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "job": {
+                  "properties": {
+                    "configuration": {
+                      "properties": {
+                        "model_id": {
+                          "enum": [
+                            "qwen3-0-6b-cuda-training"
+                          ]
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }

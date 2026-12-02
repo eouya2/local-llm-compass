@@ -222,13 +222,13 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const mlx = candidate.runtime.backend === 'mlx'
   const fullOffload = offload !== null && offload.offloaded === offload.total && /^\d+$/.test(offload.offloaded)
   return <section className="job-page">
-    <p className="page-description">{training ? '동의한 실측 지원 설정으로 학습합니다. 런타임·모델·체크섬 고정 데이터셋을 준비한 뒤 학습 전후 평가와 어댑터를 보고합니다.' : '동의한 설치 계획으로 이 PC에서 모델을 띄워 계속 대화합니다. 구동 확인은 답변 하나만 받고 끝납니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.'}</p>
+    <p className="page-description">{training ? '동의한 설정으로 학습합니다. 런타임·모델·체크섬 고정 데이터셋을 준비한 뒤 학습 전후 평가와 어댑터를 보고합니다.' : '동의한 설치 계획으로 이 PC에서 모델을 띄워 계속 대화합니다. 구동 확인은 답변 하나만 받고 끝납니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.'}</p>
 
     <section className="card">
       <h3>1. 실행 입력</h3>
       <div className="info-row"><span>실행 대상</span><strong>{candidate.configuration.model_id} · <RuntimeBadge runtime={candidate.runtime} /> {deviceLabel(candidate.runtime)}</strong></div>
       <div className="info-row"><span>동의</span><strong>{consent.status === 'active' ? '유효' : consent.status} · {formatTime(consent.expires_at)}까지</strong></div>
-      {training && <section aria-label="학습 실행 설정"><h4>실측 지원 학습 설정</h4><p>데이터셋: {recommendation.input.dataset?.dataset_id ?? '미선택'}</p>{trainingConfig ? <dl className="rec-values">{[['반복 수 (iterations)', trainingConfig.iters], ['LoRA rank (저랭크 크기)', trainingConfig.lora_rank], ['학습 레이어 수', trainingConfig.num_layers], ['배치 크기', candidate.configuration.batch_size], ['최대 시퀀스', trainingConfig.max_seq_length]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="notice">지원 확인된 학습 설정이 없어 실행할 수 없습니다.</p>}<p className="field-help">반복 수는 업데이트 횟수, rank는 학습 어댑터의 크기, 레이어 수는 학습 대상 범위입니다. 미측정 자원 조합을 만들지 않도록 변경할 수 없습니다. 샘플 평가는 학습 사실 암기 확인이며 일반 지능 향상을 보장하지 않습니다.</p></section>}
+      {training && <section aria-label="학습 실행 설정"><h4>학습 실행 설정</h4>{candidate.evidence?.memory_basis === 'fitted' && <p className="notice">추정 학습 설정입니다. 메모리는 예상치이며 속도·품질·학습 성공 여부는 확인되지 않았습니다.</p>}<p>데이터셋: {recommendation.input.dataset?.dataset_id ?? '미선택'}</p>{trainingConfig ? <dl className="rec-values">{[['반복 수 (iterations)', trainingConfig.iters], ['LoRA rank (저랭크 크기)', trainingConfig.lora_rank], ['학습 레이어 수', trainingConfig.num_layers], ['배치 크기', candidate.configuration.batch_size], ['최대 시퀀스', trainingConfig.max_seq_length]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="notice">지원 확인된 학습 설정이 없어 실행할 수 없습니다.</p>}<p className="field-help">반복 수는 업데이트 횟수, rank는 학습 어댑터의 크기, 레이어 수는 학습 대상 범위입니다. 동의한 계획과 일치하도록 변경할 수 없습니다. 샘플 평가는 학습 사실 암기 확인이며 일반 지능 향상을 보장하지 않습니다.</p></section>}
       {!training && <>
       <fieldset className="choice-group job-mode" disabled={active}><legend>실행 방식</legend>{modes.map(([value, title, description]) => <label className={`choice-card ${mode === value ? 'is-selected' : ''}`} key={value}>
         <input type="radio" name="job-mode" value={value} checked={mode === value} onChange={() => switchMode(value)} />

@@ -24,8 +24,12 @@ import time
 PROFILE_IDS = {"x86_64": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64",
                "aarch64": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-aarch64"}
 MACHINES = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
-MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
-MODEL_REPO = "Qwen/Qwen3-0.6B"  # The contract pins this repo with MODEL_REVISION.
+MODEL_REPOS = {entry["revision"]: entry["repo"] for entry in json.loads(
+    (Path(__file__).with_name("plan_contracts") / "torch-model-manifests.json").read_text(encoding="utf-8")
+)["manifests"]}
+# (decoder layers, hidden width) of the supported dense, unquantized Qwen3 configs.
+MODEL_SHAPES = {"Qwen/Qwen3-0.6B": (28, 1024), "Qwen/Qwen3-1.7B": (28, 2048),
+                "Qwen/Qwen3-4B": (36, 2560), "Qwen/Qwen3-8B": (36, 4096)}
 DATASET_REVISION = "8b8c774e0110466b88b4af04fe79f179c06ca612"
 VERSIONS = {"torch": "2.9.1+cu130", "transformers": "5.17.0", "peft": "0.21.2",
             "bitsandbytes": "0.50.2", "accelerate": "1.15.0", "safetensors": "0.8.0",
@@ -148,13 +152,24 @@ def verify_inputs(request):
             raise TrainingError("invalid_model_path")
         names.add(name)
         _check_pin(model / name, pin, "model_file_checksum_mismatch")
-    if not {"config.json", "tokenizer.json", "tokenizer_config.json", "model.safetensors"} <= names:
+    if not {"config.json", "tokenizer.json", "tokenizer_config.json"} <= names:
+        raise TrainingError("model_file_pins_missing")
+    weights = {name for name in names if name.endswith(".safetensors")}
+    if "model.safetensors.index.json" in names:
+        index = _json(model / "model.safetensors.index.json", "invalid_weight_index")
+        mapping = index.get("weight_map") if isinstance(index, dict) else None
+        if (not isinstance(mapping, dict) or not mapping or not all(isinstance(v, str) for v in mapping.values())
+                or set(mapping.values()) != weights or "model.safetensors" in weights):
+            raise TrainingError("invalid_weight_index")
+    elif weights != {"model.safetensors"}:
         raise TrainingError("model_file_pins_missing")
     if {path.name for path in model.iterdir()} != names:
         raise TrainingError("unpinned_model_files")
     config = _json(model / "config.json", "invalid_model_config")
     if (not isinstance(config, dict) or config.get("model_type") != "qwen3"
-            or config.get("num_hidden_layers") != 28 or config.get("hidden_size") != 1024):
+            or (config.get("num_hidden_layers"), config.get("hidden_size"))
+            != MODEL_SHAPES[MODEL_REPOS[request["model_revision"]]]
+            or config.get("torch_dtype") != "bfloat16"):
         raise TrainingError("unmeasured_model_architecture")
     if config.get("quantization_config"):
         raise TrainingError("base_snapshot_must_be_unquantized")
@@ -169,7 +184,9 @@ def validate(request):
             "model", "model_revision", "model_files", "data", "dataset_revision",
             "dataset_manifest_checksum", "training", "seed", "adapters", "result"}:
         raise TrainingError("invalid_training_request")
-    if request["model_revision"] != MODEL_REVISION or request["dataset_revision"] != DATASET_REVISION:
+    if (not isinstance(request["model_revision"], str) or request["model_revision"] not in MODEL_REPOS
+            or MODEL_REPOS[request["model_revision"]] not in MODEL_SHAPES
+            or request["dataset_revision"] != DATASET_REVISION):
         raise TrainingError("unmeasured_revision")
     if type(request["seed"]) is not int or request["seed"] != 1:
         raise TrainingError("invalid_seed")
@@ -259,7 +276,7 @@ def _absolute_paths(value):
     return isinstance(value, str) and (value.startswith(("/", "\\", "~")) or bool(re.match(r"[A-Za-z]:[\\/]", value)))
 
 
-def portable_adapter(directory):
+def portable_adapter(directory, revision):
     """PEFT records the staged base path (under this PC's home) in adapter_config.json and in an
     auto-generated model card. The uploaded adapter names the pinned base repo instead and carries no
     local path; the card holds nothing else and is dropped."""
@@ -274,7 +291,8 @@ def portable_adapter(directory):
     config = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
         raise TrainingError("invalid_adapter_artifact")
-    config["base_model_name_or_path"] = MODEL_REPO
+    config["base_model_name_or_path"] = MODEL_REPOS[revision]
+    config["revision"] = revision
     if _absolute_paths(config):
         raise TrainingError("adapter_metadata_not_portable")
     path.write_text(json.dumps(config, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -298,6 +316,8 @@ def _bnb_native_library(native):
 def _execute(request, plan, versions):
     machine = MACHINES.get(platform.machine().lower())
     if platform.system() != "Linux" or machine not in PROFILE_IDS:
+        raise TrainingError("unsupported_cuda_platform")
+    if machine != "aarch64" and MODEL_REPOS[request["model_revision"]] != "Qwen/Qwen3-0.6B":
         raise TrainingError("unsupported_cuda_platform")
     driver = driver_version()
     import torch
@@ -357,9 +377,11 @@ def _execute(request, plan, versions):
 
     model = base_model()
     base_bytes = int(model.get_memory_footprint())
+    layers = model.config.num_hidden_layers
+    adapted_layers = list(range(layers - plan["num_layers"], layers))
     model = get_peft_model(model, LoraConfig(r=plan["lora_rank"], lora_alpha=plan["lora_rank"] * 2,
         lora_dropout=0.0, bias="none", task_type="CAUSAL_LM", target_modules=["q_proj", "v_proj"],
-        layers_to_transform=list(range(28 - plan["num_layers"], 28))))
+        layers_to_transform=adapted_layers))
     model.config.use_cache = False
     data = Path(request["data"])
     train = dataset_texts(data / "train.jsonl", tokenizer)
@@ -437,7 +459,7 @@ def _execute(request, plan, versions):
     adapters = Path(request["adapters"])
     adapters.mkdir(mode=0o700, exist_ok=False)
     model.save_pretrained(adapters, safe_serialization=True, save_embedding_layers=False)
-    portable_adapter(adapters)
+    portable_adapter(adapters, request["model_revision"])
     artifacts = adapter_artifacts(adapters)
     del model
     gc.collect()
@@ -485,7 +507,7 @@ def _execute(request, plan, versions):
         "rss_scope": "process_high_water_mark", "operation_seconds": operation_seconds,
         "trainable_parameters": trainable_parameters, "learning_rate": LEARNING_RATE,
         "seed": 1, "lora_alpha": 2 * plan["lora_rank"], "lora_dropout": 0.0,
-        "target_modules": ["q_proj", "v_proj"], "layers_to_transform": list(range(28 - plan["num_layers"], 28)),
+        "target_modules": ["q_proj", "v_proj"], "layers_to_transform": adapted_layers,
         "max_new_tokens": 128, "do_sample": False, "enable_thinking": False,
         "training_losses": training_losses, "adapter_reload_exact_greedy_match": True,
         "adapter_reload_outputs": reloaded, "adapter_reload_token_ids": reloaded_tokens,

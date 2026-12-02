@@ -95,7 +95,7 @@ export default function Guide({ configuration, candidate, plan, report, failureC
       <Row label="실행 엔진">{configuration.backend} {configuration.backend_version}</Row>
       <Row label="모델">{configuration.model_id} <code>@{configuration.model_revision.slice(0, 12)}</code></Row>
       <Row label="작업 유형">{configuration.workload}</Row>
-      {training && <p className="notice">학습은 해당 환경의 승인된 실측 지원 설정과 데이터셋으로만 실행합니다. 아래 추론 검증 이력은 학습 지원 증거가 아닙니다. NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)뿐이며 Linux x86_64·WSL2 외장 GPU는 미검증입니다.</p>}
+      {training && <p className="notice">학습은 해당 환경의 승인된 설정과 데이터셋으로만 실행합니다. 아래 추론 검증 이력은 학습 지원 증거가 아닙니다. NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)뿐이며 Linux x86_64·WSL2 외장 GPU는 미검증입니다.</p>}
       <Row label="양자화">{configuration.quantization ?? '적용 안 함'}</Row>
       <Row label="문맥 길이">{configuration.context_length.toLocaleString('ko-KR')} 토큰</Row>
       <Row label="추측 디코딩">{draft ? `초안 모델 ${draft.id} · 한 번에 ${draft.tokens}개 토큰 제안` : '사용 안 함'}</Row>
@@ -113,7 +113,9 @@ export default function Guide({ configuration, candidate, plan, report, failureC
     <section className="guide-section" aria-labelledby="guide-combination">
       <h3 id="guide-combination">이 조합 안내</h3>
       <p className="field-help">작업 유형 {configuration.workload} · 실행 장치 {backend ? backendLabels[backend] : '확인되지 않음'}</p>
-      {contentKey && currentRevision(contentKey)
+      {training && candidate?.evidence?.memory_basis === 'fitted'
+        ? <p className="notice">추정 학습 설정입니다. 이 모델과 설정의 메모리는 추정치이며 학습 속도·품질·성공 여부는 확인되지 않았습니다.</p>
+        : contentKey && currentRevision(contentKey)
         ? <RevisionedContent key={contentKey} itemKey={contentKey} configuration={configuration}>{revision => <>
           <h4>{revision.body?.title}</h4>
           <p>{revision.body?.text}</p>
@@ -141,7 +143,7 @@ export default function Guide({ configuration, candidate, plan, report, failureC
         <dt>실행 엔진</dt>
         <dd>MLX는 Apple Silicon용 실행 엔진이며, llama.cpp는 GGUF 모델을 실행합니다. PyTorch 학습은 별도 고정 런타임과 지원 검사를 사용합니다. 이 설정은 <strong>{engine}</strong>{backend ? ` · ${backendLabels[backend]}` : ''}입니다. 설치되는 정확한 버전과 파일은 서버 설치 계획에서 확인합니다.</dd>
         <dt>실측과 추정</dt>
-        <dd>후보의 메모리·속도·품질 수치에는 근거가 붙습니다. <strong>실측</strong>은 우리 장비에서 그 모델 파일을 측정한 값이고, <strong>추정</strong>은 파라미터 수와 양자화로 계산한 값입니다. 실측 근거가 있어도 예상 메모리는 이 PC에서 잰 값이 아니라 그 근거로 계산한 예상치이며 실제 사용량과 다를 수 있습니다. 서버가 근거를 보내지 않은 수치는 실측으로 보지 않습니다. 문맥 16K·32K는 M5에서만 실측했고 다른 장비는 KV 크기로 외삽해 신뢰도가 낮음(low)입니다. 실행 후 결과 화면의 tok/s와 “이 PC 실측”은 이 PC에서 잰 <strong>실측</strong>입니다. 후보의 “실행 미검증”은 이 후보가 이 PC에서 아직 검증 실행되지 않았다는 뜻입니다.</dd>
+        <dd>후보의 메모리·속도·품질 수치에는 근거가 붙습니다. <strong>실측</strong>은 우리 장비에서 그 모델 파일을 측정한 값이고, <strong>추정</strong>은 모델 정보나 관련 실측값으로 계산한 값입니다. 실측 근거가 있어도 예상 메모리는 이 PC에서 잰 값이 아니라 그 근거로 계산한 예상치이며 실제 사용량과 다를 수 있습니다. 서버가 근거를 보내지 않은 수치는 실측으로 보지 않습니다. 문맥 16K·32K는 M5에서만 실측했고 다른 장비는 KV 크기로 외삽해 신뢰도가 낮음(low)입니다. 실행 후 결과 화면의 tok/s와 “이 PC 실측”은 이 PC에서 잰 <strong>실측</strong>입니다. 후보의 “실행 미검증”은 이 후보가 이 PC에서 아직 검증 실행되지 않았다는 뜻입니다.</dd>
       </dl>
     </section>
 
@@ -216,7 +218,7 @@ WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority qualit
       <h3 id="guide-verification">검증 여부</h3>
       {sectionMeta('verification')}
       <p className={verification?.status === 'verified' ? 'notice connected-notice' : 'notice'}>
-        이 설정의 실행 조합: <strong>{training ? '학습 지원은 추천·계획의 실측 gate로 확인 — 아래 표는 추론만 해당' : verification ? `${verification.platform} · ${verification.runtime} — ${verificationLabels[verification.status]}` : '검증 기록에 없는 조합 — 미검증'}</strong>
+        이 설정의 실행 조합: <strong>{training ? '학습 설정과 근거는 추천·계획에서 확인 — 아래 표는 추론만 해당' : verification ? `${verification.platform} · ${verification.runtime} — ${verificationLabels[verification.status]}` : '검증 기록에 없는 조합 — 미검증'}</strong>
         {verification && <><br />{verification.scope}</>}
       </p>
       <p className="field-help">아래는 개발팀 장비의 추론 검증 이력입니다. 학습 실측·승인을 뜻하지 않으며 다른 장비의 결과를 보장하지 않습니다. 감지·파일 검사만 한 조합은 미검증으로 표시합니다.</p>

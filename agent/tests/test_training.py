@@ -8,11 +8,20 @@ import pytest
 from compass_agent.connection import AgentClient
 from compass_agent.job_worker import JobRefused, JobSettings, authorize
 from compass_agent.training import DatasetDownloadFailed, download_dataset
+from compass_agent.training_child import validate_base_precision
 from test_job_worker import TABLE, lease_runtime, make_job, mlx_job, mlx_model
 
 MLX_PROFILE = next(profile for profile in TABLE if profile["runtime"]["backend"] == "mlx")
 PLATFORM = ("macos", "aarch64")
 SETTINGS = JobSettings(run_timeout_seconds=30, threads=2)
+
+
+@pytest.mark.parametrize("workload, bits", [("lora", 8), ("qlora", 4)])
+def test_product_training_requires_the_selected_mlx_base_precision(workload, bits):
+    validate_base_precision(workload, {"quantization": {"group_size": 64, "bits": bits}})
+    for config in ({}, {"quantization": {"bits": 16}}, {"quantization": {"bits": 12 - bits}}):
+        with pytest.raises(ValueError, match="base precision"):
+            validate_base_precision(workload, config)
 
 
 def pin(raw):

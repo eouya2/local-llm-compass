@@ -23,6 +23,7 @@ from model_manifests import dispatchable, draft_problem
 import models as m
 from recommendation_adapter import RUNNER_BACKENDS, SPECULATIVE_RUNTIMES, select
 from runtime_profiles import engine, select_runtimes
+import training_estimates
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 REVISION = TypeAdapter(m.Revision)
@@ -157,9 +158,13 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                       or training["num_layers"] != 8 or choice["batch_size"] != 2
                       or record["quantization"] != ("8bit" if value["workload"] == "lora" else "4bit")):
                     raise ValueError
-                # A training budget is this dataset's own measurement, or on MLX the sample's for an upload.
                 basis = (sources.get(choice["candidate_id"]) or {}).get("memory_basis")
-                if basis not in (None, "measured") and (
+                if basis == "fitted":
+                    if (not training_estimates.compatible(record, runtime, choice["workload"])
+                            or choice["confidence"] != "low" or choice["context_tokens"] != 512
+                            or training["max_seq_length"] != 512 or training["iters"] != 120):
+                        raise ValueError
+                elif basis not in (None, "measured") and (
                         basis != "borrowed" or runtime["name"] != "mlx-lm"
                         or value.get("recipe_dataset_revision") is None):
                     raise ValueError
@@ -306,9 +311,9 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
                                    "detail": details[0] if details else reason})
         if not candidates and not exclusions:
             exclusions.append({"reason": "training_not_measured", "backend": None,
-                               "detail": "이 플랫폼·런타임에 검증된 학습 실측 후보가 없습니다. 학습 불가능 판정은 아닙니다."})
+                               "detail": "이 플랫폼·런타임에 적용 가능한 실측 또는 추정 학습 설정이 없습니다."})
         if any((candidate["evidence"] or {}).get("memory_basis") == "borrowed" for candidate in candidates):
-            notices.append("학습 후보의 메모리·시간 근거는 기본 예제 데이터셋으로 실측한 값입니다. "
+            notices.append("‘차용’ 후보의 메모리·시간 근거는 기본 예제 데이터셋으로 실측한 값입니다. "
                            "올린 데이터로 측정한 값이 아니므로 실제 사용량과 시간은 다를 수 있습니다.")
     identifier = "rec_" + uuid4().hex
     response = m.Recommendation.model_validate({
