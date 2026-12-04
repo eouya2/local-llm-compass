@@ -85,7 +85,7 @@ BE-03 catalog에는 기존 idempotency_records를 사용하는 transaction·실�
 ## 첫 학습 데이터
 
 dataset_id/revision/format/checksum/license/source/split 모두 필수. revision은 40/64자리 소문자 hex 고정 식별자 제안이다.
-`format=jsonl-text-v1`은 `TrainingRow`의 `{"text":"..."}` 행만, `format=jsonl-chat-v1`은 `ChatTrainingRow`의 `{"messages":[{"role":"user","content":"..."},{"role":"assistant","content":"..."}]}` 행만 허용한다. 두 형식은 별개이며 서로의 별칭이 아니다. chat은 system/user/assistant role과 비어 있지 않은 content를 사용하며 user·assistant를 포함하고 assistant 답변으로 끝나야 한다. DATASET_DIR 파일은 선언된 형식으로 각 JSONL 행을 검증한 뒤 제공한다. 메타데이터 등록 API는 원문을 받지 않는다.
+`format=jsonl-text-v1`은 `TrainingRow`의 `{"text":"..."}` 행만, `format=jsonl-chat-v1`은 `ChatTrainingRow`의 `{"messages":[{"role":"user","content":"..."},{"role":"assistant","content":"..."}]}` 행만 허용한다. 두 형식은 별개이며 서로의 별칭이 아니다. chat은 system/user/assistant role과 비어 있지 않은 content를 사용하며 user·assistant를 포함하고 assistant 답변으로 끝나야 한다. DATASET_DIR 파일은 선언된 형식으로 각 JSONL 행을 검증한 뒤 제공한다. 메타데이터 등록 API(`POST /datasets`)는 원문을 받지 않는다. 원문은 `POST /datasets/upload`만 받으며, 소유자 전용 비공개 `jsonl-chat-v1` revision으로 저장한다.
 checksum은 원본 파일 bytes SHA-256. dataset_id+revision은 immutable하며 다른 metadata로 덮어쓰기 시 409.
 학습 job은 Dataset 전체 snapshot 필수, inference에는 dataset 금지다. 생성 시 전체 파일 checksum·size 및 원본 manifest bytes digest를 `dataset_manifest`에 고정한다. runner는 같은 소유자·host·runner의 활성 training lease로만 파일을 받으며, 실제 응답 바이트와 lease의 integrity metadata를 다시 대조한다.
 추천에 dataset이 없으면 needs_information이며 ready 학습 추천에는 immutable dataset metadata가 필수다. 실측 option은 요청 dataset revision과 같아야 한다. 다른 dataset이면 새 추천·계획·동의가 필요하다. 성공 학습 결과에는 구조화된 전후 비교 `training_metrics`가 필수이고 추론 결과에는 금지한다. 자세한 wire와 결과 해석은 TRAINING.ko.md를 참고한다.

@@ -11,13 +11,15 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(
 it('keeps the nine-step journey and opens guide and owner history independently without creating work', async () => {
   const mock = mockApi([
     { method: 'GET', path: '/api/v1/hosts', reply: { body: [onlineHost] } },
+    { method: 'GET', path: '/api/v1/guidebook', reply: { body: { schema_version: 'guidebook-v1', title: '사용 안내서', chapters: [] } } },
     { method: 'GET', path: '/api/v1/jobs?limit=100', reply: { body: [] } },
   ])
   render(<App />)
   expect(within(screen.getByRole('navigation', { name: '진행 단계' })).getAllByRole('listitem')).toHaveLength(9)
   const menu = screen.getByRole('navigation', { name: '주 메뉴' })
-  fireEvent.click(within(menu).getByRole('button', { name: '가이드' }))
-  await screen.findByRole('region', { name: '학습과 검증 경계' })
+  fireEvent.click(within(menu).getByRole('button', { name: '한국어 가이드북' }))
+  await screen.findByRole('searchbox', { name: '제목·본문 검색' })
+  expect(new URLSearchParams(window.location.search).get('view')).toBe('guide')
   fireEvent.click(within(menu).getByRole('button', { name: '작업 이력' }))
   await screen.findByRole('region', { name: '작업 목록' })
   expect(mock.calls.filter(call => call.method === 'POST')).toHaveLength(0)

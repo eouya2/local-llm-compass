@@ -1,0 +1,16 @@
+{
+  "image": "vllm/vllm-openai@sha256:df2607b26bdda2875de4832f4d08da0055b4b6e3570347f3a849bcc652771dd6",
+  "platform": "linux/amd64",
+  "image_bytes": 11465533671,
+  "engine_version": "0.10.2",
+  "cuda_version": "12.8.1",
+  "min_driver_linux": "570.124.06",
+  "min_driver_wsl": "572.61",
+  "min_compute_capability": "8.0",
+  "sources": [
+    "https://hub.docker.com/v2/repositories/vllm/vllm-openai/tags/v0.10.2",
+    "https://github.com/vllm-project/vllm/blob/v0.10.2/docker/Dockerfile",
+    "https://docs.nvidia.com/cuda/archive/12.8.1/cuda-toolkit-release-notes/index.html",
+    "https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/platforms/cuda.py"
+  ]
+}

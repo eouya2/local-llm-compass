@@ -5762,6 +5762,307 @@
         "x-required-permissions": []
       }
     },
+    "/api/v1/hosts/{host_id}/card-routes/vllm": {
+      "post": {
+        "operationId": "post_hosts_host_id_card-routes_vllm",
+        "summary": "/hosts/{host_id}/card-routes/vllm",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "owner_references",
+        "description": "Read-only plan for the latest owned observed report and an exact public model revision. No runner lease, execution, image or weight download. Only the installed local owner client can separately consent to staging and launching the managed container.",
+        "responses": {
+          "200": {
+            "description": "Read-only response; no recommendation snapshot, job, consent or download is created",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmCardPlan"
+                },
+                "example": {
+                  "report_id": "example_report",
+                  "host_id": "example_host",
+                  "repo": "Qwen/Qwen3-0.6B",
+                  "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+                  "context_length": 2048,
+                  "device_id": "gpu-1",
+                  "gpu_name": "NVIDIA GeForce RTX 4090",
+                  "driver_version": "570.124.06",
+                  "compute_capability": "8.9",
+                  "vram_total_bytes": 25769803776,
+                  "available_vram_bytes": 23622320128,
+                  "vram_budget_bytes": 20615843020,
+                  "gpu_memory_utilization_percent": 80,
+                  "estimated_vram_bytes": 3885665000,
+                  "precision": "bfloat16",
+                  "image": "vllm/vllm-openai@sha256:df2607b26bdda2875de4832f4d08da0055b4b6e3570347f3a849bcc652771dd6",
+                  "image_bytes": 11465533671,
+                  "engine_version": "0.10.2",
+                  "model_bytes": 1514733679,
+                  "files": [
+                    {
+                      "path": "config.json",
+                      "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/config.json",
+                      "checksum": "sha256:660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+                      "size_bytes": 726
+                    },
+                    {
+                      "path": "generation_config.json",
+                      "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/generation_config.json",
+                      "checksum": "sha256:2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+                      "size_bytes": 239
+                    },
+                    {
+                      "path": "model.safetensors",
+                      "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/model.safetensors",
+                      "checksum": "sha256:f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+                      "size_bytes": 1503300328
+                    },
+                    {
+                      "path": "tokenizer.json",
+                      "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer.json",
+                      "checksum": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+                      "size_bytes": 11422654
+                    },
+                    {
+                      "path": "tokenizer_config.json",
+                      "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer_config.json",
+                      "checksum": "sha256:d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+                      "size_bytes": 9732
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported model architecture, precision or incomplete snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "host_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VllmCardRequest"
+              },
+              "example": {
+                "report_id": "example_report",
+                "repo": "Qwen/Qwen3-0.6B",
+                "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+                "context_length": 2048
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/guidebook": {
       "get": {
         "operationId": "get_guidebook",
@@ -7986,6 +8287,260 @@
                 "license": "CC0-1.0",
                 "source": "https://example.com/synthetic-contract-fixture",
                 "split": "train"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/upload": {
+      "post": {
+        "operationId": "post_datasets_upload",
+        "summary": "/datasets/upload",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "user"
+        ],
+        "x-ownership": "server_owner",
+        "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
+        "responses": {
+          "201": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetUploaded"
+                },
+                "example": {
+                  "dataset": {
+                    "dataset_id": "own-example-support-answers-0f1e2d3c",
+                    "revision": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+                    "format": "jsonl-chat-v1",
+                    "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+                    "license": "LicenseRef-owner-upload",
+                    "source": "https://compass.invalid/owner-upload/own-example-support-answers-0f1e2d3c",
+                    "split": "train",
+                    "active": true
+                  },
+                  "rows": {
+                    "train": 6,
+                    "valid": 2,
+                    "test": 2
+                  },
+                  "eval_items": 2
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "x-required-permissions": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetUpload"
+              },
+              "example": {
+                "name": "Example support answers",
+                "content": "{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 1\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 1\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 2\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 2\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 3\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 3\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 4\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 4\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 5\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 5\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 6\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 6\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 7\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 7\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 8\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 8\"}]}\n"
               }
             }
           }
@@ -12999,8 +13554,8 @@
                   "$ref": "#/components/schemas/EvidenceBundle"
                 },
                 "example": {
-                  "schema_version": "evidence-bundle-v2",
-                  "checksum": "sha256:6d5bf3a20d927a17e6b5f752b38e35d13d5c19f751f6d41f3beac9d957f370d9",
+                  "schema_version": "evidence-bundle-v3",
+                  "checksum": "sha256:4dc11441733be1d02c7d8596891bc0edf9b76b1fa20c336ec8fba4f2be00ddaa",
                   "manifest": {
                     "job": {
                       "id": "job-1",
@@ -13084,16 +13639,6 @@
                       "keyword_hits_after": 1,
                       "eval_items": 1,
                       "adapter_bytes": 10,
-                      "eval_results": [
-                        {
-                          "prompt": "Synthetic fixture question",
-                          "expected_keywords": [
-                            "answer"
-                          ],
-                          "before": "unknown",
-                          "after": "answer"
-                        }
-                      ],
                       "evaluation_scope": "training_facts_memorization"
                     },
                     "performance": null,
@@ -13217,7 +13762,7 @@
                       "notes": [
                         "CLI는 추천 후보 중 같은 model·runtime backend의 첫 후보를 고르므로 실행 전 계획의 pin을 compare 필드와 대조하세요.",
                         "측정값(학습 시간·손실·tok/s)은 기기 상태에 따라 달라지며 동일성을 보장하지 않습니다.",
-                        "평가는 학습 사실 암기 평가이며 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다."
+                        "평가 문항의 결과는 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다."
                       ]
                     }
                   }
@@ -15269,6 +15814,254 @@
           {
             "name": "artifact_id",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/api/v1/jobs/{job_id}/adapter/files/{name}": {
+      "get": {
+        "operationId": "get_jobs_job_id_adapter_files_name",
+        "summary": "/jobs/{job_id}/adapter/files/{name}",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-roles": [
+          "agent",
+          "worker"
+        ],
+        "x-ownership": "assigned_runner",
+        "description": "One of the two adapter files Lease.adapter pins (adapter_config.json, adapters.safetensors), re-hashed before streaming; active assigned runner lease on the chat job whose input names adapter_job_id required. 409 ARTIFACT_UNAVAILABLE when the stored file is missing or changed.",
+        "responses": {
+          "200": {
+            "description": "Persisted response after trusted identity verification",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Checksum": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_REQUEST",
+                  "message": "INVALID_REQUEST",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "UNAUTHENTICATED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FORBIDDEN",
+                  "message": "FORBIDDEN",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "NOT_FOUND",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "CONFLICT",
+                  "message": "CONFLICT",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "NOT_IMPLEMENTED",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "NOT_IMPLEMENTED",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "UNAVAILABLE",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "UNAVAILABLE",
+                  "message": "UNAVAILABLE",
+                  "request_id": "00000000-0000-4000-8000-000000000001",
+                  "details": []
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
+            }
+          },
+          {
+            "name": "lease_id",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string",
@@ -17367,7 +18160,7 @@
               }
             ],
             "default": null,
-            "description": "Memory provenance: measured at this context on this machine class, extrapolated from a smaller measured context, borrowed from another machine class, or fitted; null on recommendations stored before it was recorded",
+            "description": "Memory provenance: measured at this context on this machine class, extrapolated from a smaller measured context, borrowed from another machine class or, for a training candidate on an owner-uploaded dataset, from the same recipe's run on the bundled sample dataset (memory and time were not measured on the uploaded file), or fitted; null on recommendations stored before it was recorded",
             "title": "Memory Basis"
           },
           "speed": {
@@ -17433,6 +18226,19 @@
             ],
             "default": null,
             "title": "Repo"
+          },
+          "artifact_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Registered source URL of the exact artifact, including curated files and snapshots",
+            "title": "Artifact Source"
           },
           "parameters": {
             "anyOf": [
@@ -17840,6 +18646,20 @@
             "minimum": 0,
             "title": "Generated Tokens",
             "type": "integer"
+          },
+          "first_content_ms": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Agent-observed milliseconds from the local generation request to the first nonempty streamed text chunk; absent for non-streaming engines.",
+            "title": "First Content Ms"
           }
         },
         "required": [
@@ -18561,6 +19381,109 @@
             "source": "https://example.com/synthetic-contract-fixture",
             "split": "train",
             "active": true
+          }
+        ]
+      },
+      "DatasetUpload": {
+        "additionalProperties": false,
+        "description": "The owner's own chat JSONL. The server validates every row as `jsonl-chat-v1`, holds out the last\nmax(2, min(64, rows // 10)) rows for validation and pins the result as a private, immutable revision.",
+        "properties": {
+          "name": {
+            "description": "Label, 1 to 64 characters after trimming (422 otherwise)",
+            "title": "Name",
+            "type": "string"
+          },
+          "content": {
+            "description": "UTF-8 JSONL, one {\"messages\":[...]} chat row per line, at least 8 rows",
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "content"
+        ],
+        "title": "DatasetUpload",
+        "type": "object",
+        "examples": [
+          {
+            "name": "Example support answers",
+            "content": "{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 1\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 1\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 2\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 2\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 3\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 3\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 4\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 4\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 5\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 5\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 6\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 6\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 7\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 7\"}]}\n{\"messages\":[{\"role\":\"user\",\"content\":\"Synthetic question 8\"},{\"role\":\"assistant\",\"content\":\"Synthetic answer 8\"}]}\n"
+          }
+        ]
+      },
+      "DatasetUploadRows": {
+        "additionalProperties": false,
+        "properties": {
+          "train": {
+            "exclusiveMinimum": 0,
+            "title": "Train",
+            "type": "integer"
+          },
+          "valid": {
+            "maximum": 64,
+            "minimum": 2,
+            "title": "Valid",
+            "type": "integer"
+          },
+          "test": {
+            "description": "test.jsonl holds the same rows as valid.jsonl",
+            "maximum": 64,
+            "minimum": 2,
+            "title": "Test",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "train",
+          "valid",
+          "test"
+        ],
+        "title": "DatasetUploadRows",
+        "type": "object"
+      },
+      "DatasetUploaded": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "$ref": "#/components/schemas/DatasetRecord"
+          },
+          "rows": {
+            "$ref": "#/components/schemas/DatasetUploadRows"
+          },
+          "eval_items": {
+            "description": "Validation prompts answered before and after training; they carry no expected keywords",
+            "exclusiveMinimum": 0,
+            "maximum": 8,
+            "title": "Eval Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "rows",
+          "eval_items"
+        ],
+        "title": "DatasetUploaded",
+        "type": "object",
+        "examples": [
+          {
+            "dataset": {
+              "dataset_id": "own-example-support-answers-0f1e2d3c",
+              "revision": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+              "format": "jsonl-chat-v1",
+              "checksum": "sha256:c6328894a48fad413c0cb88cb38dad4b6e2cab15b0ab5f6dc5914cb262b7627e",
+              "license": "LicenseRef-owner-upload",
+              "source": "https://compass.invalid/owner-upload/own-example-support-answers-0f1e2d3c",
+              "split": "train",
+              "active": true
+            },
+            "rows": {
+              "train": 6,
+              "valid": 2,
+              "test": 2
+            },
+            "eval_items": 2
           }
         ]
       },
@@ -19454,7 +20377,7 @@
         "additionalProperties": false,
         "properties": {
           "schema_version": {
-            "const": "evidence-bundle-v2",
+            "const": "evidence-bundle-v3",
             "title": "Schema Version",
             "type": "string"
           },
@@ -19476,8 +20399,8 @@
         "type": "object",
         "examples": [
           {
-            "schema_version": "evidence-bundle-v2",
-            "checksum": "sha256:6d5bf3a20d927a17e6b5f752b38e35d13d5c19f751f6d41f3beac9d957f370d9",
+            "schema_version": "evidence-bundle-v3",
+            "checksum": "sha256:4dc11441733be1d02c7d8596891bc0edf9b76b1fa20c336ec8fba4f2be00ddaa",
             "manifest": {
               "job": {
                 "id": "job-1",
@@ -19561,16 +20484,6 @@
                 "keyword_hits_after": 1,
                 "eval_items": 1,
                 "adapter_bytes": 10,
-                "eval_results": [
-                  {
-                    "prompt": "Synthetic fixture question",
-                    "expected_keywords": [
-                      "answer"
-                    ],
-                    "before": "unknown",
-                    "after": "answer"
-                  }
-                ],
                 "evaluation_scope": "training_facts_memorization"
               },
               "performance": null,
@@ -19694,7 +20607,7 @@
                 "notes": [
                   "CLI는 추천 후보 중 같은 model·runtime backend의 첫 후보를 고르므로 실행 전 계획의 pin을 compare 필드와 대조하세요.",
                   "측정값(학습 시간·손실·tok/s)은 기기 상태에 따라 달라지며 동일성을 보장하지 않습니다.",
-                  "평가는 학습 사실 암기 평가이며 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다."
+                  "평가 문항의 결과는 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다."
                 ]
               }
             }
@@ -19966,7 +20879,7 @@
           "training_metrics": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TrainingMetrics"
+                "$ref": "#/components/schemas/TrainingMetricsSummary"
               },
               {
                 "type": "null"
@@ -20584,6 +21497,20 @@
             "default": true,
             "title": "Live Search",
             "type": "boolean"
+          },
+          "card_repo": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit live discovery to a named model card instead of sampling popular repositories. This is a search hint, not evidence of artifact lineage.",
+            "title": "Card Repo"
           },
           "dataset": {
             "anyOf": [
@@ -21355,6 +22282,20 @@
             "minimum": 60,
             "title": "Idle Timeout Seconds",
             "type": "integer"
+          },
+          "adapter_job_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Chat on MLX only: the owner's finished MLX LoRA/QLoRA job on this host and model snapshot whose stored adapter the runner loads; absent on the wire without one",
+            "title": "Adapter Job Id"
           }
         },
         "required": [
@@ -21550,6 +22491,18 @@
             ],
             "default": null,
             "description": "Required only for training; exact integrity metadata pinned at job creation"
+          },
+          "adapter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaseAdapter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only for an MLX chat job whose input names adapter_job_id; fetched through GET /jobs/{job_id}/adapter/files/{name}; renewals return the same value"
           }
         },
         "required": [
@@ -21651,7 +22604,12 @@
                               "const": "2.9.1+cu130"
                             },
                             "model_id": {
-                              "const": "qwen3-0-6b-cuda-training"
+                              "enum": [
+                                "qwen3-0-6b-cuda-training",
+                                "qwen3-1-7b-cuda-training",
+                                "qwen3-4b-cuda-training",
+                                "qwen3-8b-cuda-training"
+                              ]
                             },
                             "workload": {
                               "enum": [
@@ -21692,6 +22650,37 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runtime": {
+                  "type": "object",
+                  "properties": {
+                    "profile_id": {
+                      "const": "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "job": {
+                  "properties": {
+                    "configuration": {
+                      "properties": {
+                        "model_id": {
+                          "enum": [
+                            "qwen3-0-6b-cuda-training"
+                          ]
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -21832,6 +22821,64 @@
             "device": "CUDA0"
           }
         ]
+      },
+      "LeaseAdapter": {
+        "additionalProperties": false,
+        "description": "The stored MLX adapter of the training job a chat input names, pinned byte for byte.",
+        "properties": {
+          "job_id": {
+            "description": "The training job; equals the chat job's input.adapter_job_id",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/LeaseAdapterFile"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "job_id",
+          "files"
+        ],
+        "title": "LeaseAdapter",
+        "type": "object"
+      },
+      "LeaseAdapterFile": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "enum": [
+              "adapter_config.json",
+              "adapters.safetensors"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "size_bytes": {
+            "exclusiveMinimum": 0,
+            "maximum": 536870912,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "checksum",
+          "size_bytes"
+        ],
+        "title": "LeaseAdapterFile",
+        "type": "object"
       },
       "LeaseExtraArtifact": {
         "additionalProperties": false,
@@ -23716,6 +24763,20 @@
             "title": "Live Search",
             "type": "boolean"
           },
+          "card_repo": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit live discovery to a named model card instead of sampling popular repositories. This is a search hint, not evidence of artifact lineage.",
+            "title": "Card Repo"
+          },
           "dataset": {
             "anyOf": [
               {
@@ -25256,6 +26317,32 @@
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
             "title": "Candidate Id",
             "type": "string"
+          },
+          "speculative": {
+            "default": "default",
+            "description": "Inference tuning on this host. default: the draft the recommendation granted, if any. off: plan without it. probe: also grant the smallest paired draft that fits the memory budget to a candidate the evidence left without one (409 when none does)",
+            "enum": [
+              "default",
+              "off",
+              "probe"
+            ],
+            "title": "Speculative",
+            "type": "string"
+          },
+          "draft_tokens": {
+            "anyOf": [
+              {
+                "maximum": 8,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Draft tokens per verification step for the planned draft instead of the granted or probe default (409 when the plan has no draft)",
+            "title": "Draft Tokens"
           }
         },
         "required": [
@@ -25569,6 +26656,7 @@
             "type": "string"
           },
           "expected_keywords": {
+            "description": "Empty for a validation prompt of an owner-uploaded dataset, which has no keyword check",
             "items": {
               "maxLength": 4096,
               "minLength": 1,
@@ -25576,7 +26664,6 @@
               "type": "string"
             },
             "maxItems": 64,
-            "minItems": 1,
             "title": "Expected Keywords",
             "type": "array"
           },
@@ -25685,11 +26772,13 @@
             "type": "number"
           },
           "keyword_hits_before": {
+            "description": "Counted over prompts that have expected keywords",
             "minimum": 0,
             "title": "Keyword Hits Before",
             "type": "integer"
           },
           "keyword_hits_after": {
+            "description": "Counted over prompts that have expected keywords",
             "minimum": 0,
             "title": "Keyword Hits After",
             "type": "integer"
@@ -25706,6 +26795,15 @@
             "title": "Adapter Bytes",
             "type": "integer"
           },
+          "evaluation_scope": {
+            "description": "validation_prompt_responses: no prompt has expected keywords, so only the before/after answers and validation loss compare (owner-uploaded dataset)",
+            "enum": [
+              "training_facts_memorization",
+              "validation_prompt_responses"
+            ],
+            "title": "Evaluation Scope",
+            "type": "string"
+          },
           "eval_results": {
             "items": {
               "$ref": "#/components/schemas/TrainingEvalResult"
@@ -25714,11 +26812,6 @@
             "minItems": 1,
             "title": "Eval Results",
             "type": "array"
-          },
-          "evaluation_scope": {
-            "const": "training_facts_memorization",
-            "title": "Evaluation Scope",
-            "type": "string"
           }
         },
         "required": [
@@ -25738,8 +26831,8 @@
           "keyword_hits_after",
           "eval_items",
           "adapter_bytes",
-          "eval_results",
-          "evaluation_scope"
+          "evaluation_scope",
+          "eval_results"
         ],
         "title": "TrainingMetrics",
         "type": "object",
@@ -25774,6 +26867,137 @@
             "evaluation_scope": "training_facts_memorization"
           }
         ]
+      },
+      "TrainingMetricsSummary": {
+        "additionalProperties": false,
+        "description": "Shareable training measurements; per-example content belongs only in the job result.",
+        "properties": {
+          "workload": {
+            "enum": [
+              "lora",
+              "qlora"
+            ],
+            "title": "Workload",
+            "type": "string"
+          },
+          "iters": {
+            "exclusiveMinimum": 0,
+            "maximum": 10000,
+            "title": "Iters",
+            "type": "integer"
+          },
+          "lora_rank": {
+            "exclusiveMinimum": 0,
+            "maximum": 256,
+            "title": "Lora Rank",
+            "type": "integer"
+          },
+          "num_layers": {
+            "exclusiveMinimum": 0,
+            "maximum": 256,
+            "title": "Num Layers",
+            "type": "integer"
+          },
+          "batch_size": {
+            "exclusiveMinimum": 0,
+            "maximum": 512,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "max_seq_length": {
+            "exclusiveMinimum": 0,
+            "maximum": 32768,
+            "title": "Max Seq Length",
+            "type": "integer"
+          },
+          "seconds": {
+            "exclusiveMinimum": 0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "seconds_per_iter": {
+            "exclusiveMinimum": 0,
+            "title": "Seconds Per Iter",
+            "type": "number"
+          },
+          "peak_memory_bytes": {
+            "description": "Peak MLX allocation or CUDA PyTorch allocator reservation, not full-device VRAM usage",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Peak Memory Bytes",
+            "type": "integer"
+          },
+          "peak_rss_bytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Peak Rss Bytes",
+            "type": "integer"
+          },
+          "validation_loss_before": {
+            "minimum": 0,
+            "title": "Validation Loss Before",
+            "type": "number"
+          },
+          "validation_loss_after": {
+            "minimum": 0,
+            "title": "Validation Loss After",
+            "type": "number"
+          },
+          "keyword_hits_before": {
+            "description": "Counted over prompts that have expected keywords",
+            "minimum": 0,
+            "title": "Keyword Hits Before",
+            "type": "integer"
+          },
+          "keyword_hits_after": {
+            "description": "Counted over prompts that have expected keywords",
+            "minimum": 0,
+            "title": "Keyword Hits After",
+            "type": "integer"
+          },
+          "eval_items": {
+            "exclusiveMinimum": 0,
+            "maximum": 1000,
+            "title": "Eval Items",
+            "type": "integer"
+          },
+          "adapter_bytes": {
+            "exclusiveMinimum": 0,
+            "maximum": 9223372036854775807,
+            "title": "Adapter Bytes",
+            "type": "integer"
+          },
+          "evaluation_scope": {
+            "description": "validation_prompt_responses: no prompt has expected keywords, so only the before/after answers and validation loss compare (owner-uploaded dataset)",
+            "enum": [
+              "training_facts_memorization",
+              "validation_prompt_responses"
+            ],
+            "title": "Evaluation Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workload",
+          "iters",
+          "lora_rank",
+          "num_layers",
+          "batch_size",
+          "max_seq_length",
+          "seconds",
+          "seconds_per_iter",
+          "peak_memory_bytes",
+          "peak_rss_bytes",
+          "validation_loss_before",
+          "validation_loss_after",
+          "keyword_hits_before",
+          "keyword_hits_after",
+          "eval_items",
+          "adapter_bytes",
+          "evaluation_scope"
+        ],
+        "title": "TrainingMetricsSummary",
+        "type": "object"
       },
       "TrainingRow": {
         "additionalProperties": false,
@@ -25865,6 +27089,248 @@
         "examples": [
           {
             "user_id": "user-1"
+          }
+        ]
+      },
+      "VllmCardPlan": {
+        "additionalProperties": false,
+        "description": "Read-only preview for a local owner trial, not a runner job or installation grant.",
+        "properties": {
+          "report_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Report Id",
+            "type": "string"
+          },
+          "repo": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+            "title": "Repo",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "context_length": {
+            "maximum": 8192,
+            "minimum": 512,
+            "title": "Context Length",
+            "type": "integer"
+          },
+          "host_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Host Id",
+            "type": "string"
+          },
+          "device_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "driver_version": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Driver Version",
+            "type": "string"
+          },
+          "compute_capability": {
+            "pattern": "^[1-9][0-9]?\\.[0-9]$",
+            "title": "Compute Capability",
+            "type": "string"
+          },
+          "vram_total_bytes": {
+            "minimum": 0,
+            "title": "Vram Total Bytes",
+            "type": "integer"
+          },
+          "gpu_memory_utilization_percent": {
+            "maximum": 80,
+            "minimum": 1,
+            "title": "Gpu Memory Utilization Percent",
+            "type": "integer"
+          },
+          "gpu_name": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Gpu Name",
+            "type": "string"
+          },
+          "precision": {
+            "enum": [
+              "float16",
+              "bfloat16"
+            ],
+            "title": "Precision",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/LeaseModelFile"
+            },
+            "maxItems": 69,
+            "minItems": 4,
+            "title": "Files",
+            "type": "array"
+          },
+          "model_bytes": {
+            "minimum": 0,
+            "title": "Model Bytes",
+            "type": "integer"
+          },
+          "estimated_vram_bytes": {
+            "minimum": 0,
+            "title": "Estimated Vram Bytes",
+            "type": "integer"
+          },
+          "available_vram_bytes": {
+            "minimum": 0,
+            "title": "Available Vram Bytes",
+            "type": "integer"
+          },
+          "vram_budget_bytes": {
+            "minimum": 0,
+            "title": "Vram Budget Bytes",
+            "type": "integer"
+          },
+          "image": {
+            "pattern": "^vllm/vllm-openai@sha256:[0-9a-f]{64}$",
+            "title": "Image",
+            "type": "string"
+          },
+          "image_bytes": {
+            "minimum": 0,
+            "title": "Image Bytes",
+            "type": "integer"
+          },
+          "engine_version": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Engine Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "report_id",
+          "repo",
+          "revision",
+          "context_length",
+          "host_id",
+          "device_id",
+          "driver_version",
+          "compute_capability",
+          "vram_total_bytes",
+          "gpu_memory_utilization_percent",
+          "gpu_name",
+          "precision",
+          "files",
+          "model_bytes",
+          "estimated_vram_bytes",
+          "available_vram_bytes",
+          "vram_budget_bytes",
+          "image",
+          "image_bytes",
+          "engine_version"
+        ],
+        "title": "VllmCardPlan",
+        "type": "object",
+        "examples": [
+          {
+            "report_id": "example_report",
+            "host_id": "example_host",
+            "repo": "Qwen/Qwen3-0.6B",
+            "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+            "context_length": 2048,
+            "device_id": "gpu-1",
+            "gpu_name": "NVIDIA GeForce RTX 4090",
+            "driver_version": "570.124.06",
+            "compute_capability": "8.9",
+            "vram_total_bytes": 25769803776,
+            "available_vram_bytes": 23622320128,
+            "vram_budget_bytes": 20615843020,
+            "gpu_memory_utilization_percent": 80,
+            "estimated_vram_bytes": 3885665000,
+            "precision": "bfloat16",
+            "image": "vllm/vllm-openai@sha256:df2607b26bdda2875de4832f4d08da0055b4b6e3570347f3a849bcc652771dd6",
+            "image_bytes": 11465533671,
+            "engine_version": "0.10.2",
+            "model_bytes": 1514733679,
+            "files": [
+              {
+                "path": "config.json",
+                "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/config.json",
+                "checksum": "sha256:660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+                "size_bytes": 726
+              },
+              {
+                "path": "generation_config.json",
+                "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/generation_config.json",
+                "checksum": "sha256:2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+                "size_bytes": 239
+              },
+              {
+                "path": "model.safetensors",
+                "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/model.safetensors",
+                "checksum": "sha256:f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+                "size_bytes": 1503300328
+              },
+              {
+                "path": "tokenizer.json",
+                "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer.json",
+                "checksum": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+                "size_bytes": 11422654
+              },
+              {
+                "path": "tokenizer_config.json",
+                "source": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer_config.json",
+                "checksum": "sha256:d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+                "size_bytes": 9732
+              }
+            ]
+          }
+        ]
+      },
+      "VllmCardRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "report_id": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+            "title": "Report Id",
+            "type": "string"
+          },
+          "repo": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+            "title": "Repo",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "context_length": {
+            "maximum": 8192,
+            "minimum": 512,
+            "title": "Context Length",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "report_id",
+          "repo",
+          "revision",
+          "context_length"
+        ],
+        "title": "VllmCardRequest",
+        "type": "object",
+        "examples": [
+          {
+            "report_id": "example_report",
+            "repo": "Qwen/Qwen3-0.6B",
+            "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+            "context_length": 2048
           }
         ]
       },

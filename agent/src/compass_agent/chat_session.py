@@ -11,10 +11,11 @@ and then served:
 * MLX: ``mlx_lm.server`` (mlx-lm 0.32.2) from the leased interpreter. That server has
   no API key and no ephemeral-port report, so it is started through a small wrapper
   (``MLX_SERVER_WRAPPER``) that binds port 0 on 127.0.0.1, logs the bound port, and
-  requires the same bearer key on every endpoint except ``/health``; it adds one
-  endpoint, ``/compass/token-count``, that applies the chat template exactly as the
-  server does and returns the token count. A one-token warm-up loads the model (and
-  proves the GPU) before the first turn.
+  requires the same bearer key on every endpoint except ``/health``; it adds
+  ``/compass/token-count``, that applies the chat template exactly as the server does and
+  returns the token count, and ``/compass/draft-stats``, the process's cumulative drafted
+  and accepted speculative tokens (counted around mlx-lm's own speculative generator).
+  A one-token warm-up loads the model (and proves the GPU) before the first turn.
 
 Each turn sends the answered history plus the new user message to
 ``/v1/chat/completions`` with thinking disabled and the Qwen3 model card's
@@ -25,6 +26,7 @@ own (llama-server ``timings``) or, for MLX, timed by the agent from the token st
 Content is owner data: it is never written to the manifest, events or uploaded logs.
 """
 
+import hashlib
 import json
 import math
 import os
@@ -78,12 +80,39 @@ _RESPONSE_BYTES = 4 * 1024 * 1024
 _WARMUP = [{"role": "user", "content": "Hi"}]
 
 MLX_SERVER_WRAPPER = r'''
-import hmac, json, os, signal, sys
+import hmac, importlib, json, os, signal, sys, threading
 from http.server import ThreadingHTTPServer
 from mlx_lm import server
 
 KEY = open(os.environ["COMPASS_API_KEY_FILE"], encoding="utf-8").read().strip()
 signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+DRAFT_STATS = {"drafted": 0, "accepted": 0}
+DRAFT_LOCK = threading.Lock()
+# The package re-exports a function named generate: patch the module stream_generate looks the generator up in.
+generate = importlib.import_module("mlx_lm.generate")
+speculative_generate_step = generate.speculative_generate_step
+
+
+def counted_speculative_generate_step(*args, num_draft_tokens=2, max_tokens=256, **kwargs):
+    # Each verification step drafts min(max_tokens - produced, num_draft_tokens) tokens before its first
+    # yield; the step ends with the target's own (from_draft=False) token.
+    source = speculative_generate_step(*args, num_draft_tokens=num_draft_tokens, max_tokens=max_tokens, **kwargs)
+    produced, step_start = 0, True
+    try:
+        for token, logprobs, from_draft in source:
+            with DRAFT_LOCK:
+                if step_start:
+                    DRAFT_STATS["drafted"] += max(0, min(max_tokens - produced, num_draft_tokens))
+                if from_draft:
+                    DRAFT_STATS["accepted"] += 1
+            produced += 1
+            step_start = not from_draft
+            yield token, logprobs, from_draft
+    finally:
+        source.close()
+
+
+generate.speculative_generate_step = counted_speculative_generate_step
 
 
 class Handler(server.APIHandler):
@@ -104,9 +133,15 @@ class Handler(server.APIHandler):
         self._send(401)
 
     def do_GET(self):
-        if self.path == "/health" or self._authorized():
+        if self.path == "/health":
             return super().do_GET()
-        self._send(401)
+        if not self._authorized():
+            return self._send(401)
+        if self.path != "/compass/draft-stats":
+            return super().do_GET()
+        with DRAFT_LOCK:
+            stats = dict(DRAFT_STATS)
+        self._send(200, json.dumps(stats).encode())
 
     def do_POST(self):
         if not self._authorized():
@@ -505,9 +540,9 @@ class _ChatServer:
 
     # --- turns -------------------------------------------------------------------------------
 
-    def _post(self, path, body, timeout):
+    def _exchange(self, path, data, timeout):
         request = urllib.request.Request(
-            "http://127.0.0.1:%d%s" % (self.port, path), data=json.dumps(body).encode("utf-8"), method="POST",
+            "http://127.0.0.1:%d%s" % (self.port, path), data=data, method="GET" if data is None else "POST",
             headers={"Content-Type": "application/json", "Authorization": "Bearer " + self._key})
         try:
             with self._opener.open(request, timeout=max(1.0, timeout)) as reply:
@@ -518,6 +553,12 @@ class _ChatServer:
         if len(raw) > _RESPONSE_BYTES:
             raise ValueError("response_too_large")
         return json.loads(raw)
+
+    def _post(self, path, body, timeout):
+        return self._exchange(path, json.dumps(body).encode("utf-8"), timeout)
+
+    def _get(self, path, timeout):
+        return self._exchange(path, None, timeout)
 
     def _thinking(self):
         """(system messages, request kwargs) that turn the template's thinking switch off."""
@@ -728,7 +769,9 @@ class MlxChatServer(_ChatServer):
     work_directories = _WORK_DIRECTORIES
 
     def __init__(self, spec, runtime_path, wheel_paths, model_paths, workspace, *, approved_digest,
-                 draft_paths=()):
+                 draft_paths=(), adapter_fetch=None):
+        """``adapter_fetch(name, destination, checksum, size_bytes)`` writes one leased adapter file to the
+        new private ``destination`` or raises PlanError; required exactly when the request has ``lora_adapter``."""
         super().__init__(spec, workspace, approved_digest)
         if not is_mlx_request(self.spec):
             raise PlanError("invalid_runner_request")
@@ -741,6 +784,9 @@ class MlxChatServer(_ChatServer):
                 or len(self.model_paths) != len(self.spec["model"]["files"])
                 or len(self.draft_paths) != (len(draft["draft"]["files"]) if draft else 0)):
             raise PlanError("runtime_extra_paths_mismatch")
+        if ("lora_adapter" in self.spec) != (adapter_fetch is not None):
+            raise PlanError("adapter_source_mismatch")
+        self._adapter_fetch = adapter_fetch
         self._thinking_control = None
 
     def _kind(self):
@@ -750,6 +796,7 @@ class MlxChatServer(_ChatServer):
         runtime = self.spec["runtime_artifact"]
         return (runtime["download_bytes"] + runtime["installed_bytes"]
                 + sum(5 * wheel["download_bytes"] for wheel in self.spec["runtime_extras"])
+                + sum(item["size_bytes"] for item in self.spec.get("lora_adapter", {}).get("files", ()))
                 + self.spec["parameters"]["log_limit_bytes"] + CHAT_LOG_LIMIT_BYTES + 1024 * 1024)
 
     def _environment(self):
@@ -759,6 +806,31 @@ class MlxChatServer(_ChatServer):
                 "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1",
                 "TOKENIZERS_PARALLELISM": "false", "COMPASS_API_KEY_FILE": str(home / "api-key")}
 
+    def _stage_adapter(self):
+        """Fetch the leased adapter into ``<job-dir>/adapter`` and re-hash it; the directory, or None without one."""
+        grant = self.spec.get("lora_adapter")
+        if grant is None:
+            return None
+        folder = self.job_dir / "adapter"
+        folder.mkdir(mode=0o700)
+        identities = []
+        for item in grant["files"]:
+            path = folder / item["name"]
+            self._adapter_fetch(item["name"], path, item["checksum"], item["size_bytes"])
+            digest = hashlib.sha256()
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(descriptor, "rb") as handle:
+                info = os.fstat(descriptor)
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if (info.st_mode & 0o7777 != 0o600 or info.st_size != item["size_bytes"]
+                    or "sha256:" + digest.hexdigest() != item["checksum"]):
+                raise PlanError("adapter_checksum_mismatch")
+            identities.append((path, model_identity(path)))
+        # Launch and exit re-check the adapter with the model files (staged_model_modified).
+        self._identities = [*self._identities, *identities]
+        return folder
+
     def _prepare(self):
         p = self.spec["parameters"]
         staged = stage_mlx(self.spec, self.runtime_path, self.wheel_paths, self.model_paths, self.job_dir,
@@ -767,6 +839,7 @@ class MlxChatServer(_ChatServer):
         self._identities = staged["model_identities"]
         for name in ("home", "tmp"):
             (self.job_dir / name).mkdir(mode=0o700)
+        adapter = self._stage_adapter()
         wheels = self.spec["runtime_extras"]
         _private_text(self.job_dir / "requirements.txt", "".join(
             "{} --hash=sha256:{}\n".format(path, wheel["checksum"].removeprefix("sha256:"))
@@ -816,6 +889,8 @@ class MlxChatServer(_ChatServer):
         if staged["draft"] is not None:
             argv += ["--draft-model", str(staged["draft"]),
                      "--num-draft-tokens", str(self.spec["speculative"]["num_draft_tokens"])]
+        if adapter is not None:
+            argv += ["--adapter-path", str(adapter)]
         return argv, self._environment()
 
     def _check_ready(self, deadline):
@@ -840,6 +915,17 @@ class MlxChatServer(_ChatServer):
             raise ValueError("token_count_invalid")
         return tokens
 
+    def _draft_stats(self, deadline):
+        """The wrapper's cumulative (drafted, accepted) speculative tokens, None when unreadable."""
+        try:
+            stats = self._get("/compass/draft-stats", deadline - time.monotonic())
+            drafted, accepted = stats["drafted"], stats["accepted"]
+        except (_HttpStatus, OSError, ValueError, KeyError, TypeError):
+            return None
+        if type(drafted) is not int or type(accepted) is not int or not 0 <= accepted <= drafted:
+            return None
+        return drafted, accepted
+
     def _generate(self, messages, max_tokens, extra, deadline):
         """Stream one reply; rates are timed by the agent from the token stream (mlx-lm reports none)."""
         body = {"messages": messages, "max_tokens": max_tokens, **self.sampling,
@@ -849,6 +935,7 @@ class MlxChatServer(_ChatServer):
             "http://127.0.0.1:%d/v1/chat/completions" % self.port, data=json.dumps(body).encode("utf-8"),
             method="POST", headers={"Content-Type": "application/json", "Authorization": "Bearer " + self._key})
         parts, usage, first, last, read = [], None, None, None, 0
+        before = self._draft_stats(deadline) if self.spec.get("speculative") else None
         sent = time.monotonic()
         try:
             reply = self._opener.open(request, timeout=max(1.0, deadline - time.monotonic()))
@@ -883,5 +970,13 @@ class MlxChatServer(_ChatServer):
         processed = prompt - cached if type(prompt) is int and type(cached) is int else None
         generation = _rate(generated - 1, last - first) if first is not None and generated > 1 else None
         prompt_rate = _rate(processed, first - sent) if first is not None else None
-        return Turn(text=_clean("".join(parts)), performance=_performance(generation, prompt_rate, generated),
-                    prompt_tokens=processed, generated_tokens=generated)
+        after = self._draft_stats(deadline) if before is not None else None
+        drafted = accepted = None
+        if after is not None and after[0] >= before[0] and after[1] >= before[1]:
+            drafted, accepted = after[0] - before[0], after[1] - before[1]
+        performance = _performance(generation, prompt_rate, generated)
+        if performance is not None and first is not None:
+            performance["first_content_ms"] = round(1000 * (first - sent), 2)
+        return Turn(text=_clean("".join(parts)), performance=performance,
+                    prompt_tokens=processed, generated_tokens=generated,
+                    draft_tokens=drafted, draft_accepted_tokens=accepted)

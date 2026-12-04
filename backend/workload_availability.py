@@ -58,7 +58,7 @@ def runtime_information_missing(report):
 
 
 def training_support(host_id, report, dataset, records, workload):
-    """Use the production measured-only selector and output validator, without storing its snapshot."""
+    """Use the production selector and output validator without storing a recommendation."""
     runtimes = select_runtimes(report, workload)
     if not runtimes:
         if runtime_information_missing(report):
@@ -84,20 +84,21 @@ def training_support(host_id, report, dataset, records, workload):
     except HTTPException as error:
         if error.status_code != 503:
             raise
-        return unavailable("training_evidence_unavailable", "학습 실측 근거 또는 추천 엔진 설정을 읽거나 검증하지 못했습니다. 현재 학습 가능 여부는 알 수 없습니다.")
+        return unavailable("training_evidence_unavailable", "학습 근거 또는 추천 엔진 설정을 읽거나 검증하지 못했습니다.")
     if status == "ready" and candidates:
+        estimated = sum((c["evidence"] or {}).get("memory") == "estimated" for c in candidates)
         return m.WorkloadSupport(available=True, reason=None, candidate_count=len(candidates),
-            detail=f"기본 예제 데이터셋과 현재 보고서에서 선택 가능한 {workload.upper()} 실측 설정 {len(candidates)}개가 있습니다. 실행 전 추천·계획·동의가 별도로 필요합니다.").model_dump()
+            detail=f"기본 예제와 현재 보고서 기준 {workload.upper()} 학습 설정 {len(candidates)}개(메모리 추정 {estimated}개). 실행 전 계획과 동의가 필요합니다.").model_dump()
     if status == "needs_information":
         return unavailable("training_information_missing", "학습 적합성 판단에 필요한 관측·정책 정보가 없습니다: " + ", ".join(missing))
     targets = (decision.get("rec08") or {}).get("targets", [])
     if any("memory_exceeds_budget" in row.get("rules", [])
            for target in targets for row in (target.get("trace") or {}).get("candidates", [])):
-        return unavailable("insufficient_resources", "일치하는 실측 학습 설정의 메모리가 현재 장치의 가용 예산을 초과합니다. 다른 설정까지 학습 불가능하다는 뜻은 아닙니다.")
+        return unavailable("insufficient_resources", "학습 설정의 메모리 요구량이 현재 장치의 가용 예산을 초과합니다.")
     if any(target.get("status") in {"skipped", "needs_information"}
            and target.get("reason") != "no_platform_profile" for target in targets):
         return unavailable("training_information_missing", "장치 메모리 풀·가용량 등 실행 대상 관측이 부족해 학습 후보를 선택하지 못했습니다.")
-    return unavailable("training_not_measured", "현재 장비·런타임·모델·데이터 revision에 일치하는 선택 가능한 학습 실측 설정이 없습니다. 미실측은 학습 불가능 판정이 아닙니다.")
+    return unavailable("training_not_measured", "현재 장비·런타임·모델·데이터에 맞는 실측 또는 추정 학습 설정이 없습니다. 학습 불가능 판정은 아닙니다.")
 
 
 @router.get("/hosts/{host_id}/workload-availability", response_model=m.WorkloadAvailability)

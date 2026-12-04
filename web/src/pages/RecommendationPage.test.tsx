@@ -11,11 +11,11 @@ import type { HardwareReport } from '../api/types'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-function Harness({ onChoose = () => {}, onRediagnose = () => {}, hardware = report }: { onChoose?: (c: unknown) => void; onRediagnose?: () => void; hardware?: HardwareReport }) {
+function Harness({ onChoose = () => {}, onTune, onRediagnose = () => {}, hardware = report }: { onChoose?: (c: unknown) => void; onTune?: (c: unknown) => void; onRediagnose?: () => void; hardware?: HardwareReport }) {
   const [recommendation, setRecommendation] = useState<StoredRecommendation | null>(null)
   const [preferences, setPreferences] = useState<Preferences>({ experience: 'beginner', workload: 'inference', priority: 'quality' })
   return <RecommendationPage hostId="host_1" reportId="report_1" report={hardware} preferences={preferences} recommendation={recommendation} onRecommendation={setRecommendation}
-    onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={onChoose} onCatalogChanged={() => setRecommendation(null)} onRediagnose={onRediagnose} onBack={() => {}} />
+    onTaskChange={workload => setPreferences({ ...preferences, workload })} onChoose={onChoose} onTune={onTune} onCatalogChanged={() => setRecommendation(null)} onRediagnose={onRediagnose} onBack={() => {}} />
 }
 function withReply(reply: Reply | ((workload: unknown) => Reply), extra: Parameters<typeof mockApi>[0] = []) {
   return mockApi([{ method: 'GET', path: '/api/v1/hosts/host_1/workload-availability?report_id=report_1', reply: { body: workloadAvailability } }, { method: 'POST', path: '/api/v1/recommendations', reply: call => typeof reply === 'function' ? reply(call.body?.workload) : reply }, ...extra])
@@ -249,4 +249,17 @@ it('does not expose unavailable training or request training recommendations whi
   expect(screen.queryByRole('button', { name: 'LoRA' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'QLoRA' })).toBeNull()
   expect(mock.posts('/api/v1/recommendations')).toHaveLength(0)
+})
+
+it('모델 대화 후보에는 자동 튜닝 진입 버튼이 있고 누르면 그 후보를 넘긴다', async () => {
+  const mock = withReply({ status: 201, body: readyRecommendation })
+  const onTune = vi.fn()
+  render(<Harness onTune={onTune} />)
+  const best = await screen.findByRole('region', { name: '가장 적합한 모델' })
+  fireEvent.click(within(best).getByRole('button', { name: '자동 튜닝' }))
+  expect(onTune).toHaveBeenLastCalledWith(metalCandidate)
+  fireEvent.click(screen.getByRole('button', { name: '대안 1 자동 튜닝' }))
+  expect(onTune).toHaveBeenLastCalledWith(cpuCandidate)
+  // Choosing what to tune sends nothing: plans are only previewed on the tuning page.
+  expect(mock.posts('/api/v1/installation-plans/generate')).toHaveLength(0)
 })

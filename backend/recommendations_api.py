@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException
 
 import catalog as c
 from capabilities import host, latest_observation, report_is_fresh, speculative_grants
+import datasets
 import hardware_snapshots as snapshots
 import host_performance
 import live_recommendations as live
@@ -22,6 +23,7 @@ from model_manifests import dispatchable, draft_problem
 import models as m
 from recommendation_adapter import RUNNER_BACKENDS, SPECULATIVE_RUNTIMES, select
 from runtime_profiles import engine, select_runtimes
+import training_estimates
 
 router = APIRouter(prefix="/api/v1", include_in_schema=False)
 REVISION = TypeAdapter(m.Revision)
@@ -73,6 +75,22 @@ def check_dataset(connection, value, actor):
     record = c.record(connection, "datasets", dataset["dataset_id"], dataset["revision"])
     if not record.pop("active") or record != dataset:
         raise HTTPException(409, "Dataset does not match an active catalog revision")
+
+
+def recipe_dataset_revision(connection, actor, value):
+    """For the owner's uploaded chat JSONL: the bundled sample revision whose measured MLX recipe may run on it.
+
+    The upload itself was never measured. The adapter offers only options measured on this revision and
+    labels them as borrowed; the candidate's training.dataset_revision stays the upload's own.
+    """
+    from workload_availability import active_sample_dataset  # imports this module
+
+    dataset = value["dataset"]
+    if (value["workload"] == "inference" or dataset is None
+            or not datasets.is_owner_upload(connection, actor.user_id, dataset)):
+        return None
+    sample = active_sample_dataset(connection, actor)
+    return sample["revision"] if sample is not None and sample["format"] == dataset["format"] else None
 
 
 def active_models(connection):
@@ -140,6 +158,16 @@ def validate_decision(decision, value, report, models, runtimes, catalog_revisio
                       or training["num_layers"] != 8 or choice["batch_size"] != 2
                       or record["quantization"] != ("8bit" if value["workload"] == "lora" else "4bit")):
                     raise ValueError
+                basis = (sources.get(choice["candidate_id"]) or {}).get("memory_basis")
+                if basis == "fitted":
+                    if (not training_estimates.compatible(record, runtime, choice["workload"])
+                            or choice["confidence"] != "low" or choice["context_tokens"] != 512
+                            or training["max_seq_length"] != 512 or training["iters"] != 120):
+                        raise ValueError
+                elif basis not in (None, "measured") and (
+                        basis != "borrowed" or runtime["name"] != "mlx-lm"
+                        or value.get("recipe_dataset_revision") is None):
+                    raise ValueError
             if (choice["backend"], choice["backend_version"], choice["license"], choice["quantization"],
                 choice["execution_validation"], choice["os"], choice["support"], record["format"]
             ) != (configuration_backend, runtime["version"], record["license"], quantization,
@@ -194,6 +222,8 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
             raise HTTPException(503, "Recommendation evidence configuration is unavailable") from None
         records = active_models(connection)
     effective = value | {"dataset_revision": (value.get("dataset") or {}).get("revision")}
+    if (recipe := recipe_dataset_revision(connection, actor, value)) is not None:
+        effective["recipe_dataset_revision"] = recipe
     if preview:
         effective["report_id"] = report["report_id"]
     chat = value.get("purpose", "chat") == "chat" and value["workload"] == "inference"
@@ -281,7 +311,10 @@ def store_recommendation(connection, actor, value, report, *, collection=None):
                                    "detail": details[0] if details else reason})
         if not candidates and not exclusions:
             exclusions.append({"reason": "training_not_measured", "backend": None,
-                               "detail": "이 플랫폼·런타임에 검증된 학습 실측 후보가 없습니다. 학습 불가능 판정은 아닙니다."})
+                               "detail": "이 플랫폼·런타임에 적용 가능한 실측 또는 추정 학습 설정이 없습니다."})
+        if any((candidate["evidence"] or {}).get("memory_basis") == "borrowed" for candidate in candidates):
+            notices.append("‘차용’ 후보의 메모리·시간 근거는 기본 예제 데이터셋으로 실측한 값입니다. "
+                           "올린 데이터로 측정한 값이 아니므로 실제 사용량과 시간은 다를 수 있습니다.")
     identifier = "rec_" + uuid4().hex
     response = m.Recommendation.model_validate({
         "recommendation_id": identifier, "input": value, "status": status, "missing_fields": missing,

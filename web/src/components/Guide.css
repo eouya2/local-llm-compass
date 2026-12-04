@@ -33,3 +33,30 @@
 .revision-select { display: inline-flex; gap: 6px; align-items: center; margin: 4px 0; font-size: 12px; }
 .withdrawn-notice { margin: 6px 0; }
 .link-button { background: none; border: none; padding: 0; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; }
+
+.guidebook { color: #172033; overflow-wrap: anywhere; }
+.guidebook-intro, .guidebook-excerpt { color: #475569; font-size: 14px; line-height: 1.7; }
+.guidebook-label { display: block; margin: 20px 0 6px; font-size: 14px; font-weight: 600; }
+.guidebook-search { display: flex; gap: 8px; flex-wrap: wrap; }
+.guidebook-search input { flex: 1 1 180px; min-height: 44px; font-size: 16px; }
+.guidebook-count { margin: 16px 0 8px; font-size: 13px; color: var(--muted); }
+.guidebook-contents { margin: 0; padding: 0; list-style: none; }
+.guidebook-contents > li { border-top: 1px solid var(--border); }
+.guidebook-contents h3 { margin: 0; }
+.guidebook-contents h3 button {
+  width: 100%; justify-content: flex-start; text-align: left; line-height: 1.5;
+  border: none; padding: 12px 8px; min-height: 48px; font-size: 16px; color: var(--primary);
+}
+.guidebook-contents h3 button::after {
+  content: ''; margin: 0 6px 3px auto; flex: 0 0 7px; height: 7px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.guidebook-contents h3 button[aria-expanded="true"]::after { transform: rotate(225deg); }
+.guidebook-number { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.guidebook-excerpt { margin: -4px 8px 12px 34px; }
+.guidebook-body { max-width: 68ch; margin: 0 8px 24px; font-size: 16px; line-height: 1.85; }
+.guidebook-body > p:first-child { padding: 12px 16px; background: #f3f6fa; border-left: 3px solid var(--primary); }
+.guidebook-body p { white-space: pre-line; }
+.guidebook-body h4 { margin: 20px 0 4px; color: var(--primary); font-size: 16px; }
+.guidebook-body ul, .guidebook-body ol { margin: 6px 0 14px; padding-left: 1.6em; }
+.guidebook-body li + li { margin-top: 6px; }

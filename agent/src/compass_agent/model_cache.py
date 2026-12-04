@@ -38,6 +38,31 @@ from .runner_contract import validate_request
 STORAGE_MARGIN_MIN_BYTES = 1024 ** 3
 STORAGE_MARGIN_FRACTION = 10
 
+_observer = threading.local()
+
+
+@contextmanager
+def observe_transfers(callback):
+    """Call ``callback(phase, done_bytes, total_bytes)`` for this thread's verify and download reads.
+
+    Advisory only: a callback that raises is ignored and never changes an acquisition's outcome.
+    """
+    previous = getattr(_observer, "callback", None)
+    _observer.callback = callback
+    try:
+        yield
+    finally:
+        _observer.callback = previous
+
+
+def _report(phase, done, total):
+    callback = getattr(_observer, "callback", None)
+    if callback is not None:
+        try:
+            callback(phase, done, total)
+        except Exception:
+            pass
+
 
 def required_free_bytes(size):
     """Bytes that must be available before downloading a ``size``-byte artifact."""
@@ -270,6 +295,7 @@ def _verify_entry(root, root_identity, entry, name, expected_size, checksum, dea
                 break
             digest.update(chunk)
             total += len(chunk)
+            _report("verify", total, expected_size)
     _remaining(deadline, cancel_event)
     if total != expected_size:
         raise PlanError("artifact_size_mismatch")
@@ -427,6 +453,7 @@ def _download(source, destination, expected_size, checksum, deadline, cancel_eve
                         except OSError as error:
                             raise _write_failure(error) from None
                         digest.update(chunk)
+                        _report("download", total, expected_size)
             except (OSError, URLError, http.client.HTTPException, ValueError) as error:
                 if isinstance(error, PlanError):
                     raise

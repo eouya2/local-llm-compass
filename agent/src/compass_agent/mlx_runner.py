@@ -50,7 +50,8 @@ _PEAK = re.compile(r"^Peak memory: " + _NUMBER + r" GB$", re.M)
 # mlx/Metal messages meaning the GPU never became usable for this process.
 _METAL_FAILURE = re.compile(r"\[metal::|No Metal device|metallib|MTLCreateSystemDefaultDevice|"
                             r"Unable to load (the )?(default )?Metal", re.I)
-_WORK_DIRECTORIES = ("runtime", "wheels", "model", "draft", "staging", "home", "tmp")
+# "adapter": the leased adapter files of a chat session (chat_session.MlxChatServer).
+_WORK_DIRECTORIES = ("runtime", "wheels", "model", "draft", "adapter", "staging", "home", "tmp")
 _TEMPLATE_LIMIT = MAX_READ_BYTES
 CONTEXT_NOTE = ("mlx-lm reports no context size: --max-kv-size bounds the KV cache to the requested "
                 "context, and prompt + generated tokens are checked against it")

@@ -30,7 +30,7 @@ PR #71의 `rec02_memory`, #84의 `rec03_lora_memory`, #86의 `rec04_qlora_memory
 
 `calculator_trace.evaluate_option`은 현재 REC-08 후보의 모델·런타임·설정·관측·데이터셋을 입력으로 변환하여 실제 `trace.calculators`에 요청과 결과, 원본 PR commit, 기존 메모리 예산과 그 출처(`selection_memory_basis`)를 기록한다. 실측 예산에 대해서는 진단용이며 후보 선택·실측 예산·실행 허가를 바꾸지 않는다. 외삽·차용·추정식 예산에는 `rec08_selector.calculator_policy`가 적용된다: 계산기가 평가한(fits/does_not_fit) 대상 pool 필요량이 선택 예산을 넘으면 `calculator_exceeds_budget`으로 제외하고, option 예산과 ±25%를 넘게 다르면 사유로 밝히며, 평가하지 못한 결과는 숫자를 만들지 않는다(자세한 규칙은 `backend/RECOMMENDATIONS.md`). 없는 tensor layout·allocation profile·KV cache dtype은 추측하지 않는다. MLX 8bit LoRA가 일반 REC-03 적용 범위 밖인 경우도 실측된 기존 후보를 부정하지 않고 별도로 표시한다.
 
-실제 CUDA 학습 측정이 없으면 여전히 `training_not_measured`이며 계산 결과만으로 실행 후보를 만들지 않는다. 계산기 fixture·단위 테스트·설치된 wheel smoke는 실장비 학습·VRAM 실측 증거가 아니다.
+외장 CUDA 학습은 해당 환경의 제품 실측을 요구한다. Spark는 같은 번들·학습 방식의 유효한 제품 실측이 있으면 다른 고정 모델에 [메모리 추정](../backend/TRAINING.ko.md)을 허용한다. 계산기 fixture·단위 테스트·설치된 wheel smoke는 실장비 실행 증거가 아니다.
 
 ## 추천 정확도 평가 (REC-05)
 

@@ -196,18 +196,8 @@ def stream(handle):
         handle.close()
 
 
-@router.get("/jobs/{job_id}/artifacts/{artifact_id}")
-def download_artifact(job_id: m.ID, artifact_id: m.ID, actor: c.Actor):
-    from job_control import owned_job
-
-    with c.transaction(actor) as connection:
-        owned_job(connection, job_id, actor.user_id)
-        # Only artifacts the terminal result references; an orphan upload is not a result.
-        row = c.execute(connection, """SELECT u.file_name,u.checksum,u.size_bytes FROM artifacts a
-            JOIN artifact_uploads u ON u.artifact_id=a.id AND u.job_id=a.job_id
-            WHERE a.id=:artifact AND a.job_id=:job""", artifact=artifact_id, job=job_id).mappings().first()
-    if row is None:
-        raise HTTPException(404, "Artifact not found")
+def verified_stream(job_id, artifact_id, row, headers=None):
+    """Stream a stored file only after re-hashing it against its upload record."""
     try:
         handle = open(artifact_dir() / job_id / artifact_id, "rb", opener=lambda path, flags: os.open(
             path, flags | getattr(os, "O_NOFOLLOW", 0)))
@@ -225,5 +215,40 @@ def download_artifact(job_id: m.ID, artifact_id: m.ID, actor: c.Actor):
         raise
     return StreamingResponse(stream(handle), media_type=MEDIA_TYPE, headers={
         "Content-Length": str(row["size_bytes"]), "X-Checksum": row["checksum"],
-        "Content-Disposition": f'attachment; filename="{row["file_name"]}"',
-        "X-Content-Type-Options": "nosniff"})
+        "X-Content-Type-Options": "nosniff", **(headers or {})})
+
+
+@router.get("/jobs/{job_id}/artifacts/{artifact_id}")
+def download_artifact(job_id: m.ID, artifact_id: m.ID, actor: c.Actor):
+    from job_control import owned_job
+
+    with c.transaction(actor) as connection:
+        owned_job(connection, job_id, actor.user_id)
+        # Only artifacts the terminal result references; an orphan upload is not a result.
+        row = c.execute(connection, """SELECT u.file_name,u.checksum,u.size_bytes FROM artifacts a
+            JOIN artifact_uploads u ON u.artifact_id=a.id AND u.job_id=a.job_id
+            WHERE a.id=:artifact AND a.job_id=:job""", artifact=artifact_id, job=job_id).mappings().first()
+    if row is None:
+        raise HTTPException(404, "Artifact not found")
+    return verified_stream(job_id, artifact_id, row, {
+        "Content-Disposition": f'attachment; filename="{row["file_name"]}"'})
+
+
+@router.get("/jobs/{job_id}/adapter/files/{name}")
+def adapter_file(job_id: m.ID, name: str, lease_id: m.ID, actor: c.Actor):
+    """The adapter a chat job's input names, for the runner holding that chat job's live lease."""
+    from job_control import RUNNER_ROLES, assigned_job, require_live_lease, stored_adapter
+
+    with c.transaction(actor, roles=RUNNER_ROLES) as connection:
+        job, lease = assigned_job(connection, actor, job_id, lease_id)
+        require_live_lease(connection, lease)
+        if job["status"] not in ("queued", "running") or job["cancel_requested"]:
+            raise HTTPException(409, "Job does not accept adapter downloads")
+        stored = stored_adapter(connection, job["owner_id"], job["host_id"], job["configuration"], job["input"])
+        if stored is None:
+            raise HTTPException(409, "Job does not load an adapter")
+        source_id, rows = stored
+        row = next((row for row in rows if row["name"] == name), None)
+    if row is None:
+        raise HTTPException(404, "Adapter file not found")
+    return verified_stream(source_id, row["artifact_id"], row)

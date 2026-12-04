@@ -7,10 +7,10 @@ import sys
 from capabilities import utc
 import catalog as c
 from host_performance import parse_performance
+from models import TrainingMetricsSummary
 
-SCHEMA_VERSION = "evidence-bundle-v2"
-# v1 bundles exported before reproduction fields keep verifying with the same checksum rule.
-VERIFIABLE = frozenset({"evidence-bundle-v1", SCHEMA_VERSION})
+SCHEMA_VERSION = "evidence-bundle-v3"
+VERIFIABLE = frozenset({"evidence-bundle-v1", "evidence-bundle-v2", SCHEMA_VERSION})
 LICENSES = frozenset({"mit", "apache-2.0", "cc0-1.0", "cc-by-4.0", "cc-by-nc-4.0",
                       "gpl-3.0-only", "gpl-3.0-or-later", "bsd-2-clause", "bsd-3-clause", "llama3", "llama3.1"})
 
@@ -86,7 +86,7 @@ def reproduce(job, configuration, priority, runtime, dataset):
     notes = ["CLI는 추천 후보 중 같은 model·runtime backend의 첫 후보를 고르므로 실행 전 계획의 pin을 compare 필드와 대조하세요.",
              "측정값(학습 시간·손실·tok/s)은 기기 상태에 따라 달라지며 동일성을 보장하지 않습니다."]
     if configuration["workload"] != "inference":
-        notes.append("평가는 학습 사실 암기 평가이며 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다.")
+        notes.append("평가 문항의 결과는 일반 성능 향상을 뜻하지 않습니다. MLX 학습은 seed가 고정되어도 비트 단위 동일한 어댑터를 보장하지 않습니다.")
     return {"cli": {"command": "python tools/demo_flow.py", "args": args, "placeholders": placeholders},
             "api_steps": [{"method": method, "path": path, "purpose": purpose} for method, path, purpose in steps],
             "compare": compare, "notes": notes}
@@ -98,7 +98,7 @@ def manifest_for(connection, job, service_version):
         m.revision AS model_revision,m.checksum AS model_checksum,m.license_id,m.format AS model_format,
         p.version AS plan_version,p.digest AS plan_digest,s.status AS consent_status,s.expires_at,
         h.schema_version AS report_schema,h.report,
-        j.status AS result_status,j.execution_validation,j.training_metrics,
+        j.status AS result_status,j.execution_validation,j.training_metrics - 'eval_results' AS training_metrics,
         (SELECT l.runtime FROM leases l WHERE l.job_id=:job ORDER BY l.acquired_at DESC,l.id DESC LIMIT 1) AS runtime,
         (SELECT jsonb_build_object('id',d.dataset_id,'revision',d.revision,'format',d.format,
           'checksum',d.checksum,'license',d.license_id)
@@ -133,6 +133,7 @@ def manifest_for(connection, job, service_version):
         dataset |= {"license": known_license(dataset["license"]),
                     "manifest_checksum": snapshot.get("manifest_checksum")}
     runtime = runtime_view(refs["runtime"])
+    metrics = refs["training_metrics"]
     manifest = {
         "job": {"id": job["id"], "status": job["status"], "workload": refs["workload"],
                 "backend": configuration["backend"], "backend_version": configuration["backend_version"],
@@ -153,8 +154,7 @@ def manifest_for(connection, job, service_version):
         "runtime": runtime,
         "training": configuration.get("training"),
         "dataset": dataset,
-        # Before/after outputs answer the public sample's eval prompts; no training rows are stored.
-        "training_metrics": refs["training_metrics"],
+        "training_metrics": {key: metrics[key] for key in TrainingMetricsSummary.model_fields} if metrics is not None else None,
         "performance": performance_view(performance),
         "consent": {"status": refs["consent_status"], "expires_at": utc(refs["expires_at"]),
                     "plan_version": refs["plan_version"], "plan_digest": refs["plan_digest"]},

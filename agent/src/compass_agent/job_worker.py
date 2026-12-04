@@ -32,7 +32,8 @@ from urllib.parse import urlsplit
 from .connection import JOB_ATTEMPTS, ConnectionFailure, transient
 from .planning_validation import CONTRACTS, PlanError, load_json
 from .mlx_contract import (
-    build_mlx_request, check_draft_tokenizer, check_model_files, gguf_repo, is_mlx_request, macos_version, model_repo,
+    build_mlx_request, check_adapter, check_draft_tokenizer, check_model_files, gguf_repo, is_mlx_request,
+    macos_version, model_repo,
 )
 from .cuda_training_contract import build_cuda_training_request, is_cuda_training_request
 from .runner_contract import (
@@ -62,12 +63,15 @@ _JOB_BACKENDS = {"llama.cpp": frozenset({"cpu", "metal", "cuda", "vulkan"}), "ml
 MAX_PREVIEW_CHARS = 2000
 _PREVIEW_READ_BYTES = 16 * 1024
 _MIN_CONTEXT, _MAX_CONTEXT, _CONTEXT_STEP = 256, 32768, 256
-_INPUT_KEYS = frozenset({"prompt", "max_tokens", "mode", "idle_timeout_seconds"})
+_INPUT_KEYS = frozenset({"prompt", "max_tokens", "mode", "idle_timeout_seconds", "adapter_job_id"})
 DEFAULT_IDLE_SECONDS = 600
 # Chat sessions: chat/next poll period, and how often the lease is renewed while chatting so an
 # owner's 대화 종료 (cancel) ends the session within seconds, not one heartbeat interval.
 CHAT_POLL_SECONDS = 1.0
 CHAT_RENEW_SECONDS = 5.0
+# Advisory `Progress:` log lines the owner's screen shows while a job runs: at most one per interval
+# while bytes move. They carry phase, stage and byte counts only, never names, paths or content.
+PROGRESS_SECONDS = 3.0
 # A stopped run whose lease expired (or whose result could not be delivered) is confirmed to the
 # server once per session cycle, at most this many times; a 409 (lease not yet expired server-side)
 # or a transient failure uses one round, any other rejection ends the attempt.
@@ -88,6 +92,9 @@ _ERROR_CODES = {
     "artifact_insufficient_storage": "ARTIFACT_INSUFFICIENT_STORAGE",
     "insufficient_workspace": "INSUFFICIENT_WORKSPACE",
     "dataset_download_failed": "DATASET_DOWNLOAD_FAILED",
+    # The leased adapter of a chat job: not downloadable over the runner channel, or not the pinned bytes.
+    "adapter_download_failed": "ADAPTER_DOWNLOAD_FAILED",
+    "adapter_checksum_mismatch": "ADAPTER_VERIFICATION_FAILED",
     "runner_cleanup_failed": "RUNNER_CLEANUP_FAILED",
     "process_cleanup_failed": "RUNNER_CLEANUP_FAILED",
     "runner_staging_cleanup_failed": "RUNNER_CLEANUP_FAILED",
@@ -462,20 +469,33 @@ def authorize(lease, profiles, platform, settings):
         # A training job has no prompt (input is null) and never a draft or a session.
         if speculative is not None or supplied is not None or not (mlx or cuda_training) or job["dataset"] is None:
             raise JobRefused("JOB_INPUT_INVALID")
-        mode, idle, supplied = "single", None, {"prompt": None, "max_tokens": None}
+        mode, idle, named, supplied = "single", None, None, {"prompt": None, "max_tokens": None}
     else:
         if (job["dataset"] is not None or not isinstance(supplied, dict)
                 or not {"prompt", "max_tokens"} <= supplied.keys() or supplied.keys() - _INPUT_KEYS
                 or not isinstance(supplied["prompt"], str) or not 1 <= len(supplied["prompt"]) <= 4096
                 or "\x00" in supplied["prompt"]
                 or not _int(supplied["max_tokens"]) or not 1 <= supplied["max_tokens"] <= 1024
-                or supplied.get("mode", "single") not in ("single", "chat")):
+                or supplied.get("mode", "single") not in ("single", "chat")
+                or ("adapter_job_id" in supplied and not (isinstance(supplied["adapter_job_id"], str)
+                                                          and _ID.fullmatch(supplied["adapter_job_id"])))):
             raise JobRefused("JOB_INPUT_INVALID")
         idle = supplied.get("idle_timeout_seconds", DEFAULT_IDLE_SECONDS)
         if not _int(idle) or not MIN_IDLE_SECONDS <= idle <= MAX_IDLE_SECONDS:
             raise JobRefused("JOB_INPUT_INVALID")
-        mode = supplied.get("mode", "single")
+        mode, named = supplied.get("mode", "single"), supplied.get("adapter_job_id")
         supplied = {"prompt": supplied["prompt"], "max_tokens": supplied["max_tokens"]}
+    adapter = lease.get("adapter")
+    if adapter is not None or named is not None:
+        # Only an MLX chat session loads an adapter, and only the one its input names.
+        if not mlx or mode != "chat":
+            raise JobRefused("ADAPTER_NOT_ALLOWED")
+        try:
+            check_adapter(adapter)
+        except PlanError:
+            raise JobRefused("ADAPTER_GRANT_INVALID") from None
+        if adapter["job_id"] != named:
+            raise JobRefused("ADAPTER_GRANT_INVALID")
     # C3: a chat job's prompt is message #1 (answered through chat/next) and max_tokens the per-reply cap.
     session = None if mode == "single" else {
         "mode": "chat", "idle_timeout_seconds": idle, "max_session_seconds": settings.chat_session_seconds}
@@ -489,7 +509,8 @@ def authorize(lease, profiles, platform, settings):
                                                configuration.get("quantization"))
         elif mlx:
             spec = build_mlx_request(lease["runtime"], model, supplied, context, platform, settings,
-                                     speculative=speculative, session=session, training=training)
+                                     speculative=speculative, session=session, training=training,
+                                     adapter=adapter)
         else:
             spec = build_request(lease["runtime"], model, supplied, context, platform, settings,
                                  speculative=speculative, session=session)
@@ -662,14 +683,15 @@ class LocalExecutor:
         return MlxRunner(spec, runtime_path, wheel_paths, model_paths, self.jobs, approved_digest=digest,
                          draft_paths=draft_paths)
 
-    def chat_server(self, spec, digest, runtime_path, extra_paths, model, draft):
-        """A chat session's server: ``model``/``draft`` are a GGUF path or MLX file paths (draft None = none)."""
+    def chat_server(self, spec, digest, runtime_path, extra_paths, model, draft, adapter_fetch=None):
+        """A chat session's server: ``model``/``draft`` are a GGUF path or MLX file paths (draft None = none);
+        ``adapter_fetch`` downloads the leased adapter files of an MLX request that has ``lora_adapter``."""
         from .chat_session import LlamaChatServer, MlxChatServer
 
         self.jobs.mkdir(mode=0o700, exist_ok=True)
         if is_mlx_request(spec):
             return MlxChatServer(spec, runtime_path, extra_paths, model, self.jobs, approved_digest=digest,
-                                 draft_paths=draft or ())
+                                 draft_paths=draft or (), adapter_fetch=adapter_fetch)
         return LlamaChatServer(spec, runtime_path, model, self.jobs, approved_digest=digest,
                                extra_paths=extra_paths, draft_path=draft)
 
@@ -717,6 +739,26 @@ def _output(path, secrets):
     return "sha256:" + digest.hexdigest(), size, (text if text.strip() else None), truncated
 
 
+def _stage_bytes(spec, mlx):
+    """{stage: pinned bytes} of a validated request for progress lines; a stage it cannot size is left out."""
+    def files(items):
+        return sum(item["size_bytes"] for item in items)
+
+    sizes = {}
+    try:
+        sizes["runtime"] = sum(item["download_bytes"] for item in (spec["runtime_artifact"],
+                                                                   *spec.get("runtime_extras", ())))
+        sizes["model"] = (spec["model"]["size_bytes"] if mlx else files(spec["model_files"])
+                          if spec.get("model_files") else spec["model_artifact"]["download_bytes"])
+        draft = spec.get("speculative")
+        if draft:
+            sizes["draft"] = (draft["draft"]["size_bytes"] if mlx else files(draft["draft_files"])
+                              if draft.get("draft_files") else draft["draft"]["download_bytes"])
+    except (KeyError, TypeError):
+        pass
+    return sizes
+
+
 class _Run:
     """State of one leased job, shared by the job thread and its renewal thread."""
 
@@ -726,7 +768,7 @@ class _Run:
         self.lease_id = lease["lease_id"]
         self.expires_at = lease["expires_at"]
         self.grant = _canonical({"runtime": lease["runtime"], "model": lease["model"],
-                                 "speculative": lease.get("speculative")})
+                                 "speculative": lease.get("speculative"), "adapter": lease.get("adapter")})
         self.sequence = 0
         self.log_sequence = 0
         self.lock = threading.Lock()
@@ -741,6 +783,8 @@ class _Run:
         self.cleaned = False
         # (artifact metadata, local file path) of adapter files to upload before the result.
         self.uploads = []
+        # Set when a progress line could not be uploaded: the job itself carries on without them.
+        self.quiet = False
 
     def next_sequence(self):
         self.sequence += 1
@@ -967,7 +1011,7 @@ class JobWorker:
                 # Other transport failures are retried until the lease expires.
                 return
             if (_canonical({"runtime": lease["runtime"], "model": lease["model"],
-                            "speculative": lease.get("speculative")}) != run.grant
+                            "speculative": lease.get("speculative"), "adapter": lease.get("adapter")}) != run.grant
                     or lease["job"]["status"] not in ("queued", "running")):
                 self._abort(run, "lease_lost")
                 return
@@ -1010,9 +1054,35 @@ class JobWorker:
         return {"log_id": "log_" + uuid.uuid4().hex, "sequence": run.log_sequence,
                 "recorded_at": _stamp(), "level": level, "message": message[:4096]}
 
+    def _note(self, run, **fields):
+        """Upload one advisory `Progress: key=value …` log line; a failure only silences later ones."""
+        if run.quiet or run.lost():
+            return
+        message = "Progress: " + " ".join(f"{key}={value}" for key, value in fields.items())
+        try:
+            self._client.upload_logs(run.job_id, run.lease_id, [self._entry(run, "info", message)], attempts=1)
+        except ConnectionFailure:
+            run.quiet = True
+
+    def _transfers(self, run, stage, total):
+        """A model_cache observer summing one stage's files into throttled progress lines."""
+        state = {"finished": 0, "at": None}
+
+        def observe(phase, done, size):
+            current = state["finished"] + done
+            if done == size:
+                state["finished"] = current
+            now = time.monotonic()
+            if state["at"] is None or now - state["at"] >= PROGRESS_SECONDS:
+                state["at"] = now
+                self._note(run, phase=phase, stage=stage, done_bytes=current,
+                           **({} if total is None else {"total_bytes": total}))
+        return observe
+
     def _upload_artifacts(self, run, attempts):
         """Stream each adapter file under the live lease; None when all are stored, else the failure."""
         self._progress(run, 90, "Uploading adapter files to the server")
+        self._note(run, phase="upload", stage="adapter")
         for artifact, name, path in run.uploads:
             try:
                 self._client.upload_artifact(run.job_id, run.lease_id, artifact["artifact_id"], name, path,
@@ -1156,19 +1226,31 @@ class JobWorker:
 
     def _acquire(self, run, spec, digest):
         """(runtime path, extra archive/wheel paths, model path(s), draft path(s) or None), verified."""
+        from .cache_manager import cache_job_origin
+
+        with cache_job_origin(run.job_id):
+            return self._acquire_files(run, spec, digest)
+
+    def _acquire_files(self, run, spec, digest):
+        from .model_cache import observe_transfers
+
         mlx = is_mlx_request(spec) or is_cuda_training_request(spec)
-        runtime_path = self._executor.acquire_runtime(spec, digest, run.abort)
-        extra_paths = []
-        if spec.get("runtime_extras"):
-            extra_paths = self._executor.acquire_runtime_extras(spec, digest, run.abort)
+        sizes = _stage_bytes(spec, mlx)
+        with observe_transfers(self._transfers(run, "runtime", sizes.get("runtime"))):
+            runtime_path = self._executor.acquire_runtime(spec, digest, run.abort)
+            extra_paths = []
+            if spec.get("runtime_extras"):
+                extra_paths = self._executor.acquire_runtime_extras(spec, digest, run.abort)
         self._progress(run, 20, "Pinned Python runtime and wheel closure verified" if mlx
                        else "Pinned runtime archive verified" if not extra_paths
                        else "Pinned runtime and GPU library archives verified")
         acquire = self._executor.acquire_model_files if mlx else self._executor.acquire_model
-        model, draft = acquire(spec, digest, run.abort), None
+        with observe_transfers(self._transfers(run, "model", sizes.get("model"))):
+            model, draft = acquire(spec, digest, run.abort), None
         if spec.get("speculative"):
             # Same cache, keyed by pin: a draft already used as a target (or in an earlier job) is re-verified only.
-            draft = acquire(spec, digest, run.abort, draft=True)
+            with observe_transfers(self._transfers(run, "draft", sizes.get("draft"))):
+                draft = acquire(spec, digest, run.abort, draft=True)
             self._progress(run, 40, "Pinned model and draft model files verified")
         else:
             self._progress(run, 40, "Pinned model files verified" if mlx else "Pinned model file verified")
@@ -1205,9 +1287,12 @@ class JobWorker:
                                  fetch, approved_digest=digest)
             self._attach(run, runner)
             started = time.monotonic()
+            self._note(run, phase="load", stage="dataset")
             runner.start()
             self._progress(run, 50, "Pinned dataset verified; evaluating and training on " +
                            ("CUDA" if is_cuda_training_request(spec) else "MLX"))
+            iterations = spec["training"].get("iters")
+            self._note(run, phase="train", **({} if iterations is None else {"iterations": iterations}))
             manifest = runner.wait()
             run.duration = time.monotonic() - started
             return manifest, None, runner
@@ -1241,6 +1326,7 @@ class JobWorker:
                 runner = self._executor.runner(spec, runtime_path, model, digest, **options)
             self._attach(run, runner)
             started = time.monotonic()
+            self._note(run, phase="load")
             runner.start()
             if not run.abort.is_set():
                 self._progress(run, 50, "GPU inference started ({}, {})".format(
@@ -1260,6 +1346,26 @@ class JobWorker:
                 except (PlanError, OSError):
                     pass
 
+    def _adapter_fetch(self, run, spec):
+        """The chat server's adapter source: the runner channel under this run's lease, as PlanError codes."""
+        total = sum(item["size_bytes"] for item in spec["lora_adapter"]["files"])
+        state = {"done": 0}
+
+        def fetch(name, destination, checksum, size_bytes):
+            self._note(run, phase="download", stage="adapter", done_bytes=state["done"], total_bytes=total)
+            try:
+                self._client.fetch_adapter_file(run.job_id, run.lease_id, name, destination, checksum, size_bytes,
+                                                attempts=self._attempts())
+            except ConnectionFailure as error:
+                if error.code in SESSION_ENDING:
+                    self._session_lost(run, error)
+                raise PlanError("adapter_checksum_mismatch" if error.code == "artifact_changed"
+                                else "adapter_download_failed") from None
+            state["done"] += size_bytes
+            if state["done"] == total:
+                self._note(run, phase="load")
+        return fetch
+
     def _chat(self, run, spec, digest):
         """Serve one chat session: (manifest, error, server, ChatStats)."""
         from .chat_session import ChatStats
@@ -1269,11 +1375,14 @@ class JobWorker:
             if run.abort.is_set():
                 return None, None, None, stats
             runtime_path, extra_paths, model, draft = self._acquire(run, spec, digest)
-            server = self._executor.chat_server(spec, digest, runtime_path, extra_paths, model, draft)
+            options = {"adapter_fetch": self._adapter_fetch(run, spec)} if "lora_adapter" in spec else {}
+            server = self._executor.chat_server(spec, digest, runtime_path, extra_paths, model, draft, **options)
             self._attach(run, server)
             started = time.monotonic()
+            self._note(run, phase="load")
             server.start()
             if server.ready(run.abort):
+                self._note(run, phase="ready")
                 gpu = spec.get("accelerator")
                 if not run.abort.is_set():
                     self._progress(run, 50, "Chat session ready ({}, {})".format(gpu["backend"], gpu["device"])
@@ -1417,16 +1526,17 @@ class JobWorker:
                          total_layers=offload.get("total_layers"))
             entries.append(self._entry(run, "info", performance_line(
                 gpu, {"performance": facts, "prompt_format": manifest.get("prompt_format")},
-                spec.get("speculative"))))
+                spec.get("speculative"), spec.get("lora_adapter"))))
         rates = stats.performance()
         entries.append(self._entry(run, "info", (
             "Chat summary: {answered} replies answered, {failed} failed, mean generation {generation} tok/s, "
             "mean prompt {prompt} tok/s, {generated} tokens generated, {dropped} history messages dropped "
-            "to fit the context").format(
+            "to fit the context{adapter}").format(
                 answered=stats.answered, failed=stats.failed,
                 generation=_value(rates["generation_tokens_per_second"]),
                 prompt=_value(rates["prompt_tokens_per_second"]), generated=stats.generated_tokens,
-                dropped=stats.dropped_history)))
+                dropped=stats.dropped_history,
+                adapter="; adapter=" + spec["lora_adapter"]["job_id"] if "lora_adapter" in spec else "")))
         if stats.draft_tokens > 0:
             entries.append(self._entry(run, "info", "Draft acceptance: {}/{} drafted tokens accepted ({:.1f}%)".format(
                 stats.draft_accepted_tokens, stats.draft_tokens,
@@ -1445,11 +1555,15 @@ class JobWorker:
                 dataset=spec["training"]["dataset"]["dataset_id"], rank=metrics.get("lora_rank", "unknown"),
                 iters=metrics.get("iters", "unknown"), seq=spec["training"]["max_seq_length"]))]
         if metrics:
+            # Hits are counted over the prompts that carry expected keywords; an uploaded dataset has none.
+            keyed = sum(bool(item["expected_keywords"]) for item in metrics["eval_results"])
+            comparison = ("expected-keyword hits {before}/{keyed} before -> {after}/{keyed} after".format(
+                before=metrics["keyword_hits_before"], after=metrics["keyword_hits_after"], keyed=keyed)
+                if keyed else "{items} validation prompts answered before and after (no expected keywords)".format(
+                    items=metrics["eval_items"]))
             entries.append(self._entry(run, "info",
-                "Training eval: expected-keyword hits {before}/{items} before -> {after}/{items} after; "
-                "{seconds} s for {iters} iters ({spi} s/iter); adapter {kib} KiB".format(
-                    before=metrics["keyword_hits_before"], after=metrics["keyword_hits_after"],
-                    items=metrics["eval_items"], seconds=metrics["seconds"], iters=metrics["iters"],
+                "Training eval: {comparison}; {seconds} s for {iters} iters ({spi} s/iter); adapter {kib} KiB".format(
+                    comparison=comparison, seconds=metrics["seconds"], iters=metrics["iters"],
                     spi=metrics["seconds_per_iter"], kib=metrics["adapter_bytes"] // 1024)))
             for item in runner.adapter_artifacts():
                 artifact = {"artifact_id": "adapter_" + uuid.uuid4().hex, "kind": "adapter",
@@ -1570,7 +1684,7 @@ def _offload_line(accelerator, manifest):
 
 
 
-def performance_line(accelerator, manifest, speculative=None):
+def performance_line(accelerator, manifest, speculative=None, adapter=None):
     """The uploaded ``Performance:`` log line, or None when the runtime reported nothing.
 
     One line of space-separated ``key=value`` pairs in this fixed order; a value the
@@ -1578,6 +1692,7 @@ def performance_line(accelerator, manifest, speculative=None):
     decimals): llama.cpp's common_perf_print (generated_tokens = its eval run count),
     llama-server's response ``timings`` for a speculative run (no load time; offload =
     the target's) or mlx-lm's Prompt/Generation lines (no load time, no layer offload report).
+    A chat with a trained adapter appends ``adapter=<training job id>``.
     """
     facts = manifest.get("performance")
     if not isinstance(facts, dict):
@@ -1599,4 +1714,6 @@ def performance_line(accelerator, manifest, speculative=None):
         ("speculative", "none" if not speculative else "draft:{}/{}".format(
             speculative["draft"]["name"], speculative["num_draft_tokens"])),
     ]
+    if adapter is not None:
+        pairs.append(("adapter", adapter["job_id"]))
     return "Performance: " + " ".join(key + "=" + value for key, value in pairs)

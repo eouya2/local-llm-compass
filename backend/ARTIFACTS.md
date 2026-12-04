@@ -16,16 +16,29 @@
 4. 소유자 `GET /api/v1/jobs/{job_id}/artifacts/{artifact_id}`는 결과가 참조한 업로드 파일만 스트리밍한다. 응답에는 `Content-Disposition: attachment`, `X-Checksum`, `Cache-Control: no-store`가 붙는다. 보내기 전에 파일을 다시 해시하며 바뀌었거나 없으면 409 `ARTIFACT_UNAVAILABLE`을 반환한다. 다른 소유자·없는 id·결과가 참조하지 않은 업로드는 404, runner 토큰은 403이다.
 5. `GET /jobs/{job_id}/result`의 각 산출물에는 `file_name`과 `stored`가 붙는다. 웹 이력·작업 화면은 `stored=true` 어댑터에 내려받기 링크를 보여 준다. 이전 이력 행은 "서버에 보관되지 않음"으로 표시한다.
 
+## 학습한 어댑터로 대화하기 (MLX 전용)
+
+1. 소유자가 대화 작업을 만들 때 `input.adapter_job_id`에 학습 작업 id를 넣는다(`POST /api/v1/jobs`). 값이 없으면 키 자체가 wire에 없다. `mode=chat`이 아니거나 backend가 `mlx`가 아니면 422다.
+2. 서버는 작업 생성과 재시도 때 참조를 검사한다. 모두 409이며 `details[0].field`는 `/input/adapter_job_id`다.
+   - `Adapter job is not a finished MLX training job on this host`(`ADAPTER_JOB_UNAVAILABLE`): 없는 id, 다른 소유자·다른 host, `succeeded`가 아님, `lora`/`qlora`가 아님, backend가 `mlx`가 아님.
+   - `Adapter was trained on a different model snapshot`(`ADAPTER_MODEL_MISMATCH`): 두 작업 configuration의 `model_id`·`model_revision`·`quantization` 중 하나라도 다름.
+   - `Adapter files are not stored on the server`(`ADAPTER_NOT_STORED`): 학습 결과가 참조하는 업로드 중 `adapter_config.json`과 `adapters.safetensors`가 모두 있지 않음.
+3. 그 작업의 lease(claim과 renew 모두)에 `adapter` 키가 붙는다: `{"job_id": "<학습 작업 id>", "files": [{"name", "checksum", "size_bytes"}, ...]}`(이름순 두 파일). `artifact_uploads`는 불변이라 갱신마다 같은 값이다.
+4. runner는 `GET /api/v1/jobs/{대화 작업 id}/adapter/files/{name}?lease_id=...`로 받는다. dataset 파일과 같은 인가(같은 소유자·host·배정 runner, live lease, queued/running, 취소 요청 없음)에 더해 그 작업 input이 어댑터를 가리켜야 한다. 사용자 토큰·다른 runner는 403, 다른 소유자는 404, 어댑터 없는 작업·해제된 lease는 409, 두 파일 이름이 아니면 404다. 보내기 전에 파일을 다시 해시하고 `Content-Length`·`X-Checksum`을 붙인다. 없거나 바뀌었으면 409 `ARTIFACT_UNAVAILABLE`. 소유자용 내려받기 경로의 역할은 넓히지 않았다.
+5. 에이전트는 lease의 `adapter`가 input의 `adapter_job_id`와 정확히 맞는 MLX 대화일 때만 받아들인다(아니면 `ADAPTER_NOT_ALLOWED`/`ADAPTER_GRANT_INVALID`로 거부). 같은 객체를 runner 요청의 `lora_adapter`에 넣어 요청 digest로 묶는다. `AgentClient.fetch_adapter_file`이 두 파일을 `<job-dir>/adapter/`(0700, 파일 0600)에 스트리밍하면서 크기와 SHA-256을 확인하고, 서버 시작 전에 다시 해시한다. `mlx_lm.server`는 `--adapter-path <dir>`로 시작한다. 받기 실패는 `ADAPTER_DOWNLOAD_FAILED`, 바이트 불일치는 `ADAPTER_VERIFICATION_FAILED`로 작업이 실패하며 base 모델만으로 시작하지 않는다. 디렉터리는 실패·종료·정리 때 함께 지운다. 대화 로그의 `Performance:`와 `Chat summary:` 줄 끝에 `adapter=<학습 작업 id>`가 붙는다.
+
+어댑터를 base 가중치에 병합하지 않는다. llama.cpp·CUDA 대화는 지원하지 않는다.
+
 ## 에이전트
 
 `AgentClient.upload_artifact`는 전역 1 MiB 업로드 한도를 늘리지 않는 별도 스트리밍 경로다. 파일을 `O_NOFOLLOW`로 열고 일반 파일·크기·SHA-256을 다시 확인한다. 64 KiB 블록으로 보내며 보낸 바이트를 다시 해시한다. 시간 제한은 요청 timeout과 512 KiB/s 최저 속도를 기준으로 한다. 재시도는 timeout·연결 끊김·503에서만 하며 같은 id·같은 바이트로 최대 3회다. 409·400·404는 재시도하지 않는다. 업로드가 실패하면 작업을 `failed`/`NOT_TESTED`/`ARTIFACT_UPLOAD_FAILED`로 보고하고 어댑터 메타데이터와 metrics를 제외한다. 401이면 세션을 끝내고 결과를 보내지 않는다.
 
-올리기 전에 학습 child가 어댑터 메타데이터에서 이 PC의 경로를 지운다(checksum은 그 뒤에 계산). PEFT(CUDA)는 `adapter_config.json`의 `base_model_name_or_path`를 고정 base repo(`Qwen/Qwen3-0.6B`)로 바꾸고, 경로만 담긴 자동 생성 `README.md`는 올리지 않는다. MLX는 `adapter_config.json`의 `model`·`data`·`adapter_path`를 base repo·dataset id·`.`로 바꾼다(어댑터를 불러올 때는 LoRA 설정만 읽는다). 다른 절대 경로가 남아 있으면 업로드하지 않고 `adapter_metadata_not_portable`로 실패한다. 이 변경 전 작업의 어댑터에는 학습 PC의 작업 폴더 경로(사용자 이름 포함)가 들어 있다.
+올리기 전에 학습 child가 어댑터 메타데이터에서 이 PC의 경로를 지운다(checksum은 그 뒤에 계산). PEFT(CUDA)는 `adapter_config.json`의 `base_model_name_or_path`와 `revision`에 **학습에 사용한 Qwen 저장소와 커밋**을 기록하고, 경로만 담긴 자동 생성 `README.md`는 올리지 않는다. MLX는 `adapter_config.json`의 `model`·`data`·`adapter_path`를 base repo·dataset id·`.`로 바꾼다(어댑터를 불러올 때는 LoRA 설정만 읽는다). 다른 절대 경로가 남아 있으면 업로드하지 않고 `adapter_metadata_not_portable`로 실패한다. 경로 제거 기능을 도입하기 전 작업의 어댑터에는 학습 PC의 작업 폴더 경로(사용자 이름 포함)가 들어 있다.
 
 ## 배포
 
 - compose: API에 `ARTIFACT_DIR=/var/lib/compass/artifacts`, named volume `run_artifacts`를 연결한다. 이미지가 그 디렉터리를 `compass`(uid 10001) 0700으로 만들어 새 볼륨이 그 권한을 물려받는다. `docker compose down --volumes`는 보관한 어댑터도 지운다.
-- nginx: 이 경로(`^/api/v1/jobs/<id>/artifacts/<id>$`)에서만 `client_max_body_size 513m`으로 올린다. 업로드는 버퍼링 없이 API로 스트리밍하고 내려받기도 버퍼링하지 않는다. 다른 `/api/`는 1m 그대로다.
+- nginx: 이 경로(`^/api/v1/jobs/<id>/artifacts/<id>$`)에서만 `client_max_body_size 513m`으로 올린다. 업로드는 버퍼링 없이 API로 스트리밍하고 내려받기도 버퍼링하지 않는다. 다른 `/api/`는 1m 그대로다. runner용 `/adapter/files/<name>` 내려받기는 일반 `/api/` location을 지난다(nginx 기본 응답 버퍼링, `proxy_read_timeout 180s`).
 - 마이그레이션 `0013_artifact_uploads`: `artifact_uploads` 테이블(불변 history trigger)과 adapter 행 trigger를 추가한다.
 
 ## 한계

@@ -47,7 +47,7 @@ def demo_mlx():
 
 def test_every_demo_mlx_record_is_bound_by_its_manifest():
     records = demo_mlx()
-    assert len(records) == 5
+    assert len(records) == 8
     assert {(r["model_id"], r["revision"]) for r in records} == set(model_manifests.MANIFESTS)
     for record in records:
         files = model_manifests.files_for(record)

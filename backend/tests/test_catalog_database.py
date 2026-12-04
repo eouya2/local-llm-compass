@@ -133,9 +133,8 @@ def test_concurrent_live_imports_reuse_the_first_immutable_snapshot(db, monkeypa
 def test_demo_models_use_the_catalog_contract(http):
     client, _, db = http
     models = load_demo_models()
-    # Native BF16 training snapshot is independent of the five GGUF/MLX inference twins.
-    assert len({model["model_id"] for model in models}) == 11
-    assert sorted(model["format"] for model in models) == ["gguf"] * 5 + ["mlx"] * 5 + ["safetensors-snapshot"]
+    assert len({model["model_id"] for model in models}) == 17
+    assert sorted(model["format"] for model in models) == ["gguf"] * 5 + ["mlx"] * 8 + ["safetensors-snapshot"] * 4
     with db.begin() as connection:
         assert provision_demo_models(connection) == [model | {"active": True} for model in models]
     for model in models:

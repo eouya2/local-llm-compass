@@ -32,7 +32,7 @@ _ERROR_CODES = frozenset({
     "adapter_reload_output_mismatch", "non_finite_training_loss", "non_finite_training_gradient",
     "non_finite_validation_loss", "invalid_training_rows", "invalid_eval_prompts",
     "adapter_artifacts_missing", "adapter_artifacts_changed", "invalid_adapter_artifact", "adapter_metadata_not_portable",
-    "model_file_pins_missing", "invalid_model_config", "unmeasured_model_architecture", "unpinned_model_files",
+    "model_file_pins_missing", "invalid_model_config", "invalid_weight_index", "unmeasured_model_architecture", "unpinned_model_files",
     "invalid_input_directory", "dataset_too_large", "invalid_model_path", "unmeasured_revision",
     "invalid_training_request", "invalid_seed", "invalid_training_settings", "unsupported_training_workload",
     "training_setting_out_of_bounds", "invalid_training_path", "adapter_output_exists", "result_output_exists",

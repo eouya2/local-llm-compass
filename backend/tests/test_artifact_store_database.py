@@ -222,7 +222,7 @@ def test_database_rejects_adapter_rows_without_a_matching_upload(api, leased):
                 job=job_id, checksum=digest(b"x"))
 
 
-def test_evidence_v2_has_reproduction_pins_and_verifies(api, leased, tmp_path, monkeypatch, pinned):  # noqa: F811
+def test_evidence_has_reproduction_pins_and_verifies(api, leased, tmp_path, monkeypatch, pinned):  # noqa: F811
     item, job_id, lease_id, _ = leased
     root = f"/jobs/{job_id}"
     pending = call(api, "POST", root + "/evidence-bundle", {}).json()
@@ -235,7 +235,7 @@ def test_evidence_v2_has_reproduction_pins_and_verifies(api, leased, tmp_path, m
     bundle = call(api, "POST", root + "/evidence-bundle", {}).json()
     assert not validate_payload("EvidenceBundle", bundle)
     manifest = bundle["manifest"]
-    assert bundle["schema_version"] == "evidence-bundle-v2" and evidence_bundle.verify(bundle)
+    assert bundle["schema_version"] == "evidence-bundle-v3" and evidence_bundle.verify(bundle)
     job = call(api, "GET", root).json()
     configuration = job["configuration"]
     with api.engine.connect() as connection:
@@ -258,7 +258,7 @@ def test_evidence_v2_has_reproduction_pins_and_verifies(api, leased, tmp_path, m
     with api.engine.connect() as connection:
         pinned_manifest = sql(connection, "SELECT dataset_manifest FROM jobs WHERE id=:id", id=job_id).scalar_one()
     assert manifest["dataset"]["manifest_checksum"] == pinned_manifest["manifest_checksum"]
-    assert manifest["training_metrics"] == value["training_metrics"]
+    assert manifest["training_metrics"] == {k: v for k, v in value["training_metrics"].items() if k != "eval_results"}
     assert manifest["performance"] is None
     assert sorted(manifest["artifacts"], key=lambda a: a["file_name"]) == [
         {"kind": "adapter", "file_name": "adapter_config.json", "checksum": digest(CONFIG), "size_bytes": len(CONFIG), "stored": True},
@@ -273,7 +273,7 @@ def test_evidence_v2_has_reproduction_pins_and_verifies(api, leased, tmp_path, m
     text = json.dumps(bundle)
     for private in (lease_id, item.host, item.runner, "example.com", *(a["artifact_id"] for a in artifacts), "Answer"):
         assert private not in text
-    # The documented CLI verifier accepts v2 and rejects any edit.
+    # The documented CLI verifier accepts the exported bundle and rejects any edit.
     path = tmp_path / "bundle.json"
     path.write_text(json.dumps(bundle), encoding="utf-8")
     verified = subprocess.run([sys.executable, "-m", "evidence_bundle", str(path)], cwd=ROOT,

@@ -38,6 +38,26 @@ class DatasetRecord(Dataset):
     active: bool
 
 
+class DatasetUpload(Contract):
+    """The owner's own chat JSONL. The server validates every row as `jsonl-chat-v1`, holds out the last
+    max(2, min(64, rows // 10)) rows for validation and pins the result as a private, immutable revision."""
+    name: str = Field(description="Label, 1 to 64 characters after trimming (422 otherwise)")
+    content: str = Field(description="UTF-8 JSONL, one {\"messages\":[...]} chat row per line, at least 8 rows")
+
+
+class DatasetUploadRows(Contract):
+    train: Annotated[int, Field(gt=0)]
+    valid: Annotated[int, Field(ge=2, le=64)]
+    test: Annotated[int, Field(ge=2, le=64)] = Field(description="test.jsonl holds the same rows as valid.jsonl")
+
+
+class DatasetUploaded(Contract):
+    dataset: DatasetRecord
+    rows: DatasetUploadRows
+    eval_items: Annotated[int, Field(gt=0, le=8)] = Field(
+        description="Validation prompts answered before and after training; they carry no expected keywords")
+
+
 class DatasetFile(Contract):
     path: Literal["train.jsonl", "valid.jsonl", "test.jsonl", "eval_prompts.json"]
     checksum: Digest
@@ -250,6 +270,33 @@ class LeaseModelFile(Contract):
     size_bytes: Annotated[int, Field(ge=1, le=2**63 - 1)]
 
 
+class VllmCardRequest(Contract):
+    report_id: ID
+    repo: HFRepo
+    revision: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
+    context_length: Annotated[int, Field(ge=512, le=8192)]
+
+
+class VllmCardPlan(VllmCardRequest):
+    """Read-only preview for a local owner trial, not a runner job or installation grant."""
+    host_id: ID
+    device_id: ID
+    driver_version: Text
+    compute_capability: Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]?\.[0-9]$")]
+    vram_total_bytes: Bytes
+    gpu_memory_utilization_percent: Annotated[int, Field(ge=1, le=80)]
+    gpu_name: Text
+    precision: Literal["float16", "bfloat16"]
+    files: Annotated[list[LeaseModelFile], Field(min_length=4, max_length=69)]
+    model_bytes: Bytes
+    estimated_vram_bytes: Bytes
+    available_vram_bytes: Bytes
+    vram_budget_bytes: Bytes
+    image: Annotated[str, StringConstraints(pattern=r"^vllm/vllm-openai@sha256:[0-9a-f]{64}$")]
+    image_bytes: Bytes
+    engine_version: Text
+
+
 def validate_model_files(model):
     """Bind a sorted complete file set to its pinned tree, aggregate size and manifest digest."""
     files = [item.model_dump() for item in model.files]
@@ -443,11 +490,14 @@ class RecommendationCreate(Contract):
     priority: Literal["quality", "speed", "memory"]
     purpose: Literal["chat", "coding", "reasoning", "docs"] = "chat"
     live_search: bool = True
+    card_repo: HFRepo | None = Field(default=None, description="Limit live discovery to a named model card instead of sampling popular repositories. This is a search hint, not evidence of artifact lineage.")
     dataset: Dataset | None = None
     min_context_tokens: Annotated[int, Field(gt=0, le=2**31 - 1)] | None = None
 
     @model_validator(mode="after")
     def input_source(self):
+        if self.card_repo is not None and (not self.live_search or self.workload != "inference"):
+            raise ValueError("card_repo requires live inference discovery")
         if self.workload == "inference" and self.dataset is not None:
             raise ValueError("inference must not attach training data")
         if self.snapshot_id is not None:
@@ -573,7 +623,9 @@ class CandidateEvidence(Contract):
     memory: Literal["measured", "estimated"]
     memory_basis: Literal["measured", "extrapolated", "borrowed", "fitted"] | None = Field(
         default=None, description="Memory provenance: measured at this context on this machine class, "
-        "extrapolated from a smaller measured context, borrowed from another machine class, or fitted; "
+        "extrapolated from a smaller measured context, borrowed from another machine class or, for a "
+        "training candidate on an owner-uploaded dataset, from the same recipe's run on the bundled sample "
+        "dataset (memory and time were not measured on the uploaded file), or fitted; "
         "null on recommendations stored before it was recorded")
     speed: Literal["measured", "estimated"] | None = Field(
         description="Generation tok/s used for speed ranking; null when the option carries none")
@@ -621,6 +673,7 @@ class LiveSearchStatus(Contract):
 class CandidateModelInfo(Contract):
     name: Text
     repo: HFRepo | None = None
+    artifact_source: str | None = Field(default=None, description="Registered source URL of the exact artifact, including curated files and snapshots")
     parameters: Annotated[int, Field(ge=1, le=2**53)] | None = None
     active_parameters: Annotated[int, Field(ge=1, le=2**53)] | None = None
     size_bytes: Annotated[Bytes, Field(le=MAX_MODEL_BYTES)]
@@ -700,6 +753,15 @@ class ServerPlanCreate(Contract):
     host_id: ID
     recommendation_id: ID
     candidate_id: ID
+    speculative: Literal["default", "off", "probe"] = Field(
+        "default", description=(
+            "Inference tuning on this host. default: the draft the recommendation granted, if any. "
+            "off: plan without it. probe: also grant the smallest paired draft that fits the memory budget "
+            "to a candidate the evidence left without one (409 when none does)"))
+    draft_tokens: Annotated[int, Field(ge=1, le=8)] | None = Field(
+        None, description=(
+            "Draft tokens per verification step for the planned draft instead of the granted or probe default "
+            "(409 when the plan has no draft)"))
 
 
 class PlanCreate(Contract):
@@ -737,6 +799,9 @@ class JobInput(Contract):
         "single", description="chat keeps the model loaded for follow-up messages; absent on the wire means single")
     idle_timeout_seconds: Annotated[int, Field(ge=60, le=3600)] = Field(
         600, description="Chat only: the runner ends the session after this long without a new message")
+    adapter_job_id: ID | None = Field(
+        None, description="Chat on MLX only: the owner's finished MLX LoRA/QLoRA job on this host and model "
+                          "snapshot whose stored adapter the runner loads; absent on the wire without one")
 
     @model_serializer(mode="wrap")
     def omit_single_mode_fields(self, handler):
@@ -745,6 +810,8 @@ class JobInput(Contract):
         if self.mode == "single":
             value.pop("mode", None)
             value.pop("idle_timeout_seconds", None)
+        if self.adapter_job_id is None:
+            value.pop("adapter_job_id", None)
         return value
 
 
@@ -841,12 +908,14 @@ class JobResult(Contract):
 
 class TrainingEvalResult(Contract):
     prompt: Annotated[str, StringConstraints(min_length=1, max_length=8000)]
-    expected_keywords: Annotated[list[Text], Field(min_length=1, max_length=64)]
+    expected_keywords: Annotated[list[Text], Field(max_length=64, description=(
+        "Empty for a validation prompt of an owner-uploaded dataset, which has no keyword check"))]
     before: Annotated[str, StringConstraints(max_length=32000)]
     after: Annotated[str, StringConstraints(max_length=32000)]
 
 
-class TrainingMetrics(Contract):
+class TrainingMetricsSummary(Contract):
+    """Shareable training measurements; per-example content belongs only in the job result."""
     workload: Literal["lora", "qlora"]
     iters: Annotated[int, Field(gt=0, le=10000)]
     lora_rank: Annotated[int, Field(gt=0, le=256)]
@@ -860,16 +929,23 @@ class TrainingMetrics(Contract):
     peak_rss_bytes: Annotated[int, Field(ge=0, le=2**63 - 1)]
     validation_loss_before: Annotated[float, Field(ge=0, allow_inf_nan=False)]
     validation_loss_after: Annotated[float, Field(ge=0, allow_inf_nan=False)]
-    keyword_hits_before: Annotated[int, Field(ge=0)]
-    keyword_hits_after: Annotated[int, Field(ge=0)]
+    keyword_hits_before: Annotated[int, Field(ge=0, description="Counted over prompts that have expected keywords")]
+    keyword_hits_after: Annotated[int, Field(ge=0, description="Counted over prompts that have expected keywords")]
     eval_items: Annotated[int, Field(gt=0, le=1000)]
     adapter_bytes: Annotated[int, Field(gt=0, le=2**63 - 1)]
+    evaluation_scope: Literal["training_facts_memorization", "validation_prompt_responses"] = Field(description=(
+        "validation_prompt_responses: no prompt has expected keywords, so only the before/after answers and "
+        "validation loss compare (owner-uploaded dataset)"))
+
+
+class TrainingMetrics(TrainingMetricsSummary):
     eval_results: Annotated[list[TrainingEvalResult], Field(min_length=1, max_length=1000)]
-    evaluation_scope: Literal["training_facts_memorization"]
 
     @model_validator(mode="after")
     def evaluation_counts(self):
-        if len(self.eval_results) != self.eval_items or max(self.keyword_hits_before, self.keyword_hits_after) > self.eval_items:
+        keyed = sum(bool(item.expected_keywords) for item in self.eval_results)
+        if (len(self.eval_results) != self.eval_items or max(self.keyword_hits_before, self.keyword_hits_after) > keyed
+                or (self.evaluation_scope == "validation_prompt_responses") != (keyed == 0)):
             raise ValueError("training evaluation counts do not match the prompt results")
         return self
 
@@ -961,7 +1037,7 @@ class EvidenceManifest(Contract):
     runtime: EvidenceRuntime | None = Field(description="null until a runner claimed the job")
     training: TrainingSettings | None
     dataset: EvidenceDataset | None
-    training_metrics: TrainingMetrics | None
+    training_metrics: TrainingMetricsSummary | None
     performance: EvidencePerformance | None
     consent: dict
     events: list[dict]
@@ -972,7 +1048,7 @@ class EvidenceManifest(Contract):
 
 
 class EvidenceBundle(Contract):
-    schema_version: Literal["evidence-bundle-v2"]
+    schema_version: Literal["evidence-bundle-v3"]
     checksum: Digest
     manifest: EvidenceManifest
 
@@ -1119,6 +1195,27 @@ class LeaseSpeculative(Contract):
     num_draft_tokens: Annotated[int, Field(ge=1, le=8)]
 
 
+ADAPTER_FILES = ("adapter_config.json", "adapters.safetensors")
+
+
+class LeaseAdapterFile(Contract):
+    name: Literal["adapter_config.json", "adapters.safetensors"]
+    checksum: Digest
+    size_bytes: Annotated[int, Field(gt=0, le=512 * 2**20)]
+
+
+class LeaseAdapter(Contract):
+    """The stored MLX adapter of the training job a chat input names, pinned byte for byte."""
+    job_id: ID = Field(description="The training job; equals the chat job's input.adapter_job_id")
+    files: Annotated[list[LeaseAdapterFile], Field(min_length=2, max_length=2)]
+
+    @model_validator(mode="after")
+    def both_files(self):
+        if tuple(item.name for item in self.files) != ADAPTER_FILES:
+            raise ValueError("an adapter grant pins adapter_config.json and adapters.safetensors, in that order")
+        return self
+
+
 class Lease(Contract):
     job: Job | None
     lease_id: ID | None
@@ -1129,6 +1226,9 @@ class Lease(Contract):
         default=None, description="Absent without speculative decoding; renewals return the same value")
     dataset_manifest: DatasetManifest | None = Field(
         default=None, description="Required only for training; exact integrity metadata pinned at job creation")
+    adapter: LeaseAdapter | None = Field(
+        default=None, description="Only for an MLX chat job whose input names adapter_job_id; fetched through "
+                                  "GET /jobs/{job_id}/adapter/files/{name}; renewals return the same value")
 
     @model_validator(mode="after")
     def complete_lease(self):
@@ -1142,15 +1242,16 @@ class Lease(Contract):
         if training and (self.runtime.name not in {"mlx-lm", "pytorch"} or self.speculative is not None):
             raise ValueError("training requires a fixed Python training runtime without speculative decoding")
         if self.job is not None and self.runtime.name == "pytorch":
+            from cuda_training import recipe_matches
+            from model_manifests import TORCH_MANIFESTS
+
             config = self.job.configuration
-            if (not training or config.backend != "pytorch" or config.backend_version != self.runtime.version
-                    or self.model.format != "safetensors-snapshot"
+            pinned = TORCH_MANIFESTS.get((self.model.model_id, self.model.revision))
+            if (not training or self.model.format != "safetensors-snapshot" or pinned is None
+                    or self.model.license != "Apache-2.0"
                     or (config.model_id, config.model_revision) != (self.model.model_id, self.model.revision)
-                    or config.quantization != ("bf16" if config.workload == "lora" else "nf4")
-                    or config.model_id != "qwen3-0-6b-cuda-training" or config.batch_size != 2
-                    or config.context_length != 512 or config.training.max_seq_length != 512
-                    or config.training.lora_rank != 8 or config.training.num_layers != 8
-                    or config.training.iters != 120):
+                    or not recipe_matches(config.model_dump(), self.runtime.model_dump())
+                    or [item.model_dump() for item in self.model.files or []] != pinned["files"]):
                 raise ValueError("CUDA training lease must use the immutable profile v1 recipe and native snapshot")
         if training:
             train = next(item for item in self.dataset_manifest.files if item.path == "train.jsonl")
@@ -1161,6 +1262,11 @@ class Lease(Contract):
                 or self.speculative.draft_model.format != self.model.format
                 or (self.model.format == "mlx") != (self.runtime.backend == "mlx")):
             raise ValueError("speculative decoding needs a draft in the target's format and runtime")
+        named = self.job.input.adapter_job_id if self.job is not None and self.job.input is not None else None
+        if (self.adapter.job_id if self.adapter is not None else None) != named:
+            raise ValueError("a lease grants exactly the adapter its job input names")
+        if self.adapter is not None and (self.runtime.backend != "mlx" or self.job.input.mode != "chat"):
+            raise ValueError("only an MLX chat lease grants an adapter")
         return self
 
     @model_serializer(mode="wrap")
@@ -1170,6 +1276,8 @@ class Lease(Contract):
             value.pop("speculative", None)
         if self.dataset_manifest is None:
             value.pop("dataset_manifest", None)
+        if self.adapter is None:
+            value.pop("adapter", None)
         return value
 
 
@@ -1212,6 +1320,15 @@ class ChatPerformance(Contract):
     generation_tokens_per_second: Rate
     prompt_tokens_per_second: Rate | None
     generated_tokens: Annotated[int, Field(ge=0, le=2**31 - 1)]
+    first_content_ms: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = Field(
+        default=None, description="Agent-observed milliseconds from the local generation request to the first nonempty streamed text chunk; absent for non-streaming engines.")
+
+    @model_serializer(mode="wrap")
+    def omit_unmeasured_latency(self, handler):
+        value = handler(self)
+        if self.first_content_ms is None:
+            value.pop("first_content_ms", None)
+        return value
 
 
 class ChatMessage(Contract):

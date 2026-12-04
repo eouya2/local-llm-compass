@@ -89,7 +89,7 @@ def api_run(monkeypatch, modules):
     return run
 
 
-def smi(memory, addressing="0, HMM\n", *, executable="nvidia-smi", calls=None):
+def smi(memory, addressing="0, HMM\n", *, executable="nvidia-smi", calls=None, capability=None):
     """nvidia-smi as the driver installs it: exact query arguments, CSV answers.
 
     ``addressing`` None simulates a driver predating the addressing_mode field
@@ -103,6 +103,8 @@ def smi(memory, addressing="0, HMM\n", *, executable="nvidia-smi", calls=None):
         assert timeout == 3
         if arguments == gpu_probe.NVIDIA_SMI_MEMORY:
             return subprocess.CompletedProcess([], 0, memory, "")
+        if arguments == gpu_probe.NVIDIA_SMI_CAPABILITY:
+            return subprocess.CompletedProcess([], 0 if capability else 2, capability or "", "")
         assert arguments == gpu_probe.NVIDIA_SMI_ADDRESSING
         if addressing is None:
             return subprocess.CompletedProcess([], 2, "", 'Field "addressing_mode" is not a valid field to query.\n')
@@ -458,7 +460,8 @@ def test_nvidia_smi_discrete_gpu_gets_a_dedicated_vram_pool(checked, addressing)
     result = report()
     enrich_gpu(result, run=smi(RTX, addressing, calls=calls), timeout=3)
     checked(result)
-    assert calls == [("nvidia-smi", gpu_probe.NVIDIA_SMI_MEMORY), ("nvidia-smi", gpu_probe.NVIDIA_SMI_ADDRESSING)]
+    assert calls == [("nvidia-smi", args) for args in (
+        gpu_probe.NVIDIA_SMI_MEMORY, gpu_probe.NVIDIA_SMI_ADDRESSING, gpu_probe.NVIDIA_SMI_CAPABILITY)]
     pool = result["memory"]["pools"][1]
     assert (pool["id"], pool["kind"], pool["scope"]) == ("gpu-0-vram", "dedicated_vram", "device")
     assert pool["total_bytes"]["value"] == 24564 * MIB and pool["total_bytes"]["status"] == "observed"
@@ -515,6 +518,17 @@ def test_framebuffer_reported_under_ats_is_not_claimed_dedicated(checked):
     assert all(p["kind"] != "dedicated_vram" for p in result["memory"]["pools"])
 
 
+def test_nvidia_compute_capability_contains_no_stable_identifier(checked):
+    result = report()
+    row = "3, NVIDIA GeForce RTX 4090, 8.9\n"
+    enrich_gpu(result, run=smi(RTX.replace("0,", "3,", 1), "3, HMM\n", capability=row), timeout=3)
+    checked(result)
+    device = result["gpu_inventory"]["devices"][0]
+    evidence = next(x for x in result["evidence"] if x["id"] == device["architecture"]["evidence_id"])
+    assert device["id"] == "gpu-0" and device["architecture"]["value"] == "sm_89"
+    assert evidence["scope"] == "device" and evidence["source"] == "nvidia-smi compute_cap; matched unique GPU model"
+
+
 @pytest.mark.parametrize("memory", [
     "0, NVIDIA GeForce RTX 4090, 580.95.05, 24 GiB, 23012\n",
     "0, NVIDIA GeForce RTX 4090, 580.95.05, 24564\n",
@@ -561,5 +575,5 @@ def test_wsl_driver_nvidia_smi_is_used_when_not_on_path(monkeypatch, checked, tm
     result = normalize(inventory("linux-x86-nvidia"))
     enrich_gpu(result, run=smi(RTX, executable=str(wsl), calls=calls), timeout=3)
     checked(result)
-    assert [name for name, _ in calls] == ["nvidia-smi", str(wsl), str(wsl)]
+    assert [name for name, _ in calls] == ["nvidia-smi", str(wsl), str(wsl), str(wsl)]
     assert result["memory"]["pools"][1]["kind"] == "dedicated_vram"

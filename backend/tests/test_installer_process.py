@@ -81,6 +81,30 @@ def test_loaded_launch_agent_without_plist_still_blocks_update(tmp_path, monkeyp
     assert data.read_bytes() == b"preserve existing data"
 
 
+@pytest.mark.parametrize("output,plist,allowed", [
+    ("gui/501/x = {\n\tstate = not running\n\tlast exit code = 2\n\tendpoints = {\n\t\tstate = active\n\t}\n}\n", True, True),
+    ("gui/501/x = {\n\tstate = running\n\tpid = 4242\n}\n", True, False),
+    ("gui/501/x = {\n\tstate = not running\n\tpid = 4242\n}\n", True, False),
+    ("gui/501/x = {\n\tstate = not running\n}\n", False, False),
+])
+def test_exited_launch_agent_can_be_reconnected_but_a_live_one_is_preserved(tmp_path, monkeypatch,
+                                                                            output, plist, allowed):
+    root = tmp_path / "agent"
+    root.mkdir()
+    label = "org.llm-compass.agent." + CHECK_SERVICE.__globals__["hashlib"].sha256(str(root).encode()).hexdigest()[:12]
+    if plist:
+        (tmp_path / "Library/LaunchAgents").mkdir(parents=True)
+        (tmp_path / "Library/LaunchAgents" / (label + ".plist")).write_bytes(b"plist")
+    monkeypatch.setattr(CHECK_SERVICE.__globals__["platform"], "system", lambda: "Darwin")
+    monkeypatch.setattr(CHECK_SERVICE.__globals__["Path"], "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=output))
+    if allowed:
+        CHECK_SERVICE(root)
+    else:
+        with pytest.raises(ValueError, match="LaunchAgent preserved"):
+            CHECK_SERVICE(root)
+
+
 SELF_ENROLL = CHECK_PROCESS.__globals__["self_enroll"]
 
 

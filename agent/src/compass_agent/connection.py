@@ -42,7 +42,7 @@ _FAILURE_CODES = frozenset({
     "transport_disconnected", "tls_error", "auth_required", "credential_expired",
     "enrollment_already_attempted", "runner_mismatch", "runner_inactive", "runner_revoked",
     "connection_failed", "invalid_report", "report_too_large", "invalid_job_upload",
-    "job_upload_too_large", "artifact_changed",
+    "job_upload_too_large", "artifact_changed", "artifact_write_failed",
 } | {pair[1] for pair in _STATUS_CODES.values()})
 _DIAGNOSTIC_STATES = frozenset({"queued", "running", "succeeded", "failed", "cancelled", "timed_out"})
 _JOB_STATES = _DIAGNOSTIC_STATES
@@ -51,6 +51,7 @@ _JOB_KEYS = frozenset({"job_id", "owner_id", "host_id", "recommendation_id", "ca
                        "retry_of_job_id"})
 _LEASE_KEYS = frozenset({"job", "lease_id", "expires_at"})
 _LEASE_GRANT_KEYS = _LEASE_KEYS | {"runtime", "model"}
+_LEASE_OPTIONAL_KEYS = frozenset({"speculative", "dataset_manifest", "adapter"})
 _LOG_KEYS = frozenset({"log_id", "sequence", "recorded_at", "level", "message"})
 _JOB_FAILURE = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
 _MAX_SEQUENCE = 2 ** 63 - 1
@@ -71,6 +72,8 @@ _RETRYABLE = frozenset({"timeout", "transport_disconnected", "unavailable"})
 JOB_ATTEMPTS = 3
 # Adapter files stream from disk (never buffered whole); the server's per-file bound.
 MAX_ARTIFACT_BYTES = 512 * 1024 * 1024
+# The two files of a leased MLX adapter (Lease.adapter), downloaded for a chat job.
+ADAPTER_FILES = ("adapter_config.json", "adapters.safetensors")
 _ARTIFACT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
 _DIGEST = re.compile(r"sha256:[a-f0-9]{64}\Z")
 _STORED_KEYS = frozenset({"artifact_id", "job_id", "file_name", "checksum", "size_bytes", "media_type", "uploaded_at"})
@@ -530,6 +533,65 @@ class AgentClient:
                 self.close()
             raise
 
+    def fetch_adapter_file(self, job_id, lease_id, name, destination, checksum, size_bytes,
+                           attempts=JOB_ATTEMPTS):
+        """Stream one leased adapter file of chat job ``job_id`` into the new owner-only ``destination``.
+
+        Size and SHA-256 are enforced while the bytes arrive (``artifact_changed`` on any difference);
+        a failed attempt leaves no file. Transient failures retry the idempotent GET from the start.
+        """
+        self._job_ids(job_id, lease_id)
+        if (name not in ADAPTER_FILES or not isinstance(checksum, str) or not _DIGEST.fullmatch(checksum)
+                or type(size_bytes) is not int or not 1 <= size_bytes <= MAX_ARTIFACT_BYTES
+                or type(attempts) is not int or not 1 <= attempts <= JOB_ATTEMPTS):
+            raise ConnectionFailure("invalid_configuration")
+        target = "/api/v1/jobs/" + job_id + "/adapter/files/" + name + "?lease_id=" + lease_id
+        timeout = self._timeout + size_bytes / _MIN_UPLOAD_BYTES_PER_SECOND
+        for attempt in range(1, attempts + 1):
+            try:
+                descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                                     | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            except (OSError, TypeError, ValueError):
+                raise ConnectionFailure("artifact_write_failed") from None
+            digest, complete = hashlib.sha256(), False
+
+            def sink(chunk):
+                digest.update(chunk)
+                try:
+                    view = memoryview(chunk)
+                    while view:
+                        view = view[os.write(descriptor, view):]
+                except OSError:
+                    raise ConnectionFailure("artifact_write_failed") from None
+
+            try:
+                self._require_credential()
+                try:
+                    status, headers, _ = self._request("GET", target, authenticated=True, limit=size_bytes,
+                                                       raw=True, sink=sink, timeout=timeout)
+                except ConnectionFailure as error:
+                    # A body longer than the leased size is a mismatch, not a transport limit.
+                    raise ConnectionFailure("artifact_changed" if error.code == "response_too_large"
+                                            else error.code, error.http_status) from None
+                if status != 200:
+                    raise ConnectionFailure(_STATUS_CODES[status][1], status)
+                if (os.fstat(descriptor).st_size != size_bytes or "sha256:" + digest.hexdigest() != checksum
+                        or headers.get("x-checksum") != checksum):
+                    raise ConnectionFailure("artifact_changed")
+                complete = True
+                return
+            except ConnectionFailure as exc:
+                if exc.code not in _RETRYABLE or attempt == attempts:
+                    raise
+            finally:
+                os.close(descriptor)
+                if not complete:
+                    try:
+                        os.unlink(destination)
+                    except OSError:
+                        pass
+            time.sleep(0.2 * attempt)
+
     def upload_artifact(self, job_id, lease_id, artifact_id, name, path, checksum, size_bytes,
                         attempts=JOB_ATTEMPTS):
         """Stream one local adapter file to the server under the live lease; returns the receipt.
@@ -702,17 +764,17 @@ class AgentClient:
                 raise ValueError
             if payload.get("job") is None:
                 # D5: runtime/model accompany a job only; an empty lease is all null.
-                keys = payload.keys() - {"speculative", "dataset_manifest"}
+                keys = payload.keys() - _LEASE_OPTIONAL_KEYS
                 if (keys not in (_LEASE_KEYS, _LEASE_GRANT_KEYS)
                         or any(value is not None for value in payload.values())):
                     raise ValueError
                 return None
             # Optional execution grants are checked deeply by the worker before any acquisition.
-            if (payload.keys() - {"speculative", "dataset_manifest"} != _LEASE_GRANT_KEYS
+            if (payload.keys() - _LEASE_OPTIONAL_KEYS != _LEASE_GRANT_KEYS
                     or not isinstance(payload["lease_id"], str) or not _ID.fullmatch(payload["lease_id"])
                     or not isinstance(payload["runtime"], dict) or not isinstance(payload["model"], dict)
                     or any(payload.get(name) is not None and not isinstance(payload[name], dict)
-                           for name in ("speculative", "dataset_manifest"))):
+                           for name in _LEASE_OPTIONAL_KEYS)):
                 raise ValueError
             expires_at = _expiry(payload["expires_at"])
         except (ValueError, TypeError, OverflowError):
@@ -720,8 +782,9 @@ class AgentClient:
         lease = {"job": self._job(payload["job"]), "lease_id": payload["lease_id"],
                  "expires_at": expires_at, "runtime": payload["runtime"], "model": payload["model"],
                  "speculative": payload.get("speculative")}
-        if payload.get("dataset_manifest") is not None:
-            lease["dataset_manifest"] = payload["dataset_manifest"]
+        for name in ("dataset_manifest", "adapter"):
+            if payload.get(name) is not None:
+                lease[name] = payload[name]
         return lease
 
     def _require_credential(self):
@@ -761,11 +824,12 @@ class AgentClient:
 
     def _request(self, method, path, body=None, *, authenticated=False, success=200,
                  limit=_MAX_RESPONSE_BYTES, idempotency_key=None, no_content=False, raw=False,
-                 upload_headers=None, timeout=None):
+                 upload_headers=None, timeout=None, sink=None):
         """``no_content``: a 204 reply (no body) is also a success and returns None.
 
         ``success`` may be a tuple of accepted statuses. ``upload_headers`` marks a streamed
         (file-like) body with its own Content-Type/Length; ``timeout`` overrides the deadline.
+        ``sink`` receives a success body chunk by chunk (never buffered; ``limit`` still bounds it).
         """
         successes = success if isinstance(success, tuple) else (success,)
         request_id = str(uuid.uuid4())
@@ -839,6 +903,9 @@ class AgentClient:
                 return None
             if status not in successes and status not in _STATUS_CODES:
                 raise ConnectionFailure("unexpected_status", status)
+            streamed = sink is not None and status in successes
+            if sink is not None and not streamed:
+                limit = _MAX_RESPONSE_BYTES
             content_types = response.headers.get_all("Content-Type", [])
             if not raw and (len(content_types) != 1 or not re.fullmatch(
                     r'application/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*',
@@ -861,7 +928,7 @@ class AgentClient:
                     raise ConnectionFailure("response_too_large", status)
             if transfers and transfers[0].lower() != "chunked":
                 raise ConnectionFailure("invalid_response", status)
-            data = bytearray()
+            data, received = bytearray(), 0
             # Keep a socket reference: getresponse may detach a Connection: close socket.
             sock = response.fp.raw._sock
             while True:
@@ -869,17 +936,21 @@ class AgentClient:
                 if remaining <= 0:
                     raise ConnectionFailure("timeout", status)
                 sock.settimeout(remaining)
-                chunk = response.read1(min(8192, limit + 1 - len(data)))
+                chunk = response.read1(min(_BLOCK_BYTES if streamed else 8192, limit + 1 - received))
                 if not chunk:
                     break
-                data.extend(chunk)
-                if len(data) > limit:
+                received += len(chunk)
+                if received > limit:
                     raise ConnectionFailure("response_too_large", status)
+                if streamed:
+                    sink(chunk)
+                else:
+                    data.extend(chunk)
                 if response.isclosed():
                     break
             if time.monotonic() >= deadline:
                 raise ConnectionFailure("timeout", status)
-            if expected is not None and len(data) != expected:
+            if expected is not None and received != expected:
                 raise ConnectionFailure("transport_disconnected", status)
             if raw:
                 if status == 401:

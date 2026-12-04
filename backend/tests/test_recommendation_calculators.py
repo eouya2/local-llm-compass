@@ -81,7 +81,7 @@ def test_qlora_uses_current_pins_without_fabricating_quantization_or_calibration
     dataset = mlx_dataset(options)
     decision = run(selector, tmp_path, gpu_reports.apple(), "qlora", options, dataset)
     assert decision["status"] == "ready"
-    assert len(diagnostics(decision)) == len(options)
+    assert sum(d["selection_memory_basis"] == "measured" for _, _, d in diagnostics(decision)) == len(options)
     for target, candidate_id, diagnostic in diagnostics(decision):
         assert diagnostic["calculator"] == "rec04_qlora_memory"
         assert diagnostic["status"] == "needs_information"
@@ -98,6 +98,24 @@ def test_qlora_uses_current_pins_without_fabricating_quantization_or_calibration
         candidate = next(item for item in target["catalog"]["candidates"] if item["candidate_id"] == candidate_id)
         assert candidate["memory"]["bytes"] == diagnostic["selection_memory_bytes"]
         assert diagnostic["request"]["hardware"]["host_pool"] is None  # no double-counted shared RAM
+
+
+def test_training_fit_needs_current_evidence_and_available_memory(selector, tmp_path):
+    options = mlx_options("lora")
+    data = mlx_dataset(options)
+    # Another Apple Silicon model cannot inherit the calibration model's measured label.
+    report = gpu_reports.apple()
+    report["cpu"]["model"]["value"] = report["gpu_inventory"]["devices"][0]["model"]["value"] = "Apple M4 Max"
+    decision = run(selector, tmp_path, report, "lora", options, data)
+    assert decision["status"] == "ready"
+    target, = decision["rec08"]["targets"]
+    assert target["evidence"] and all(row["memory_basis"] == "fitted" for row in target["evidence"].values())
+    assert all(d["training_memory_fit"]["anchor_model_id"] == options[0]["model_id"]
+               for _, _, d in diagnostics(decision))
+    report["memory"]["pools"][0]["available_bytes"]["value"] = 2**30
+    limited = run(selector, tmp_path, report, "lora", options, data)
+    assert limited["status"] == "no_candidates" and limited["reasons"][0].startswith("insufficient_resources:")
+    assert run(selector, tmp_path, gpu_reports.apple(), "lora", [], data)["status"] == "no_candidates"
 
 
 def test_even_fits_cannot_lower_the_measured_training_budget(selector, tmp_path, monkeypatch):

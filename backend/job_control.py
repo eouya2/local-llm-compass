@@ -14,7 +14,7 @@ import datasets
 import catalog as c
 from capabilities import (active_record, cancel_unclaimed, candidate_runtime, host, latest_observation,
                           report_is_fresh, runtime_applies, speculative_lease, utc)
-from evidence_bundle import manifest_for
+from evidence_bundle import SCHEMA_VERSION as EVIDENCE_VERSION, manifest_for
 from contract import transition_allowed
 import model_manifests
 import models as m
@@ -130,7 +130,11 @@ def export_evidence(job_id: m.ID, request: Request, actor: c.Actor, value: Paylo
             audit(connection, actor.user_id, "job.evidence_exported", job_id, request.state.request_id)
             return manifest
 
-        return c.replayable(connection, request, actor, value, 200, export)
+        def require_current_export(saved):
+            if saved.get("schema_version") != EVIDENCE_VERSION:
+                raise HTTPException(409, "Previous evidence format; export again with a new Idempotency-Key")
+
+        return c.replayable(connection, request, actor, value, 200, export, replay_guard=require_current_export)
 
 
 @router.post("/jobs/{job_id}/cancel")
@@ -331,6 +335,8 @@ def retry_job(job_id: m.ID, request: Request, actor: c.Actor, value: Payload):
             if original["configuration"].get("workload") == "inference" and original["input"] is None:
                 raise HTTPException(409, "Retry needs the stored inference input")
             require_current_inputs(connection, original, value["consent_id"])
+            stored_adapter(connection, original["owner_id"], original["host_id"], original["configuration"],
+                           original["input"])
             retry_id = "job_" + uuid4().hex
             c.execute(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,
                 consent_id,configuration,dataset_id,dataset_revision,dataset_manifest,input,retry_of_job_id)
@@ -476,8 +482,47 @@ def speculative_still_valid(connection, changes, configuration):
         return False
 
 
+def stored_adapter(connection, owner_id, host_id, configuration, job_input):
+    """(training job id, its two stored adapter file rows by name) for an input naming one, else None."""
+    source_id = (job_input or {}).get("adapter_job_id")
+    if source_id is None:
+        return None
+    field = "/input/adapter_job_id"
+    source = c.execute(connection, """SELECT configuration FROM jobs WHERE id=:id AND owner_id=:owner
+        AND host_id=:host AND status='succeeded' AND configuration->>'workload' IN ('lora','qlora')
+        AND configuration->>'backend'='mlx'""", id=source_id, owner=owner_id, host=host_id).scalar()
+    if source is None:
+        raise conflict("Adapter job is not a finished MLX training job on this host", "ADAPTER_JOB_UNAVAILABLE", field)
+    if configuration["backend"] != "mlx" or any(
+            source.get(key) != configuration[key] for key in ("model_id", "model_revision", "quantization")):
+        raise conflict("Adapter was trained on a different model snapshot", "ADAPTER_MODEL_MISMATCH", field)
+    # Only files the terminal result references; an orphan upload is not a result.
+    rows = c.execute(connection, """SELECT u.artifact_id,u.file_name AS name,u.checksum,u.size_bytes FROM artifacts a
+        JOIN artifact_uploads u ON u.artifact_id=a.id AND u.job_id=a.job_id
+        WHERE a.job_id=:job AND a.kind='adapter' AND u.file_name IN (:config,:weights)""",
+        job=source_id, config=m.ADAPTER_FILES[0], weights=m.ADAPTER_FILES[1]).mappings().all()
+    rows = sorted(rows, key=lambda row: row["name"])
+    if tuple(row["name"] for row in rows) != m.ADAPTER_FILES:
+        raise conflict("Adapter files are not stored on the server", "ADAPTER_NOT_STORED", field)
+    return source_id, rows
+
+
+def adapter_grant(connection, job):
+    """Lease.adapter: uploads are immutable, so claim and every renewal return the same pins."""
+    stored = stored_adapter(connection, job["owner_id"], job["host_id"], job["configuration"], job["input"])
+    if stored is None:
+        return None
+    return {"job_id": stored[0], "files": [{key: row[key] for key in ("name", "checksum", "size_bytes")}
+                                           for row in stored[1]]}
+
+
 @router.post("/jobs")
 def create_job(request: Request, actor: c.Actor, value: Payload):
+    adapter_input = value["input"] or {}
+    if adapter_input.get("adapter_job_id") is not None and (
+            adapter_input.get("mode") != "chat" or value["configuration"]["backend"] != "mlx"):
+        raise HTTPException(422, {"message": "adapter_job_id requires a chat job on the mlx backend",
+                                  "details": [{"field": "/input/adapter_job_id", "code": "INVALID_VALUE"}]})
     with c.transaction(actor) as connection:
         # Owner checks (404) precede replay so a guessed foreign id is never disclosed.
         # host() also takes BE-05's host lock, serializing with reports, plans, consents and claims.
@@ -507,6 +552,7 @@ def create_job(request: Request, actor: c.Actor, value: Payload):
             }, value["consent_id"])
             lease_model(connection, configuration)
             runtime_for_job(connection, value, report)
+            stored_adapter(connection, actor.user_id, value["host_id"], configuration, value["input"])
             manifest = pinned_training_dataset(dataset, configuration)
             job_id = "job_" + uuid4().hex
             c.execute(connection, """INSERT INTO jobs(id,owner_id,host_id,recommendation_id,candidate_id,plan_id,
@@ -532,7 +578,8 @@ def lease_view(connection, actor, job_id, lease_id, expires_at, runtime):
     # Claim checked the draft (runtime_for_job); renewals return the identical consented grant.
     return m.Lease.model_validate({"job": job, "lease_id": lease_id, "expires_at": utc(expires_at),
                                    "runtime": runtime, "model": lease_model(connection, job["configuration"]),
-                                   "speculative": plan_speculative(changes), "dataset_manifest": manifest}).model_dump()
+                                   "speculative": plan_speculative(changes), "dataset_manifest": manifest,
+                                   "adapter": adapter_grant(connection, job)}).model_dump()
 
 
 @router.post("/runners/{runner_id}/jobs/claim")

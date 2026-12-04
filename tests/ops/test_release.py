@@ -99,6 +99,7 @@ def test_platform_matrix_separates_required_measured_and_not_tested(tmp_path):
     assert rows["apple-mlx-inference"]["status"] == "MEASURED"
     assert rows["nvidia-cuda-training"]["status"] == "NOT_TESTED" and not rows["nvidia-cuda-training"]["measured_on"]
     assert rows["nvidia-cuda-training"]["not_tested"] == ["discrete x86_64 NVIDIA GPU (e.g. RTX) LoRA/QLoRA"]
+    assert rows["nvidia-card-vllm"]["status"] == "NOT_TESTED" and not rows["nvidia-card-vllm"]["measured_on"]
     assert rows["amd-intel-gpu"]["status"] == "UNSUPPORTED"
 
 

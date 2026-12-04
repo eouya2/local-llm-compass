@@ -34,6 +34,7 @@ export async function rerunSameChoice(hostId: string, original: { recommendation
   const recommendation = await api.createRecommendation({
     host_id: hostId, report_id: diagnosis.reportId, workload: input.workload, priority: input.priority,
     purpose: input.purpose === 'chat_ko' ? 'chat' : input.purpose ?? 'chat', live_search: input.live_search,
+    ...(input.card_repo ? { card_repo: input.card_repo } : {}),
     min_context_tokens: input.min_context_tokens ?? (input.workload === 'inference' ? MIN_CONTEXT_TOKENS : 256),
     ...(input.dataset ? { dataset: input.dataset } : {}),
   }, signal)

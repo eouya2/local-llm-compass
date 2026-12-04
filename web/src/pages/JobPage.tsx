@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, fetchLogsAfter, poll, prepareJobCreation, timing } from '../api/client'
 import type { JobCreationRequest } from '../api/client'
 import { needsFreshReport } from '../api/errors'
-import { backendLabels, deviceLabel, formatBytes, formatTime, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parsePerformance } from '../api/format'
+import { backendLabels, deviceLabel, formatBytes, formatProgress, formatTime, isProgressLine, parseDraftAcceptance, parseOffload, parseOutputPreview, parsePeakMemory, parseProgress, parsePerformance } from '../api/format'
 import type { Candidate, Consent, Host, Job, JobInput, JobMode, JobResult, JobStatus, LogEntry, Plan, Recommendation } from '../api/types'
 import ChatPanel from '../components/ChatPanel'
 import ErrorNotice from '../components/ErrorNotice'
@@ -208,6 +208,9 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   }
 
   const performance = parsePerformance(logs)
+  // The agent's latest "Progress:" line while the job runs; agents that predate it send none.
+  const progress = job?.status === 'running' ? parseProgress(logs) : null
+  const visibleLogs = logs.filter(entry => !isProgressLine(entry))
   const offload = parseOffload(logs)
   const preview = parseOutputPreview(logs)
   const peakMemory = parsePeakMemory(logs)
@@ -219,13 +222,13 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
   const mlx = candidate.runtime.backend === 'mlx'
   const fullOffload = offload !== null && offload.offloaded === offload.total && /^\d+$/.test(offload.offloaded)
   return <section className="job-page">
-    <p className="page-description">{training ? '동의한 실측 지원 설정으로 학습합니다. 런타임·모델·체크섬 고정 데이터셋을 준비한 뒤 학습 전후 평가와 어댑터를 보고합니다.' : '동의한 설치 계획으로 이 PC에서 모델을 띄워 계속 대화합니다. 구동 확인은 답변 하나만 받고 끝납니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.'}</p>
+    <p className="page-description">{training ? '동의한 설정으로 학습합니다. 런타임·모델·체크섬 고정 데이터셋을 준비한 뒤 학습 전후 평가와 어댑터를 보고합니다.' : '동의한 설치 계획으로 이 PC에서 모델을 띄워 계속 대화합니다. 구동 확인은 답변 하나만 받고 끝납니다. 처음 실행할 때는 런타임과 모델을 내려받느라 시간이 더 걸립니다.'}</p>
 
     <section className="card">
       <h3>1. 실행 입력</h3>
       <div className="info-row"><span>실행 대상</span><strong>{candidate.configuration.model_id} · <RuntimeBadge runtime={candidate.runtime} /> {deviceLabel(candidate.runtime)}</strong></div>
       <div className="info-row"><span>동의</span><strong>{consent.status === 'active' ? '유효' : consent.status} · {formatTime(consent.expires_at)}까지</strong></div>
-      {training && <section aria-label="학습 실행 설정"><h4>실측 지원 학습 설정</h4><p>데이터셋: {recommendation.input.dataset?.dataset_id ?? '미선택'}</p>{trainingConfig ? <dl className="rec-values">{[['반복 수 (iterations)', trainingConfig.iters], ['LoRA rank (저랭크 크기)', trainingConfig.lora_rank], ['학습 레이어 수', trainingConfig.num_layers], ['배치 크기', candidate.configuration.batch_size], ['최대 시퀀스', trainingConfig.max_seq_length]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="notice">지원 확인된 학습 설정이 없어 실행할 수 없습니다.</p>}<p className="field-help">반복 수는 업데이트 횟수, rank는 학습 어댑터의 크기, 레이어 수는 학습 대상 범위입니다. 미측정 자원 조합을 만들지 않도록 변경할 수 없습니다. 샘플 평가는 학습 사실 암기 확인이며 일반 지능 향상을 보장하지 않습니다.</p></section>}
+      {training && <section aria-label="학습 실행 설정"><h4>학습 실행 설정</h4>{candidate.evidence?.memory_basis === 'fitted' && <p className="notice">추정 학습 설정입니다. 메모리는 예상치이며 속도·품질·학습 성공 여부는 확인되지 않았습니다.</p>}<p>데이터셋: {recommendation.input.dataset?.dataset_id ?? '미선택'}</p>{trainingConfig ? <dl className="rec-values">{[['반복 수 (iterations)', trainingConfig.iters], ['LoRA rank (저랭크 크기)', trainingConfig.lora_rank], ['학습 레이어 수', trainingConfig.num_layers], ['배치 크기', candidate.configuration.batch_size], ['최대 시퀀스', trainingConfig.max_seq_length]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="notice">지원 확인된 학습 설정이 없어 실행할 수 없습니다.</p>}<p className="field-help">반복 수는 업데이트 횟수, rank는 학습 어댑터의 크기, 레이어 수는 학습 대상 범위입니다. 동의한 계획과 일치하도록 변경할 수 없습니다. 샘플 평가는 학습 사실 암기 확인이며 일반 지능 향상을 보장하지 않습니다.</p></section>}
       {!training && <>
       <fieldset className="choice-group job-mode" disabled={active}><legend>실행 방식</legend>{modes.map(([value, title, description]) => <label className={`choice-card ${mode === value ? 'is-selected' : ''}`} key={value}>
         <input type="radio" name="job-mode" value={value} checked={mode === value} onChange={() => switchMode(value)} />
@@ -268,15 +271,15 @@ export default function JobPage({ hostId, recommendation, candidate, plan, conse
       </div>}
       {connectionError !== null && <ErrorNotice error={connectionError} title="에이전트 연결 상태를 확인하지 못했습니다. 응답 오류만으로 오프라인이라고 판단하지 않습니다." onRetry={() => void checkConnection()} />}
     </>}
-    {job && chat && <ChatPanel key={job.job_id} job={job} finished={TERMINAL.includes(job.status)} agentOffline={agentOffline} />}
+    {job && chat && <ChatPanel key={job.job_id} job={job} finished={TERMINAL.includes(job.status)} agentOffline={agentOffline} progress={progress} />}
 
     {job && <section className="card" aria-label="진행 상황">
       <h3>{chat ? 3 : 2}. 진행 상황</h3>
-      <div className="notice" role="status"><strong>{chat && job.status === 'running' ? chatRunning : statusLabels[job.status]}</strong>{job.cancel_requested && !TERMINAL.includes(job.status) && <p>{chat ? '대화 종료를 요청했습니다. 에이전트가 모델을 내리면 끝납니다.' : '취소를 요청했습니다. 에이전트가 중지를 확인하면 종료됩니다.'}</p>}</div>
+      <div className="notice" role="status"><strong>{chat && job.status === 'running' ? chatRunning : statusLabels[job.status]}</strong>{progress && <p className="job-progress">{formatProgress(progress)}</p>}{job.cancel_requested && !TERMINAL.includes(job.status) && <p>{chat ? '대화 종료를 요청했습니다. 에이전트가 모델을 내리면 끝납니다.' : '취소를 요청했습니다. 에이전트가 중지를 확인하면 종료됩니다.'}</p>}</div>
       <div className="info-row"><span>작업 식별값</span><strong>{job.job_id}</strong></div>
       <h4 className="section-heading">작업 로그</h4>
       {logError !== null && <ErrorNotice error={logError} title="작업 로그를 가져오지 못했습니다. 작업 상태 확인은 계속합니다."><button type="button" onClick={() => void monitor(job)}>상태 다시 확인</button></ErrorNotice>}
-      {logs.length === 0 ? <p className="field-help">아직 로그가 없습니다.</p> : <ol className="job-logs" aria-label="작업 로그">{logs.map(entry => <li key={entry.log_id} className={`log-${entry.level}`}>
+      {visibleLogs.length === 0 ? <p className="field-help">아직 로그가 없습니다.</p> : <ol className="job-logs" aria-label="작업 로그">{visibleLogs.map(entry => <li key={entry.log_id} className={`log-${entry.level}`}>
         <span className="log-meta">{levels[entry.level]} · {formatTime(entry.recorded_at)}</span>
         <span className="log-message">{entry.message.startsWith('Output preview') ? entry.message.split('\n')[0] : entry.message}</span>
       </li>)}</ol>}

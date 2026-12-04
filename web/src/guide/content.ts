@@ -125,6 +125,19 @@ export const FAILURES: FailureEntry[] = [
   { code: 'DATASET_VERIFICATION_FAILED', title: '학습 데이터셋 검증 실패', source: WORKER,
     cause: '받은 데이터셋 manifest의 checksum이나 형식, 또는 데이터셋 파일의 checksum이 작업에 고정된 값과 다릅니다.',
     action: '학습 결과로 해석하지 마세요. 다시 실행하고, 반복되면 데이터셋 revision과 작업 로그를 개발팀에 전달하세요.' },
+  // The trained adapter of an MLX chat job (refused or failed before the chat starts).
+  { code: 'ADAPTER_DOWNLOAD_FAILED', title: '학습 어댑터 다운로드 실패', source: WORKER,
+    cause: '대화 작업에 지정된 학습 어댑터 파일(adapter_config.json, adapters.safetensors)을 서버에서 받지 못했습니다. 대화는 시작하지 않았습니다.',
+    action: '에이전트 연결과 네트워크를 확인한 뒤 다시 실행하세요. 반복되면 작업 이력에서 원래 학습 작업의 어댑터가 서버에 저장되어 있는지 확인하세요.' },
+  { code: 'ADAPTER_VERIFICATION_FAILED', title: '학습 어댑터 검증 실패', source: WORKER,
+    cause: '받은 어댑터 파일의 크기나 SHA-256 checksum이 작업에 고정된 값과 다릅니다. 그 파일로는 모델을 띄우지 않았습니다.',
+    action: '다시 실행하세요. 반복되면 학습 작업 식별값과 작업 로그를 개발팀에 전달하세요.' },
+  { code: 'ADAPTER_NOT_ALLOWED', title: '어댑터를 쓸 수 없는 작업', source: WORKER,
+    cause: '학습 어댑터는 MLX의 계속 대화 작업에서만 불러옵니다. 구동 확인(답변 하나)이나 MLX가 아닌 실행 엔진의 작업에 어댑터가 지정되어 에이전트가 실행을 거부했습니다.',
+    action: '어댑터를 학습한 것과 같은 MLX 모델 후보를 골라 계속 대화로 다시 시작하세요.' },
+  { code: 'ADAPTER_GRANT_INVALID', title: '어댑터 정보 불일치', source: WORKER,
+    cause: '서버가 작업과 함께 보낸 어댑터 정보(파일 이름·checksum·크기)가 형식에 맞지 않거나, 작업 입력이 지정한 학습 작업과 다릅니다. 에이전트는 어댑터를 받지 않고 실행을 거부했습니다.',
+    action: '사용자가 고칠 수 있는 입력이 아닙니다. 서버와 에이전트의 버전이 같은지 확인한 뒤 새 대화 작업으로 다시 시작하세요.' },
   { code: 'MODEL_PRECISION_UNSUPPORTED', title: '학습 기반 모델 정밀도 불일치', source: CUDA_CHILD,
     cause: 'CUDA 학습의 기반 모델 snapshot에 양자화 설정이 들어 있습니다. CUDA 학습은 양자화되지 않은 기반 모델만 받으며, QLoRA의 4bit 변환은 실행 중에 합니다.',
     action: '사용자가 고칠 수 있는 입력이 아닙니다. 다시 추천받아 카탈로그의 학습용 기반 모델 후보를 고르세요.' },
@@ -206,6 +219,7 @@ export const qualityEvidenceNotes: Record<EvidenceKind, string> = {
   measured: '실측 · 우리 장비에서 이 모델 파일로 푼 Global-MMLU 정답률', estimated: '추정 · 파라미터·양자화로 계산' }
 
 export function memoryEvidenceNote(evidence: CandidateEvidence | null | undefined) {
+  if (evidence?.memory === 'estimated' && evidence.memory_basis === 'fitted') return '모델과 설정으로 계산한 메모리 추정치 · 실행 실측값 아님'
   return evidence?.memory ? memoryEvidenceNotes[evidence.memory] : UNSTATED_MEMORY_NOTE
 }
 

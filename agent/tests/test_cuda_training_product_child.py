@@ -31,10 +31,10 @@ def request_data(tmp_path):
     model = tmp_path / "model"
     model.mkdir()
     (model / "config.json").write_text(json.dumps({"model_type": "qwen3", "num_hidden_layers": 28,
-                                                  "hidden_size": 1024}), encoding="utf-8")
+                                                  "hidden_size": 1024, "torch_dtype": "bfloat16"}), encoding="utf-8")
     for name in ("model.safetensors", "tokenizer.json", "tokenizer_config.json"):
         (model / name).write_bytes(b"checksum-validation-fixture-not-a-model")
-    return {"model": str(model), "model_revision": child.MODEL_REVISION,
+    return {"model": str(model), "model_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
             "model_files": [{"path": path.name, "checksum": child.digest(path),
                              "size_bytes": path.stat().st_size} for path in sorted(model.iterdir())],
             "data": str(data), "dataset_revision": child.DATASET_REVISION,
@@ -274,18 +274,19 @@ def test_invalid_saved_adapter_is_not_reported_successful(tmp_path, kind, error)
         child.adapter_artifacts(tmp_path)
 
 
-def test_saved_adapter_names_the_pinned_base_and_no_local_path(tmp_path):
+@pytest.mark.parametrize("revision,repo", sorted(child.MODEL_REPOS.items()))
+def test_saved_adapter_names_the_pinned_base_and_no_local_path(tmp_path, revision, repo):
     staged = str(tmp_path / "cuda-training-run-x" / "model")
     (tmp_path / "adapter_config.json").write_text(json.dumps(
         {"base_model_name_or_path": staged, "r": 8, "target_modules": ["q_proj", "v_proj"], "revision": None}))
     (tmp_path / "README.md").write_text(f"---\nbase_model: {staged}\n---\n")
     (tmp_path / "adapter_model.safetensors").write_bytes(b"adapter-fixture")
-    child.portable_adapter(tmp_path)
+    child.portable_adapter(tmp_path, revision)
     assert sorted(path.name for path in tmp_path.iterdir()) == ["adapter_config.json", "adapter_model.safetensors"]
     text = (tmp_path / "adapter_config.json").read_text()
     assert str(tmp_path) not in text
-    assert json.loads(text) == {"base_model_name_or_path": "Qwen/Qwen3-0.6B", "r": 8,
-                                "target_modules": ["q_proj", "v_proj"], "revision": None}
+    assert json.loads(text) == {"base_model_name_or_path": repo, "r": 8,
+                                "target_modules": ["q_proj", "v_proj"], "revision": revision}
 
 
 @pytest.mark.parametrize("value", ["/home/user/x", "~/x", "C:\\Users\\x", "D:/x"])
@@ -293,7 +294,7 @@ def test_saved_adapter_with_another_local_path_fails_closed(tmp_path, value):
     (tmp_path / "adapter_config.json").write_text(json.dumps(
         {"base_model_name_or_path": "/staged/model", "extra": {"nested": [value]}}))
     with pytest.raises(child.TrainingError, match="^adapter_metadata_not_portable$"):
-        child.portable_adapter(tmp_path)
+        child.portable_adapter(tmp_path, "c1899de289a04d12100db370d81485cdf75e47ca")
 
 
 def test_reload_compares_exact_token_ids_not_just_decoded_text():
@@ -401,13 +402,35 @@ def test_cuda_runtime_rejects_unsupported_device_before_loading_framework_models
         child._execute(request_data, request_data["training"], child.VERSIONS)
 
 
+@pytest.mark.parametrize("reference,valid", [("model-00001-of-00001.safetensors", True),
+                                             ("../other.safetensors", False)])
+def test_sharded_qwen3_index_may_only_reference_the_pinned_weights(request_data, reference, valid):
+    model = Path(request_data["model"])
+    request_data["model_revision"] = "1cfa9a7208912126459214e8b04321603b3df60c"
+    (model / "model.safetensors").rename(model / "model-00001-of-00001.safetensors")
+    (model / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {"weight": reference}}))
+    (model / "config.json").write_text(json.dumps({"model_type": "qwen3", "torch_dtype": "bfloat16",
+                                                 "num_hidden_layers": 36, "hidden_size": 2560}))
+    request_data["model_files"] = [{"path": path.name, "checksum": child.digest(path),
+                                    "size_bytes": path.stat().st_size} for path in sorted(model.iterdir())]
+    if valid:
+        child.validate(request_data)
+    else:
+        with pytest.raises(child.TrainingError, match="invalid_weight_index"):
+            child.validate(request_data)
+
+
 @pytest.mark.parametrize("workload", ["lora", "qlora"])
+@pytest.mark.parametrize("layers,revision,machine", [
+    (28, "c1899de289a04d12100db370d81485cdf75e47ca", "x86_64"),
+    (36, "b968826d9c46dd6066d109eabc6255188de91218", "aarch64")])
 @pytest.mark.parametrize("reload_mismatch", [False, True])
 def test_orchestration_measures_peak_through_fresh_reload_and_compares_exact_tokens(
-        request_data, monkeypatch, reload_mismatch, workload):
+        request_data, monkeypatch, reload_mismatch, workload, layers, revision, machine):
     """Synthetic framework protocol test, not an assertion that CUDA training ran."""
     events, loads, lora_options = [], [], []
     request_data["training"]["workload"] = workload
+    request_data["model_revision"] = revision
     quantization = {"load_in_4bit": True, "bnb_4bit_quant_type": "nf4",
                     "bnb_4bit_use_double_quant": True, "bnb_4bit_compute_dtype": "bf16"}
     class Linear4bit:
@@ -415,7 +438,7 @@ def test_orchestration_measures_peak_through_fresh_reload_and_compares_exact_tok
         weight = SimpleNamespace(device=SimpleNamespace(type="cuda"), quant_type="nf4",
                                  quant_state=SimpleNamespace(nested=True))
     monkeypatch.setattr(child.platform, "system", lambda: "Linux")
-    monkeypatch.setattr(child.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(child.platform, "machine", lambda: machine)
     monkeypatch.setattr(child, "driver_version", lambda: "580.65.06")
     monkeypatch.setattr(child.gc, "collect", lambda: None)
     tokenizer = MagicMock()
@@ -457,7 +480,7 @@ def test_orchestration_measures_peak_through_fresh_reload_and_compares_exact_tok
         index = len(loads)
         events.append(f"load_{index}")
         model = MagicMock()
-        model.config = SimpleNamespace(use_cache=True)
+        model.config = SimpleNamespace(use_cache=True, num_hidden_layers=layers)
         parameter = MagicMock()
         parameter.device.type = "cuda"
         parameter.requires_grad = True
@@ -534,7 +557,8 @@ def test_orchestration_measures_peak_through_fresh_reload_and_compares_exact_tok
         result = child._execute(request_data, request_data["training"], child.VERSIONS)
         assert result["metrics"]["peak_memory_bytes"] == 8192
         assert result["evidence"]["peak_reserved_bytes"] == 8192
-        assert result["evidence"]["profile_id"] == "pytorch-2-9-1-cu130-qwen3-training-v1-linux-x86-64"
+        assert result["evidence"]["profile_id"] == child.PROFILE_IDS[machine]
+        assert result["evidence"]["layers_to_transform"] == list(range(layers - 8, layers))
         assert result["evidence"]["peak_allocated_bytes"] == 4096
         assert result["evidence"]["adapter_reload_exact_greedy_match"] is True
         assert result["evidence"]["adapter_reload_token_ids"] == [[1, 2]]
@@ -550,7 +574,7 @@ def test_orchestration_measures_peak_through_fresh_reload_and_compares_exact_tok
         assert events.index("peak_allocated") > events.index("generate_1")
     assert lora_options == [{"r": 8, "lora_alpha": 16, "lora_dropout": 0.0, "bias": "none",
                             "task_type": "CAUSAL_LM", "target_modules": ["q_proj", "v_proj"],
-                            "layers_to_transform": list(range(20, 28))}]
+                            "layers_to_transform": list(range(layers - 8, layers))}]
 
 
 @pytest.mark.parametrize("system,machine,error", [

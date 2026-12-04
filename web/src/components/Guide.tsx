@@ -38,8 +38,8 @@ export function FailureHelp({ code }: { code: string }) {
 /** One failure code's row; its earlier (withdrawn) revisions can be selected in place. */
 function FailureRow({ entry, current }: { entry: FailureEntry; current: boolean }) {
   return <tr id={guideAnchor(entry.code)} className={current ? 'is-current' : undefined} aria-current={current ? 'true' : undefined}>
-    <th scope="row"><code>{entry.code}</code><small>근거: {entry.source}</small></th>
-    <td colSpan={2}><RevisionedContent itemKey={failureKey(entry.code)}>{revision => <>
+    <th scope="row"><code>{entry.code}</code></th>
+    <td><RevisionedContent itemKey={failureKey(entry.code)}>{revision => <>
       <strong>{revision.body?.title}</strong>
       <p>{revision.body?.text}</p>
       <p>조치: {revision.body?.action}</p>
@@ -95,7 +95,7 @@ export default function Guide({ configuration, candidate, plan, report, failureC
       <Row label="실행 엔진">{configuration.backend} {configuration.backend_version}</Row>
       <Row label="모델">{configuration.model_id} <code>@{configuration.model_revision.slice(0, 12)}</code></Row>
       <Row label="작업 유형">{configuration.workload}</Row>
-      {training && <p className="notice">학습은 해당 환경의 승인된 실측 지원 설정과 데이터셋으로만 실행합니다. 아래 추론 검증 이력은 학습 지원 증거가 아닙니다. NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)뿐이며 Linux x86_64·WSL2 외장 GPU는 미검증입니다.</p>}
+      {training && <p className="notice">학습은 해당 환경의 승인된 설정과 데이터셋으로만 실행합니다. 아래 추론 검증 이력은 학습 지원 증거가 아닙니다. NVIDIA 학습 실측은 DGX Spark GB10(Linux aarch64)뿐이며 Linux x86_64·WSL2 외장 GPU는 미검증입니다.</p>}
       <Row label="양자화">{configuration.quantization ?? '적용 안 함'}</Row>
       <Row label="문맥 길이">{configuration.context_length.toLocaleString('ko-KR')} 토큰</Row>
       <Row label="추측 디코딩">{draft ? `초안 모델 ${draft.id} · 한 번에 ${draft.tokens}개 토큰 제안` : '사용 안 함'}</Row>
@@ -112,8 +112,10 @@ export default function Guide({ configuration, candidate, plan, report, failureC
 
     <section className="guide-section" aria-labelledby="guide-combination">
       <h3 id="guide-combination">이 조합 안내</h3>
-      <p className="field-help">콘텐츠 키 <code>{contentKey ?? '없음'}</code> · 작업 유형 {configuration.workload} · 실행 장치 {backend ? backendLabels[backend] : '확인되지 않음'}</p>
-      {contentKey && currentRevision(contentKey)
+      <p className="field-help">작업 유형 {configuration.workload} · 실행 장치 {backend ? backendLabels[backend] : '확인되지 않음'}</p>
+      {training && candidate?.evidence?.memory_basis === 'fitted'
+        ? <p className="notice">추정 학습 설정입니다. 이 모델과 설정의 메모리는 추정치이며 학습 속도·품질·성공 여부는 확인되지 않았습니다.</p>
+        : contentKey && currentRevision(contentKey)
         ? <RevisionedContent key={contentKey} itemKey={contentKey} configuration={configuration}>{revision => <>
           <h4>{revision.body?.title}</h4>
           <p>{revision.body?.text}</p>
@@ -141,7 +143,7 @@ export default function Guide({ configuration, candidate, plan, report, failureC
         <dt>실행 엔진</dt>
         <dd>MLX는 Apple Silicon용 실행 엔진이며, llama.cpp는 GGUF 모델을 실행합니다. PyTorch 학습은 별도 고정 런타임과 지원 검사를 사용합니다. 이 설정은 <strong>{engine}</strong>{backend ? ` · ${backendLabels[backend]}` : ''}입니다. 설치되는 정확한 버전과 파일은 서버 설치 계획에서 확인합니다.</dd>
         <dt>실측과 추정</dt>
-        <dd>후보의 메모리·속도·품질 수치에는 근거가 붙습니다. <strong>실측</strong>은 우리 장비에서 그 모델 파일을 측정한 값이고, <strong>추정</strong>은 파라미터 수와 양자화로 계산한 값입니다. 실측 근거가 있어도 예상 메모리는 이 PC에서 잰 값이 아니라 그 근거로 계산한 예상치이며 실제 사용량과 다를 수 있습니다. 서버가 근거를 보내지 않은 수치는 실측으로 보지 않습니다. 문맥 16K·32K는 M5에서만 실측했고 다른 장비는 KV 크기로 외삽해 신뢰도가 낮음(low)입니다. 실행 후 결과 화면의 tok/s와 “이 PC 실측”은 이 PC에서 잰 <strong>실측</strong>입니다. 후보의 “실행 미검증”은 이 후보가 이 PC에서 아직 검증 실행되지 않았다는 뜻입니다.</dd>
+        <dd>후보의 메모리·속도·품질 수치에는 근거가 붙습니다. <strong>실측</strong>은 우리 장비에서 그 모델 파일을 측정한 값이고, <strong>추정</strong>은 모델 정보나 관련 실측값으로 계산한 값입니다. 실측 근거가 있어도 예상 메모리는 이 PC에서 잰 값이 아니라 그 근거로 계산한 예상치이며 실제 사용량과 다를 수 있습니다. 서버가 근거를 보내지 않은 수치는 실측으로 보지 않습니다. 문맥 16K·32K는 M5에서만 실측했고 다른 장비는 KV 크기로 외삽해 신뢰도가 낮음(low)입니다. 실행 후 결과 화면의 tok/s와 “이 PC 실측”은 이 PC에서 잰 <strong>실측</strong>입니다. 후보의 “실행 미검증”은 이 후보가 이 PC에서 아직 검증 실행되지 않았다는 뜻입니다.</dd>
       </dl>
     </section>
 
@@ -172,12 +174,13 @@ export default function Guide({ configuration, candidate, plan, report, failureC
         <li>설치 계획을 확인하고 동의합니다. 동의는 30분 동안 유효하며, 이미 시작한 작업은 그 뒤에도 끊기지 않습니다.</li>
         <li>{training ? '작업 실행 화면에서 고정 학습 설정·데이터셋을 확인하고 학습 실행을 누릅니다. 미측정 조합을 만들거나 승인 차단을 우회하지 마세요.' : <>작업 실행 화면은 <strong>계속 대화</strong>가 기본입니다. 답변 하나로 실행을 점검하려면 <strong>구동 확인</strong>을 고릅니다. 모델의 로컬 파일·명령 실행 도구는 연결되어 있지 않습니다.</>} 첫 실행은 런타임과 모델을 내려받느라 오래 걸립니다.</li>
       </ol>
-      <p className="field-help">웹 화면을 쓸 수 없을 때는 저장소의 터미널 도구로 같은 단계를 진행할 수 있습니다.</p>
+      <details><summary>명령줄에서 실행하는 예시</summary>
       <pre className="command-block">{`WEB_PORT=18080 python3 tools/demo_flow.py register --name <장비> --secret-file <파일>
 WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority quality --yes
 # 대화 모드
 WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority quality --yes --chat \\
   --prompt "한국의 수도는 어디야?" --message "그곳에서 가 볼 만한 곳 하나만 추천해줘."`}</pre>
+      </details>
     </section>
 
     <section className="guide-section" aria-labelledby="guide-results">
@@ -203,10 +206,10 @@ WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority qualit
     <section className="guide-section" aria-labelledby="guide-errors">
       <h3 id="guide-errors">오류 해결</h3>
       {sectionMeta('errors')}
-      <p className="field-help">작업 결과의 실패 코드는 에이전트와 서버가 정해 둔 값만 쓰며, 원문 오류나 로컬 경로는 보내지 않습니다. 자세한 상황은 작업 로그의 오류 줄을 함께 보세요. 철회된 이전 설명은 각 줄의 revision 기록에서 다시 볼 수 있습니다.</p>
+      <p className="field-help">작업 결과와 같은 실패 코드를 찾아 조치를 확인하세요. 자세한 상황은 작업 로그의 오류 줄에서 볼 수 있습니다.</p>
       <div className="guide-scroll"><table className="guide-table">
         <caption className="sr-only">실패 코드별 원인과 조치</caption>
-        <thead><tr><th scope="col">실패 코드</th><th scope="col" colSpan={2}>원인 · 조치 · revision</th></tr></thead>
+        <thead><tr><th scope="col">실패 코드</th><th scope="col">원인과 조치</th></tr></thead>
         <tbody>{FAILURES.map(entry => <FailureRow key={entry.code} entry={entry} current={entry.code === failureCode} />)}</tbody>
       </table></div>
     </section>
@@ -215,16 +218,15 @@ WEB_PORT=18080 python3 tools/demo_flow.py run --host-id <host> --priority qualit
       <h3 id="guide-verification">검증 여부</h3>
       {sectionMeta('verification')}
       <p className={verification?.status === 'verified' ? 'notice connected-notice' : 'notice'}>
-        이 설정의 실행 조합: <strong>{training ? '학습 지원은 추천·계획의 실측 gate로 확인 — 아래 표는 추론만 해당' : verification ? `${verification.platform} · ${verification.runtime} — ${verificationLabels[verification.status]}` : '검증 기록에 없는 조합 — 미검증'}</strong>
+        이 설정의 실행 조합: <strong>{training ? '학습 설정과 근거는 추천·계획에서 확인 — 아래 표는 추론만 해당' : verification ? `${verification.platform} · ${verification.runtime} — ${verificationLabels[verification.status]}` : '검증 기록에 없는 조합 — 미검증'}</strong>
         {verification && <><br />{verification.scope}</>}
       </p>
       <p className="field-help">아래는 개발팀 장비의 추론 검증 이력입니다. 학습 실측·승인을 뜻하지 않으며 다른 장비의 결과를 보장하지 않습니다. 감지·파일 검사만 한 조합은 미검증으로 표시합니다.</p>
       <div className="guide-scroll"><table className="guide-table">
         <caption className="sr-only">플랫폼·실행 엔진별 실기기 검증 기록</caption>
-        <thead><tr><th scope="col">플랫폼 · 실행 엔진</th><th scope="col">상태</th><th scope="col">확인한 범위</th><th scope="col">근거</th></tr></thead>
+        <thead><tr><th scope="col">플랫폼 · 실행 엔진</th><th scope="col">상태</th><th scope="col">확인한 범위</th></tr></thead>
         <tbody>{VERIFICATION.map(entry => <tr key={entry.profiles.join() || entry.platform} className={entry === verification ? 'is-current' : undefined}>
           <th scope="row">{entry.platform}<span>{entry.runtime}</span></th><td>{verificationLabels[entry.status]}</td><td>{entry.scope}</td>
-          <td>{entry.evidence.map(path => <code key={path}>{path}</code>)}</td>
         </tr>)}</tbody>
       </table></div>
     </section>

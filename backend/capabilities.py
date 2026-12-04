@@ -9,7 +9,7 @@ from starlette.exceptions import HTTPException
 
 import catalog as c
 from contract import plan_digest
-from model_manifests import lease_model, speculative_lease as pinned_speculative
+from model_manifests import draft_problem, lease_model, speculative_lease as pinned_speculative
 import models as m
 from runtime_profiles import DESCRIPTIONS, engine, select_runtimes
 
@@ -30,6 +30,10 @@ DRAFT_DESCRIPTIONS = {
     "gguf": ("speculative decoding 초안 모델: 등록된 GGUF 파일의 크기와 SHA-256을 확인해 저장하고, "
              "고정된 speculative-pairs 표가 대상 모델과 짝지은 경우에만 토큰 {tokens}개씩 미리 제안하는 데 사용합니다."),
 }
+# Owner-requested draft probes (tuning): the draft lengths HW-05 measured per runtime family, and how many
+# of the recommendation's smallest candidates are checked against the pair rules.
+PROBE_DRAFT_TOKENS = {"mlx": 3, "gguf": 4}
+PROBE_DRAFT_CANDIDATES = 16
 
 
 def report_is_fresh(report, now):
@@ -133,6 +137,46 @@ def speculative_lease(connection, target, grant):
     if draft is None:
         raise ValueError("draft model revision is not active")
     return pinned_speculative(target, draft, grant["num_draft_tokens"])
+
+
+def probe_speculative(connection, target, snapshot, candidate_id):
+    """A draft grant the owner asked to measure on a candidate the evidence left without one.
+
+    The draft is the recommendation's own smallest candidate on the same runtime profile and context that
+    the pair rules accept; the sum of both stored memory figures must fit the target's budget, exactly as
+    a measured draft option would. HTTPException(409) names why no draft can be tried.
+    """
+    candidates = snapshot["response"]["candidates"]
+    chosen = next(item for item in candidates if item["candidate_id"] == candidate_id)
+    profile, context = chosen["runtime"]["profile_id"], chosen["configuration"]["context_length"]
+    request = next((entry.get("request") or {} for entry in snapshot["engine_decision"]["rec08"]["targets"]
+                    if (entry.get("runtime_id"), entry.get("device_id")) == (profile, chosen["runtime"]["device_id"])),
+                   {})
+    if type(request.get("available_bytes")) is not int or type(chosen.get("estimated_memory_bytes")) is not int:
+        raise HTTPException(409, "Draft probe needs the candidate's memory budget")
+    budget = max(0, request["available_bytes"] - request["reserved_bytes"])
+    if request.get("addressable_memory_limit_bytes") is not None:
+        budget = min(budget, request["addressable_memory_limit_bytes"])
+    smaller = sorted((item for item in candidates
+                      if item["runtime"]["profile_id"] == profile
+                      and item["configuration"]["context_length"] == context
+                      and item["configuration"]["model_id"] != target["model_id"]
+                      and type(item.get("estimated_memory_bytes")) is int
+                      and item["estimated_memory_bytes"] < chosen["estimated_memory_bytes"]),
+                     key=lambda item: (item.get("source") != "curated", item["estimated_memory_bytes"],
+                                       item["configuration"]["model_id"]))
+    paired = False
+    for item in smaller[:PROBE_DRAFT_CANDIDATES]:
+        draft = active_record(connection, item["configuration"]["model_id"],
+                              item["configuration"]["model_revision"], target["format"])
+        if draft is None or draft["size_bytes"] >= target["size_bytes"] or draft_problem(target, draft) is not None:
+            continue
+        paired = True
+        if chosen["estimated_memory_bytes"] + item["estimated_memory_bytes"] <= budget:
+            return {"draft_model_id": draft["model_id"], "draft_model_revision": draft["revision"],
+                    "num_draft_tokens": PROBE_DRAFT_TOKENS[target["format"]]}
+    raise HTTPException(409, "Draft does not fit the memory budget with this candidate" if paired
+                        else "No draft model pairs with this candidate")
 
 
 def runtime_applies(runtime, report, workload="inference"):
@@ -359,10 +403,11 @@ def create_plan(request: Request, actor: c.Actor, value: Payload):
 def generate_plan(request: Request, actor: c.Actor, value: Payload):
     with c.transaction(actor) as connection:
         host(connection, value["host_id"], actor)
+        selection = {key: value[key] for key in ("host_id", "recommendation_id", "candidate_id")}
         candidate = c.execute(connection, """SELECT r.status,r.report_id,r.workload,r.decision_snapshot,
             k.configuration FROM recommendations r JOIN candidates k ON k.recommendation_id=r.id
             WHERE r.id=:recommendation_id AND r.host_id=:host_id AND r.owner_id=:owner
-              AND k.id=:candidate_id""", **value, owner=actor.user_id).mappings().first()
+              AND k.id=:candidate_id""", **selection, owner=actor.user_id).mappings().first()
         if candidate is None:
             raise HTTPException(404, "Recommendation candidate not found")
 
@@ -395,14 +440,28 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
                 model = None
             if model is None:
                 raise HTTPException(409, "Candidate model revision is no longer available")
+            mode = value.get("speculative", "default")
+            if mode != "default" and configuration["workload"] != "inference":
+                raise HTTPException(409, "Only inference plans take a speculative mode")
             try:
                 grant = candidate_speculative(candidate["decision_snapshot"], value["candidate_id"])
                 if configuration["workload"] != "inference" and grant is not None:
                     raise ValueError("Training cannot use speculative decoding")
+                if mode == "off":
+                    grant = None
+                elif mode == "probe" and grant is None:
+                    if record["format"] not in PROBE_DRAFT_TOKENS:
+                        raise HTTPException(409, "No draft model pairs with this candidate")
+                    grant = probe_speculative(connection, record, candidate["decision_snapshot"],
+                                              value["candidate_id"])
+                if grant is not None and value.get("draft_tokens") is not None:
+                    grant = grant | {"num_draft_tokens": value["draft_tokens"]}
                 speculative = None if grant is None else speculative_lease(connection, record, grant)
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, StopIteration):
                 raise HTTPException(409, "Candidate draft model is no longer available") from None
-            version = plan_version(connection, value) + 1
+            if speculative is None and value.get("draft_tokens") is not None:
+                raise HTTPException(409, "Draft token count needs a draft model")
+            version = plan_version(connection, selection) + 1
             if version > 2147483647:
                 raise HTTPException(409, "No further plan version is available")
             artifacts = [runtime, *runtime["extra_artifacts"]]
@@ -422,7 +481,7 @@ def generate_plan(request: Request, actor: c.Actor, value: Payload):
                                 "description": DRAFT_DESCRIPTIONS[draft["format"]].format(
                                     tokens=speculative["num_draft_tokens"]),
                                 "speculative": speculative})
-            plan_value = m.PlanCreate.model_validate(value | {
+            plan_value = m.PlanCreate.model_validate(selection | {
                 "configuration": configuration, "version": version, "changes": changes}).model_dump()
             return store_plan(connection, actor.user_id, plan_value)
 

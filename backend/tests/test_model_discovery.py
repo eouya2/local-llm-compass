@@ -462,7 +462,7 @@ def test_curated_records_carry_architecture_reproducing_kv_bytes_per_token():
         arch = record["architecture"]
         assert record["origin"] == "curated" and record["hf"] is None and record["files"] is None
         assert arch["family"] == "qwen3" and arch["context_length"] == 40960
-        base = model_id.removesuffix("-mlx").removesuffix("-cuda-training")
+        base = model_id.removesuffix("-8bit").removesuffix("-mlx").removesuffix("-cuda-training")
         assert 2 * arch["layers"] * arch["kv_heads"] * arch["head_dim"] * 2 == kv_bytes[base]
         assert arch["bits_per_weight"] == round(record["size_bytes"] * 8 / arch["parameters"], 4)
     # Same stored tensors in both formats except the tied 0.6B/1.7B MLX embeddings (no separate lm_head).
@@ -481,8 +481,10 @@ def test_migration_backfills_exactly_the_demo_architectures():
     backfill = {model_id: (revision, checksum, migration.curated_architecture(parameters, layers, bits))
                 for model_id, revision, checksum, parameters, layers, bits in migration.CURATED}
     # 0008 is immutable history: it backfills the curated rows that existed before it. Curated records
-    # added later (the CUDA training snapshot) are seeded with their architecture by catalog_seed instead.
-    assert set(DEMO) - set(backfill) == {"qwen3-0-6b-cuda-training"}
+    # added later are seeded with their architecture by catalog_seed instead.
+    assert set(DEMO) - set(backfill) == (
+        {f"qwen3-{size}-cuda-training" for size in ("0-6b", "1-7b", "4b", "8b")}
+        | {f"qwen3-{size}-mlx-8bit" for size in ("1-7b", "4b", "8b")})
     # The curated models are dense: their (later, optional) active_parameters is null.
     assert backfill == {model_id: (record["revision"], record["checksum"],
                                    {key: value for key, value in record["architecture"].items()

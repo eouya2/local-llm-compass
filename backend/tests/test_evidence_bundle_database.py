@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 
 from evidence_bundle import checksum, observation_value
+import job_control
 import test_database
 from test_database import DIGEST, sql
 import test_job_control_database
@@ -63,3 +64,17 @@ def test_owner_bundle_has_verifiable_artifacts_and_omits_private_fields(backend)
     with backend.engine.connect() as connection:
         assert sql(connection, """SELECT count(*) FROM audit_events
             WHERE action='job.evidence_exported' AND resource_id=:id""", id=item.job).scalar_one() == 2
+
+
+def test_legacy_export_key_cannot_replay_evaluation_text(backend, monkeypatch):
+    item = fixture(backend)
+    key = uuid4().hex
+    old = {"schema_version": "evidence-bundle-v2", "manifest": {
+        "training_metrics": {"eval_results": [{"prompt": "private question from old export"}]}}}
+    with monkeypatch.context() as previous_release:
+        previous_release.setattr(job_control, "manifest_for", lambda *_: old)
+        assert post(backend, item.job, "evidence-bundle", {}, key=key).json() == old
+    replay = post(backend, item.job, "evidence-bundle", {}, key=key)
+    assert replay.status_code == 409 and "private question" not in replay.text
+    fresh = post(backend, item.job, "evidence-bundle", {}, key=uuid4().hex)
+    assert fresh.status_code == 200 and fresh.json()["schema_version"] == "evidence-bundle-v3"

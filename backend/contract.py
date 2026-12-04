@@ -9,6 +9,7 @@ import models as m
 
 ROOT = Path(__file__).parent
 # method, path, request, response, success, roles, resource ownership policy
+VLLM_CARD = "/hosts/{host_id}/card-routes/vllm"
 OPERATIONS = [
     ("get", "/me", None, m.User, 200, ["user"], "self"),
     ("post", "/hosts", m.HostCreate, m.Host, 201, ["user"], "server_owner"),
@@ -28,6 +29,7 @@ OPERATIONS = [
     ("post", "/hosts/{host_id}/capabilities", m.ReportUpload, m.Report, 201, ["agent"], "host_scope"),
     ("get", "/hosts/{host_id}/capabilities/{report_id}", None, m.Report, 200, ["user"], "owner"),
     ("get", "/hosts/{host_id}/workload-availability", None, m.WorkloadAvailability, 200, ["user"], "owner_references"),
+    ("post", VLLM_CARD, m.VllmCardRequest, m.VllmCardPlan, 200, ["user"], "owner_references"),
     ("get", "/guidebook", None, m.Guidebook, 200, ["user"], "self"),
     ("post", "/hardware-snapshots", m.SnapshotCreate, m.Snapshot, 201, ["user"], "server_owner"),
     ("get", "/hardware-snapshots/{snapshot_id}", None, m.Snapshot, 200, ["user"], "owner"),
@@ -37,6 +39,7 @@ OPERATIONS = [
     ("post", "/models/{model_id}/revisions/{revision}/deactivate", m.Empty, m.ModelRecord, 200, ["user"], "catalog_write"),
     ("get", "/datasets", None, list[m.DatasetRecord], 200, ["user"], "catalog"),
     ("post", "/datasets", m.Dataset, m.DatasetRecord, 201, ["user"], "server_owner"),
+    ("post", "/datasets/upload", m.DatasetUpload, m.DatasetUploaded, 201, ["user"], "server_owner"),
     ("get", "/datasets/{dataset_id}/revisions/{revision}", None, m.DatasetRecord, 200, ["user"], "owner_or_public"),
     ("post", "/datasets/{dataset_id}/revisions/{revision}/deactivate", m.Empty, m.DatasetRecord, 200, ["user"], "owner"),
     ("post", "/recommendations", m.RecommendationCreate, m.Recommendation, 201, ["user"], "owner_references"),
@@ -65,6 +68,7 @@ OPERATIONS = [
     ("get", "/jobs/{job_id}/dataset/files/{name}", None, bytes, 200, ["agent", "worker"], "assigned_runner"),
     ("put", "/jobs/{job_id}/artifacts/{artifact_id}", bytes, m.StoredArtifact, 201, ["agent", "worker"], "assigned_runner"),
     ("get", "/jobs/{job_id}/artifacts/{artifact_id}", None, bytes, 200, ["user"], "owner"),
+    ("get", "/jobs/{job_id}/adapter/files/{name}", None, bytes, 200, ["agent", "worker"], "assigned_runner"),
     ("post", "/jobs/{job_id}/chat/messages", m.ChatMessageCreate, m.ChatMessage, 201, ["user"], "owner"),
     ("get", "/jobs/{job_id}/chat/messages", None, m.ChatMessageList, 200, ["user"], "owner"),
     ("post", "/jobs/{job_id}/chat/next", m.ChatPoll, m.ChatNext, 200, ["agent", "worker"], "assigned_runner"),
@@ -79,7 +83,7 @@ OPERATIONS = [
 POLL = "/jobs/{job_id}/chat/next"
 # Model discovery search: every call is a new search result, so no Idempotency-Key (one is ignored).
 DISCOVERY = "/model-discovery"
-KEYLESS = {POLL, DISCOVERY}
+KEYLESS = {POLL, DISCOVERY, VLLM_CARD}
 
 
 def authorize(role, allowed_roles, *, authenticated=True, exists=True, owner=True, scope=True,
@@ -206,6 +210,8 @@ def openapi_contract():
                                    {"properties": {"role": {"const": "python_wheel"}, "format": {"const": "wheel"}}}]}}
         }},
     }]
+    from cuda_training import PROFILE_AARCH64, PROFILE_X86_64, allowed_model_ids
+
     schemas["Lease"]["allOf"].append({
         "if": {"properties": {"runtime": {"type": "object", "properties": {"name": {"const": "pytorch"}}}}},
         "then": {"properties": {
@@ -215,13 +221,19 @@ def openapi_contract():
             "job": {"allOf": [{"$ref": "#/components/schemas/Job"}, {"properties": {
                 "configuration": {"properties": {
                     "backend": {"const": "pytorch"}, "backend_version": {"const": "2.9.1+cu130"},
-                    "model_id": {"const": "qwen3-0-6b-cuda-training"},
+                    "model_id": {"enum": sorted(allowed_model_ids(PROFILE_AARCH64))},
                     "workload": {"enum": ["lora", "qlora"]}, "batch_size": {"const": 2},
                     "context_length": {"const": 512},
                     "training": {"properties": {"lora_rank": {"const": 8}, "num_layers": {"const": 8},
                                                 "iters": {"const": 120}, "max_seq_length": {"const": 512}}},
                     "quantization": {"enum": ["bf16", "nf4"]}}}}}]},
         }},
+    })
+    schemas["Lease"]["allOf"].append({
+        "if": {"properties": {"runtime": {"type": "object", "properties": {
+            "profile_id": {"const": PROFILE_X86_64}}}}},
+        "then": {"properties": {"job": {"properties": {"configuration": {"properties": {
+            "model_id": {"enum": sorted(allowed_model_ids(PROFILE_X86_64))}}}}}}},
     })
     lease_fields = {"job": "Job", "lease_id": None, "expires_at": None, "runtime": "LeaseRuntime", "model": "LeaseModel"}
     schemas["Lease"]["oneOf"] = [
@@ -259,7 +271,7 @@ def openapi_contract():
                                   "/agent/install-exchange"}
         is_job_control = suffix.startswith("/jobs") or suffix == "/runners/{runner_id}/jobs/claim"
         is_discovery = suffix.startswith(DISCOVERY)
-        is_readonly_help = suffix == "/guidebook" or suffix.endswith("/workload-availability")
+        is_readonly_help = suffix in {"/guidebook", VLLM_CARD} or suffix.endswith("/workload-availability")
         implemented = (is_catalog or is_capability or is_lifecycle or is_job_control or is_discovery
                        or is_readonly_help or suffix.startswith("/recommendations"))
         response_schema = ({"type": "string", "format": "binary"} if response is bytes else
@@ -295,6 +307,12 @@ def openapi_contract():
                      "description": "Draft contract. See CONTRACT.md for authorization, lifecycle and idempotency invariants.",
                      "responses": responses, "parameters": []}
         operation["x-required-permissions"] = ["catalog:write"] if ownership == "catalog_write" else []
+        if suffix == VLLM_CARD:
+            operation["description"] = ("Read-only plan for the latest owned observed report and an exact public "
+                "model revision. No runner lease, execution, image or weight download. Only the installed "
+                "local owner client can separately consent to staging and launching the managed container.")
+            responses["422"] = {"description": "Unsupported model architecture, precision or incomplete snapshot",
+                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         if suffix.endswith("/workload-availability"):
             operation["parameters"].append({"name": "report_id", "in": "query", "required": True,
                 "schema": {"type": "string", "pattern": m.ID.__metadata__[0].pattern}})
@@ -324,10 +342,15 @@ def openapi_contract():
             operation["parameters"].append({"name": "after", "in": "query", "description":
                 "Return messages after this message id (oldest first, at most 200)",
                 "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
-        if response is bytes and suffix.startswith("/jobs/{job_id}/dataset/"):
+        if response is bytes and suffix.startswith(("/jobs/{job_id}/dataset/", "/jobs/{job_id}/adapter/")):
             operation["parameters"].append({"name": "lease_id", "in": "query", "required": True,
                 "schema": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$"}})
-            operation["description"] = "Exact pinned dataset bytes; active assigned runner lease on an owned training job required."
+            operation["description"] = (
+                "Exact pinned dataset bytes; active assigned runner lease on an owned training job required."
+                if "/dataset/" in suffix else
+                "One of the two adapter files Lease.adapter pins (adapter_config.json, adapters.safetensors), "
+                "re-hashed before streaming; active assigned runner lease on the chat job whose input names "
+                "adapter_job_id required. 409 ARTIFACT_UNAVAILABLE when the stored file is missing or changed.")
         elif response is bytes:
             operation["responses"][str(status)]["headers"]["Content-Disposition"] = {"schema": {"type": "string"}}
             operation["description"] = ("Verified adapter bytes of an owned job's terminal result (X-Checksum re-hashed "

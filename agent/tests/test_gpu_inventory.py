@@ -63,6 +63,8 @@ def tools(*, inventory=None, memory=None, addressing="0, HMM\n", lspci=None, pro
                 return done(inventory)
             if arguments == gpu_probe.NVIDIA_SMI_MEMORY:
                 return done(memory)
+            if arguments == gpu_probe.NVIDIA_SMI_CAPABILITY:
+                return done("", 2)
             assert arguments == gpu_probe.NVIDIA_SMI_ADDRESSING
             return done(addressing)
         if executable == "lspci" and lspci is not None:

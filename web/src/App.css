@@ -191,3 +191,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 [aria-label="학습 전후 비교"] table { min-width: 620px; table-layout: fixed; }
 [aria-label="학습 전후 비교"] code { overflow-wrap: anywhere; }
 .install-actions a { display: inline-block; text-decoration: none; border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; font-size: 12px; }
+.job-progress { margin: 4px 0 0; }
+.tuning-runs { margin: 0 0 16px; padding-left: 0; list-style: none; font-size: 12px; line-height: 1.9; }
+.tuning-runs li[aria-current="step"] { font-weight: 600; }
+.tuning-results { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; margin: 10px 0 14px; }
+.tuning-results th, .tuning-results td { border-bottom: 1px solid var(--border); padding: 8px 10px; font-weight: 500; }
+.tuning-results thead th { color: var(--muted); font-size: 11px; }

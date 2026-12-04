@@ -28,8 +28,8 @@ from compass_agent.runner import LlamaRunner
 from compass_agent.runner_contract import validate_request
 from compass_agent.session import run_session
 from test_job_worker import (
-    MACOS_ARM, METAL, MLX, MODEL, PLATFORM, PROFILE, SECRET, SETTINGS, TABLE, TOKEN, Backend, FakeExecutor, error,
-    macos_arm, make_job, mlx_model,
+    MACOS_ARM, METAL, MLX, MODEL, PLATFORM, PROFILE, SECRET, SETTINGS, TABLE, TOKEN, Backend, FakeExecutor, advisory,
+    error, macos_arm, make_job, mlx_model,
 )
 
 QUESTIONS = ["first private question", "second private question", "third private question"]
@@ -149,6 +149,8 @@ def backend():
                 match = re.fullmatch(
                     r"/api/v1/(?:runners/runner-1/jobs/(claim)|jobs/([^/]+)/(lease|events|logs|result))", self.path)
                 kind = "claim" if match[1] else {"lease": "renew", "events": "event"}.get(match[3], match[3])
+                if kind == "logs" and advisory(body):
+                    kind = "progress"
                 status, payload = state.handle(kind, match[2], body)
             self.reply(status, payload)
 
@@ -617,6 +619,8 @@ import argparse, json, time
 from http.server import BaseHTTPRequestHandler
 from types import SimpleNamespace
 
+from .generate import stream_generate
+
 
 class APIHandler(BaseHTTPRequestHandler):
     def __init__(self, response_generator, *args, **kwargs):
@@ -642,12 +646,19 @@ class APIHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         self.wfile.write(b": keepalive 1/2\n\n")
-        for text in ("Hel", "lo", "!"):
+        args = self.response_generator.model_provider.cli_args
+        if args.num_draft_tokens is None:
+            texts = ("Hel", "lo", "!")
+        else:
+            # mlx_lm.server streams through stream_generate, which looks its draft generator up per call.
+            texts = ["t%d " % token for token, _, _ in stream_generate(
+                [0], None, None, num_draft_tokens=args.num_draft_tokens, max_tokens=body["max_tokens"])]
+        for text in texts:
             time.sleep(0.02)
             chunk = {"choices": [{"delta": {"content": text}, "finish_reason": None}]}
             self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
             self.wfile.flush()
-        usage = {"choices": [], "usage": {"prompt_tokens": 30, "completion_tokens": 3,
+        usage = {"choices": [], "usage": {"prompt_tokens": 30, "completion_tokens": len(texts),
                                           "prompt_tokens_details": {"cached_tokens": 10}}}
         self.wfile.write(b"data: " + json.dumps(usage).encode() + b"\n\ndata: [DONE]\n\n")
 
@@ -667,35 +678,85 @@ def main():
     parser.add_argument("--host")
     parser.add_argument("--port", type=int)
     parser.add_argument("--chat-template-args", type=json.loads, default="{}")
+    parser.add_argument("--num-draft-tokens", type=int)
     args, _ = parser.parse_known_args()
     provider = SimpleNamespace(tokenizer=Tokenizer(), cli_args=args)
     _run_http_server(args.host, args.port, SimpleNamespace(model_provider=provider))
 '''
 
+# mlx-lm 0.32.2 speculative_generate_step's yield pattern, with a scripted number of accepted drafts per
+# verification step (cycled) instead of a model.
+FAKE_MLX_GENERATE = r'''
+ACCEPTED = (2, 0, 3)
+
+
+def generate(*args, **kwargs):
+    raise AssertionError("the package-level generate function is not the module")
+
+
+def stream_generate(prompt, model, draft_model, **kwargs):
+    return speculative_generate_step(prompt, model, draft_model, **kwargs)
+
+
+def speculative_generate_step(prompt, model, draft_model, stream=None, *, num_draft_tokens=2, max_tokens=256,
+                              **kwargs):
+    ntoks, step = 0, 0
+    while True:
+        num_draft = min(max_tokens - ntoks, num_draft_tokens)
+        n = 0
+        while n < min(ACCEPTED[step % len(ACCEPTED)], num_draft):
+            n += 1
+            ntoks += 1
+            yield ntoks, None, True
+            if ntoks == max_tokens:
+                break
+        if ntoks < max_tokens:
+            ntoks += 1
+            yield ntoks, None, False
+        if ntoks == max_tokens:
+            return
+        step += 1
+'''
+
 
 @pytest.fixture
-def mlx_wrapper(tmp_path):
+def start_mlx_wrapper(tmp_path):
+    """start(*argv) -> (process, port, key) of MLX_SERVER_WRAPPER over the fake mlx_lm package."""
     package = tmp_path / "fake" / "mlx_lm"
     package.mkdir(parents=True)
-    (package / "__init__.py").write_text("")
+    # Like mlx-lm 0.32.2: the package attribute `generate` is the function, not the module.
+    (package / "__init__.py").write_text("from .generate import generate, stream_generate\n")
     (package / "server.py").write_text(FAKE_MLX_SERVER)
+    (package / "generate.py").write_text(FAKE_MLX_GENERATE)
     key = "k" * 64
     (tmp_path / "api-key").write_text(key + "\n")
-    process = subprocess.Popen(
-        [sys.executable, "-c", MLX_SERVER_WRAPPER, "--host", "127.0.0.1", "--port", "0",
-         "--chat-template-args", json.dumps({"enable_thinking": False})],
-        env={"PATH": os.defpath, "PYTHONPATH": str(tmp_path / "fake"),
-             "COMPASS_API_KEY_FILE": str(tmp_path / "api-key")}, stderr=subprocess.PIPE, text=True)
-    try:
+    processes = []
+
+    def start(*argv):
+        process = subprocess.Popen(
+            [sys.executable, "-c", MLX_SERVER_WRAPPER, "--host", "127.0.0.1", "--port", "0",
+             "--chat-template-args", json.dumps({"enable_thinking": False}), *argv],
+            env={"PATH": os.defpath, "PYTHONPATH": str(tmp_path / "fake"),
+                 "COMPASS_API_KEY_FILE": str(tmp_path / "api-key")}, stderr=subprocess.PIPE, text=True)
+        processes.append(process)
         line = process.stderr.readline()
         match = re.fullmatch(r"listening on http://127\.0\.0\.1:([0-9]+) \n", line)
         assert match, line
-        yield process, int(match[1]), key
+        return process, int(match[1]), key
+
+    try:
+        yield start
     finally:
-        if process.poll() is None:
-            process.kill()
-        process.wait()
-        process.stderr.close()
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+            process.stderr.close()
+
+
+@pytest.fixture
+def mlx_wrapper(start_mlx_wrapper):
+    return start_mlx_wrapper()
 
 
 def bare_mlx_server(port, key):
@@ -732,6 +793,52 @@ def test_mlx_wrapper_requires_the_key_and_serves_counted_streamed_turns(mlx_wrap
     performance = turn.performance
     assert performance["generated_tokens"] == 3 and 0 < performance["generation_tokens_per_second"] < 1000
     assert performance["prompt_tokens_per_second"] > 0
+    assert performance["first_content_ms"] == pytest.approx(1000 * turn.prompt_tokens / performance["prompt_tokens_per_second"],
+                                                           rel=0.01, abs=0.05)
+    process.send_signal(signal.SIGTERM)
+    assert process.wait(10) == 0
+
+
+def test_mlx_wrapper_counts_speculative_tokens_per_reply_only_with_a_draft(start_mlx_wrapper):
+    process, port, key = start_mlx_wrapper("--num-draft-tokens", "3")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def draft_stats(authorization):
+        request = urllib.request.Request("http://127.0.0.1:%d/compass/draft-stats" % port,
+                                         headers={"Authorization": authorization})
+        with opener.open(request, timeout=5) as reply:
+            return json.loads(reply.read())
+
+    for authorization in ("", "Bearer wrong"):
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            draft_stats(authorization)
+        assert caught.value.code == 401
+        caught.value.close()
+    assert draft_stats("Bearer " + key) == {"drafted": 0, "accepted": 0}
+    server = bare_mlx_server(port, key)
+    server.spec["speculative"] = {"num_draft_tokens": 3}
+    # Steps drafting 3 (2 accepted), 3 (none), then 2: the third step is cut short at 6 tokens.
+    first = server.reply([], "q1", 6)
+    assert (first.generated_tokens, first.draft_tokens, first.draft_accepted_tokens) == (6, 8, 4)
+    # 3 (2), 3 (0), 3 (3, then the target's token): 8 tokens.
+    second = server.reply([], "q2", 8)
+    assert (second.generated_tokens, second.draft_tokens, second.draft_accepted_tokens) == (8, 9, 5)
+    assert draft_stats("Bearer " + key) == {"drafted": 17, "accepted": 9}
+    stats = chat_session.ChatStats()
+    stats.record(first)
+    stats.record(second)
+    assert (stats.draft_tokens, stats.draft_accepted_tokens) == (17, 9)
+    # Without a draft in the spec the counters are never read.
+    plain = bare_mlx_server(port, key).reply([], "q3", 4)
+    assert plain.generated_tokens == 4 and (plain.draft_tokens, plain.draft_accepted_tokens) == (None, None)
+    assert draft_stats("Bearer " + key) == {"drafted": 21, "accepted": 11}
+
+    def unreadable(path, timeout):
+        raise OSError("stats unavailable")
+
+    server._get = unreadable
+    turn = server.reply([], "q4", 4)
+    assert turn.generated_tokens == 4 and (turn.draft_tokens, turn.draft_accepted_tokens) == (None, None)
     process.send_signal(signal.SIGTERM)
     assert process.wait(10) == 0
 

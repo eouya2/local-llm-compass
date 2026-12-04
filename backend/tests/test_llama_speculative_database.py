@@ -160,3 +160,132 @@ def test_pair_removed_after_recommending_stops_the_plan(api, monkeypatch):
         "host_id": item.host, "recommendation_id": recommendation["recommendation_id"],
         "candidate_id": candidate["candidate_id"]})
     assert refused.status_code == 409
+
+
+def tuned_plan(api, item, recommendation, candidate, mode, **extra):
+    return call(api, "POST", "/installation-plans/generate", {
+        "host_id": item.host, "recommendation_id": recommendation["recommendation_id"],
+        "candidate_id": candidate["candidate_id"], "speculative": mode} | extra)
+
+
+def run_plan(api, item, recommendation, candidate, plan, message):
+    """Consent, claim and finish one job of `plan` with the given Performance line; returns (lease, job_id)."""
+    consent = call(api, "POST", f"/installation-plans/{plan['plan_id']}/consents",
+                   {"plan_version": plan["version"], "plan_digest": plan["digest"]})
+    job = call(api, "POST", "/jobs", test_gpu_dispatch_database.job_create(
+        item, plan_id=plan["plan_id"], consent_id=consent.json()["consent_id"],
+        recommendation_id=recommendation["recommendation_id"], candidate_id=candidate["candidate_id"],
+        configuration=plan["configuration"]))
+    assert job.status_code == 202, job.text
+    lease = test_gpu_dispatch_database.claim(api, item.runner).json()
+    job_id = lease["job"]["job_id"]
+    assert job_id == job.json()["job_id"]
+    reference = {"lease_id": lease["lease_id"]}
+    assert call(api, "POST", f"/jobs/{job_id}/events", reference | {
+        "sequence": 1, "status": "running", "progress": 0, "message": None}, token=item.runner).status_code == 200
+    assert call(api, "POST", f"/jobs/{job_id}/logs", reference | {
+        "entries": [entry(1, message=message)]}, token=item.runner).status_code == 202
+    assert call(api, "POST", f"/jobs/{job_id}/result", reference | {
+        "job_id": job_id, "sequence": 2, "status": "succeeded", "execution_validation": "PASSED",
+        "failure_code": None, "artifacts": []}, token=item.runner).status_code == 200
+    return lease, job_id
+
+
+def test_a_granted_draft_can_be_planned_off_without_becoming_the_candidates_measurement(api):
+    item, _, _, recommendation = speculative_host(api, "metal", "qwen3-8b")
+    candidate, = recommendation["candidates"]
+    plain = tuned_plan(api, item, recommendation, candidate, "off")
+    assert plain.status_code == 201, plain.text
+    plain = plain.json()
+    assert [change["kind"] for change in plain["changes"]] == ["package", "model"]
+    lease, job_id = run_plan(api, item, recommendation, candidate, plain, line("metal"))
+    assert "speculative" not in lease
+    # The candidate is the draft configuration: a draft-less run is a different measurement.
+    read = call(api, "GET", f"/recommendations/{recommendation['recommendation_id']}").json()
+    assert read["candidates"][0]["observed_performance"] is None
+    # probe keeps an existing grant; default still plans the draft.
+    for mode in ("probe", "default"):
+        granted = tuned_plan(api, item, recommendation, candidate, mode).json()
+        assert granted["changes"][2]["speculative"]["num_draft_tokens"] == 4 and granted["version"] > plain["version"]
+
+
+def probe_host(api, target_memory, draft_memory, target="qwen3-8b"):
+    """A Metal host whose evidence lists the target and qwen3-0-6b without any draft pairing."""
+    item = fixture(api)
+    with api.engine.begin() as connection:
+        target = register(connection, "models", target if isinstance(target, dict) else MODELS[target])
+        draft = register(connection, "models", MODELS["qwen3-0-6b"])
+    report = gpu_reports.apple()
+    store_report(api, item, report)
+    write_options(api, report, [(target, "apple-metal", "metal", None), (draft, "apple-metal", "metal", None)])
+    inputs = json.loads(api.inputs.read_text(encoding="utf-8"))
+    inputs["options"][0]["memory_bytes"], inputs["options"][1]["memory_bytes"] = target_memory, draft_memory
+    api.inputs.write_text(json.dumps(inputs), encoding="utf-8")
+    recommendation = recommend(api, item, report)
+    chosen, = [c for c in recommendation["candidates"] if c["configuration"]["model_id"] == target["model_id"]]
+    assert all("speculative" not in c for c in recommendation["candidates"])
+    return item, target, draft, recommendation, chosen
+
+
+def test_probe_grants_the_smallest_paired_draft_within_the_memory_budget(api):
+    item, target, draft, recommendation, candidate = probe_host(api, 6 * GIB, 2 * GIB)
+    plan = tuned_plan(api, item, recommendation, candidate, "probe")
+    assert plan.status_code == 201, plan.text
+    plan = plan.json()
+    expected = model_manifests.speculative_lease(target, draft, 4)
+    assert plan["changes"][2]["speculative"] == expected
+    lease, job_id = run_plan(api, item, recommendation, candidate, plan,
+                             line("metal").replace("speculative=none", "speculative=draft:qwen3-0-6b/4"))
+    assert lease["speculative"] == expected
+    # The candidate itself has no draft, so the probe run is not its measurement either.
+    read = call(api, "GET", f"/recommendations/{recommendation['recommendation_id']}").json()
+    assert all(c["observed_performance"] is None for c in read["candidates"])
+    # The draft model is never offered a draft of its own.
+    smallest, = [c for c in recommendation["candidates"] if c["configuration"]["model_id"] == draft["model_id"]]
+    refused = tuned_plan(api, item, recommendation, smallest, "probe")
+    assert refused.status_code == 409 and "No draft model pairs" in refused.text
+
+
+def test_probe_refuses_a_draft_that_exceeds_the_budget_or_has_no_pair(api):
+    report = gpu_reports.apple()
+    pool, = [p for p in report["memory"]["pools"] if p["id"] in report["gpu_inventory"]["devices"][0]["memory_pool_ids"]]
+    budget = pool["available_bytes"]["value"] - GIB
+    item, _, _, recommendation, candidate = probe_host(api, budget - GIB, 2 * GIB)
+    refused = tuned_plan(api, item, recommendation, candidate, "probe")
+    assert refused.status_code == 409 and "memory budget" in refused.text
+    assert tuned_plan(api, item, recommendation, candidate, "default").status_code == 201
+
+
+def test_probe_needs_a_pair_table_entry(api):
+    item, _, _, recommendation, candidate = probe_host(api, 6 * GIB, 2 * GIB, target=unpaired_gguf())
+    refused = tuned_plan(api, item, recommendation, candidate, "probe")
+    assert refused.status_code == 409 and "No draft model pairs" in refused.text
+
+
+def test_draft_tokens_override_the_granted_count_through_job_and_claim(api):
+    item, target, draft, recommendation = speculative_host(api, "metal", "qwen3-8b")
+    candidate, = recommendation["candidates"]
+    plan = tuned_plan(api, item, recommendation, candidate, "default", draft_tokens=2)
+    assert plan.status_code == 201, plan.text
+    plan = plan.json()
+    draft_change = plan["changes"][2]
+    assert draft_change["speculative"] == model_manifests.speculative_lease(target, draft, 2)
+    assert "토큰 2개씩" in draft_change["description"]
+    lease, _ = run_plan(api, item, recommendation, candidate, plan,
+                        line("metal").replace("speculative=none", "speculative=draft:qwen3-0-6b/2"))
+    assert lease["speculative"]["num_draft_tokens"] == 2 and lease["speculative"] == draft_change["speculative"]
+    refused = tuned_plan(api, item, recommendation, candidate, "off", draft_tokens=2)
+    assert refused.status_code == 409 and "Draft token count needs a draft model" in refused.text
+    for count in (0, 9):
+        assert tuned_plan(api, item, recommendation, candidate, "default", draft_tokens=count).status_code == 400
+
+
+def test_draft_tokens_override_the_probe_default(api):
+    item, target, draft, recommendation, candidate = probe_host(api, 6 * GIB, 2 * GIB)
+    plan = tuned_plan(api, item, recommendation, candidate, "probe", draft_tokens=6)
+    assert plan.status_code == 201, plan.text
+    draft_change = plan.json()["changes"][2]
+    assert draft_change["speculative"] == model_manifests.speculative_lease(target, draft, 6)
+    assert "토큰 6개씩" in draft_change["description"]
+    refused = tuned_plan(api, item, recommendation, candidate, "default", draft_tokens=6)
+    assert refused.status_code == 409 and "Draft token count needs a draft model" in refused.text

@@ -311,6 +311,195 @@
           "size_bytes": 2776833
         }
       ]
+    },
+    {
+      "model_id": "qwen3-1-7b-mlx-8bit",
+      "revision": "8c24f6782a91421513803ce527a27dcc560ab904",
+      "repo": "mlx-community/Qwen3-1.7B-8bit",
+      "files": [
+        {
+          "path": "added_tokens.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/added_tokens.json",
+          "checksum": "sha256:c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+          "size_bytes": 707
+        },
+        {
+          "path": "config.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/config.json",
+          "checksum": "sha256:a1b1e21c63d5a1b9b6c6829138aeb3146256b6c4803a7064a6268f00f8b2526d",
+          "size_bytes": 937
+        },
+        {
+          "path": "merges.txt",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/merges.txt",
+          "checksum": "sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+          "size_bytes": 1671853
+        },
+        {
+          "path": "model.safetensors",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/model.safetensors",
+          "checksum": "sha256:91362cba4bbb481560ef149af63d88f2a542071c4c63df919b6021afd9fdee7e",
+          "size_bytes": 1828306541
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/model.safetensors.index.json",
+          "checksum": "sha256:45c1f4ce8a2a35c75fbf973ffd70928f99d8072c3f94e6ffb656bc6c9ecf5ecd",
+          "size_bytes": 49732
+        },
+        {
+          "path": "special_tokens_map.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/special_tokens_map.json",
+          "checksum": "sha256:76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+          "size_bytes": 613
+        },
+        {
+          "path": "tokenizer.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/tokenizer.json",
+          "checksum": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+          "size_bytes": 11422654
+        },
+        {
+          "path": "tokenizer_config.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/tokenizer_config.json",
+          "checksum": "sha256:253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0",
+          "size_bytes": 9706
+        },
+        {
+          "path": "vocab.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/vocab.json",
+          "checksum": "sha256:ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+          "size_bytes": 2776833
+        }
+      ]
+    },
+    {
+      "model_id": "qwen3-4b-mlx-8bit",
+      "revision": "0348ad770d2ae658ca47b0579b2d2c37b20bbcac",
+      "repo": "mlx-community/Qwen3-4B-8bit",
+      "files": [
+        {
+          "path": "added_tokens.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/added_tokens.json",
+          "checksum": "sha256:c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+          "size_bytes": 707
+        },
+        {
+          "path": "config.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/config.json",
+          "checksum": "sha256:15b6d29e97126abf723e3a2fad21060057ceaa677c93aaa69baf29555ac92521",
+          "size_bytes": 937
+        },
+        {
+          "path": "merges.txt",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/merges.txt",
+          "checksum": "sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+          "size_bytes": 1671853
+        },
+        {
+          "path": "model.safetensors",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/model.safetensors",
+          "checksum": "sha256:cbd24cf635755224308ac812ee323fc157c1cfdd1453bad7aaead1dfac3be00a",
+          "size_bytes": 4274158987
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/model.safetensors.index.json",
+          "checksum": "sha256:f5258499bb714784358d656872d7e37c744545de99c106d0c3e75ef1aa9cab37",
+          "size_bytes": 63924
+        },
+        {
+          "path": "special_tokens_map.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/special_tokens_map.json",
+          "checksum": "sha256:76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+          "size_bytes": 613
+        },
+        {
+          "path": "tokenizer.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/tokenizer.json",
+          "checksum": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+          "size_bytes": 11422654
+        },
+        {
+          "path": "tokenizer_config.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/tokenizer_config.json",
+          "checksum": "sha256:253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0",
+          "size_bytes": 9706
+        },
+        {
+          "path": "vocab.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-4B-8bit/resolve/0348ad770d2ae658ca47b0579b2d2c37b20bbcac/vocab.json",
+          "checksum": "sha256:ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+          "size_bytes": 2776833
+        }
+      ]
+    },
+    {
+      "model_id": "qwen3-8b-mlx-8bit",
+      "revision": "48a0b75b1ae72503e21e1558d040bc227510ff06",
+      "repo": "mlx-community/Qwen3-8B-8bit",
+      "files": [
+        {
+          "path": "added_tokens.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/added_tokens.json",
+          "checksum": "sha256:c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+          "size_bytes": 707
+        },
+        {
+          "path": "config.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/config.json",
+          "checksum": "sha256:832ead741bde5416c55562ed5e11fc05ac3522d74eadb6b50a03bbf00172c624",
+          "size_bytes": 939
+        },
+        {
+          "path": "merges.txt",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/merges.txt",
+          "checksum": "sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+          "size_bytes": 1671853
+        },
+        {
+          "path": "model-00001-of-00002.safetensors",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/model-00001-of-00002.safetensors",
+          "checksum": "sha256:556fbe4189e25f8d46fa70022f03fde79da2a350849df65394c8a4bd7f85f5f9",
+          "size_bytes": 5323107764
+        },
+        {
+          "path": "model-00002-of-00002.safetensors",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/model-00002-of-00002.safetensors",
+          "checksum": "sha256:eed22860833c13b0a48d467340f2c14c70e1f5f261a65d0a584e6b86980a56b3",
+          "size_bytes": 3379941232
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/model.safetensors.index.json",
+          "checksum": "sha256:1acea2513ccbe58e9243de471fabc0a8a9c2080795cc70a5728ede3e1050aef7",
+          "size_bytes": 77670
+        },
+        {
+          "path": "special_tokens_map.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/special_tokens_map.json",
+          "checksum": "sha256:76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+          "size_bytes": 613
+        },
+        {
+          "path": "tokenizer.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/tokenizer.json",
+          "checksum": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+          "size_bytes": 11422654
+        },
+        {
+          "path": "tokenizer_config.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/tokenizer_config.json",
+          "checksum": "sha256:253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0",
+          "size_bytes": 9706
+        },
+        {
+          "path": "vocab.json",
+          "source": "https://huggingface.co/mlx-community/Qwen3-8B-8bit/resolve/48a0b75b1ae72503e21e1558d040bc227510ff06/vocab.json",
+          "checksum": "sha256:ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+          "size_bytes": 2776833
+        }
+      ]
     }
   ]
 }

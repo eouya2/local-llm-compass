@@ -32,6 +32,26 @@ def portable_adapter_config(directory, base_model, dataset_id):
     path.write_text(json.dumps(config, ensure_ascii=False, indent=4) + "\n", encoding="utf-8")
 
 
+def evaluation(evals, before, after):
+    """Before/after answers per prompt. Keyword hits count only prompts that have keywords; when none
+    has any (an owner's uploaded dataset) the answers and validation loss are the whole comparison."""
+    def hits(outputs):
+        return sum(any(word.casefold() in answer.casefold() for word in item["expect"])
+                   for item, answer in zip(evals, outputs))
+
+    return {"keyword_hits_before": hits(before), "keyword_hits_after": hits(after), "eval_items": len(evals),
+            "eval_results": [{"prompt": item["prompt"], "expected_keywords": item["expect"],
+                              "before": first, "after": last} for item, first, last in zip(evals, before, after)],
+            "evaluation_scope": ("training_facts_memorization" if any(item["expect"] for item in evals)
+                                 else "validation_prompt_responses")}
+
+
+def validate_base_precision(workload, config):
+    expected = {"lora": 8, "qlora": 4}.get(workload)
+    quantization = config.get("quantization")
+    if expected is None or not isinstance(quantization, dict) or quantization.get("bits") != expected:
+        raise ValueError("Training workload does not match base precision")
+
 
 def run(request):
     import mlx.core as mx
@@ -47,13 +67,9 @@ def run(request):
     mx.random.seed(request["seed"])
     if not mx.metal.is_available() or mx.default_device() != mx.gpu:
         raise RuntimeError("MLX GPU unavailable")
+    validate_base_precision(plan["workload"], json.loads((Path(request["model"]) / "config.json").read_text()))
     model, tokenizer = load(request["model"], tokenizer_config={"trust_remote_code": False},
                             trust_remote_code=False)
-    config = json.loads((Path(request["model"]) / "config.json").read_text())
-    bits = (config.get("quantization") or {}).get("bits")
-    if (plan["workload"] == "qlora" and bits != 4
-            or plan["workload"] == "lora" and bits not in (None, 8, 16)):
-        raise ValueError("Training workload does not match base precision")
     args = copy.deepcopy(CONFIG_DEFAULTS)
     args.update(model=request["model"], data=request["data"], train=True,
                 adapter_path=request["adapters"], seed=request["seed"],
@@ -91,13 +107,7 @@ def run(request):
     peak_memory = int(mx.get_peak_memory())
     after_loss = loss()
     after = answers()
-    rows = [{"prompt": item["prompt"], "expected_keywords": item["expect"],
-             "before": first, "after": last} for item, first, last in zip(evals, before, after)]
-
-    def hits(outputs):
-        return sum(any(word.casefold() in answer.casefold() for word in item["expect"])
-                   for item, answer in zip(evals, outputs))
-
+    comparison = evaluation(evals, before, after)
     portable_adapter_config(request["adapters"], request["base_model"], plan["dataset"]["dataset_id"])
     artifacts = []
     for name in ("adapter_config.json", "adapters.safetensors"):
@@ -111,9 +121,7 @@ def run(request):
                    peak_memory_bytes=peak_memory,
                    peak_rss_bytes=int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
                    validation_loss_before=before_loss, validation_loss_after=after_loss,
-                   keyword_hits_before=hits(before), keyword_hits_after=hits(after), eval_items=len(evals),
-                   adapter_bytes=sum(item["size_bytes"] for item in artifacts), eval_results=rows,
-                   evaluation_scope="training_facts_memorization")
+                   adapter_bytes=sum(item["size_bytes"] for item in artifacts), **comparison)
     Path(request["result"]).write_text(json.dumps({"metrics": metrics, "artifacts": artifacts},
                                                 ensure_ascii=False, allow_nan=False), encoding="utf-8")
 

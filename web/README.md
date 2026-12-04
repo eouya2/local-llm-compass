@@ -7,7 +7,7 @@ candidates first, each with its runtime: MLX / Metal / CUDA / Vulkan / CPU) → 
 package change's own totals, which already include extra artifacts) → consent → continuous model chat
 (계속 대화, the default), or an explicit one-response runtime check (구동 확인) with logs and performance.
 
-The main menu also opens the contextual Korean guide and owner-scoped job history. History follows
+The main menu also opens the independent Korean guidebook and owner-scoped job history. History follows
 all job-list pages and can reopen an existing job directly, even if the list request is unavailable.
 Only the selected job ID and view are kept in the URL (`?job=...&view=history`); prompts, credentials
 and local paths are not persisted there. Refreshing a job URL restores status, logs, training results
@@ -60,6 +60,31 @@ Cache inspection/deletion is a local-terminal operation, not a remote browser fi
   `max_tokens` applies), shows each reply's `performance` tok/s, and ends the session with
   `POST /jobs/{id}/cancel` (대화 종료). The chat panel appears only when the created job's own input
   says `mode: "chat"`.
+- 자동 튜닝 (inference candidates, "자동 튜닝" on the recommendation step; `src/api/tuning.ts`, a port of
+  the terminal app's `tuning_variants`/`tune`): the chosen model's engine plus the same model (name stem,
+  weight bits, context) on every other GPU engine, each with and without a draft model, measured with the
+  questions of one purpose (대화/문서 작업/코딩/추론·수학; the flow's purpose is preselected). It previews one
+  plan per engine with `POST /installation-plans/generate` `speculative` (`default`/`off` for a granted
+  draft, else `probe`/`default`; omitted when `default`) and shows every file and the total size; only
+  after the owner agrees does it, per setting, generate the plan, record the consent and run one chat
+  session: the warm-up question (not measured), the purpose's three questions with `max_tokens` 128, then
+  cancel. A setting's speed is the median of the three replies' `performance.generation_tokens_per_second`;
+  its draft acceptance comes from the session's `Draft acceptance:` log line. Once an engine has its draft
+  acceptance and both speeds, the per-token acceptance α is inverted from the accepted/drafted ratio and
+  Theorem 3.8 of Leviathan et al. 2023 (the draft cost solved from the measured speedup) picks the best
+  draft-token count in 1..8; a count predicted at least 3% faster is measured once more with `draft_tokens`,
+  and the two measured counts then refit a fixed cost per step plus a cost per draft token (non-negative
+  least squares), shown as one more line. A refused draft (409) becomes a note; 측정 중단 cancels the running job and
+  starts no further one. A stale report (409 `fresh capability report`) stops with a re-diagnosis prompt:
+  unlike the terminal app the web does not re-diagnose mid-run. Each engine's fastest setting is remembered
+  in `localStorage` (`llm-compass.tuning-v2|<host>|<model key>|<purpose>`) and applied when the plan page
+  plans a chat for the same candidate and purpose; a draft 409 then falls back to the recommended default
+  with a notice. The fastest setting can start a chat through the plan → consent → job steps with its
+  `speculative` mode and `draft_tokens`.
+- While a job is running, the agent's latest `Progress: phase=… [stage=…] [done_bytes=…]
+  [total_bytes=…] [iteration=…] [iterations=…]` log line shows as a Korean status line on the job
+  page, the history detail, the chat waiting text and the tuning list; these lines are left out of the
+  raw log list. Unknown phases or keys are ignored and agents that send none show only the job status.
 - A candidate's `evidence` (`memory`/`speed`/`quality`: `measured` | `estimated` | null) shows as
   실측/추정 badges per field; older responses without it show none.
 - "Hugging Face에서 모델 찾기 (선택)" on the recommendation step: `POST /model-discovery`
@@ -102,11 +127,12 @@ Run the full stack with Compose from the repository root and open `http://127.0.
 `npm run dev` serves the UI alone; it has no API behind it.
 
 ## Guide (FE-06)
-The independent guidebook calls authenticated `GET /api/v1/guidebook` without needing a selected model,
-host or diagnosis. Its canonical source is `backend/guidebook.ko.json`:
+Open **한국어 가이드북** in the main menu or visit `/?view=guide`. Search chapter titles and text, then
+expand a question to read the answer and steps. The reader only calls authenticated `GET /api/v1/guidebook`;
+it needs no selected model, host or diagnosis. Its canonical source is `backend/guidebook.ko.json`:
 `{schema_version:"guidebook-v1", title, chapters:[{chapter_id,title,markdown}]}`.
-It covers the product workflow, chat/runtime-tool boundaries, terms, measured support, history,
-cache scope and troubleshooting by reusing existing guide material. After editing that JSON, run
+The first paragraph answers the chapter's question. Blank-line-separated blocks support plain paragraphs,
+`### ` subheadings, `1. ` steps and `- ` bullets (no inline Markdown or HTML). After editing that JSON, run
 `python3 scripts/sync-guidebook.py` to update byte-identical agent and backend package resources
 (`agent/src/compass_agent/guidebook.ko.json` and `backend/compass_guidebook/guidebook.ko.json`).
 `compass_agent.guidebook.load_guidebook()` reads packaged chapters without networking; the owner API
@@ -122,11 +148,11 @@ revisions: id, `published`/`withdrawn`, publish date, source commit, withdrawal 
 applicability (OS · runner/backend · model revision · `config-v1`), verification claims
 (`verified` | `estimated` | `NOT_TESTED` | `unsupported`, each with scope, source file and evidence
 date), per-role reviews (`hardware`, `recommendation`: `pending` until that role's reviewer records an
-approval) and automated reproduction checks (commands the author ran, never a review). Every revisioned
-item shows a revision line with pending reviews; items with history get a **revision 기록** picker that
-restores an earlier revision on this screen only, a withdrawn revision shows its reason and links to its
-replacement (or the previous published revision), and **현재 revision으로 돌아가기** returns.
-The guide page lists every key in **가이드 발행·검수 현황**. Process: `docs/GUIDE_PUBLISHING.ko.md`.
+approval) and automated reproduction checks (commands the author ran, never a review). Verification
+labels stay visible. Open **적용 조건·발행 기록** on a candidate or failure entry for applicability,
+review records and the **revision 기록** picker. Earlier revisions are restored on this screen only;
+withdrawn revisions show a warning and a link to their replacement (or the previous published revision).
+All keys are indexed in `src/guide/publishing.ts`, not on the reader page. Process: `docs/GUIDE_PUBLISHING.ko.md`.
 
 Guide tests read repository sources (`?raw`/`import.meta.glob`; `vite.config.ts` widens `server.fs.allow`
 to the repository root only under vitest) so drift fails the suite: every failure code in

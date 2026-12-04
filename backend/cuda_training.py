@@ -49,6 +49,14 @@ def memory_budget(peak):
     return budget
 
 
+def allowed_model_ids(profile_id):
+    from model_manifests import TORCH_MANIFESTS
+
+    if profile_id == PROFILE_AARCH64:
+        return {model_id for model_id, _ in TORCH_MANIFESTS}
+    return {MODEL_ID} if profile_id == PROFILE_X86_64 else set()
+
+
 def recipe_matches(configuration, runtime):
     """The immutable profile v1 recipe, not an arbitrary PEFT parameter surface."""
     training = configuration.get("training") or {}
@@ -56,7 +64,7 @@ def recipe_matches(configuration, runtime):
             and runtime["backend"] == "cuda" and runtime["version"] == "2.9.1+cu130"
             and configuration["backend"] == "pytorch"
             and configuration["backend_version"] == runtime["version"]
-            and configuration["model_id"] == MODEL_ID
+            and configuration["model_id"] in allowed_model_ids(runtime["profile_id"])
             and configuration["workload"] in {"lora", "qlora"}
             and configuration["quantization"] == ("bf16" if configuration["workload"] == "lora" else "nf4")
             and configuration["batch_size"] == 2 and configuration["context_length"] == 512
@@ -149,6 +157,7 @@ class Measurement(m.Contract):
         if (self.collected_at.tzinfo is None or not recipe_matches(config, runtime)
                 or self.runtime.profile_id != (PROFILE_AARCH64 if unified else PROFILE_X86_64)
                 or self.memory_metric != (UNIFIED_METRIC if unified else DISCRETE_METRIC)
+                or self.configuration.model_id != self.model.model_id
                 or self.configuration.model_revision != self.model.revision
                 or self.configuration.training.dataset_revision != self.dataset.revision
                 or tuple(map(int, self.platform.compute_capability.split("."))) < (8, 0)

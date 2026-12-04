@@ -1,0 +1,45 @@
+{
+  "schema_version": "tuning-v2-runs-v1",
+  "captured_at": "2026-11-27",
+  "source": "uncommitted worktree on branch feature/auto-tune (base develop dd6c36b). A separate Compose stack from the same worktree (project llmc-spark, WEB_PORT=18080, its own database) ran on the Mac; the DGX Spark reached it through an SSH reverse tunnel on 127.0.0.1:18080, because 8080 on the Spark is used by another service. The agent was installed on the Spark with that stack's app.sh (systemd user service) and the terminal app's tuning code ran on the Mac against that stack.",
+  "hardware": {"system": "NVIDIA DGX Spark", "gpu": "NVIDIA GB10", "driver": "615.71.09", "cpu_model": "Cortex-X925 + Cortex-A725", "logical_cores": 20, "os": "linux", "os_version": "24.04", "architecture": "aarch64", "memory_bytes": 130593935360},
+  "method": "Same protocol as TUNING_V2_M5.json: one chat session per setting, the purpose's warm-up question (not measured), three purpose questions with max_tokens 128, median of the three replies' generation_tokens_per_second; draft acceptance from the session's 'Draft acceptance: A/D' log line. Model card sampling (temperature 0.7, top_p 0.8, top_k 20, min_p 0), seed 1.",
+  "caveat": "The Spark is shared: before the runs, another user's processes held about 42 GB of GPU memory at 0% utilization; they were not running after the runs. The first chat session (job_fe98404cfb3f44d5a6a956616a917e59) only downloaded the files (4,795 + 767 MiB plus the CUDA runtime; one progress check showed 1,613,575,744 of 5,027,783,488 model bytes, and the elapsed download time was not recorded) and was ended after its warm-up; it is not part of the results. The run times of the measured sessions therefore exclude the first download.",
+  "context_tokens": 4096,
+  "settings": {"cuda": {"runtime_profile": "llama-cpp-b12110-cuda13-linux-aarch64", "model": "qwen3-8b@7c41481f57cb95916b40956ab2f0b139b296d974 (Q4_K_M)", "draft": "qwen3-0-6b@afe8ad3577aa22500b3cd1c880f153b3b0e1cae8"}},
+  "runs": [
+    {"purpose": "chat",
+     "sessions": [
+      {"job_id": "job_e4ef1f85b1c34ed9b0d37dd59fe1ce95", "engine": "cuda", "status": "cancelled", "draft_tokens": 4, "median_tok_s": 59.19, "measured_tok_s": [59.19, 56.29, 68.5], "warmup_tok_s": 59.52, "draft_accepted_drafted": [319, 741], "session_generated_tokens": 512},
+      {"job_id": "job_5d839b125a114bf8a945d239c31805a8", "engine": "cuda", "status": "cancelled", "draft_tokens": 2, "median_tok_s": 57.09, "measured_tok_s": [54.53, 57.09, 59.86], "warmup_tok_s": 58.01, "draft_accepted_drafted": [269, 470], "session_generated_tokens": 512},
+      {"job_id": "job_e8837d4f0fec46f5b18278df38a50d50", "engine": "cuda", "status": "cancelled", "draft_tokens": null, "median_tok_s": 44.49, "measured_tok_s": [44.65, 44.49, 44.1], "warmup_tok_s": 44.87, "draft_accepted_drafted": null, "session_generated_tokens": 512}],
+     "result": [
+      "✓ 튜닝 결과  qwen3-8b · 문맥 4,096 · 대화 질문 3개 중앙값 · 답변당 128토큰",
+      "llama.cpp CUDA · 초안 qwen3-0-6b (4토큰)  59.2 tok/s  56.3–68.5  수락률 43%  가장 빠름",
+      "llama.cpp CUDA · 초안 qwen3-0-6b (2토큰)  57.1 tok/s  54.5–59.9  수락률 57%        -4%",
+      "llama.cpp CUDA · 초안 없음 (추천 기본)    44.5 tok/s  44.1–44.6                   -25%",
+      "추천 기본 설정보다 33% 빠른 설정을 찾았습니다: llama.cpp CUDA · 초안 qwen3-0-6b (4토큰)",
+      "1·2위 차이가 5% 이내라 우열을 단정하기 어렵습니다.",
+      "초안 모델을 붙였을 때의 속도 변화 · llama.cpp CUDA +33%",
+      "llama.cpp CUDA: 토큰당 수락 확률 α≈0.69(초안 4토큰 수락률 43%에서 역산) · 초안 비용 c≈0.26(실측에서 역산) → 논문 식으로 예측한 최적 초안 토큰 수 2 · 예측 +42%, 실측 +28%",
+      "llama.cpp CUDA: 두 측정으로 다시 맞춘 비용 · 단계당 고정 ≈0.33 + 초안 토큰당 ≈0.18 → 예측 최적 초안 토큰 수 3 · 예측 +34%",
+      "✓ 설정 기억  이 모델을 대화 용도로 쓸 때 엔진별 가장 빠른 설정을 자동으로 씁니다"]},
+    {"purpose": "coding",
+     "sessions": [
+      {"job_id": "job_a1225193c2a4448890d5e5234c6e5d8d", "engine": "cuda", "status": "cancelled", "draft_tokens": 4, "median_tok_s": 73.91, "measured_tok_s": [71.16, 79.55, 73.91], "warmup_tok_s": 72.2, "draft_accepted_drafted": [353, 610], "session_generated_tokens": 512},
+      {"job_id": "job_669c28444e5045859c11f42ab885fe1f", "engine": "cuda", "status": "cancelled", "draft_tokens": null, "median_tok_s": 45.05, "measured_tok_s": [45.11, 45.05, 44.56], "warmup_tok_s": 45.45, "draft_accepted_drafted": null, "session_generated_tokens": 512}],
+     "result": [
+      "✓ 튜닝 결과  qwen3-8b · 문맥 4,096 · 코딩 질문 3개 중앙값 · 답변당 128토큰",
+      "llama.cpp CUDA · 초안 qwen3-0-6b (4토큰)  73.9 tok/s  71.2–79.5  수락률 58%  가장 빠름",
+      "llama.cpp CUDA · 초안 없음 (추천 기본)    45.0 tok/s  44.6–45.1                   -39%",
+      "추천 기본 설정보다 64% 빠른 설정을 찾았습니다: llama.cpp CUDA · 초안 qwen3-0-6b (4토큰)",
+      "초안 모델을 붙였을 때의 속도 변화 · llama.cpp CUDA +64%",
+      "llama.cpp CUDA: 토큰당 수락 확률 α≈0.79(초안 4토큰 수락률 58%에서 역산) · 초안 비용 c≈0.26(실측에서 역산) → 논문 식으로 예측한 최적 초안 토큰 수 3 · 지금 값과 예측 차이가 3% 미만이라 추가 측정 생략",
+      "✓ 설정 기억  이 모델을 코딩 용도로 쓸 때 엔진별 가장 빠른 설정을 자동으로 씁니다"]}
+  ],
+  "observations": [
+    "On this Spark the draft pays off for both purposes (chat +33%, coding +64% over the recommended no-draft default), unlike llama.cpp Metal on the M5 Max (chat -5%).",
+    "The same GGUF files and seed draft almost the same token stream on CUDA and Metal: chat questions with 4 draft tokens accepted 319/741 here and 318/740 on the M5.",
+    "As on Metal, Theorem 3.8 with the measured cost was optimistic about fewer draft tokens (2 tokens: +42% predicted, +28% measured); the two-point refit finds a fixed cost of about 0.33 target steps per step and keeps 3-4 tokens."
+  ]
+}
